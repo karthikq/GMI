@@ -70,7 +70,15 @@ self.addEventListener("push", (event) => {
       icon: payload.icon || FALLBACK_ICON,
       badge: payload.badge || FALLBACK_BADGE,
       tag: payload.tag || (payload.n ? "gmi-" + payload.n : undefined),
+      // Alert the user audibly/haptically: renotify re-triggers the alert on
+      // same-tag updates, vibrate gives Android a pattern. Actual sound is
+      // governed by the OS notification channel, not the web payload.
       renotify: payload.p === "URGENT" || payload.p === "HIGH",
+      silent: false,
+      vibrate:
+        payload.p === "URGENT" ? [300, 100, 300, 100, 300]
+          : payload.p === "HIGH" ? [200, 100, 200]
+            : [100],
       requireInteraction: payload.p === "URGENT",
       timestamp: typeof payload.ts === "number" ? payload.ts : Date.now(),
       data: {
