@@ -29,6 +29,30 @@
       }
     },
     {
+      "source": "/api/notifications(.*)",
+      "destination": {
+        "service": "news"
+      }
+    },
+    {
+      "source": "/api/notification-preferences(.*)",
+      "destination": {
+        "service": "news"
+      }
+    },
+    {
+      "source": "/api/admin/notifications(.*)",
+      "destination": {
+        "service": "news"
+      }
+    },
+    {
+      "source": "/api/push/(.*)",
+      "destination": {
+        "service": "news"
+      }
+    },
+    {
       "source": "/api/cron/(.*)",
       "destination": {
         "service": "news"

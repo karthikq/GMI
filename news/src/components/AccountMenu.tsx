@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { signOutUser } from "@/app/actions";
+import { unclaimSubscription } from "@/lib/pushClient";
 import AvatarImg from "./AvatarImg";
 
 type PlanSummary = {
@@ -23,6 +24,7 @@ type AccountMenuProps = {
   canViewSubscribers?: boolean;
   canManageLayouts?: boolean;
   canManageNewsletters?: boolean;
+  canNotifyCentre?: boolean;
 };
 
 const SUB_STATUS: Record<string, string> = {
@@ -45,6 +47,7 @@ export default function AccountMenu({
   canViewSubscribers,
   canManageLayouts,
   canManageNewsletters,
+  canNotifyCentre,
 }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const [subOpen, setSubOpen] = useState(false);
@@ -129,6 +132,14 @@ export default function AccountMenu({
                 Your profile
               </Link>
               <Link
+                href="/notifications"
+                className="account-menu-item"
+                role="menuitem"
+                onClick={() => setOpen(false)}
+              >
+                Notifications
+              </Link>
+              <Link
                 href="/profile/edit"
                 className="account-menu-item"
                 role="menuitem"
@@ -176,6 +187,16 @@ export default function AccountMenu({
                   Newsletters
                 </Link>
               )}
+              {canNotifyCentre && (
+                <Link
+                  href="/admin/notifications"
+                  className="account-menu-item"
+                  role="menuitem"
+                  onClick={() => setOpen(false)}
+                >
+                  Notification centre
+                </Link>
+              )}
               {plan && (
                 <div className="account-menu-sub">
                   <button
@@ -219,7 +240,15 @@ export default function AccountMenu({
                   )}
                 </div>
               )}
-              <form action={signOutUser}>
+              <form
+                action={signOutUser}
+                onSubmit={() => {
+                  // Detach this browser's push subscription from the account
+                  // being signed out — a different account on the same device
+                  // must not inherit its notifications.
+                  void unclaimSubscription();
+                }}
+              >
                 <button type="submit" className="account-menu-item" role="menuitem">
                   Sign out
                 </button>

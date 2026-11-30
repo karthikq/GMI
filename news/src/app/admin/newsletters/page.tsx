@@ -452,6 +452,9 @@ async function Body({ searchParams }: Props) {
         <h1>Newsletters</h1>
         <p>
           Editions, deliveries and the scheduler.{" "}
+          <Link href="/admin/notifications" className="more">
+            Notification centre →
+          </Link>{" "}
           <Link href="/admin" className="more">
             Subscriptions admin →
           </Link>{" "}

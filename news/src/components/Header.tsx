@@ -10,6 +10,7 @@ import AccountMenu from "./AccountMenu";
 import LiveWeather from "./LiveWeather";
 import MobileMenu from "./MobileMenu";
 import NavLinks from "./NavLinks";
+import NotificationBell from "./NotificationBell";
 import ThemeToggle from "./ThemeToggle";
 
 async function EditionLeft() {
@@ -68,6 +69,11 @@ async function AccountLink() {
   );
 }
 
+async function BellSlot() {
+  const user = await getSessionUser();
+  return <NotificationBell signedIn={!!user} />;
+}
+
 async function NavAccount() {
   const user = await getSessionUser();
   const plan = PLANS.find((p) => p.id === user?.plan) ?? PLANS[0];
@@ -81,6 +87,7 @@ async function NavAccount() {
       canViewSubscribers={user?.role === "admin"}
       canManageLayouts={user?.role === "admin" || user?.role === "editor"}
       canManageNewsletters={user?.role === "admin" || user?.role === "editor"}
+      canNotifyCentre={isEditorial(user?.role)}
       plan={
         user
           ? {
@@ -271,6 +278,9 @@ export default function Header() {
             <ThemeToggle />
             <Suspense>
               <SubscribeLink />
+            </Suspense>
+            <Suspense>
+              <BellSlot />
             </Suspense>
             <Suspense>
               <NavAccount />

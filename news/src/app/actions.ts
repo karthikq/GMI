@@ -46,6 +46,8 @@ import {
   type CategoryInput,
 } from "@/lib/queries";
 import type { ArticleInput } from "@/lib/queries";
+import { enqueueJob } from "@/lib/notifications/engine";
+import { sanitizeNotifySpec } from "@/lib/notifications/publishNotify";
 import type { Section } from "@/lib/api";
 
 export type { ArticleInput };
@@ -543,11 +545,27 @@ export async function createArticle(input: ArticleInput): Promise<{ message: str
   }
   let result: { slug: string; scheduled: boolean };
   try {
-    const inserted = await insertArticle(input, user.id);
+    const notify = sanitizeNotifySpec(input.notify, user.role);
+    const inserted = await insertArticle(notify ? { ...input, notify } : input, user.id);
     if ("error" in inserted) {
       return { message: inserted.error };
     }
     result = inserted;
+    // Durable publish-notification job — reschedules itself until the story's
+    // publishedAt has passed, so scheduled articles notify on real publish.
+    if (notify) {
+      await enqueueJob({
+        kind: "article-notify",
+        idempotencyKey: `article-notify:${result.slug}`,
+        runAt: new Date(),
+        payload: { slug: result.slug },
+      });
+      if (!result.scheduled) {
+        import("@/lib/notifications/worker")
+          .then(({ runNotificationTick }) => runNotificationTick("manual"))
+          .catch(() => {});
+      }
+    }
   } catch {
     return { message: "Can't reach the news server. Try again shortly." };
   }
@@ -559,8 +577,19 @@ export async function createArticle(input: ArticleInput): Promise<{ message: str
 export async function updateStory(slug: string, input: ArticleInput): Promise<{ message: string } | void> {
   const user = await getSessionUser();
   if (!user || !isEditorial(user.role)) return { message: "Only editorial staff can edit stories." };
-  const result = await updateArticle(slug, input, user.id);
+  const notify = sanitizeNotifySpec(input.notify, user.role);
+  const result = await updateArticle(slug, notify ? { ...input, notify } : input, user.id);
   if ("error" in result) return { message: result.error };
+  // A notify spec added (or kept) on edit queues the same idempotent job;
+  // the worker's per-article campaign check blocks duplicates on republish.
+  if (notify) {
+    await enqueueJob({
+      kind: "article-notify",
+      idempotencyKey: `article-notify:${result.slug}`,
+      runAt: new Date(),
+      payload: { slug: result.slug },
+    });
+  }
   revalidatePath("/", "layout");
   redirect(`/article/${result.slug}`);
 }

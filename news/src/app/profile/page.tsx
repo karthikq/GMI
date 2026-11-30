@@ -6,6 +6,7 @@ import ArticleCard from "@/components/ArticleCard";
 import AvatarImg from "@/components/AvatarImg";
 import InviteForm from "@/components/InviteForm";
 import NewsletterPrefs from "@/components/NewsletterPrefs";
+import NotificationPrefs from "@/components/NotificationPrefs";
 import { Offline, PageSkeleton } from "@/components/States";
 import { signOutUser } from "@/app/actions";
 import { getArticles, getSections } from "@/lib/api";
@@ -294,6 +295,14 @@ async function ProfileContent() {
                 Browse all newsletters →
               </Link>
             </p>
+          </section>
+
+          <section className="side-block">
+            <h2 className="rule-heading">Notifications</h2>
+            <NotificationPrefs
+              editable={Boolean(user)}
+              desks={sections.map((s) => ({ slug: s.slug, name: s.name }))}
+            />
           </section>
 
           <section className="side-block">

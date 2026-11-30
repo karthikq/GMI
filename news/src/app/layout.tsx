@@ -1,9 +1,13 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Archivo, Inter, JetBrains_Mono, Montserrat, Newsreader } from "next/font/google";
 import { Suspense } from "react";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
+import PushOptIn from "@/components/PushOptIn";
+import PushRegistrar from "@/components/PushRegistrar";
+import QueryProvider from "@/components/QueryProvider";
 import ScrollToArticleStart from "@/components/ScrollToArticleStart";
+import { getSessionUser } from "@/lib/auth";
 import "./globals.css";
 
 const display2 = Newsreader({ variable: "--font-display", subsets: ["latin"] });
@@ -17,7 +21,34 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.SITE_URL ?? "http://localhost:3000"),
   title: { default: "Good Morning Indian", template: "%s · Good Morning Indian" },
   description: "World, business and culture news, reported with care.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "GMI",
+    statusBarStyle: "default",
+  },
+  icons: {
+    icon: [{ url: "/icon-192.png", sizes: "192x192" }, { url: "/icon-512.png", sizes: "512x512" }],
+    apple: [{ url: "/icon-192.png" }],
+  },
 };
+
+export const viewport: Viewport = {
+  themeColor: "#c8102e",
+};
+
+// Client-side push lifecycle: service worker registration, subscription
+// reconciliation, account claim and the opt-in card. Suspense so the page
+// never waits on the session read.
+async function PushShell() {
+  const user = await getSessionUser();
+  return (
+    <>
+      <PushRegistrar signedIn={!!user} />
+      <PushOptIn signedIn={!!user} />
+    </>
+  );
+}
 
 export default function RootLayout({
   children,
@@ -46,12 +77,17 @@ export default function RootLayout({
         <Suspense fallback={null}>
           <ScrollToArticleStart />
         </Suspense>
-        <Header />
-        <main id="main" className="container main">
-          {children}
-        </main>
+        <QueryProvider>
+          <Header />
+          <main id="main" className="container main">
+            {children}
+          </main>
+        </QueryProvider>
         <Footer />
         {modal}
+        <Suspense fallback={null}>
+          <PushShell />
+        </Suspense>
       </body>
     </html>
   );

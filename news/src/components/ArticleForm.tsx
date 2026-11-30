@@ -106,7 +106,15 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
 
 // With `initial` the form edits an existing story: it starts from the stored
 // values and never touches the new-story draft in localStorage.
-export default function ArticleForm({ sections, initial }: { sections: Section[]; initial?: EditableArticle }) {
+export default function ArticleForm({
+  sections,
+  initial,
+  notifyPerms = { desk: false, global: false, breaking: false },
+}: {
+  sections: Section[];
+  initial?: EditableArticle;
+  notifyPerms?: { desk: boolean; global: boolean; breaking: boolean };
+}) {
   const editing = Boolean(initial);
   const [title, setTitle] = useState(initial?.title ?? "");
   const [slug, setSlug] = useState(initial?.slug ?? "");
@@ -127,6 +135,23 @@ export default function ArticleForm({ sections, initial }: { sections: Section[]
   const [seoDesc, setSeoDesc] = useState(initial?.seo.description ?? "");
   const [related, setRelated] = useState<RelatedPick[]>(initial?.related ?? []);
   const [sources, setSources] = useState<Source[]>(initial?.sources ?? []);
+  const [notifyOn, setNotifyOn] = useState(initial?.notify?.enabled ?? false);
+  const [notifyTitle, setNotifyTitle] = useState(initial?.notify?.title ?? "");
+  const [notifyBody, setNotifyBody] = useState(initial?.notify?.body ?? "");
+  const [notifyAudience, setNotifyAudience] = useState(
+    initial?.notify?.audience.kind === "all-push"
+      ? "all-push"
+      : initial?.notify?.audience.kind === "authenticated"
+        ? "authenticated"
+        : "desks",
+  );
+  const [notifyInApp, setNotifyInApp] = useState(
+    initial?.notify ? initial.notify.channels.includes("IN_APP") : true,
+  );
+  const [notifyPush, setNotifyPush] = useState(
+    initial?.notify ? initial.notify.channels.includes("WEB_PUSH") : true,
+  );
+  const [notifyBreaking, setNotifyBreaking] = useState(initial?.notify?.breaking ?? false);
 
   const [revisions, setRevisions] = useState<Snapshot[]>([]);
   const [autosavedAt, setAutosavedAt] = useState<Date | null>(null);
@@ -480,6 +505,22 @@ export default function ArticleForm({ sections, initial }: { sections: Section[]
       publishAt: publishAt || null,
       // An unchanged image is left out so the update keeps the stored one.
       image: imageData === (initial?.image ?? null) ? undefined : imageData ? { data: imageData } : null,
+      notify: notifyOn
+        ? {
+            enabled: true,
+            title: notifyTitle.trim() || undefined,
+            body: notifyBody.trim() || undefined,
+            audience:
+              notifyAudience === "desks"
+                ? { kind: "desks", desks: section ? [section] : [] }
+                : { kind: notifyAudience as "all-push" | "authenticated" },
+            channels: [
+              ...(notifyInApp ? ["IN_APP" as const] : []),
+              ...(notifyPush ? ["WEB_PUSH" as const] : []),
+            ],
+            breaking: notifyBreaking && notifyPerms.breaking,
+          }
+        : undefined,
     };
     startTransition(async () => {
       const result = initial ? await updateStory(initial.slug, payload) : await createArticle(payload);
@@ -706,6 +747,100 @@ export default function ArticleForm({ sections, initial }: { sections: Section[]
               </span>
             </label>
           </Panel>
+
+          {(notifyPerms.desk || notifyPerms.global) && (
+            <Panel title="Notify Readers">
+              <label className="cms-switch">
+                <input
+                  type="checkbox"
+                  checked={notifyOn}
+                  onChange={(event) => setNotifyOn(event.target.checked)}
+                />
+                <span className="switch" aria-hidden="true" />
+                <span>
+                  Send notification when published{" "}
+                  <em>In-app and browser push, sent after the story goes live</em>
+                </span>
+              </label>
+              {notifyOn && (
+                <>
+                  <label className="cms-field small">
+                    <span>
+                      Notification title <em>{120 - notifyTitle.length} left · leave empty for the headline</em>
+                    </span>
+                    <input
+                      type="text"
+                      value={notifyTitle}
+                      maxLength={120}
+                      placeholder={title || "Same as the headline"}
+                      onChange={(event) => setNotifyTitle(event.target.value)}
+                    />
+                  </label>
+                  <label className="cms-field small">
+                    <span>
+                      Notification description{" "}
+                      <em>{320 - notifyBody.length} left · leave empty for the standfirst</em>
+                    </span>
+                    <textarea
+                      value={notifyBody}
+                      maxLength={320}
+                      rows={2}
+                      placeholder={dek || "Same as the standfirst"}
+                      onChange={(event) => setNotifyBody(event.target.value)}
+                    />
+                  </label>
+                  <label className="cms-field small">
+                    <span>Audience</span>
+                    <select
+                      value={notifyAudience}
+                      onChange={(event) => setNotifyAudience(event.target.value)}
+                    >
+                      <option value="desks">Readers who follow {sectionDoc?.name ?? "this desk"}</option>
+                      {notifyPerms.global && <option value="all-push">All push subscribers</option>}
+                      {notifyPerms.global && <option value="authenticated">Signed-in readers</option>}
+                    </select>
+                  </label>
+                  <div className="cms-checks">
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={notifyInApp}
+                        onChange={(event) => setNotifyInApp(event.target.checked)}
+                      />
+                      In-app inbox
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={notifyPush}
+                        onChange={(event) => setNotifyPush(event.target.checked)}
+                      />
+                      Browser push
+                    </label>
+                  </div>
+                  {notifyPerms.breaking && (
+                    <label className="cms-switch">
+                      <input
+                        type="checkbox"
+                        checked={notifyBreaking}
+                        onChange={(event) => setNotifyBreaking(event.target.checked)}
+                      />
+                      <span className="switch" aria-hidden="true" />
+                      <span>
+                        Breaking news alert <em>Urgent priority — use sparingly</em>
+                      </span>
+                    </label>
+                  )}
+                  <div className="notify-preview" aria-label="Notification preview">
+                    {notifyBreaking && <span className="notif-breaking">Breaking</span>}
+                    <strong>{notifyTitle || title || "Headline goes here"}</strong>
+                    <span>{notifyBody || dek || "Standfirst goes here"}</span>
+                  </div>
+                  {hint("Sends once, after the story is actually published — edits can't re-notify.")}
+                </>
+              )}
+            </Panel>
+          )}
 
           <Panel title="Slug">
             <label className="cms-field small">

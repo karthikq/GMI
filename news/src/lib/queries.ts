@@ -1,6 +1,7 @@
 import { ObjectId } from "mongodb";
 import { io } from "next/cache";
 import type { Article, CategoryPage, Edition, EditableArticle, HomeData, Market, MarketDetail, MarketView, Section, TickerItem, Weather } from "./api";
+import type { NotifyOnPublish } from "./notifications/types";
 import { ADULT_WORDS_MESSAGE, hasAdultWords } from "./censor";
 import { isHostedImage, uploadImage } from "./cloudinary";
 import { collections, connect, type CategoryDoc } from "./db";
@@ -49,6 +50,7 @@ type StoredArticle = {
   premium?: boolean;
   exclusive?: boolean;
   photoCount?: number;
+  notifyOnPublish?: NotifyOnPublish;
 };
 
 const HOUR = 60 * 60 * 1000;
@@ -1039,6 +1041,7 @@ export type ArticleInput = {
   breaking?: boolean;
   publishAt?: string | null;
   image?: { data: string } | null;
+  notify?: NotifyOnPublish;
 };
 
 type ArticleFields = {
@@ -1059,6 +1062,7 @@ type ArticleFields = {
   breaking: boolean;
   readMinutes: number;
   publishedAt?: Date;
+  notifyOnPublish?: NotifyOnPublish;
   // undefined keeps the stored image, null removes it, a string is the hosted URL.
   image?: string | null;
 };
@@ -1163,6 +1167,19 @@ async function prepareArticle(input: ArticleInput): Promise<{ error: string } | 
       breaking: Boolean(input.breaking),
       readMinutes: Math.max(1, Math.round(words / 60)),
       publishedAt,
+      ...(input.notify?.enabled
+        ? {
+            notifyOnPublish: {
+              enabled: true,
+              ...(input.notify.title?.trim() ? { title: input.notify.title.trim().slice(0, 120) } : {}),
+              ...(input.notify.body?.trim() ? { body: input.notify.body.trim().slice(0, 320) } : {}),
+              ...(input.notify.image?.trim() ? { image: input.notify.image.trim() } : {}),
+              audience: input.notify.audience,
+              channels: input.notify.channels?.length ? input.notify.channels : ["IN_APP"],
+              breaking: Boolean(input.notify.breaking),
+            } satisfies NotifyOnPublish,
+          }
+        : {}),
       image,
     },
   };
@@ -1208,7 +1225,7 @@ export async function updateArticle(
   if (existing?.authorId !== userId) return { error: "You can only edit your own stories." };
   const prepared = await prepareArticle(input);
   if ("error" in prepared) return prepared;
-  const { image, publishedAt, ...fields } = prepared.fields;
+  const { image, publishedAt, notifyOnPublish, ...fields } = prepared.fields;
   const unset: Record<string, string> = {};
   if (image === null) unset.image = "";
   // A cleared subsection removes both fields from the stored story.
@@ -1216,6 +1233,9 @@ export async function updateArticle(
     unset.subsection = "";
     unset.subsectionId = "";
   }
+  // Disabling reader notifications removes the marker so a later publish
+  // can't fire a stale alert.
+  if (!notifyOnPublish) unset.notifyOnPublish = "";
   await collections.articles.updateOne(
     { slug, authorId: userId },
     {
@@ -1224,6 +1244,7 @@ export async function updateArticle(
         updatedAt: new Date(),
         ...(publishedAt ? { publishedAt } : {}),
         ...(image ? { image } : {}),
+        ...(notifyOnPublish ? { notifyOnPublish } : {}),
       },
       ...(Object.keys(unset).length ? { $unset: unset } : {}),
     },
@@ -1259,6 +1280,7 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
     seo: doc.seo ?? {},
     breaking: Boolean(doc.breaking),
     image: doc.image ?? null,
+    notify: (doc.notifyOnPublish as EditableArticle["notify"]) ?? undefined,
   };
 }
 
