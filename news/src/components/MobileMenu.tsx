@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { signOutUser } from "@/app/actions";
+import { unclaimSubscription } from "@/lib/pushClient";
 import type { Section } from "@/lib/api";
 
 export default function MobileMenu({
@@ -149,6 +150,11 @@ export default function MobileMenu({
               </Link>
             </li>
             <li>
+              <Link href="/notifications" aria-current={pathname === "/notifications" ? "page" : undefined}>
+                Notifications
+              </Link>
+            </li>
+            <li>
               <Link href="/profile" aria-current={pathname === "/profile" ? "page" : undefined}>
                 Your profile
               </Link>
@@ -164,7 +170,12 @@ export default function MobileMenu({
 
           <div className="drawer-foot">
             {signedIn ? (
-              <form action={signOutUser}>
+              <form
+                action={signOutUser}
+                onSubmit={() => {
+                  void unclaimSubscription();
+                }}
+              >
                 <button type="submit" className="button outline">
                   Sign out
                 </button>

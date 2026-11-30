@@ -4,6 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { collections, connect, db } from "./db.js";
+import { registerPushRoutes } from "./push.js";
 import { seed, seedCategories } from "./seed.js";
 
 const PORT = process.env.PORT || 4000;
@@ -574,6 +575,8 @@ app.post("/api/subscribe", async (req, res) => {
   }
   res.status(201).json({ ok: true });
 });
+
+registerPushRoutes(app);
 
 app.use((req, res) => res.status(404).json({ error: "Not found" }));
 

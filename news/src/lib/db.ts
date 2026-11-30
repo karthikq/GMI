@@ -2,6 +2,18 @@ import { MongoClient, type Document, type ObjectId } from "mongodb";
 import { io } from "next/cache";
 import { articles, markets, sections, subsections, tickerSlugs } from "./data";
 import { defaultSectionConfig, type CollectionsConfig, type LayoutBlock } from "./layouts";
+import type {
+  NotificationCampaignDoc,
+  NotificationDeliveryLogDoc,
+  NotificationDoc,
+  NotificationJobDoc,
+  NotificationPreferenceDoc,
+  NotificationRuleDoc,
+  NotificationRunDoc,
+  NotificationTemplateDoc,
+  PushSubscriptionDoc,
+  UserNotificationDoc,
+} from "./notifications/types";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -269,6 +281,22 @@ export const collections = {
   suppressions: db.collection<SuppressionDoc>("suppressions"),
   auditLog: db.collection<AuditDoc>("auditLog"),
   engagements: db.collection<EngagementDoc>("engagements"),
+  // ── Notification centre ──────────────────────────────────────────────
+  notifications: db.collection<NotificationDoc>("notifications"),
+  notificationCampaigns:
+    db.collection<NotificationCampaignDoc>("notificationCampaigns"),
+  userNotifications: db.collection<UserNotificationDoc>("userNotifications"),
+  pushSubscriptions: db.collection<PushSubscriptionDoc>("pushSubscriptions"),
+  notificationPreferences:
+    db.collection<NotificationPreferenceDoc>("notificationPreferences"),
+  notificationDeliveryLogs:
+    db.collection<NotificationDeliveryLogDoc>("notificationDeliveryLogs"),
+  notificationRules: db.collection<NotificationRuleDoc>("notificationRules"),
+  notificationTemplates:
+    db.collection<NotificationTemplateDoc>("notificationTemplates"),
+  notificationJobs: db.collection<NotificationJobDoc>("notificationJobs"),
+  notificationRuns: db.collection<NotificationRunDoc>("notificationRuns"),
+  pushEvents: db.collection("pushEvents"),
 };
 
 // Replaces sections, articles and markets with the sample data. Subscribers are kept.
@@ -469,6 +497,43 @@ export async function connect(): Promise<void> {
       suppressions.createIndex({ email: 1 }, { unique: true }),
       collections.engagements.createIndex({ letterId: 1, kind: 1, at: -1 }),
       auditLog.createIndex({ at: -1 }),
+      // ── Notification centre ──────────────────────────────────────────
+      collections.notifications.createIndex({ createdAt: -1 }),
+      collections.notifications.createIndex({ type: 1, createdAt: -1 }),
+      collections.notificationCampaigns.createIndex({ status: 1, createdAt: -1 }),
+      collections.notificationCampaigns.createIndex({ createdAt: -1 }),
+      // One inbox row per recipient per notification — duplicates from a
+      // retried fan-out are impossible by construction.
+      collections.userNotifications.createIndex(
+        { userId: 1, notificationId: 1 },
+        { unique: true, sparse: true },
+      ),
+      collections.userNotifications.createIndex(
+        { anonId: 1, notificationId: 1 },
+        { unique: true, sparse: true },
+      ),
+      collections.userNotifications.createIndex({ userId: 1, createdAt: -1 }),
+      collections.userNotifications.createIndex({ anonId: 1, createdAt: -1 }),
+      // Push endpoints are unique and written by the Express push service.
+      collections.pushSubscriptions.createIndex({ endpoint: 1 }, { unique: true }),
+      collections.pushSubscriptions.createIndex({ anonId: 1 }),
+      collections.pushSubscriptions.createIndex({ userId: 1, status: 1 }),
+      collections.pushSubscriptions.createIndex({ status: 1, lastSeenAt: -1 }),
+      // The durable push work queue — one row per subscription per send.
+      collections.notificationDeliveryLogs.createIndex({ dedupeKey: 1 }, { unique: true }),
+      collections.notificationDeliveryLogs.createIndex({ status: 1, scheduledAt: 1 }),
+      collections.notificationDeliveryLogs.createIndex({ status: 1, nextRetryAt: 1 }),
+      collections.notificationDeliveryLogs.createIndex({ campaignId: 1, status: 1 }),
+      collections.notificationDeliveryLogs.createIndex({ notificationId: 1 }),
+      collections.notificationDeliveryLogs.createIndex({ userId: 1, createdAt: -1 }),
+      collections.notificationDeliveryLogs.createIndex({ leaseExpiresAt: 1 }, { sparse: true }),
+      collections.notificationJobs.createIndex({ idempotencyKey: 1 }, { unique: true }),
+      collections.notificationJobs.createIndex({ status: 1, runAt: 1 }),
+      collections.notificationJobs.createIndex({ leaseExpiresAt: 1 }, { sparse: true }),
+      collections.notificationRules.createIndex({ kind: 1 }, { unique: true }),
+      collections.notificationRuns.createIndex({ startedAt: -1 }),
+      collections.pushEvents.createIndex({ notificationId: 1, event: 1 }),
+      collections.pushEvents.createIndex({ at: -1 }),
     ]);
     if ((await articles.estimatedDocumentCount()) === 0) {
       const counts = await seed();

@@ -108,6 +108,7 @@ export type EditableArticle = {
   seo: { title?: string; description?: string };
   breaking: boolean;
   image: string | null;
+  notify?: import("./notifications/types").NotifyOnPublish;
 };
 
 export type CategoryPage = {

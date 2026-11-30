@@ -8,11 +8,14 @@ export const collections = {
   articles: db.collection("articles"),
   markets: db.collection("markets"),
   subscribers: db.collection("subscribers"),
+  pushSubscriptions: db.collection("pushSubscriptions"),
+  pushEvents: db.collection("pushEvents"),
+  notificationDeliveryLogs: db.collection("notificationDeliveryLogs"),
 };
 
 export async function connect() {
   await client.connect();
-  const { sections, articles, subscribers } = collections;
+  const { sections, articles, subscribers, pushSubscriptions, pushEvents } = collections;
   // The original global unique slug index predates subsections — two
   // different sections may now own a child with the same slug, so
   // uniqueness is enforced per parent instead.
@@ -27,5 +30,13 @@ export async function connect() {
     articles.createIndex({ publishedAt: -1 }),
     articles.createIndex({ reads: -1 }),
     subscribers.createIndex({ email: 1 }, { unique: true }),
+    // One browser subscription per endpoint — upserts and duplicate
+    // subscribes stay idempotent. Credentials are never listed publicly.
+    pushSubscriptions.createIndex({ endpoint: 1 }, { unique: true }),
+    pushSubscriptions.createIndex({ anonId: 1 }),
+    pushSubscriptions.createIndex({ userId: 1, status: 1 }),
+    pushSubscriptions.createIndex({ status: 1, lastSeenAt: -1 }),
+    pushEvents.createIndex({ notificationId: 1, event: 1 }),
+    pushEvents.createIndex({ at: -1 }),
   ]);
 }

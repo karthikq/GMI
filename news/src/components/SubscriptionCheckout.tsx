@@ -52,6 +52,7 @@ export default function SubscriptionCheckout({
     setBusy(true);
     try {
       const result = await startSubscription(plan.id);
+      console.log("result", result);
       if ("error" in result) {
         setError(result.error);
         setBusy(false);

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import ArticleForm from "@/components/ArticleForm";
 import { getSectionTree } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
+import { canNotify } from "@/lib/notifications/permissions";
 import { isEditorial } from "@/lib/roles";
 
 export const metadata: Metadata = { title: "Write a story" };
@@ -42,7 +43,16 @@ async function Form() {
     );
   }
 
-  return <ArticleForm sections={sections} />;
+  return (
+    <ArticleForm
+      sections={sections}
+      notifyPerms={{
+        desk: canNotify(user?.role, "sendDesk"),
+        global: canNotify(user?.role, "sendGlobal"),
+        breaking: canNotify(user?.role, "sendBreaking"),
+      }}
+    />
+  );
 }
 
 export default function WritePage() {
