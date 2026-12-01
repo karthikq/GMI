@@ -177,6 +177,16 @@ export default function AccountMenu({
                   Section layouts
                 </Link>
               )}
+              {canManageLayouts && (
+                <Link
+                  href="/admin/editors-picks"
+                  className="account-menu-item"
+                  role="menuitem"
+                  onClick={() => setOpen(false)}
+                >
+                  Editor&apos;s picks
+                </Link>
+              )}
               {canManageNewsletters && (
                 <Link
                   href="/admin/newsletters"
