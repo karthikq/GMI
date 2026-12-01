@@ -2670,6 +2670,44 @@ a.tag.solid:hover {
   color: var(--ink-mute);
 }
 
+/* Premium paywall inside .story-body — replaces the rest of the story. */
+
+.paywall {
+  margin: 32px 0;
+  padding: 28px 24px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  text-align: center;
+}
+
+.paywall h2 {
+  margin: 14px 0 8px;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 24px;
+  line-height: 1.25;
+}
+
+.paywall p {
+  margin: 0 0 4px;
+  color: var(--ink-soft);
+}
+
+.paywall .button {
+  margin-top: 12px;
+}
+
+/* The paywall sits inside .story-body, whose link rule would repaint the
+   button text in the accent colour against its accent background. */
+.paywall a.button,
+.paywall a.button:hover {
+  color: #fff;
+}
+
+.paywall-note {
+  font-size: 13px;
+}
+
 /* Full-width bands. The shadow paints the colour out to the window edges. */
 
 .band {

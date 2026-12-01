@@ -12,6 +12,7 @@ import ShareButtons from "@/components/ShareButtons";
 import { PageSkeleton } from "@/components/States";
 import { getArticle } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
+import { isEditorial } from "@/lib/roles";
 import { authorSlug } from "@/lib/queries";
 import { isBookmarked } from "@/lib/reading";
 
@@ -48,6 +49,15 @@ async function ArticleContent({ params, searchParams }: Props) {
   if (!data) notFound();
   const { article, related, ownerId, stats } = data;
   const isOwner = Boolean(user && ownerId && ownerId === user.id);
+  // Premium stories open to paying plans, the newsroom and the author —
+  // everyone else gets the lead and a subscribe prompt instead of the body.
+  const gated = Boolean(
+    article.premium &&
+      !isOwner &&
+      !isEditorial(user?.role) &&
+      user?.plan !== "premium" &&
+      user?.plan !== "premium-plus",
+  );
   const saved = user ? await isBookmarked(new ObjectId(user.id), slug) : false;
   const body = article.body ?? [];
   // Longer stories get a pull quote shown mid-story: the author's own line
@@ -159,7 +169,7 @@ async function ArticleContent({ params, searchParams }: Props) {
 
         <div className="story-body">
           <EmbedHydrator />
-          {body.map((paragraph, index) => (
+          {(gated ? body.slice(0, 1) : body).map((paragraph, index) => (
             <Fragment key={index}>
               {quote && index === 2 && (
                 <blockquote className="pull-quote">
@@ -171,6 +181,25 @@ async function ArticleContent({ params, searchParams }: Props) {
               <div dangerouslySetInnerHTML={{ __html: paragraph }} />
             </Fragment>
           ))}
+          {gated && (
+            <section className="paywall" aria-label="Premium story">
+              <span className="premium-badge">Premium</span>
+              <h2>This story is for Premium subscribers</h2>
+              <p>
+                {user
+                  ? "Your current plan doesn't include premium stories — upgrade to keep reading."
+                  : "Sign in or subscribe to read the full story."}
+              </p>
+              <Link href="/subscribe" className="button">
+                Subscribe to Premium
+              </Link>
+              {!user && (
+                <p className="paywall-note">
+                  Already a subscriber? <Link href="/signin">Sign in</Link>.
+                </p>
+              )}
+            </section>
+          )}
 
           {article.tags && article.tags.length > 0 && (
             <ul className="story-tags" aria-label="Topics">
@@ -182,7 +211,7 @@ async function ArticleContent({ params, searchParams }: Props) {
             </ul>
           )}
 
-          {article.sources && article.sources.length > 0 && (
+          {!gated && article.sources && article.sources.length > 0 && (
             <section className="story-sources" aria-label="Sources">
               <h2>Sources</h2>
               <ul>
