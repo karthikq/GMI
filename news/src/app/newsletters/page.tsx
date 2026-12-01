@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import NewsletterExplorer from "@/components/newsletters/NewsletterExplorer";
 import { PageSkeleton } from "@/components/States";
@@ -16,6 +17,9 @@ export const metadata: Metadata = { title: "Newsletters" };
 
 async function Letters() {
   const user = await getSessionUser();
+  // Newsroom staff manage newsletters rather than subscribe to them — send
+  // them straight to the dashboard (same roles the dashboard admits).
+  if (user?.role === "admin" || user?.role === "editor") redirect("/admin/newsletters");
   const [letterIds, formats, sendTime] = user
     ? await Promise.all([
         fetchSubscriberLetters(user.email),

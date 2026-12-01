@@ -187,9 +187,18 @@ export default function AccountMenu({
                   Editor&apos;s picks
                 </Link>
               )}
-              {canManageNewsletters && (
+              {canManageNewsletters ? (
                 <Link
                   href="/admin/newsletters"
+                  className="account-menu-item"
+                  role="menuitem"
+                  onClick={() => setOpen(false)}
+                >
+                  Newsletter admin
+                </Link>
+              ) : (
+                <Link
+                  href="/newsletters"
                   className="account-menu-item"
                   role="menuitem"
                   onClick={() => setOpen(false)}
@@ -265,14 +274,24 @@ export default function AccountMenu({
               </form>
             </>
           ) : (
-            <Link
-              href="/signin"
-              className="account-menu-item"
-              role="menuitem"
-              onClick={() => setOpen(false)}
-            >
-              Sign in
-            </Link>
+            <>
+              <Link
+                href="/newsletters"
+                className="account-menu-item"
+                role="menuitem"
+                onClick={() => setOpen(false)}
+              >
+                Newsletters
+              </Link>
+              <Link
+                href="/signin"
+                className="account-menu-item"
+                role="menuitem"
+                onClick={() => setOpen(false)}
+              >
+                Sign in
+              </Link>
+            </>
           )}
         </div>
       )}
