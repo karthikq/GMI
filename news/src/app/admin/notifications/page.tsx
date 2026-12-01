@@ -228,6 +228,7 @@ async function CampaignsTab({ sp }: { sp: Record<string, string | undefined> }) 
                 <td>
                   <strong>{c.name}</strong>
                   {c.testMode ? <small className="side-note"> test send</small> : null}
+                  {c.error ? <small className="nc-err" title={c.error}>{c.error}</small> : null}
                 </td>
                 <td>{c.type.replaceAll("_", " ")}</td>
                 <td>{c.channels.join(" + ")}</td>
