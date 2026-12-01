@@ -449,6 +449,11 @@ export async function connect(): Promise<void> {
     // different sections may now own a child with the same slug, so
     // uniqueness is enforced per parent instead.
     await sectionCollection.dropIndex("slug_1").catch(() => {});
+    // Sparse uniques treat an explicit null recipient key as a real value, so
+    // two null-keyed inbox rows collide (E11000). Replace them with typed
+    // partial indexes that only enforce uniqueness when the id exists.
+    await collections.userNotifications.dropIndex("userId_1_notificationId_1").catch(() => {});
+    await collections.userNotifications.dropIndex("anonId_1_notificationId_1").catch(() => {});
     await Promise.all([
       sectionCollection.createIndex({ parent: 1, slug: 1 }, { unique: true }),
       sectionCollection.createIndex({ parent: 1, order: 1 }),
@@ -506,11 +511,11 @@ export async function connect(): Promise<void> {
       // retried fan-out are impossible by construction.
       collections.userNotifications.createIndex(
         { userId: 1, notificationId: 1 },
-        { unique: true, sparse: true },
+        { unique: true, partialFilterExpression: { userId: { $type: "objectId" } } },
       ),
       collections.userNotifications.createIndex(
         { anonId: 1, notificationId: 1 },
-        { unique: true, sparse: true },
+        { unique: true, partialFilterExpression: { anonId: { $type: "string" } } },
       ),
       collections.userNotifications.createIndex({ userId: 1, createdAt: -1 }),
       collections.userNotifications.createIndex({ anonId: 1, createdAt: -1 }),

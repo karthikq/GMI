@@ -471,6 +471,8 @@ export async function executeCampaign(campaignId: ObjectId): Promise<{ ok: true;
       });
     }
     for (const anonId of anonIds) {
+      // A falsy id would insert anonId: null and collide on the unique index.
+      if (!anonId) continue;
       const key = prefKeyForAnon(anonId);
       const pref = prefs.get(key) ?? defaultPreferences(key);
       if (!categoryAllows(pref, campaign.type, "IN_APP")) continue;
@@ -509,6 +511,9 @@ export async function executeCampaign(campaignId: ObjectId): Promise<{ ok: true;
       };
       const logWrites = [];
       for (const sub of subs) {
+        // Orphaned rows with neither a linked user nor an install id can't be
+        // attributed — skip them rather than writing null-keyed logs.
+        if (!sub.userId && !sub.anonId) continue;
         const pref = prefOf(sub);
         if (pref) {
           if (!categoryAllows(pref, campaign.type, "WEB_PUSH")) continue;
