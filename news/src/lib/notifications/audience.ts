@@ -32,8 +32,10 @@ async function subsWhere(filter: Record<string, unknown>): Promise<{ userIds: Ob
   const userIds = new Set<string>();
   const anonIds = new Set<string>();
   for (const doc of docs) {
-    if (doc.userId) userIds.add(String(doc.userId));
-    else anonIds.add(doc.anonId);
+    // A malformed userId (legacy string, "undefined", etc.) must not abort the
+    // whole audience — fall back to the device's anonymous id instead.
+    if (doc.userId && ObjectId.isValid(String(doc.userId))) userIds.add(String(doc.userId));
+    else if (doc.anonId) anonIds.add(doc.anonId);
   }
   return {
     userIds: [...userIds].map((id) => new ObjectId(id)),

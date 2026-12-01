@@ -18,6 +18,7 @@ import {
   prefKeyForUser,
   quietHoursDelayMs,
 } from "./preferences";
+import { getNotifySettings } from "./settings";
 import { sendPushBatch, type PushSendItem } from "./push";
 import {
   AUDIENCE_KINDS,
@@ -439,7 +440,12 @@ export async function executeCampaign(campaignId: ObjectId): Promise<{ ok: true;
     if (!notification) throw new Error("Couldn't create the notification.");
 
     const { userIds, anonIds } = campaign.testMode
-      ? { userIds: [new ObjectId(campaign.createdBy.id)].filter((id) => ObjectId.isValid(String(id))), anonIds: [] }
+      ? {
+          userIds: campaign.createdBy?.id && ObjectId.isValid(campaign.createdBy.id)
+            ? [new ObjectId(campaign.createdBy.id)]
+            : [],
+          anonIds: [],
+        }
       : await resolveAudience(campaign.audience);
 
     // ── In-app inbox ──────────────────────────────────────────────────
@@ -493,9 +499,13 @@ export async function executeCampaign(campaignId: ObjectId): Promise<{ ok: true;
         })
         .toArray();
       const usage = await pushUsageLast24h(userIds, anonIds);
+      const { pushDailyLimit: defaultPushCap } = await getNotifySettings();
       const prefOf = (sub: (typeof subs)[number]) => {
         const key = sub.userId ? prefKeyForUser(sub.userId) : prefKeyForAnon(sub.anonId);
-        return prefs.get(key) ?? defaultPreferences(key);
+        const saved = prefs.get(key);
+        // Readers with a saved pref doc keep their own cap; everyone else
+        // gets the admin-configured default from the centre settings.
+        return saved ?? { ...defaultPreferences(key), pushDailyLimit: defaultPushCap };
       };
       const logWrites = [];
       for (const sub of subs) {
