@@ -21,7 +21,7 @@ export async function GET(request: Request) {
           dek: a?.dek ?? "",
           image: typeof a?.image === "string" ? a.image : "",
           desk: a?.section ?? "",
-          url: `/${h.slug}`,
+          url: `/article/${h.slug}`,
         };
       }),
     });
