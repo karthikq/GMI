@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import ArticleCard, { ArticleImage, Meta } from "@/components/ArticleCard";
+import EditorsPicks from "@/components/EditorsPicks";
 import ScrollReveal from "@/components/ScrollReveal";
 import { Offline, PageSkeleton } from "@/components/States";
 import ArchiveSection from "@/components/ArchiveSection";
-import { getArticles, getHome, type Article } from "@/lib/api";
+import { getArticles, getEditorsPicks, getHome, type Article } from "@/lib/api";
 import { marketSlug } from "@/lib/markets";
 
 const initials = (name: string) =>
@@ -29,7 +30,11 @@ function Columnist({ article }: { article: Article }) {
 }
 
 async function HomeContent() {
-  const [home, archive] = await Promise.all([getHome(), getArticles({ newerThanDays: 7, limit: 4 })]);
+  const [home, archive, picks] = await Promise.all([
+    getHome(),
+    getArticles({ newerThanDays: 7, limit: 4 }),
+    getEditorsPicks(),
+  ]);
   if (!home) return <Offline />;
   const { lead, briefs, top, across, desks, mostRead, markets, opinion, pictures } = home;
   const [topFeature, ...topRest] = top;
@@ -77,6 +82,8 @@ async function HomeContent() {
           ))}
         </aside>
       </section>
+
+      {picks?.enabled && <EditorsPicks articles={picks.articles} />}
 
       {across.length > 0 && (
         <section className="band across-band">

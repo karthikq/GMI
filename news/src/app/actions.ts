@@ -27,6 +27,7 @@ import { sanitizeLayoutInput } from "@/lib/layouts";
 import {
   deleteArticle,
   deleteCategory,
+  fetchPicksArticles,
   fetchSectionBundle,
   fetchSectionTree,
   insertArticle,
@@ -34,6 +35,7 @@ import {
   insertSubscriber,
   moveCategory,
   resetLayoutConfig,
+  saveEditorsPicksConfig,
   saveLayoutConfig,
   searchArticles as searchArticleDocs,
   setNewsletterSubscription,
@@ -943,6 +945,55 @@ export async function previewSectionLayout(input: {
       });
     }
     return await fetchSectionBundle({ sectionSlug, subsectionSlug, page: 1 });
+  } catch {
+    return { error: "Couldn't load the preview." };
+  }
+}
+
+// ── Editor's picks management ──────────────────────────────────────────────
+// Admins and editors maintain the hand-picked homepage strip. Only slugs and
+// their order are stored — stories resolve live at render time.
+
+const PICK_SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
+
+const cleanPickSlugs = (input: unknown): string[] =>
+  [
+    ...new Set(
+      (Array.isArray(input) ? input : [])
+        .map((slug) => String(slug).trim().toLowerCase())
+        .filter((slug) => PICK_SLUG.test(slug)),
+    ),
+  ].slice(0, 12);
+
+export async function saveEditorsPicks(input: {
+  enabled: boolean;
+  slugs: unknown;
+}): Promise<{ ok: true } | { error: string }> {
+  const user = await getSessionUser();
+  if (!layoutRole(user?.role)) {
+    return { error: "Only admins and editors can manage editor's picks." };
+  }
+  try {
+    await saveEditorsPicksConfig({ enabled: Boolean(input.enabled), slugs: cleanPickSlugs(input.slugs) });
+    revalidatePath("/");
+    revalidatePath("/editors-picks", "page");
+    return { ok: true };
+  } catch {
+    return { error: "Couldn't save editor's picks. Try again." };
+  }
+}
+
+// Resolves a draft slug list through the same published-only pipeline the
+// homepage uses — scheduled or missing stories drop out of the preview too.
+export async function previewEditorsPicks(
+  slugs: unknown,
+): Promise<{ error: string } | Awaited<ReturnType<typeof fetchPicksArticles>>> {
+  const user = await getSessionUser();
+  if (!layoutRole(user?.role)) {
+    return { error: "Only admins and editors can manage editor's picks." };
+  }
+  try {
+    return await fetchPicksArticles(cleanPickSlugs(slugs));
   } catch {
     return { error: "Couldn't load the preview." };
   }

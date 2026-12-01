@@ -1,0 +1,50 @@
+import Link from "next/link";
+import type { Article } from "@/lib/api";
+
+// The hand-picked homepage strip — renders server-side from the stored slug
+// list. Shows the first three picks; /editors-picks lists the full program.
+export default function EditorsPicks({ articles }: { articles: Article[] }) {
+  const picks = articles.slice(0, 3);
+  if (!picks.length) return null;
+
+  return (
+    <section className="editors-picks" aria-labelledby="editors-picks-heading">
+      <div className="ep-head">
+        <div className="ep-titles">
+          <h2 id="editors-picks-heading">Editor&apos;s Picks</h2>
+          <p className="ep-sub">Handpicked stories from our editorial team.</p>
+        </div>
+        <Link href="/editors-picks" className="more">
+          View all →
+        </Link>
+      </div>
+      <div className="ep-grid">
+        {picks.map((article) => (
+          <article key={article.slug} className="ep-card">
+            <Link
+              href={`/article/${article.slug}`}
+              className="card-image"
+              tabIndex={-1}
+              aria-hidden="true"
+            >
+              {/* Remote hosted photos; next/image gains nothing here. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={article.image} alt="" loading="lazy" />
+            </Link>
+            <Link href={`/${article.section}`} className="ep-desk">
+              {article.subsectionName ?? article.sectionName}
+            </Link>
+            <h3>
+              <Link href={`/article/${article.slug}`}>{article.title}</Link>
+            </h3>
+            <p className="ep-dek">{article.dek}</p>
+            <p className="ep-meta">
+              <span>By {article.author}</span>
+              <span>{article.readMinutes} min read</span>
+            </p>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}

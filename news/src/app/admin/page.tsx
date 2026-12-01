@@ -114,6 +114,9 @@ async function AdminContent({
           &ldquo;Email off&rdquo; means BREVO_API_KEY isn&apos;t configured.{" "}
           <Link href="/admin/categories" className="more">
             Manage categories →
+          </Link>{" "}
+          <Link href="/admin/editors-picks" className="more">
+            Editor&apos;s picks →
           </Link>
         </p>
       </header>

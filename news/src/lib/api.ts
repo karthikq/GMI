@@ -7,6 +7,7 @@ import {
   fetchCategoryArticles,
   fetchCategoryPath,
   fetchEditableArticle,
+  fetchEditorsPicks,
   fetchEdition,
   fetchHome,
   fetchMarketDetail,
@@ -202,6 +203,7 @@ export const getSectionBundle = (params: {
   subsectionSlug?: string;
   page?: number;
 }) => get(() => fetchSectionBundle(params));
+export const getEditorsPicks = () => get(fetchEditorsPicks);
 export const getSavedSlugs = (userId: string, slugs: string[]) =>
   get(() => fetchSavedSlugs(userId, slugs));
 

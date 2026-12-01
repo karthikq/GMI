@@ -5,6 +5,7 @@ import type { NotifyOnPublish } from "./notifications/types";
 import { ADULT_WORDS_MESSAGE, hasAdultWords } from "./censor";
 import { isHostedImage, uploadImage } from "./cloudinary";
 import { collections, connect, type CategoryDoc } from "./db";
+import { EDITORS_PICKS_LIMIT, type EditorsPicksConfig } from "./editorsPicks";
 import { COMMODITIES, MARKET_RANGES, MARKET_SYMBOLS, marketSlug, type MarketRange } from "./markets";
 import {
   defaultSectionConfig,
@@ -938,6 +939,74 @@ export async function fetchArticlesBySlugs(slugs: string[]): Promise<Article[]> 
     .map((slug) => bySlug.get(slug))
     .filter((a): a is StoredArticle => Boolean(a))
     .map((a) => present(a, maps));
+}
+
+// ── Editor's picks ─────────────────────────────────────────────────────────
+// Homepage feature: up to 12 hand-picked story slugs in the settings
+// collection (_id "editorsPicks", same shape as the notification settings).
+// Only slugs are stored — stories resolve live, so edits, scheduling and
+// deletes are reflected automatically and nothing is duplicated.
+
+export type { EditorsPicksConfig } from "./editorsPicks";
+
+export async function fetchEditorsPicksConfig(): Promise<EditorsPicksConfig> {
+  await connect();
+  const doc = await collections.settings.findOne({ _id: "editorsPicks" });
+  try {
+    const parsed = JSON.parse(doc?.value ?? "") as Partial<EditorsPicksConfig>;
+    return {
+      enabled: parsed.enabled !== false,
+      slugs: (Array.isArray(parsed.slugs) ? parsed.slugs : [])
+        .map((slug) => String(slug).trim().toLowerCase())
+        .filter(Boolean)
+        .slice(0, EDITORS_PICKS_LIMIT),
+    };
+  } catch {
+    return { enabled: false, slugs: [] };
+  }
+}
+
+export async function saveEditorsPicksConfig(input: {
+  enabled: boolean;
+  slugs: string[];
+}): Promise<EditorsPicksConfig> {
+  await connect();
+  const clean: EditorsPicksConfig = {
+    enabled: Boolean(input.enabled),
+    slugs: input.slugs
+      .map((slug) => String(slug).trim().toLowerCase())
+      .filter(Boolean)
+      .slice(0, EDITORS_PICKS_LIMIT),
+  };
+  await collections.settings.updateOne(
+    { _id: "editorsPicks" },
+    { $set: { value: JSON.stringify(clean) } },
+    { upsert: true },
+  );
+  return clean;
+}
+
+// Resolves a slug list to published stories in display order. Anything
+// deleted, scheduled or otherwise unpublished drops out silently.
+export async function fetchPicksArticles(slugs: string[]): Promise<Article[]> {
+  await io();
+  if (!slugs.length) return [];
+  await connect();
+  const [maps, docs] = await Promise.all([
+    categoryMaps(),
+    collections.articles.find({ ...PUBLISHED(), slug: { $in: slugs } }, LIST).toArray(),
+  ]);
+  const bySlug = new Map((docs as unknown as StoredArticle[]).map((a) => [a.slug, a]));
+  return slugs
+    .map((slug) => bySlug.get(slug))
+    .filter((a): a is StoredArticle => Boolean(a))
+    .map((a) => present(a, maps));
+}
+
+export async function fetchEditorsPicks(): Promise<{ enabled: boolean; articles: Article[] }> {
+  const config = await fetchEditorsPicksConfig();
+  if (!config.slugs.length) return { enabled: config.enabled, articles: [] };
+  return { enabled: config.enabled, articles: await fetchPicksArticles(config.slugs) };
 }
 
 export async function fetchArticle(
