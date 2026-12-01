@@ -125,6 +125,17 @@ export type SubscribeResult =
   | { ok: true; endpoint: string }
   | { error: string; code?: "denied" | "unsupported" | "ios-install" };
 
+// True when the browser subscription was created under a different VAPID key
+// (e.g. after a key rotation) — sends to it always fail with a 403, so it
+// must be re-created rather than reused.
+function keyMismatch(sub: PushSubscription, publicKey: string): boolean {
+  const current = sub.options?.applicationServerKey;
+  if (!current) return false; // older browsers can't compare — rely on the server flag
+  const a = new Uint8Array(current as ArrayBuffer);
+  const b = urlB64ToUint8Array(publicKey);
+  return a.length !== b.length || !a.every((byte, index) => byte === b[index]);
+}
+
 // Subscribe this browser for push. Only call this from a real user gesture —
 // browsers reject programmatic permission prompts.
 export async function subscribe(): Promise<SubscribeResult> {
@@ -143,6 +154,12 @@ export async function subscribe(): Promise<SubscribeResult> {
   const { publicKey } = (await keyRes.json()) as { publicKey: string };
 
   let sub: PushSubscription | null = await registration.pushManager.getSubscription();
+  if (sub && keyMismatch(sub, publicKey)) {
+    // Bound to a rotated VAPID key — the push service will reject every send
+    // to it, so drop it and create a fresh one under the current key.
+    await sub.unsubscribe().catch(() => {});
+    sub = null;
+  }
   if (!sub) {
     try {
       sub = await registration.pushManager.subscribe({
@@ -213,17 +230,27 @@ export async function unclaimSubscription(): Promise<void> {
 }
 
 // Reconciliation pass for page load: re-register the subscription if the
-// browser still holds one but the server lost it (endpoint rotated etc.).
+// browser still holds one but the server lost it (endpoint rotated, or the
+// VAPID key rotated under it — flagged via needsResubscribe).
 export async function reconcileSubscription(): Promise<void> {
   if (detectSupport() !== "supported") return;
   const registration = await registerServiceWorker();
-  const sub = await registration?.pushManager.getSubscription();
+  let sub = await registration?.pushManager.getSubscription();
   if (!sub) return;
   const params = new URLSearchParams({ endpoint: sub.endpoint, installId: installId() });
   const res = await fetch(`/api/push/status?${params}`).catch(() => null);
   if (res?.ok) {
-    const status = (await res.json()) as { subscribed: boolean };
-    if (status.subscribed) return; // all good
+    const status = (await res.json()) as { subscribed: boolean; needsResubscribe?: boolean };
+    if (status.subscribed && !status.needsResubscribe) return; // all good
+    if (status.needsResubscribe) {
+      // The stored binding is dead — unsubscribe at the browser too, not just
+      // the server, so subscribe() creates a fresh one under the current key.
+      await sub.unsubscribe().catch(() => {});
+      const result = await subscribe();
+      if ("ok" in result) return;
+      sub = (await registration?.pushManager.getSubscription()) ?? null;
+      if (!sub) return;
+    }
   }
   // Server has lost/deactivated the row — re-register it.
   const json = sub.toJSON();

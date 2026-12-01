@@ -56,7 +56,7 @@ export async function POST(request: Request) {
         ua: str(request.headers.get("user-agent"), 300),
         ...(resolvedUserId ? { userId: resolvedUserId } : unlink ? { userId: null } : {}),
       },
-      $unset: { deactivatedAt: "" },
+      $unset: { deactivatedAt: "", resubscribeRequired: "" },
       $setOnInsert: {
         createdAt: now,
         ...(resolvedUserId ? {} : { userId: null }),

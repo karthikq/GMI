@@ -108,10 +108,23 @@ async function sendDirectBatch(items: PushSendItem[]): Promise<SendResult[]> {
     } catch (err: unknown) {
       const error = err as { statusCode?: number; headers?: Record<string, string>; body?: string; message?: string };
       const status = error.statusCode ?? 0;
-      if (status === 404 || status === 410) {
+      if (
+        status === 404 ||
+        status === 410 ||
+        // VAPID key rotated after the subscription was created — the push
+        // service binds each endpoint to the key that made it, so this 403
+        // is permanent. Flag it so the client re-subscribes on next load.
+        (status === 403 && /vapid|credentials/i.test(String(error.body ?? error.message ?? "")))
+      ) {
         await collections.pushSubscriptions.updateOne(
           { _id: sub._id },
-          { $set: { status: "expired", deactivatedAt: new Date() } },
+          {
+            $set: {
+              status: "expired",
+              resubscribeRequired: true,
+              deactivatedAt: new Date(),
+            },
+          },
         );
         results.push({ logId, outcome: "gone", status });
       } else if (status === 429) {

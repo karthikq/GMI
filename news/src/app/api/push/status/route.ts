@@ -17,6 +17,9 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     subscribed: doc?.status === "active",
+    // Set when a send proved the browser's subscription is bound to a stale
+    // VAPID key — the client must drop it and subscribe afresh.
+    needsResubscribe: Boolean(doc?.resubscribeRequired),
     userLinked: Boolean(doc?.userId),
     createdAt: doc?.createdAt ?? null,
     lastSeenAt: doc?.lastSeenAt ?? null,
