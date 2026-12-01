@@ -7843,6 +7843,7 @@ div[data-youtube-video][data-align="right"] {
 .nl-compact-blurb {
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   margin: 6px 0 0;
@@ -8385,6 +8386,7 @@ div[data-youtube-video][data-align="right"] {
   line-height: 1.3;
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -8394,6 +8396,7 @@ div[data-youtube-video][data-align="right"] {
   font-size: 12px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -8699,6 +8702,7 @@ div[data-youtube-video][data-align="right"] {
   margin: 0;
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -8709,6 +8713,7 @@ div[data-youtube-video][data-align="right"] {
   margin: 0;
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -8728,6 +8733,7 @@ div[data-youtube-video][data-align="right"] {
   line-height: 1.5;
   display: -webkit-box;
   -webkit-line-clamp: 1;
+  line-clamp: 1;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
