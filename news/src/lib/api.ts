@@ -70,6 +70,9 @@ export type Article = {
   // Editorial flags surfaced to layout blocks.
   featured?: boolean;
   premium?: boolean;
+  // Mid-story pull quote: a string is the author's line, false hides it, and
+  // absent falls back to an automatic pick from the story.
+  pullQuote?: string | false;
   photoCount?: number;
 };
 
@@ -107,6 +110,8 @@ export type EditableArticle = {
   related: { slug: string; title: string; sectionName: string }[];
   seo: { title?: string; description?: string };
   breaking: boolean;
+  premium: boolean;
+  pullQuote?: string | false;
   image: string | null;
   notify?: import("./notifications/types").NotifyOnPublish;
 };

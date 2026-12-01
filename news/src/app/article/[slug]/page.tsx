@@ -50,11 +50,17 @@ async function ArticleContent({ params, searchParams }: Props) {
   const isOwner = Boolean(user && ownerId && ownerId === user.id);
   const saved = user ? await isBookmarked(new ObjectId(user.id), slug) : false;
   const body = article.body ?? [];
-  // Longer stories get a pull quote: the opening sentence of the closing paragraph, shown mid-story.
+  // Longer stories get a pull quote shown mid-story: the author's own line
+  // when set, nothing when they turned it off, otherwise the opening
+  // sentence of the closing paragraph.
   const quote =
-    body.length >= 4
-      ? body[body.length - 1].replace(/<[^>]*>/g, " ").match(/^.+?[.!?](?=\s|$)/)?.[0]
-      : undefined;
+    article.pullQuote === false
+      ? undefined
+      : typeof article.pullQuote === "string" && article.pullQuote.trim()
+        ? article.pullQuote.trim()
+        : body.length >= 4
+          ? body[body.length - 1].replace(/<[^>]*>/g, " ").match(/^.+?[.!?](?=\s|$)/)?.[0]
+          : undefined;
   const sectionHref = `/${article.section}`;
 
   return (

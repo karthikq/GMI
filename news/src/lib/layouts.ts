@@ -272,10 +272,25 @@ export function sanitizeLayoutInput(
   if (!input || typeof input !== "object") return { error: "Nothing to save." };
   const raw = input as { blocks?: unknown; collections?: unknown };
   const list = Array.isArray(raw.blocks) ? raw.blocks : [];
-  const blocks = list
-    .map((item) => sanitizeBlock(item, validSubSlugs))
-    .filter((block): block is LayoutBlock => Boolean(block))
-    .sort((a, b) => a.displayOrder - b.displayOrder);
+  const blocks: LayoutBlock[] = [];
+  // A rejected block used to vanish silently — the editor would keep showing
+  // it in the draft while the saved page never rendered it. Report the first
+  // rejection so the admin knows what to fix instead of losing the block.
+  let problem: string | null = null;
+  list.forEach((item, index) => {
+    const block = sanitizeBlock(item, validSubSlugs);
+    if (block) {
+      blocks.push(block);
+    } else if (!problem) {
+      const source = (item as Record<string, unknown> | null)?.source;
+      problem =
+        source === "subsection"
+          ? `Block ${index + 1} needs a subsection — pick one or change its source.`
+          : `Block ${index + 1} has an unknown layout or source.`;
+    }
+  });
+  if (problem) return { error: problem };
+  blocks.sort((a, b) => a.displayOrder - b.displayOrder);
   if (!blocks.length) return { error: "Add at least one content block." };
 
   const rawCollections = (raw.collections ?? {}) as Record<string, unknown>;

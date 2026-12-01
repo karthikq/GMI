@@ -256,6 +256,15 @@ export default function LayoutManager({
       else setPreview(result);
     });
 
+  // Draft blocks that resolved to zero stories in the latest preview run —
+  // they stay hidden on the live page too, so name them for the admin.
+  const previewShown = new Set(preview?.blocks.map(({ block }) => block.id) ?? []);
+  const emptyPreviewBlocks = preview
+    ? draft.blocks.filter(
+        (block) => block.enabled && block.source !== "all" && !previewShown.has(block.id),
+      )
+    : [];
+
   const layoutPicker = (value: LayoutType, onPick: (layout: LayoutType) => void) => (
     <div className="lm-layouts" role="radiogroup" aria-label="Layout">
       {LAYOUT_TYPES.map((type) => (
@@ -375,7 +384,15 @@ export default function LayoutManager({
             </div>
 
             <div className="lm-block-body">
-              {layoutPicker(block.layout, (layout) => setBlock(index, { layout }))}
+              {layoutPicker(block.layout, (layout) =>
+                // Raise the count to the arrangement's ideal — a short count
+                // would degrade to the fallback table at render time and the
+                // picked layout would never show.
+                setBlock(index, {
+                  layout,
+                  articleCount: Math.max(block.articleCount, LAYOUTS[layout].ideal),
+                }),
+              )}
               <div className="lm-fields">
                 <label className="cms-field small">
                   <span>Source</span>
@@ -499,7 +516,15 @@ export default function LayoutManager({
           </div>
           {draft.collections.enabled && (
             <div className="lm-block-body">
-              {layoutPicker(draft.collections.layout, (layout) => setCollections({ layout }))}
+              {layoutPicker(draft.collections.layout, (layout) =>
+                setCollections({
+                  layout,
+                  articleCount: Math.max(
+                    draft.collections.articleCount,
+                    LAYOUTS[layout].ideal,
+                  ),
+                }),
+              )}
               <div className="lm-fields">
                 <label className="cms-field small">
                   <span>Max collections</span>
@@ -556,30 +581,39 @@ export default function LayoutManager({
           </div>
         </div>
         {preview ? (
-          <div
-            className={`lm-preview lm-${viewport}`}
-            style={{ maxWidth: viewport === "mobile" ? 400 : viewport === "tablet" ? 780 : "none" }}
-          >
-            {preview.blocks.map(({ block, articles, viewAll }) => (
-              <SectionBlock
-                key={block.id}
-                title={block.title}
-                viewAll={viewAll}
-                layout={block.layout}
-                articles={articles}
-              />
-            ))}
-            {preview.feed && (
-              <SectionBlock
-                title={preview.feed.block.title}
-                layout={preview.feed.block.layout}
-                articles={preview.feed.articles}
-              />
+          <>
+            <div
+              className={`lm-preview lm-${viewport}`}
+              style={{ maxWidth: viewport === "mobile" ? 400 : viewport === "tablet" ? 780 : "none" }}
+            >
+              {preview.blocks.map(({ block, articles, viewAll }) => (
+                <SectionBlock
+                  key={block.id}
+                  title={block.title}
+                  viewAll={viewAll}
+                  layout={block.layout}
+                  articles={articles}
+                />
+              ))}
+              {preview.feed && (
+                <SectionBlock
+                  title={preview.feed.block.title}
+                  layout={preview.feed.block.layout}
+                  articles={preview.feed.articles}
+                />
+              )}
+              {!preview.blocks.length && !preview.feed?.articles.length && (
+                <p className="side-note">No published stories to preview yet.</p>
+              )}
+            </div>
+            {emptyPreviewBlocks.length > 0 && (
+              <p className="side-note">
+                {emptyPreviewBlocks.length === 1 ? "1 block has" : `${emptyPreviewBlocks.length} blocks have`}{" "}
+                no stories ({emptyPreviewBlocks.map((block) => block.title).join(", ")}) — it stays
+                hidden on the live page until its source has stories or earlier blocks leave some.
+              </p>
             )}
-            {!preview.blocks.length && !preview.feed?.articles.length && (
-              <p className="side-note">No published stories to preview yet.</p>
-            )}
-          </div>
+          </>
         ) : (
           <p className="side-note">
             Press “Preview” to render this draft with live articles.

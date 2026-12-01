@@ -66,15 +66,17 @@ export function isHostedImage(url: string, folder: string) {
   ) && url.includes(`/${folder}/`);
 }
 
-// Accepts a data URL and returns the hosted https URL, or null when the
+// Accepts a data URL or a remote https image URL — Cloudinary fetches remote
+// sources itself — and returns the hosted https URL, or null when the
 // service is not configured / the upload fails.
 export async function uploadImage(
-  dataUrl: string,
+  source: string,
   folder = "gmi",
 ): Promise<string | null> {
-  if (!/^data:image\//.test(dataUrl) || !ensureConfigured()) return null;
+  const usable = /^data:image\//.test(source) || /^https:\/\//i.test(source);
+  if (!usable || !ensureConfigured()) return null;
   try {
-    const result = await cloudinary.uploader.upload(dataUrl, { folder });
+    const result = await cloudinary.uploader.upload(source, { folder });
     return result.secure_url;
   } catch (error) {
     console.error("[news] cloudinary upload failed:", error);

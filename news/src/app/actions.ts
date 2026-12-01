@@ -230,6 +230,10 @@ export async function setGlobalSendTime(
   }
 }
 
+// Mandate statuses where Cashfree has stopped billing for good — anything
+// else means the mandate can still debit, so the plan must stay paid.
+const TERMINAL_MANDATE = new Set(["CANCELLED", "COMPLETED", "EXPIRED"]);
+
 // Saves the reader's chosen plan; signed-out readers go to sign in first.
 // Paid plans must go through Cashfree so nobody can grant themselves a paid
 // plan by posting this action directly.
@@ -241,6 +245,16 @@ export async function choosePlan(formData: FormData): Promise<void> {
   }
   const user = await getSessionUser();
   if (!user) redirect("/signin");
+  // A live mandate keeps billing at Cashfree — flipping the site plan alone
+  // doesn't cancel it, and the next reconcile would just flip it back.
+  const sub = user.subscription;
+  if (
+    PLANS.some((p) => p.id === user.plan && p.amount > 0) &&
+    sub?.id &&
+    !TERMINAL_MANDATE.has(sub.status ?? "")
+  ) {
+    redirect("/subscribe");
+  }
   await connect();
   const update: Record<string, unknown> = { plan, planSince: new Date() };
   // A paid plan makes a reader a subscriber; editorial roles are untouched.
@@ -862,7 +876,11 @@ export async function saveSectionLayout(input: {
   if ("error" in clean) return clean;
   try {
     const result = await saveLayoutConfig(sectionSlug, subsectionSlug, clean);
-    if ("ok" in result) revalidatePath(`/${sectionSlug}`, "page");
+    if ("ok" in result) {
+      revalidatePath(`/${sectionSlug}`, "page");
+      // A subsection override lives at /section/sub — revalidate it too.
+      if (subsectionSlug) revalidatePath(`/${sectionSlug}/${subsectionSlug}`, "page");
+    }
     return result;
   } catch {
     return { error: "Couldn't save the layout. Try again." };
@@ -883,7 +901,10 @@ export async function resetSectionLayout(input: {
   if ("error" in scope) return scope;
   try {
     const result = await resetLayoutConfig(sectionSlug, subsectionSlug);
-    if ("ok" in result) revalidatePath(`/${sectionSlug}`, "page");
+    if ("ok" in result) {
+      revalidatePath(`/${sectionSlug}`, "page");
+      if (subsectionSlug) revalidatePath(`/${sectionSlug}/${subsectionSlug}`, "page");
+    }
     return result;
   } catch {
     return { error: "Couldn't reset the layout. Try again." };

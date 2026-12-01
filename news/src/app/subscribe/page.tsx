@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { choosePlan } from "@/app/actions";
+import ClearStatusParam from "@/components/ClearStatusParam";
 import Confetti from "@/components/Confetti";
 import PlanCheckoutButton from "@/components/PlanCheckoutButton";
 import { PageSkeleton } from "@/components/States";
@@ -48,9 +49,13 @@ async function Plans({ searchParams }: { searchParams: Promise<{ status?: string
   }
 
   const notice = status ? STATUS_MESSAGES[status] : undefined;
+  // A paid plan has a live Cashfree mandate behind it — "Start free" can't
+  // downgrade that, so the button is disabled until the mandate ends.
+  const onPaidPlan = PLANS.some((p) => p.id === user?.plan && p.amount > 0);
   return (
     <>
       {status === "success" && <Confetti />}
+      {notice && <ClearStatusParam />}
       <header className="page-head">
         <p className="kicker">Membership</p>
         <h1>Recommended subscription plans</h1>
@@ -91,7 +96,7 @@ async function Plans({ searchParams }: { searchParams: Promise<{ status?: string
               ) : (
                 <form action={choosePlan} className="plan-cta">
                   <input type="hidden" name="plan" value={plan.id} />
-                  <button type="submit" className="button" disabled={current}>
+                  <button type="submit" className="button" disabled={current || onPaidPlan}>
                     {current ? "Current plan" : plan.cta}
                   </button>
                 </form>

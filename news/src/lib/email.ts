@@ -5,7 +5,7 @@ import { createElement } from "react";
 import EditionEmail from "@/components/email/formats";
 import { RESPONSIVE_CSS } from "@/components/email/shared";
 import { selectEditionArticles } from "./articleSelection";
-import { collections } from "./db";
+import { collections, connect } from "./db";
 import { buildEditionContent, editionPlainText, type EditionContent } from "./editionContent";
 import { articlesBySlugs } from "./issue";
 import { seedTemplates, type LetterTemplate } from "./letterTemplates";
@@ -149,6 +149,7 @@ export type SendStatus = "sent" | "skipped" | "failed";
 // Kept local to avoid a deliveryEngine ↔ email import cycle.
 async function templateForLetter(letterId: string): Promise<LetterTemplate | undefined> {
   try {
+    await connect();
     const doc = await collections.letterTemplates.findOne({ id: letterId });
     if (doc) return doc as unknown as LetterTemplate;
   } catch {}

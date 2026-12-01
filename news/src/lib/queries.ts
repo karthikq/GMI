@@ -49,6 +49,9 @@ type StoredArticle = {
   featured?: boolean;
   premium?: boolean;
   exclusive?: boolean;
+  // Mid-story pull quote: a string is the author's own line, false turns it
+  // off, and absent keeps the automatic pick from the closing paragraph.
+  pullQuote?: string | false;
   photoCount?: number;
   notifyOnPublish?: NotifyOnPublish;
 };
@@ -317,6 +320,7 @@ function present(
             : {}),
           seo: article.seo,
           sources: article.sources,
+          ...(article.pullQuote !== undefined ? { pullQuote: article.pullQuote } : {}),
           ...details(article, sectionName),
         }
       : {}),
@@ -1039,6 +1043,10 @@ export type ArticleInput = {
   related?: string[];
   seo?: { title?: string; description?: string };
   breaking?: boolean;
+  premium?: boolean;
+  // undefined leaves the stored value; null restores the automatic pick;
+  // false hides the pull quote; a string shows that line.
+  pullQuote?: string | false | null;
   publishAt?: string | null;
   image?: { data: string } | null;
   notify?: NotifyOnPublish;
@@ -1060,12 +1068,31 @@ type ArticleFields = {
   related: string[];
   seo: { title?: string; description?: string };
   breaking: boolean;
+  premium: boolean;
+  pullQuote?: string | false | null;
   readMinutes: number;
   publishedAt?: Date;
   notifyOnPublish?: NotifyOnPublish;
   // undefined keeps the stored image, null removes it, a string is the hosted URL.
   image?: string | null;
 };
+
+// Probes a pasted image link — used only when Cloudinary can't take it. The
+// body is cancelled right after the headers so no image data is downloaded.
+async function checkRemoteImage(url: string): Promise<"ok" | "not-image" | "unreachable"> {
+  try {
+    const res = await fetch(url, {
+      redirect: "follow",
+      signal: AbortSignal.timeout(10_000),
+    });
+    const type = res.headers.get("content-type") ?? "";
+    await res.body?.cancel().catch(() => {});
+    if (!res.ok) return "unreachable";
+    return type.startsWith("image/") ? "ok" : "not-image";
+  } catch {
+    return "unreachable";
+  }
+}
 
 // Validates and normalizes a story submission shared by create and edit.
 async function prepareArticle(input: ArticleInput): Promise<{ error: string } | { fields: ArticleFields }> {
@@ -1127,6 +1154,14 @@ async function prepareArticle(input: ArticleInput): Promise<{ error: string } | 
     ...(input.seo?.title?.trim() ? { title: input.seo.title.trim() } : {}),
     ...(input.seo?.description?.trim() ? { description: input.seo.description.trim() } : {}),
   };
+  // Pull quote: false hides it, null restores the automatic pick, a non-empty
+  // string becomes the shown line, undefined leaves the stored value alone.
+  const pullQuote =
+    input.pullQuote === undefined
+      ? undefined
+      : input.pullQuote === false || input.pullQuote === null
+        ? input.pullQuote
+        : String(input.pullQuote).trim().slice(0, 200) || null;
   if (hasAdultWords([title, dek, lead, ...body, ...tags, seo.title ?? "", seo.description ?? ""].join(" "))) {
     return { error: ADULT_WORDS_MESSAGE };
   }
@@ -1144,6 +1179,25 @@ async function prepareArticle(input: ArticleInput): Promise<{ error: string } | 
     const uploaded = await uploadImage(input.image.data, "gmi/articles");
     if (!uploaded) return { error: "The featured image couldn't be uploaded. Try again." };
     image = uploaded;
+  } else if (input.image?.data && /^https:\/\//i.test(input.image.data)) {
+    // A pasted link is fetched into Cloudinary so the story doesn't hotlink;
+    // when hosting can't take it the link itself is stored — after checking
+    // it actually serves an image.
+    const uploaded = await uploadImage(input.image.data, "gmi/articles");
+    if (uploaded) {
+      image = uploaded;
+    } else {
+      const check = await checkRemoteImage(input.image.data);
+      if (check === "ok") {
+        image = input.image.data;
+      } else if (check === "not-image") {
+        return { error: "That link doesn't point to an image — paste its direct URL." };
+      } else {
+        return { error: "That image URL couldn't be fetched — check the link and try again." };
+      }
+    }
+  } else if (input.image?.data) {
+    return { error: "Use an https image URL or upload an image file." };
   }
 
   const publishDate = input.publishAt ? new Date(input.publishAt) : null;
@@ -1165,6 +1219,8 @@ async function prepareArticle(input: ArticleInput): Promise<{ error: string } | 
       related,
       seo,
       breaking: Boolean(input.breaking),
+      premium: Boolean(input.premium),
+      pullQuote,
       readMinutes: Math.max(1, Math.round(words / 60)),
       publishedAt,
       ...(input.notify?.enabled
@@ -1192,7 +1248,7 @@ export async function insertArticle(
   await connect();
   const prepared = await prepareArticle(input);
   if ("error" in prepared) return prepared;
-  const { image, ...fields } = prepared.fields;
+  const { image, pullQuote, ...fields } = prepared.fields;
   const publishedAt = fields.publishedAt ?? new Date();
 
   // Headlines often repeat, so the slug gets a numeric suffix until it is free.
@@ -1209,6 +1265,7 @@ export async function insertArticle(
     publishedAt,
     reads: 0,
     ...(image ? { image } : {}),
+    ...(pullQuote === false || typeof pullQuote === "string" ? { pullQuote } : {}),
   });
   return { slug, scheduled: publishedAt.getTime() > Date.now() };
 }
@@ -1225,9 +1282,11 @@ export async function updateArticle(
   if (existing?.authorId !== userId) return { error: "You can only edit your own stories." };
   const prepared = await prepareArticle(input);
   if ("error" in prepared) return prepared;
-  const { image, publishedAt, notifyOnPublish, ...fields } = prepared.fields;
+  const { image, publishedAt, notifyOnPublish, pullQuote, ...fields } = prepared.fields;
   const unset: Record<string, string> = {};
   if (image === null) unset.image = "";
+  // Clearing the stored quote restores the automatic pick on the next read.
+  if (pullQuote === null) unset.pullQuote = "";
   // A cleared subsection removes both fields from the stored story.
   if (!fields.subsection) {
     unset.subsection = "";
@@ -1244,6 +1303,7 @@ export async function updateArticle(
         updatedAt: new Date(),
         ...(publishedAt ? { publishedAt } : {}),
         ...(image ? { image } : {}),
+        ...(pullQuote === false || typeof pullQuote === "string" ? { pullQuote } : {}),
         ...(notifyOnPublish ? { notifyOnPublish } : {}),
       },
       ...(Object.keys(unset).length ? { $unset: unset } : {}),
@@ -1279,6 +1339,8 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
     related: related.map(({ slug, title, sectionName }) => ({ slug, title, sectionName })),
     seo: doc.seo ?? {},
     breaking: Boolean(doc.breaking),
+    premium: Boolean(doc.premium),
+    pullQuote: doc.pullQuote ?? undefined,
     image: doc.image ?? null,
     notify: (doc.notifyOnPublish as EditableArticle["notify"]) ?? undefined,
   };
@@ -1866,7 +1928,9 @@ export async function fetchSectionBundle(params: {
   if (!config) return null;
 
   const page = Math.max(1, params.page || 1);
-  const feedBlock = config.blocks.find((block) => block.enabled && block.source === "all");
+  // `enabled` may be absent on configs stored before the flag existed —
+  // treat missing as enabled so older docs still render.
+  const feedBlock = config.blocks.find((block) => block.enabled !== false && block.source === "all");
   const perPage = feedBlock?.articleCount ?? FEED_PAGE_SIZE;
 
   const manualSlugs = config.blocks.flatMap((block) => block.selectedArticles ?? []);
@@ -1950,7 +2014,7 @@ export async function fetchSectionBundle(params: {
 
   const blocks: ResolvedBlock[] = [];
   for (const block of [...config.blocks].sort((a, b) => a.displayOrder - b.displayOrder)) {
-    if (!block.enabled || block.source === "all") continue;
+    if (block.enabled === false || block.source === "all") continue;
     // On a subsection page the pool is already scoped; subsection blocks
     // only make sense when they name the subsection being viewed.
     if (child && block.source === "subsection" && block.subsectionSlug !== child.slug) continue;

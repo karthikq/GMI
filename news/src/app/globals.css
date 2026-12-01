@@ -4306,6 +4306,88 @@ body:has(.cms) {
   border-color: var(--accent);
 }
 
+/* ⓘ explainer beside a field label — hover or focus reveals the card. */
+.info-tip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  margin-left: 6px;
+  border: 1px solid var(--ink-mute);
+  border-radius: 50%;
+  color: var(--ink-mute);
+  font: italic 700 10px/1 var(--font-display), Georgia, serif;
+  cursor: help;
+  vertical-align: -1px;
+}
+
+.info-tip:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.info-tip-card {
+  position: absolute;
+  bottom: calc(100% + 9px);
+  left: 50%;
+  z-index: 60;
+  width: 250px;
+  padding: 10px 12px;
+  transform: translateX(-50%);
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 12px/1.55 var(--font-sans), sans-serif;
+  font-weight: 400;
+  text-align: left;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.15s ease,
+    visibility 0.15s;
+  pointer-events: none;
+}
+
+.info-tip-card::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-top-color: var(--ink);
+}
+
+.info-tip:hover .info-tip-card,
+.info-tip:focus .info-tip-card {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Miniature of the lead's drop-cap opening inside the explainer card. */
+.lead-demo {
+  display: block;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.lead-demo-cap {
+  float: left;
+  padding: 2px 5px 0 0;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 0.8;
+  color: var(--accent);
+}
+
 /* Rich text editor */
 
 .editor {

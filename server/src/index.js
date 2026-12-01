@@ -4,6 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { collections, connect, db } from "./db.js";
+import { closeMongo } from "./mongo.js";
 import { registerPushRoutes } from "./push.js";
 import { seed, seedCategories } from "./seed.js";
 
@@ -590,8 +591,23 @@ if ((await collections.articles.estimatedDocumentCount()) === 0) {
 // stored stories or admin-made edits.
 await seedCategories();
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`News API listening on http://localhost:${PORT}`);
 });
+
+// Graceful shutdown: stop accepting requests, let in-flight ones finish,
+// then close the Mongo pool so Atlas releases the sockets immediately
+// instead of holding them until TCP timeout.
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.once(signal, () => {
+    console.log(`[server] ${signal} received — shutting down`);
+    const force = setTimeout(() => process.exit(1), 10_000);
+    force.unref();
+    server.close(() => {
+      clearTimeout(force);
+      void closeMongo().finally(() => process.exit(0));
+    });
+  });
+}
 
 export default app;

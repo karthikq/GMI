@@ -1,7 +1,7 @@
-import { MongoClient } from "mongodb";
-
-export const client = new MongoClient(process.env.MONGODB_URI || "mongodb://127.0.0.1:27017");
-export const db = client.db(process.env.MONGODB_DB || "meridian");
+// The shared client/pool lives in ./mongo.js — re-exported here so existing
+// imports keep working.
+import { client, connectMongo, db } from "./mongo.js";
+export { client, db };
 
 export const collections = {
   sections: db.collection("sections"),
@@ -13,8 +13,19 @@ export const collections = {
   notificationDeliveryLogs: db.collection("notificationDeliveryLogs"),
 };
 
-export async function connect() {
-  await client.connect();
+// Init runs once per process: concurrent callers share the same in-flight
+// promise, and a failure clears it so the next call retries.
+let ready = null;
+export function connect() {
+  ready ??= initialise().catch((error) => {
+    ready = null;
+    throw error;
+  });
+  return ready;
+}
+
+async function initialise() {
+  await connectMongo();
   const { sections, articles, subscribers, pushSubscriptions, pushEvents } = collections;
   // The original global unique slug index predates subsections — two
   // different sections may now own a child with the same slug, so
@@ -39,4 +50,5 @@ export async function connect() {
     pushEvents.createIndex({ notificationId: 1, event: 1 }),
     pushEvents.createIndex({ at: -1 }),
   ]);
+  console.log("[mongo] indexes verified");
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { Fragment, useEffect, useRef, useState, useTransition } from "react";
 import {
   createArticle,
   searchArticles,
@@ -11,6 +11,7 @@ import {
 } from "@/app/actions";
 import ArticleEditor from "@/components/ArticleEditor";
 import EmbedHydrator from "@/components/EmbedHydrator";
+import InfoTip from "@/components/InfoTip";
 import Modal from "@/components/Modal";
 import { ADULT_WORDS_MESSAGE, findAdultWords, hasAdultWords } from "@/lib/censor";
 import { proofread, type ProofIssue } from "@/lib/proofread";
@@ -49,6 +50,9 @@ type Draft = Snapshot & {
   slugTouched: boolean;
   publishAt: string;
   breaking: boolean;
+  premium: boolean;
+  quoteMode: "auto" | "custom" | "off";
+  pullQuote: string;
   seoTitle: string;
   seoDesc: string;
   related: RelatedPick[];
@@ -130,7 +134,15 @@ export default function ArticleForm({
   const [tagInput, setTagInput] = useState("");
   const [publishAt, setPublishAt] = useState("");
   const [breaking, setBreaking] = useState(initial?.breaking ?? false);
+  const [premium, setPremium] = useState(initial?.premium ?? false);
+  const [quoteMode, setQuoteMode] = useState<"auto" | "custom" | "off">(
+    initial?.pullQuote === false ? "off" : typeof initial?.pullQuote === "string" ? "custom" : "auto",
+  );
+  const [pullQuote, setPullQuote] = useState(
+    typeof initial?.pullQuote === "string" ? initial.pullQuote : "",
+  );
   const [imageData, setImageData] = useState<string | null>(initial?.image ?? null);
+  const [imageUrl, setImageUrl] = useState("");
   const [seoTitle, setSeoTitle] = useState(initial?.seo.title ?? "");
   const [seoDesc, setSeoDesc] = useState(initial?.seo.description ?? "");
   const [related, setRelated] = useState<RelatedPick[]>(initial?.related ?? []);
@@ -193,6 +205,9 @@ export default function ArticleForm({
     slugTouched,
     publishAt,
     breaking,
+    premium,
+    quoteMode,
+    pullQuote,
     seoTitle,
     seoDesc,
     related,
@@ -222,6 +237,9 @@ export default function ArticleForm({
         setTags(saved.tags ?? []);
         setPublishAt(saved.publishAt ?? "");
         setBreaking(Boolean(saved.breaking));
+        setPremium(Boolean(saved.premium));
+        setQuoteMode(saved.quoteMode ?? "auto");
+        setPullQuote(saved.pullQuote ?? "");
         setSeoTitle(saved.seoTitle ?? "");
         setSeoDesc(saved.seoDesc ?? "");
         setRelated(saved.related ?? []);
@@ -274,7 +292,7 @@ export default function ArticleForm({
     }, 1200);
     return () => clearTimeout(handle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, dek, lead, blocks, section, subsection, tags, author, city, slug, publishAt, breaking, seoTitle, seoDesc, related, sources, imageData]);
+  }, [title, dek, lead, blocks, section, subsection, tags, author, city, slug, publishAt, breaking, premium, quoteMode, pullQuote, seoTitle, seoDesc, related, sources, imageData]);
 
   // Debounced related-article search.
   useEffect(() => {
@@ -329,7 +347,11 @@ export default function ArticleForm({
     setTagInput("");
     setPublishAt("");
     setBreaking(false);
+    setPremium(false);
+    setQuoteMode("auto");
+    setPullQuote("");
     setImageData(null);
+    setImageUrl("");
     setSeoTitle("");
     setSeoDesc("");
     setRelated([]);
@@ -368,9 +390,24 @@ export default function ArticleForm({
     setError(null);
     try {
       setImageData(await uploadArticleImage(file));
+      setImageUrl("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "The image couldn't be uploaded. Try again.");
     }
+  };
+
+  // The pasted URL is stored on the story at publish — the server fetches it
+  // into Cloudinary then, so the article never hotlinks someone else's host.
+  const applyImageUrl = () => {
+    const url = imageUrl.trim();
+    if (!url) return;
+    if (!/^https:\/\//i.test(url)) {
+      setError("Image links must start with https:// — or upload the file instead.");
+      return;
+    }
+    setError(null);
+    setImageData(url);
+    setImageUrl("");
   };
 
   const wordCount = stripHtml(blocks.join(" ")).split(/\s+/).filter(Boolean).length;
@@ -502,6 +539,15 @@ export default function ArticleForm({
         description: seoDesc.trim() || undefined,
       },
       breaking,
+      premium,
+      // "off" hides the pull quote; a filled custom line is used verbatim;
+      // anything else restores the automatic pick.
+      pullQuote:
+        quoteMode === "off"
+          ? false
+          : quoteMode === "custom" && pullQuote.trim()
+            ? pullQuote.trim()
+            : null,
       publishAt: publishAt || null,
       // An unchanged image is left out so the update keeps the stored one.
       image: imageData === (initial?.image ?? null) ? undefined : imageData ? { data: imageData } : null,
@@ -544,6 +590,14 @@ export default function ArticleForm({
   const busyLabel = editing ? "Saving…" : "Publishing…";
 
   const previewBody = [`<p>${lead.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</p>`, ...blocks];
+  // Same pick the article page makes — a custom line wins, "off" hides it,
+  // otherwise the opening sentence of the closing paragraph.
+  const autoQuote =
+    previewBody.length >= 4
+      ? previewBody[previewBody.length - 1].replace(/<[^>]*>/g, " ").match(/^.+?[.!?](?=\s|$)/)?.[0]
+      : undefined;
+  const previewQuote =
+    quoteMode === "off" ? undefined : quoteMode === "custom" && pullQuote.trim() ? pullQuote.trim() : autoQuote;
 
   return (
     <section className="cms">
@@ -661,6 +715,15 @@ export default function ArticleForm({
             <span>
               Lead <Req />
               <em>The opening paragraph · min {MIN_LEAD} characters</em>
+              <InfoTip label="How the lead looks on the story">
+                <span className="lead-demo">
+                  <span className="lead-demo-cap">I</span>ndia reached a milestone
+                  in its nuclear programme on Monday, when Unit 8 achieved first
+                  criticality.
+                </span>
+                Your lead opens the story — it becomes the first paragraph, set
+                with a large drop-cap first letter.
+              </InfoTip>
             </span>
             <textarea
               value={lead}
@@ -744,6 +807,17 @@ export default function ArticleForm({
               <span className="switch" aria-hidden="true" />
               <span>
                 Breaking news <em>Pins the story to the live ticker</em>
+              </span>
+            </label>
+            <label className="cms-switch">
+              <input
+                type="checkbox"
+                checked={premium}
+                onChange={(event) => setPremium(event.target.checked)}
+              />
+              <span className="switch" aria-hidden="true" />
+              <span>
+                Premium story <em>Marks the story for paying subscribers</em>
               </span>
             </label>
           </Panel>
@@ -949,7 +1023,14 @@ export default function ArticleForm({
                 <>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={imageData} alt="Featured preview" />
-                  <button type="button" className="button outline" onClick={() => setImageData(null)}>
+                  <button
+                    type="button"
+                    className="button outline"
+                    onClick={() => {
+                      setImageData(null);
+                      setImageUrl("");
+                    }}
+                  >
                     Remove image
                   </button>
                 </>
@@ -973,7 +1054,63 @@ export default function ArticleForm({
                 onChange={(event) => pickImage(event.target.files?.[0])}
               />
             </div>
+            {!imageData && (
+              <label className="cms-field small">
+                <span>Image URL</span>
+                <input
+                  type="url"
+                  value={imageUrl}
+                  placeholder="https://example.com/photo.jpg"
+                  onChange={(event) => setImageUrl(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      applyImageUrl();
+                    }
+                  }}
+                  onBlur={applyImageUrl}
+                />
+                {hint("Paste a direct link to the image instead of uploading a file.")}
+              </label>
+            )}
             {hint("Optional — a generated photo is used when none is uploaded.")}
+          </Panel>
+
+          <Panel title="Pull quote">
+            <label className="cms-field small">
+              <span>Shown mid-story</span>
+              <select
+                value={quoteMode}
+                onChange={(event) =>
+                  setQuoteMode(event.target.value as "auto" | "custom" | "off")
+                }
+              >
+                <option value="auto">Auto — a line picked from the story</option>
+                <option value="custom">Write my own</option>
+                <option value="off">Don&apos;t show one</option>
+              </select>
+            </label>
+            {quoteMode === "custom" && (
+              <label className="cms-field small">
+                <span>
+                  Quote text <em>{200 - pullQuote.length} left</em>
+                </span>
+                <textarea
+                  value={pullQuote}
+                  maxLength={200}
+                  rows={2}
+                  placeholder="The line that pulls readers deeper into the story"
+                  onChange={(event) => setPullQuote(event.target.value)}
+                />
+              </label>
+            )}
+            {hint(
+              quoteMode === "auto"
+                ? "The opening sentence of your last paragraph, quoted mid-story."
+                : quoteMode === "custom"
+                  ? "Shown as a highlighted quote part-way through the story."
+                  : "No pull quote is shown in this story.",
+            )}
           </Panel>
 
           <Panel title="Author">
@@ -1248,7 +1385,15 @@ export default function ArticleForm({
               <div className="story-body">
                 <EmbedHydrator />
                 {previewBody.map((block, index) => (
-                  <div key={index} dangerouslySetInnerHTML={{ __html: block }} />
+                  <Fragment key={index}>
+                    {previewQuote && index === 2 && (
+                      <blockquote className="pull-quote">
+                        <p>{previewQuote}</p>
+                        <cite>From the story</cite>
+                      </blockquote>
+                    )}
+                    <div dangerouslySetInnerHTML={{ __html: block }} />
+                  </Fragment>
                 ))}
                 {tags.length > 0 && (
                   <ul className="story-tags" aria-label="Topics">

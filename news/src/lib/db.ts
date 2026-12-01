@@ -1,5 +1,6 @@
-import { MongoClient, type Document, type ObjectId } from "mongodb";
+import type { Document, ObjectId } from "mongodb";
 import { io } from "next/cache";
+import { client, connectMongo, db } from "./mongodb";
 import { articles, markets, sections, subsections, tickerSlugs } from "./data";
 import { defaultSectionConfig, type CollectionsConfig, type LayoutBlock } from "./layouts";
 import type {
@@ -17,11 +18,9 @@ import type {
 
 const HOUR = 60 * 60 * 1000;
 
-const globalForMongo = globalThis as unknown as { mongoClient?: MongoClient };
-export const client = (globalForMongo.mongoClient ??= new MongoClient(
-  process.env.MONGODB_URI || "mongodb://127.0.0.1:27017",
-));
-export const db = client.db(process.env.MONGODB_DB || "meridian");
+// The shared client/pool lives in ./mongodb — re-exported here so existing
+// imports keep working.
+export { client, db };
 
 // Older documents may predate `letters`; readers guard accordingly.
 export type SubscriberDoc = {
@@ -436,14 +435,18 @@ async function upsertLetterTemplates() {
   );
 }
 
-let ready: Promise<void> | null = null;
+// Init runs once per process (not per module reload): the promise is kept on
+// globalThis so dev hot reloads don't rebuild every index, and concurrent
+// callers share the same in-flight run. A failure clears the cache so the
+// next request retries instead of serving a permanently rejected singleton.
+const globalForDb = globalThis as unknown as { mongoAppReady?: Promise<void> };
 
 export async function connect(): Promise<void> {
   // Mark every call request-time: Mongo reads (and seed()'s Date.now) must
   // never run inside a prerender pass. Resolves immediately at request time.
   await io();
-  ready ??= (async () => {
-    await client.connect();
+  globalForDb.mongoAppReady ??= (async () => {
+    await connectMongo();
     const { sections: sectionCollection, articles, subscribers, deliveries, users, sessions, bookmarks, reads, invites, layouts, letterTemplates, letterEditions, letterDeliveries, deliveryAttempts, webhookEvents, schedulerRuns, suppressions, auditLog } = collections;
     // The original global unique slug index predates subsections — two
     // different sections may now own a child with the same slug, so
@@ -550,6 +553,9 @@ export async function connect(): Promise<void> {
     await upsertCategoryTree();
     await upsertLayoutDefaults();
     await upsertLetterTemplates();
-  })();
-  return ready;
+  })().catch((error) => {
+    globalForDb.mongoAppReady = undefined;
+    throw error;
+  });
+  return globalForDb.mongoAppReady;
 }
