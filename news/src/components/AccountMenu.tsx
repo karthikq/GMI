@@ -187,7 +187,7 @@ export default function AccountMenu({
                   Editor&apos;s picks
                 </Link>
               )}
-              {canManageNewsletters ? (
+              {canManageNewsletters && (
                 <Link
                   href="/admin/newsletters"
                   className="account-menu-item"
@@ -196,16 +196,15 @@ export default function AccountMenu({
                 >
                   Newsletter admin
                 </Link>
-              ) : (
-                <Link
-                  href="/newsletters"
-                  className="account-menu-item"
-                  role="menuitem"
-                  onClick={() => setOpen(false)}
-                >
-                  Newsletters
-                </Link>
               )}
+              <Link
+                href="/newsletters"
+                className="account-menu-item"
+                role="menuitem"
+                onClick={() => setOpen(false)}
+              >
+                Newsletters
+              </Link>
               {canNotifyCentre && (
                 <Link
                   href="/admin/notifications"
