@@ -337,7 +337,10 @@ export async function signInWithProvider(
   formData: FormData,
 ): Promise<FormState> {
   if (formData.get("provider") !== "apple") {
-    await naSignIn("google", { redirectTo: "/" });
+    const next = String(formData.get("next") ?? "");
+    await naSignIn("google", {
+      redirectTo: next.startsWith("/") && !next.startsWith("//") ? next : "/",
+    });
     return null;
   }
   // Apple sign-in isn't configured yet, so the attempt is declined politely.
@@ -569,18 +572,18 @@ export async function createArticle(input: ArticleInput): Promise<{ message: str
     result = inserted;
     // Durable publish-notification job — reschedules itself until the story's
     // publishedAt has passed, so scheduled articles notify on real publish.
-    if (notify) {
-      await enqueueJob({
-        kind: "article-notify",
-        idempotencyKey: `article-notify:${result.slug}`,
-        runAt: new Date(),
-        payload: { slug: result.slug },
-      });
-      if (!result.scheduled) {
-        import("@/lib/notifications/worker")
-          .then(({ runNotificationTick }) => runNotificationTick("manual"))
-          .catch(() => {});
-      }
+    // Always queued (not just when "Notify Readers" is on): the worker also
+    // runs the follower fan-out for authors and desks.
+    await enqueueJob({
+      kind: "article-notify",
+      idempotencyKey: `article-notify:${result.slug}`,
+      runAt: new Date(),
+      payload: { slug: result.slug },
+    });
+    if (!result.scheduled) {
+      import("@/lib/notifications/worker")
+        .then(({ runNotificationTick }) => runNotificationTick("manual"))
+        .catch(() => {});
     }
   } catch {
     return { message: "Can't reach the news server. Try again shortly." };
@@ -596,16 +599,15 @@ export async function updateStory(slug: string, input: ArticleInput): Promise<{ 
   const notify = sanitizeNotifySpec(input.notify, user.role);
   const result = await updateArticle(slug, notify ? { ...input, notify } : input, user.id);
   if ("error" in result) return { message: result.error };
-  // A notify spec added (or kept) on edit queues the same idempotent job;
-  // the worker's per-article campaign check blocks duplicates on republish.
-  if (notify) {
-    await enqueueJob({
-      kind: "article-notify",
-      idempotencyKey: `article-notify:${result.slug}`,
-      runAt: new Date(),
-      payload: { slug: result.slug },
-    });
-  }
+  // Every edit re-queues the idempotent publish job — the worker's markers
+  // (followNotifiedAt, per-article campaign) block duplicate notifications
+  // for corrections and minor updates.
+  await enqueueJob({
+    kind: "article-notify",
+    idempotencyKey: `article-notify:${result.slug}`,
+    runAt: new Date(),
+    payload: { slug: result.slug },
+  });
   revalidatePath("/", "layout");
   redirect(`/article/${result.slug}`);
 }
@@ -834,7 +836,7 @@ export async function updateProfile(input: {
 // ── Section layout management ──────────────────────────────────────────────
 // Admins and editors edit the block program of a section or subsection.
 
-const layoutRole = (role?: string) => role === "admin" || role === "editor";
+const layoutRole = (role?: string) => role === "admin";
 
 const cleanSectionSlug = (value: unknown) =>
   String(value ?? "")
@@ -864,7 +866,7 @@ export async function saveSectionLayout(input: {
 }): Promise<{ ok: true } | { error: string }> {
   const user = await getSessionUser();
   if (!layoutRole(user?.role)) {
-    return { error: "Only admins and editors can manage layouts." };
+    return { error: "Only admins can manage layouts." };
   }
   const sectionSlug = cleanSectionSlug(input.sectionSlug);
   const subsectionSlug = input.subsectionSlug ? cleanSectionSlug(input.subsectionSlug) : null;
@@ -895,7 +897,7 @@ export async function resetSectionLayout(input: {
 }): Promise<{ ok: true } | { error: string }> {
   const user = await getSessionUser();
   if (!layoutRole(user?.role)) {
-    return { error: "Only admins and editors can manage layouts." };
+    return { error: "Only admins can manage layouts." };
   }
   const sectionSlug = cleanSectionSlug(input.sectionSlug);
   const subsectionSlug = input.subsectionSlug ? cleanSectionSlug(input.subsectionSlug) : null;
@@ -922,7 +924,7 @@ export async function previewSectionLayout(input: {
   collections?: unknown;
 }): Promise<{ error: string } | Awaited<ReturnType<typeof fetchSectionBundle>>> {
   const user = await getSessionUser();
-  if (!layoutRole(user?.role)) return { error: "Only admins and editors can manage layouts." };
+  if (!layoutRole(user?.role)) return { error: "Only admins can manage layouts." };
   const sectionSlug = cleanSectionSlug(input.sectionSlug);
   const subsectionSlug = input.subsectionSlug ? cleanSectionSlug(input.subsectionSlug) : undefined;
   try {
@@ -971,7 +973,7 @@ export async function saveEditorsPicks(input: {
 }): Promise<{ ok: true } | { error: string }> {
   const user = await getSessionUser();
   if (!layoutRole(user?.role)) {
-    return { error: "Only admins and editors can manage editor's picks." };
+    return { error: "Only admins can manage editor's picks." };
   }
   try {
     await saveEditorsPicksConfig({ enabled: Boolean(input.enabled), slugs: cleanPickSlugs(input.slugs) });
@@ -990,7 +992,7 @@ export async function previewEditorsPicks(
 ): Promise<{ error: string } | Awaited<ReturnType<typeof fetchPicksArticles>>> {
   const user = await getSessionUser();
   if (!layoutRole(user?.role)) {
-    return { error: "Only admins and editors can manage editor's picks." };
+    return { error: "Only admins can manage editor's picks." };
   }
   try {
     return await fetchPicksArticles(cleanPickSlugs(slugs));
@@ -1031,7 +1033,7 @@ export async function unsubscribeLetter(input: {
 
 // ── Newsletter delivery centre (admin/editor) ─────────────────────────────
 
-const newsletterRole = (role?: string) => role === "admin" || role === "editor";
+const newsletterRole = (role?: string) => role === "admin";
 
 async function recordAudit(user: { id: string; email: string } | null, action: string, target: string, detail?: string) {
   await collections.auditLog
@@ -1049,7 +1051,7 @@ async function recordAudit(user: { id: string; email: string } | null, action: s
 // Save (create or update) a newsletter template.
 export async function saveLetterTemplate(input: unknown): Promise<{ ok: true } | { error: string }> {
   const user = await getSessionUser();
-  if (!newsletterRole(user?.role)) return { error: "Only admins and editors manage newsletters." };
+  if (!newsletterRole(user?.role)) return { error: "Only admins manage newsletters." };
   const { sanitizeTemplateInput } = await import("@/lib/letterTemplates");
   const clean = sanitizeTemplateInput(input);
   if ("error" in clean) return clean;
@@ -1072,7 +1074,7 @@ export async function setLetterTemplateActive(input: {
   active: boolean;
 }): Promise<{ ok: true } | { error: string }> {
   const user = await getSessionUser();
-  if (!newsletterRole(user?.role)) return { error: "Only admins and editors manage newsletters." };
+  if (!newsletterRole(user?.role)) return { error: "Only admins manage newsletters." };
   try {
     const { setTemplateActive } = await import("@/lib/newsletterAdmin");
     const result = await setTemplateActive(String(input.id), Boolean(input.active));
@@ -1094,7 +1096,7 @@ export async function previewLetterTemplate(input: {
   format?: string;
 }): Promise<{ error: string } | { ok: true; subject: string; html: string }> {
   const user = await getSessionUser();
-  if (!newsletterRole(user?.role)) return { error: "Only admins and editors manage newsletters." };
+  if (!newsletterRole(user?.role)) return { error: "Only admins manage newsletters." };
   try {
     const { previewTemplate } = await import("@/lib/newsletterAdmin");
     return await previewTemplate(String(input.id), input.format ? String(input.format) : undefined);
@@ -1110,7 +1112,7 @@ export async function sendTestLetter(input: {
   format?: string;
 }): Promise<{ ok: true; message: string } | { error: string }> {
   const user = await getSessionUser();
-  if (!newsletterRole(user?.role)) return { error: "Only admins and editors manage newsletters." };
+  if (!newsletterRole(user?.role)) return { error: "Only admins manage newsletters." };
   const email = String(input.email ?? "").trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "Enter a valid test address." };
   try {
@@ -1133,7 +1135,7 @@ export async function reviewEditionArticles(input: {
   slugs: string[];
 }): Promise<{ ok: true; articleCount: number } | { error: string }> {
   const user = await getSessionUser();
-  if (!newsletterRole(user?.role)) return { error: "Only admins and editors manage newsletters." };
+  if (!newsletterRole(user?.role)) return { error: "Only admins manage newsletters." };
   try {
     const { updateEditionArticles } = await import("@/lib/newsletterAdmin");
     const slugs = Array.isArray(input.slugs) ? input.slugs.map(String) : [];
@@ -1153,7 +1155,7 @@ export async function retryDelivery(input: {
   deliveryId: string;
 }): Promise<{ ok: true } | { error: string }> {
   const user = await getSessionUser();
-  if (!newsletterRole(user?.role)) return { error: "Only admins and editors manage deliveries." };
+  if (!newsletterRole(user?.role)) return { error: "Only admins manage deliveries." };
   try {
     const { retryDeliveries } = await import("@/lib/deliveryEngine");
     const { ObjectId } = await import("mongodb");
@@ -1179,7 +1181,7 @@ export async function retryDeliveriesBulk(input: {
   email?: string;
 }): Promise<{ ok: true; queued: number } | { error: string }> {
   const user = await getSessionUser();
-  if (!newsletterRole(user?.role)) return { error: "Only admins and editors manage deliveries." };
+  if (!newsletterRole(user?.role)) return { error: "Only admins manage deliveries." };
   try {
     const { retryDeliveries } = await import("@/lib/deliveryEngine");
     const { buildDeliveryFilter } = await import("@/lib/newsletterAdmin");
@@ -1204,7 +1206,7 @@ export async function runSchedulerNow(): Promise<
   { ok: true; sent: number; failed: number; queued: number; missedMarked: number } | { error: string }
 > {
   const user = await getSessionUser();
-  if (!newsletterRole(user?.role)) return { error: "Only admins and editors run the scheduler." };
+  if (!newsletterRole(user?.role)) return { error: "Only admins run the scheduler." };
   try {
     const { runSchedulerTick } = await import("@/lib/deliveryEngine");
     const result = await runSchedulerTick("manual");
@@ -1220,7 +1222,7 @@ export async function runSchedulerNow(): Promise<
 // Reconciliation: rebuild missing delivery rows without resending anything.
 export async function reconcileDeliveries(): Promise<{ ok: true; created: number } | { error: string }> {
   const user = await getSessionUser();
-  if (!newsletterRole(user?.role)) return { error: "Only admins and editors reconcile deliveries." };
+  if (!newsletterRole(user?.role)) return { error: "Only admins reconcile deliveries." };
   try {
     const { reconcileNow } = await import("@/lib/deliveryEngine");
     const result = await reconcileNow();
@@ -1230,4 +1232,50 @@ export async function reconcileDeliveries(): Promise<{ ok: true; created: number
   } catch {
     return { error: "Reconciliation failed." };
   }
+}
+
+// ── Follow-notification admin controls ─────────────────────────────────────
+// Same role gate as the rest of the notification centre.
+
+export async function saveFollowSettings(input: {
+  enabled?: boolean;
+  cooldownMinutes?: number;
+  authorPushDailyLimit?: number;
+}): Promise<{ ok: true } | { error: string }> {
+  const user = await getSessionUser();
+  if (user?.role !== "admin") return { error: "Admins only." };
+  const { saveFollowNotifySettings } = await import("@/lib/follows");
+  await saveFollowNotifySettings(input);
+  await recordAudit(user, "follows.settings", "manual", JSON.stringify(input).slice(0, 200));
+  revalidatePath("/admin/notifications");
+  return { ok: true };
+}
+
+export async function toggleAuthorNotify(slug: string, disabled: boolean): Promise<{ ok: true } | { error: string }> {
+  const user = await getSessionUser();
+  if (user?.role !== "admin") return { error: "Admins only." };
+  const { setAuthorNotifyDisabled } = await import("@/lib/follows");
+  await setAuthorNotifyDisabled(slug, disabled);
+  await recordAudit(user, "follows.author-mute", slug, disabled ? "muted" : "unmuted");
+  revalidatePath("/admin/notifications");
+  return { ok: true };
+}
+
+// Requeue FAILED article-notify jobs — the fan-out itself is idempotent, so
+// rerunning never duplicates a notification that already went out.
+export async function retryFailedFollowJobs(): Promise<{ ok: true; retried: number } | { error: string }> {
+  const user = await getSessionUser();
+  if (user?.role !== "admin") return { error: "Admins only." };
+  const result = await collections.notificationJobs.updateMany(
+    { status: "FAILED", kind: "article-notify" },
+    { $set: { status: "QUEUED", attempts: 0, lastError: null, runAt: new Date() } },
+  );
+  await recordAudit(user, "follows.retry-jobs", "manual", `${result.modifiedCount} requeued`);
+  if (result.modifiedCount) {
+    import("@/lib/notifications/worker")
+      .then(({ runNotificationTick }) => runNotificationTick("manual"))
+      .catch(() => {});
+  }
+  revalidatePath("/admin/notifications");
+  return { ok: true, retried: result.modifiedCount };
 }

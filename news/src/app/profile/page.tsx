@@ -15,6 +15,7 @@ import { profileImage } from "@/lib/avatar";
 import { NEWSLETTERS } from "@/lib/newsletters";
 import { isEditorial } from "@/lib/roles";
 import { fetchStoryList } from "@/lib/analytics";
+import { followCounts } from "@/lib/follows";
 import { fetchArticlesBySlugs, fetchSubscriberLetters } from "@/lib/queries";
 import { getReaderStats, getRecentReadSlugs, getSavedSlugs } from "@/lib/reading";
 
@@ -88,6 +89,7 @@ async function ProfileContent() {
   }
 
   const followed = stats.desks;
+  const follows = user ? await followCounts(user.id) : { desks: 0, authors: 0 };
   const premium = user?.plan === "premium" || user?.plan === "premium-plus";
   const stories = user && isEditorial(user.role) ? await fetchStoryList(user.id) : null;
   const display = user
@@ -258,6 +260,24 @@ async function ProfileContent() {
             <section className="side-block">
               <h2 className="rule-heading">Invite to the newsroom</h2>
               <InviteForm />
+            </section>
+          )}
+
+          {user && (
+            <section className="side-block">
+              <h2 className="rule-heading">Following</h2>
+              <p className="side-note">
+                {follows.desks} {follows.desks === 1 ? "desk" : "desks"} · {follows.authors}{" "}
+                {follows.authors === 1 ? "writer" : "writers"}
+              </p>
+              <p className="side-note">
+                <Link href="/following" className="more">
+                  Manage follows →
+                </Link>{" "}
+                <Link href="/feed" className="more">
+                  Your feed →
+                </Link>
+              </p>
             </section>
           )}
 

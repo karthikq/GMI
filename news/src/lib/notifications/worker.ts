@@ -38,6 +38,15 @@ async function executeArticleNotify(job: NotificationJobDoc, now: Date): Promise
   if (!Number.isNaN(publishedAt.getTime()) && publishedAt.getTime() > now.getTime()) {
     return { reschedule: publishedAt };
   }
+  // Follower fan-out runs on every publish — independent of the optional
+  // "Notify Readers" campaign below. Idempotent: article.followNotifiedAt
+  // plus per-notification upsert keys make re-runs safe.
+  if (!article.followNotifiedAt) {
+    const { notifyFollowers } = await import("./followNotify");
+    const fanned = await notifyFollowers(article as never, now);
+    if ("error" in fanned) return { error: fanned.error };
+  }
+
   // Edits and republishes can't re-notify: the article-scoped campaign
   // exists at most once.
   const existing = await collections.notificationCampaigns.findOne({

@@ -384,13 +384,13 @@ async function Body({ searchParams }: Props) {
   const params = await searchParams;
   const user = await getSessionUser();
   if (!user) redirect("/signin");
-  if (user.role !== "admin" && user.role !== "editor") {
+  if (user.role !== "admin") {
     return (
       <section className="compose">
         <p className="kicker">Admin</p>
         <h1>Newsletters</h1>
         <p className="form-note error" role="status">
-          The newsletter centre is only available to admins and editors.
+          The newsletter centre is only available to admins.
         </p>
       </section>
     );

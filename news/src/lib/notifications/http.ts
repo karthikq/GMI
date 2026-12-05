@@ -43,11 +43,18 @@ export function isResponse(value: unknown): value is Response {
   return value instanceof Response;
 }
 
+export async function requireAdmin(): Promise<SessionUser | Response> {
+  const user = await getSessionUser();
+  if (!user) return err("Sign in to continue.", 401);
+  if (user.role !== "admin") return err("You don't have permission for that.", 403);
+  return user;
+}
+
 export async function requirePermission(
   permission: NotifyPermission,
 ): Promise<SessionUser | Response> {
-  const user = await getSessionUser();
-  if (!user) return err("Sign in to continue.", 401);
+  const user = await requireAdmin();
+  if (isResponse(user)) return user;
   if (!canNotify(user.role, permission)) return err("You don't have permission for that.", 403);
   return user;
 }
@@ -55,8 +62,8 @@ export async function requirePermission(
 export async function requireAudiencePermission(
   spec: AudienceSpec,
 ): Promise<SessionUser | Response> {
-  const user = await getSessionUser();
-  if (!user) return err("Sign in to continue.", 401);
+  const user = await requireAdmin();
+  if (isResponse(user)) return user;
   if (!canNotify(user.role, "create")) return err("You don't have permission for that.", 403);
   if (!canTargetAudience(user.role, spec)) {
     return err("Your role cannot target that audience.", 403);

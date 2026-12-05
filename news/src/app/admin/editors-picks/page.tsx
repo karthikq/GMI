@@ -12,13 +12,13 @@ export const metadata: Metadata = { title: "Editor's picks", robots: { index: fa
 async function Content() {
   const user = await getSessionUser();
   if (!user) redirect("/signin");
-  if (user.role !== "admin" && user.role !== "editor") {
+  if (user.role !== "admin") {
     return (
       <section className="compose">
         <p className="kicker">Newsroom</p>
         <h1>Editor&apos;s picks</h1>
         <p className="form-note error" role="status">
-          Editor&apos;s picks are only available to admins and editors.
+          Editor&apos;s picks are only available to admins.
         </p>
       </section>
     );

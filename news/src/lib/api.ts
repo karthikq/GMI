@@ -68,6 +68,9 @@ export type Article = {
   authorBio?: string;
   caption?: string;
   tags?: string[];
+  // Everyone credited on the byline (full article views only): primary writer
+  // first, then co-authors — each with their public /author slug.
+  credits?: { name: string; slug: string }[];
   // Editorial flags surfaced to layout blocks.
   featured?: boolean;
   premium?: boolean;
@@ -115,6 +118,7 @@ export type EditableArticle = {
   pullQuote?: string | false;
   image: string | null;
   notify?: import("./notifications/types").NotifyOnPublish;
+  coAuthors?: string[];
 };
 
 export type CategoryPage = {

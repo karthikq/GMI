@@ -4,6 +4,7 @@ import { ObjectId } from "mongodb";
 import { Fragment, Suspense } from "react";
 import ArticleCard, { ArticleImage } from "@/components/ArticleCard";
 import EmbedHydrator from "@/components/EmbedHydrator";
+import FollowButton from "@/components/FollowButton";
 import OwnerActions from "@/components/OwnerActions";
 import ReadTracker from "@/components/ReadTracker";
 import ReadingProgress from "@/components/ReadingProgress";
@@ -12,8 +13,9 @@ import ShareButtons from "@/components/ShareButtons";
 import { PageSkeleton } from "@/components/States";
 import { getArticle } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
+import { getFollowStatuses } from "@/lib/follows";
 import { isEditorial } from "@/lib/roles";
-import { authorSlug } from "@/lib/queries";
+import { authorSlug, resolveEditorialAuthors } from "@/lib/queries";
 import { isBookmarked } from "@/lib/reading";
 
 type Props = {
@@ -59,6 +61,19 @@ async function ArticleContent({ params, searchParams }: Props) {
       user?.plan !== "premium-plus",
   );
   const saved = user ? await isBookmarked(new ObjectId(user.id), slug) : false;
+
+  // Compact follow buttons appear only for credits backed by an editorial
+  // account (a plain string byline has nothing to follow).
+  const credits = article.credits?.length
+    ? article.credits
+    : [{ name: article.author, slug: authorSlug(article.author) }];
+  const followableAuthors = await resolveEditorialAuthors(
+    [...new Set(credits.map((credit) => credit.slug).filter(Boolean))],
+  );
+  const followStatuses = await getFollowStatuses(
+    user?.id,
+    [...followableAuthors.keys()].map((slug) => ({ targetType: "author" as const, targetId: slug })),
+  );
   const body = article.body ?? [];
   // Longer stories get a pull quote shown mid-story: the author's own line
   // when set, nothing when they turned it off, otherwise the opening
@@ -114,7 +129,31 @@ async function ArticleContent({ params, searchParams }: Props) {
             </span>
             <div className="by-info">
               <p className="by-name">
-                By <Link href={`/author/${authorSlug(article.author)}`}>{article.author}</Link>
+                By{" "}
+                {credits.map((credit, index) => {
+                  const author = credit.slug ? followableAuthors.get(credit.slug) : undefined;
+                  const ownByline = Boolean(user && author?.userId === user.id);
+                  return (
+                    <Fragment key={`${credit.slug}-${index}`}>
+                      {index > 0 && ", "}
+                      {credit.slug ? (
+                        <Link href={`/author/${credit.slug}`}>{credit.name}</Link>
+                      ) : (
+                        credit.name
+                      )}
+                      {author && !ownByline && (
+                        <FollowButton
+                          targetType="author"
+                          targetId={credit.slug}
+                          signedIn={Boolean(user)}
+                          returnTo={`/article/${article.slug}`}
+                          variant="compact"
+                          initial={followStatuses.get(`author:${credit.slug}`)}
+                        />
+                      )}
+                    </Fragment>
+                  );
+                })}
               </p>
               <p className="by-meta">
                 {article.authorRole && <>{article.authorRole} · </>}

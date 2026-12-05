@@ -85,9 +85,9 @@ async function NavAccount() {
       variant="nav"
       canViewAnalytics={isEditorial(user?.role)}
       canViewSubscribers={user?.role === "admin"}
-      canManageLayouts={user?.role === "admin" || user?.role === "editor"}
-      canManageNewsletters={user?.role === "admin" || user?.role === "editor"}
-      canNotifyCentre={isEditorial(user?.role)}
+      canManageLayouts={user?.role === "admin"}
+      canManageNewsletters={user?.role === "admin"}
+      canNotifyCentre={user?.role === "admin"}
       plan={
         user
           ? {

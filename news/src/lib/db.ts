@@ -296,6 +296,9 @@ export const collections = {
   notificationJobs: db.collection<NotificationJobDoc>("notificationJobs"),
   notificationRuns: db.collection<NotificationRunDoc>("notificationRuns"),
   pushEvents: db.collection("pushEvents"),
+  // Reader following — unified model for desks (kept in sync with the legacy
+  // notificationPreferences.desks list) and authors (journalists + editors).
+  follows: db.collection("follows"),
 };
 
 // Replaces sections, articles and markets with the sample data. Subscribers are kept.
@@ -542,6 +545,19 @@ export async function connect(): Promise<void> {
       collections.notificationRuns.createIndex({ startedAt: -1 }),
       collections.pushEvents.createIndex({ notificationId: 1, event: 1 }),
       collections.pushEvents.createIndex({ at: -1 }),
+      // ── Reader following ─────────────────────────────────────────────
+      collections.follows.createIndex(
+        { userId: 1, targetType: 1, targetId: 1 },
+        { unique: true },
+      ),
+      collections.follows.createIndex({ targetType: 1, targetId: 1 }),
+      collections.follows.createIndex({ userId: 1, targetType: 1, createdAt: -1 }),
+      collections.follows.createIndex({ targetId: 1, createdAt: -1 }),
+      // Follow-source notifications dedupe on this find-or-create key.
+      collections.notifications.createIndex(
+        { "meta.followKey": 1 },
+        { unique: true, sparse: true },
+      ),
     ]);
     if ((await articles.estimatedDocumentCount()) === 0) {
       const counts = await seed();

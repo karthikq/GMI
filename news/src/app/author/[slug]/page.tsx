@@ -4,7 +4,10 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import ArticleCard from "@/components/ArticleCard";
 import AvatarImg from "@/components/AvatarImg";
+import FollowButton from "@/components/FollowButton";
 import { PageSkeleton } from "@/components/States";
+import { getSessionUser } from "@/lib/auth";
+import { authorFollowerCounts, getFollowStatuses } from "@/lib/follows";
 import type { AuthorProfile, AuthorSort } from "@/lib/queries";
 import { fetchAuthorPage } from "@/lib/queries";
 
@@ -146,6 +149,16 @@ async function AuthorBody({ slug, tab, page }: { slug: string; tab: string; page
   const data = await fetchAuthorPage(slug, { page, sort: tab === "popular" ? "popular" : "latest" });
   if (!data) notFound();
   const { profile } = data;
+
+  const user = await getSessionUser();
+  const [statuses, counts] = await Promise.all([
+    getFollowStatuses(user?.id, [{ targetType: "author", targetId: slug }]),
+    authorFollowerCounts([slug]),
+  ]);
+  const followStatus = statuses.get(`author:${slug}`);
+  const selfFollow = Boolean(user && profile.userId === user.id);
+  const followers = counts.get(slug) ?? 0;
+
   const tabs = [
     { id: "latest", label: "Latest articles", href: `/author/${slug}` },
     { id: "popular", label: "Most popular", href: `/author/${slug}?tab=popular` },
@@ -176,6 +189,19 @@ async function AuthorBody({ slug, tab, page }: { slug: string; tab: string; page
                 {profile.email}
               </a>
             )}
+            {profile.followable && (
+              <div className="au-follow">
+                <FollowButton
+                  targetType="author"
+                  targetId={slug}
+                  signedIn={Boolean(user)}
+                  returnTo={`/author/${slug}`}
+                  initial={followStatus}
+                  followerCount={followers}
+                  selfFollow={selfFollow}
+                />
+              </div>
+            )}
           </div>
         </div>
         {profile.bio && <p className="au-bio">{profile.bio}</p>}
@@ -186,8 +212,22 @@ async function AuthorBody({ slug, tab, page }: { slug: string; tab: string; page
             ))}
           </ul>
         )}
+        {profile.desks.length > 1 && (
+          <p className="au-desks">
+            Desks:{" "}
+            {profile.desks.map((desk, index) => (
+              <span key={desk.slug}>
+                {index > 0 && " · "}
+                <Link href={`/${desk.slug}`}>{desk.name}</Link>
+              </span>
+            ))}
+          </p>
+        )}
         <div className="au-stats">
           <Stat label={profile.articleCount === 1 ? "Published story" : "Published stories"} value={profile.articleCount} />
+          {profile.followable && (
+            <Stat label={followers === 1 ? "Follower" : "Followers"} value={followers.toLocaleString("en-IN")} />
+          )}
           {profile.totalViews != null && (
             <Stat label="Article views" value={profile.totalViews.toLocaleString("en-IN")} />
           )}

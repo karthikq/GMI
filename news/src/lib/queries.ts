@@ -16,6 +16,7 @@ import {
 } from "./layouts";
 import { EMAIL_FORMATS, NEWSLETTERS } from "./newsletters";
 import { normalizeFormatId } from "./newsletterFormats";
+import { isEditorial, normalizeRole } from "./roles";
 
 type StoredArticle = {
   slug: string;
@@ -43,6 +44,10 @@ type StoredArticle = {
   updatedAt?: Date;
   tickerOrder?: number;
   authorId?: string;
+  // Additional credited writers beyond the primary byline `author`. Each is a
+  // plain display name; linked accounts resolve through the same slug logic.
+  authors?: string[];
+  authorIds?: string[];
   views?: number;
   // Editorial flags read by the layout blocks: `featured` pins a story into
   // "featured"-source blocks, `premium`/`exclusive` feed premium collections,
@@ -322,6 +327,12 @@ function present(
           seo: article.seo,
           sources: article.sources,
           ...(article.pullQuote !== undefined ? { pullQuote: article.pullQuote } : {}),
+          // Everyone credited on the byline — the primary writer plus any
+          // co-authors — each with the slug their /author page resolves under.
+          credits: [article.author, ...(article.authors ?? [])].map((name) => ({
+            name,
+            slug: authorSlug(name),
+          })),
           ...details(article, sectionName),
         }
       : {}),
@@ -1119,6 +1130,8 @@ export type ArticleInput = {
   publishAt?: string | null;
   image?: { data: string } | null;
   notify?: NotifyOnPublish;
+  // Extra credited writers shown alongside the byline (up to four names).
+  coAuthors?: string[];
 };
 
 type ArticleFields = {
@@ -1142,6 +1155,7 @@ type ArticleFields = {
   readMinutes: number;
   publishedAt?: Date;
   notifyOnPublish?: NotifyOnPublish;
+  authors?: string[];
   // undefined keeps the stored image, null removes it, a string is the hosted URL.
   image?: string | null;
 };
@@ -1209,6 +1223,13 @@ async function prepareArticle(input: ArticleInput): Promise<{ error: string } | 
   if (!body.length) {
     return { error: "Write at least one body block after the lead." };
   }
+
+  // Co-authors share the byline and the follow/notify credit. Limited to four
+  // extra names, each subject to the same length rule as the primary byline.
+  const authors = (Array.isArray(input.coAuthors) ? input.coAuthors : [])
+    .map((name) => String(name).trim().slice(0, 80))
+    .filter((name) => name && authorSlug(name) !== authorSlug(author))
+    .slice(0, 4);
 
   const tags = (input.tags ?? [])
     .map((tag) => String(tag).trim())
@@ -1290,6 +1311,7 @@ async function prepareArticle(input: ArticleInput): Promise<{ error: string } | 
       breaking: Boolean(input.breaking),
       premium: Boolean(input.premium),
       pullQuote,
+      ...(authors.length ? { authors } : {}),
       readMinutes: Math.max(1, Math.round(words / 60)),
       publishedAt,
       ...(input.notify?.enabled
@@ -1351,11 +1373,13 @@ export async function updateArticle(
   if (existing?.authorId !== userId) return { error: "You can only edit your own stories." };
   const prepared = await prepareArticle(input);
   if ("error" in prepared) return prepared;
-  const { image, publishedAt, notifyOnPublish, pullQuote, ...fields } = prepared.fields;
+  const { image, publishedAt, notifyOnPublish, pullQuote, authors, ...fields } = prepared.fields;
   const unset: Record<string, string> = {};
   if (image === null) unset.image = "";
   // Clearing the stored quote restores the automatic pick on the next read.
   if (pullQuote === null) unset.pullQuote = "";
+  // An emptied co-author list removes the stored names entirely.
+  if (!authors?.length) unset.authors = "";
   // A cleared subsection removes both fields from the stored story.
   if (!fields.subsection) {
     unset.subsection = "";
@@ -1374,6 +1398,7 @@ export async function updateArticle(
         ...(image ? { image } : {}),
         ...(pullQuote === false || typeof pullQuote === "string" ? { pullQuote } : {}),
         ...(notifyOnPublish ? { notifyOnPublish } : {}),
+        ...(authors?.length ? { authors } : {}),
       },
       ...(Object.keys(unset).length ? { $unset: unset } : {}),
     },
@@ -1412,6 +1437,7 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
     pullQuote: doc.pullQuote ?? undefined,
     image: doc.image ?? null,
     notify: (doc.notifyOnPublish as EditableArticle["notify"]) ?? undefined,
+    coAuthors: doc.authors ?? [],
   };
 }
 
@@ -2162,6 +2188,8 @@ export type AuthorProfile = {
   name: string;
   designation?: string;
   desk?: string;
+  // The desks this writer files under, most-filed first (section slugs+names).
+  desks: { slug: string; name: string }[];
   location?: string;
   email?: string; // public professional address only
   bio?: string;
@@ -2172,6 +2200,12 @@ export type AuthorProfile = {
   articleCount: number;
   totalViews?: number;
   since?: number;
+  // Set when the byline resolves to a registered account — used for follow
+  // wiring (self-follow prevention) and reader↔writer matching.
+  userId?: string;
+  // True when the profile belongs to a journalist/editor account readers may
+  // follow. Byline-only writers without an account stay read-only.
+  followable: boolean;
 };
 
 export type AuthorSort = "latest" | "popular";
@@ -2211,7 +2245,8 @@ async function resolveAuthor(slug: string): Promise<{ name: string; authorId?: s
   if (user?.name) return { name: String(user.name), authorId: String(user._id) };
 
   const bylines = (await collections.articles.distinct("author", PUBLISHED())) as string[];
-  const hit = bylines.find((name) => authorSlug(name) === slug);
+  const coBylines = (await collections.articles.distinct("authors", PUBLISHED())) as string[];
+  const hit = [...bylines, ...coBylines].find((name) => authorSlug(name) === slug);
   if (!hit) return null;
   const sample = await collections.articles.findOne(
     { ...PUBLISHED(), author: hit },
@@ -2230,12 +2265,13 @@ async function resolveAuthor(slug: string): Promise<{ name: string; authorId?: s
   return { name: hit, ...(authorId ? { authorId } : {}) };
 }
 
-// Articles belong to the author via `authorId` when it exists, else the
-// byline string (authorId match still preferred inside that name).
+// Articles belong to the author via `authorId`/`authorIds` when they exist,
+// else the primary or co-author byline string.
 function authorFilter(author: { name: string; authorId?: string }) {
+  const nameClauses = [{ author: author.name }, { authors: author.name }];
   return author.authorId
-    ? { $or: [{ authorId: author.authorId }, { author: author.name }] }
-    : { author: author.name };
+    ? { $or: [{ authorId: author.authorId }, { authorIds: author.authorId }, ...nameClauses] }
+    : { $or: nameClauses };
 }
 
 export async function fetchAuthorPage(
@@ -2282,15 +2318,18 @@ export async function fetchAuthorPage(
   const articles = (docs as unknown as StoredArticle[]).map((a) => present(a, maps));
   const views = stats[0]?.totalViews;
   const since = stats[0]?.since;
+  // Desks this writer files under, most-filed first — the "associated desks"
+  // shown on the profile and in the directory.
+  const deskCounts = new Map<string, number>();
+  for (const doc of docs as unknown as StoredArticle[]) {
+    deskCounts.set(doc.section, (deskCounts.get(doc.section) ?? 0) + 1);
+  }
+  const desks = [...deskCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([slug]) => ({ slug, name: maps.names.get(slug) ?? slug }));
   // Desk fallback: the section the writer files most often.
-  const desk = str(block.desk) ?? (() => {
-    const counts = new Map<string, number>();
-    for (const doc of docs as unknown as StoredArticle[]) {
-      counts.set(doc.section, (counts.get(doc.section) ?? 0) + 1);
-    }
-    const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
-    return top ? maps.names.get(top[0]) ?? top[0] : undefined;
-  })();
+  const desk = str(block.desk) ?? (desks[0]?.name);
   const location =
     str(block.location) ??
     ([str(user?.state), str(user?.country)].filter(Boolean).join(", ") || undefined);
@@ -2313,12 +2352,111 @@ export async function fetchAuthorPage(
       expertise: strList(block.expertise),
       languages: strList(block.languages),
       ...(photo ? { photo } : {}),
+      desks,
       articleCount: total,
       ...(views ? { totalViews: views } : {}),
       ...(since ? { since: new Date(since).getFullYear() } : {}),
+      ...(author.authorId ? { userId: author.authorId } : {}),
+      followable: Boolean(user && isEditorial(normalizeRole(user.role, user.plan))),
     },
     total,
     pages: Math.max(1, Math.ceil(total / pageSize)),
     articles,
+  };
+}
+
+// ── Author follows support ─────────────────────────────────────────────────
+// Follow targets are author slugs, but only writers backed by an editorial
+// account (journalist/editor/admin) are followable. These resolvers map a
+// public slug to its account without leaking any private fields.
+
+export type EditorialAuthor = {
+  slug: string;
+  name: string;
+  userId: string;
+  role: "admin" | "editor" | "journalist";
+  designation?: string;
+  photo?: string;
+  bio?: string;
+};
+
+const EDITORIAL_DB_ROLES = ["admin", "editor", "journalist", "editorial"];
+
+function toEditorialAuthor(user: { [key: string]: unknown }): EditorialAuthor | null {
+  const role = normalizeRole(user.role as string | undefined, user.plan as string | undefined);
+  if (!isEditorial(role)) return null;
+  const block = (user.profile ?? {}) as UserProfileBlock;
+  const slug = str(user.username as string, 80)?.toLowerCase() ?? authorSlug(String(user.name ?? ""));
+  const name = str(user.name as string, 120);
+  if (!slug || !name) return null;
+  const photo =
+    str(block.photo) ??
+    (user.avatar !== "none" ? str(user.avatar as string) ?? str(user.picture as string) : undefined);
+  return {
+    slug,
+    name,
+    userId: String(user._id),
+    role: role as EditorialAuthor["role"],
+    ...(str(block.designation) || str(block.title)
+      ? { designation: str(block.designation) ?? str(block.title) }
+      : {}),
+    ...(photo ? { photo } : {}),
+    ...(str(block.bio, 600) ? { bio: str(block.bio, 600) } : {}),
+  };
+}
+
+// The display title used when a writer hasn't set a public designation.
+export function deskRole(sectionSlug?: string): string | undefined {
+  return sectionSlug ? ROLES[sectionSlug] : undefined;
+}
+
+// Slugs are matched on username (case-insensitive) or the slugified display
+// name — the same precedence /author/[slug] uses.
+export async function resolveEditorialAuthors(slugs: string[]): Promise<Map<string, EditorialAuthor>> {
+  await connect();
+  const wanted = new Set(slugs.map((s) => s.toLowerCase()));
+  const map = new Map<string, EditorialAuthor>();
+  if (!wanted.size) return map;
+  const users = await collections.users
+    .find({ role: { $in: EDITORIAL_DB_ROLES } })
+    .toArray();
+  for (const user of users) {
+    const author = toEditorialAuthor(user as { [key: string]: unknown });
+    if (author && wanted.has(author.slug)) map.set(author.slug, author);
+  }
+  return map;
+}
+
+export async function resolveEditorialAuthor(slug: string): Promise<EditorialAuthor | null> {
+  const map = await resolveEditorialAuthors([slug]);
+  return map.get(slug.toLowerCase()) ?? null;
+}
+
+// Generic published-article listing shared by the following feed and other
+// filtered views. Always scoped to PUBLISHED() — scheduled stories stay out.
+export async function fetchArticlesFiltered(
+  filter: Record<string, unknown>,
+  opts: { page?: number; pageSize?: number } = {},
+): Promise<{ articles: Article[]; total: number; page: number; pages: number }> {
+  await connect();
+  await io();
+  const page = Math.max(1, Math.floor(opts.page ?? 1));
+  const pageSize = Math.min(Math.max(Math.floor(opts.pageSize ?? 12), 1), 50);
+  const where = { ...PUBLISHED(), ...filter };
+  const [maps, total, docs] = await Promise.all([
+    categoryMaps(),
+    collections.articles.countDocuments(where),
+    collections.articles
+      .find(where, LIST)
+      .sort({ publishedAt: -1 })
+      .skip((page - 1) * pageSize)
+      .limit(pageSize)
+      .toArray(),
+  ]);
+  return {
+    articles: (docs as unknown as StoredArticle[]).map((a) => present(a, maps)),
+    total,
+    page,
+    pages: Math.max(1, Math.ceil(total / pageSize)),
   };
 }

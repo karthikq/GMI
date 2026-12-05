@@ -129,6 +129,7 @@ export default function ArticleForm({
   const [section, setSection] = useState(initial?.section ?? "");
   const [subsection, setSubsection] = useState(initial?.subsection ?? "");
   const [author, setAuthor] = useState(initial?.author ?? "");
+  const [coAuthors, setCoAuthors] = useState<string[]>(initial?.coAuthors ?? []);
   const [city, setCity] = useState(initial?.city ?? "");
   const [tags, setTags] = useState<string[]>(initial?.tags ?? []);
   const [tagInput, setTagInput] = useState("");
@@ -342,6 +343,7 @@ export default function ArticleForm({
     setSection("");
     setSubsection("");
     setAuthor("");
+    setCoAuthors([]);
     setCity("");
     setTags([]);
     setTagInput("");
@@ -528,6 +530,7 @@ export default function ArticleForm({
       subsection: subsection || undefined,
       dek: dek.trim(),
       author: author.trim(),
+      coAuthors: coAuthors.map((name) => name.trim()).filter(Boolean),
       city: city.trim(),
       lead: lead.trim(),
       body: blocks,
@@ -1129,6 +1132,42 @@ export default function ArticleForm({
               />
               {fieldNote("author", author)}
             </label>
+            <div className="cms-field small">
+              <span>Co-authors</span>
+              {coAuthors.map((name, index) => (
+                <div key={index} className="cms-inline">
+                  <input
+                    type="text"
+                    value={name}
+                    maxLength={80}
+                    placeholder="Co-author name"
+                    onChange={(event) =>
+                      setCoAuthors((names) =>
+                        names.map((n, i) => (i === index ? event.target.value : n)),
+                      )
+                    }
+                  />
+                  <button
+                    type="button"
+                    className="button ghost small"
+                    aria-label={`Remove ${name || "co-author"}`}
+                    onClick={() => setCoAuthors((names) => names.filter((_, i) => i !== index))}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+              {coAuthors.length < 4 && (
+                <button
+                  type="button"
+                  className="button ghost small"
+                  onClick={() => setCoAuthors((names) => [...names, ""])}
+                >
+                  Add co-author
+                </button>
+              )}
+              <p className="field-note">Up to four additional writers sharing the byline and notifications.</p>
+            </div>
             <label className="cms-field small" data-invalid={fieldErrors.city || undefined}>
               <span>
                 Dateline <Req />

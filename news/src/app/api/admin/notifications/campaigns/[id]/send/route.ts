@@ -1,5 +1,5 @@
 import { ObjectId } from "mongodb";
-import { audit, err, isResponse, requireUser } from "@/lib/notifications/http";
+import { audit, err, isResponse, requireAdmin } from "@/lib/notifications/http";
 import { campaignById, canSendCampaign } from "@/lib/notifications/adminflow";
 import { executeCampaign, processPushQueue, queueCampaign } from "@/lib/notifications/engine";
 
@@ -7,7 +7,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 // POST /api/admin/notifications/campaigns/:id/send — queue immediately.
 export async function POST(_request: Request, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAdmin();
   if (isResponse(user)) return user;
   const { id } = await ctx.params;
   const campaign = await campaignById(id);

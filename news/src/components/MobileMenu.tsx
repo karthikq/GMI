@@ -150,6 +150,25 @@ export default function MobileMenu({
               </Link>
             </li>
             <li>
+              <Link href="/author" aria-current={pathname === "/author" ? "page" : undefined}>
+                Journalists &amp; editors
+              </Link>
+            </li>
+            {signedIn && (
+              <>
+                <li>
+                  <Link href="/feed" aria-current={pathname === "/feed" ? "page" : undefined}>
+                    Your following feed
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/following" aria-current={pathname === "/following" ? "page" : undefined}>
+                    Following
+                  </Link>
+                </li>
+              </>
+            )}
+            <li>
               <Link href="/notifications" aria-current={pathname === "/notifications" ? "page" : undefined}>
                 Notifications
               </Link>

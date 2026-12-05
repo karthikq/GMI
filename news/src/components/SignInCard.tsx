@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import ProviderButtons from "./ProviderButtons";
 import SignInForm from "./SignInForm";
 import SignUpForm from "./SignUpForm";
@@ -19,11 +19,13 @@ export default function SignInCard({ oauthError }: { oauthError?: string }) {
           {oauthError}
         </p>
       )}
-      {signingIn ? <SignInForm /> : <SignUpForm />}
+      <Suspense>{signingIn ? <SignInForm /> : <SignUpForm />}</Suspense>
       <div className="auth-divider">
         <span>or continue with</span>
       </div>
-      <ProviderButtons />
+      <Suspense>
+        <ProviderButtons />
+      </Suspense>
       <p className="auth-foot">
         {signingIn ? (
           <>

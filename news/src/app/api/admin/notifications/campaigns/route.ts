@@ -53,6 +53,5 @@ export async function POST(request: Request) {
 }
 
 function canSelfApprove(audience: unknown, role: string | undefined): boolean {
-  return canTargetAudience(role as never, audience as never) &&
-    (role === "admin" || role === "editor");
+  return canTargetAudience(role as never, audience as never) && role === "admin";
 }

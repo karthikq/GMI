@@ -4,8 +4,10 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/States";
 import NotifyComposer from "@/components/admin/NotifyComposer";
+import AuthorFollowsPanel from "@/components/admin/AuthorFollowsPanel";
 import NotifyActions, { RuleToggle, SettingsForm, SubscriberActions, TestSend } from "@/components/admin/NotifyActions";
 import { getSessionUser } from "@/lib/auth";
+import { adminFollowOverview } from "@/lib/follows";
 import { canNotify } from "@/lib/notifications/permissions";
 import {
   fetchCampaignPage,
@@ -28,6 +30,7 @@ const TABS = [
   ["automations", "Automations"],
   ["templates", "Templates"],
   ["subscribers", "Subscribers"],
+  ["authors", "Authors"],
   ["logs", "Delivery logs"],
   ["settings", "Settings"],
 ] as const;
@@ -455,6 +458,86 @@ async function TemplatesTab() {
   );
 }
 
+async function AuthorsTab() {
+  const [data, failedJobs] = await Promise.all([
+    adminFollowOverview(),
+    collections.notificationJobs
+      .find({ kind: "article-notify", status: "FAILED" })
+      .sort({ updatedAt: -1 })
+      .limit(10)
+      .toArray(),
+  ]);
+  const card = (label: string, value: React.ReactNode, hint?: string) => (
+    <div key={label}><dt>{label}</dt><dd>{value}{hint ? <small>{hint}</small> : null}</dd></div>
+  );
+  const maxGrowth = Math.max(1, ...data.growth.map((d) => d.count));
+  return (
+    <>
+      <p className="side-note">
+        Author &amp; desk follows. “Accepted” means the push service took the request — not confirmed
+        device delivery.
+      </p>
+      <dl className="profile-stats nc-stats">
+        {card("Author follows", data.totalAuthorFollows)}
+        {card("Unique followers", data.uniqueFollowers)}
+        {card("Desk follows", data.totalDeskFollows)}
+        {card("Push attempts", data.delivery.attempted)}
+        {card("Push accepted", data.delivery.accepted)}
+        {card("Push failed", data.delivery.failed)}
+        {card("Notification clicks", data.delivery.clicks)}
+      </dl>
+
+      <section className="side-block">
+        <h2 className="rule-heading">Follow growth (30d)</h2>
+        {data.growth.length ? (
+          <ul className="nc-bars">
+            {data.growth.map((d) => (
+              <li key={d.day} title={`${d.day}: ${d.count} new follows`}>
+                <span className="nc-bar-date">{d.day.slice(5)}</span>
+                <span className="nc-bar-track">
+                  <i className="nc-bar" style={{ width: `${(d.count / maxGrowth) * 100}%` }} />
+                </span>
+                <span className="nc-bar-n">{d.count}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="side-note">No follows in this window.</p>
+        )}
+      </section>
+
+      <AuthorFollowsPanel
+        settings={data.settings}
+        topJournalists={data.topJournalists}
+        topEditors={data.topEditors}
+      />
+
+      <section className="side-block">
+        <h2 className="rule-heading">Failed publish jobs</h2>
+        {failedJobs.length ? (
+          <div className="admin-table">
+            <table>
+              <thead><tr><th>Job</th><th>Attempts</th><th>Last error</th><th>Updated</th></tr></thead>
+              <tbody>
+                {failedJobs.map((job) => (
+                  <tr key={String(job._id)}>
+                    <td><code>{job.idempotencyKey ?? String(job._id).slice(-8)}</code></td>
+                    <td>{job.attempts}</td>
+                    <td className="nc-err">{job.lastError ?? "—"}</td>
+                    <td>{job.updatedAt ? fmt.format(new Date(job.updatedAt)) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="side-note">No failed publish jobs.</p>
+        )}
+      </section>
+    </>
+  );
+}
+
 async function SettingsTab() {
   const settings = await getNotifySettings();
   return (
@@ -477,7 +560,7 @@ async function SettingsTab() {
 async function Body({ searchParams }: Props) {
   const sp = await searchParams;
   const user = await getSessionUser();
-  if (!user || !canNotify(user.role, "view")) redirect("/");
+  if (!user || user.role !== "admin") redirect("/");
   const tab = (TABS.some(([id]) => id === sp.tab) ? sp.tab : "overview") as Tab;
   const days = [7, 30, 90].includes(Number(sp.days)) ? Number(sp.days) : 30;
 
@@ -530,6 +613,7 @@ async function Body({ searchParams }: Props) {
       {tab === "automations" && <AutomationsTab />}
       {tab === "templates" && <TemplatesTab />}
       {tab === "subscribers" && <SubscribersTab sp={sp} />}
+      {tab === "authors" && <AuthorsTab />}
       {tab === "logs" && <LogsTab sp={sp} />}
       {tab === "settings" && <SettingsTab />}
     </>

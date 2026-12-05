@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { buildDeliveryFilter, deliveriesCsv } from "@/lib/newsletterAdmin";
 
-// Filtered delivery-centre export — same params as the table. Admin/editor
-// only; recipient emails never leave the authenticated surface.
+// Filtered delivery-centre export — same params as the table. Admin only;
+// recipient emails never leave the authenticated surface.
 export async function GET(request: Request) {
   const user = await getSessionUser();
-  if (!user || (user.role !== "admin" && user.role !== "editor")) {
+  if (!user || user.role !== "admin") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const params = request.url ? new URL(request.url).searchParams : new URLSearchParams();

@@ -1,4 +1,4 @@
-import { audit, err, isResponse, readJson, requirePermission, requireUser } from "@/lib/notifications/http";
+import { audit, err, isResponse, readJson, requireAdmin, requirePermission } from "@/lib/notifications/http";
 import { campaignById, canSendCampaign } from "@/lib/notifications/adminflow";
 import { queueCampaign } from "@/lib/notifications/engine";
 import { canNotify } from "@/lib/notifications/permissions";
@@ -9,7 +9,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function POST(request: Request, ctx: Ctx) {
   const sched = await requirePermission("schedule");
   if (isResponse(sched)) return sched;
-  const user = await requireUser();
+  const user = await requireAdmin();
   if (isResponse(user)) return user;
   const { id } = await ctx.params;
   const body = (await readJson(request)) as { sendAt?: string } | null;

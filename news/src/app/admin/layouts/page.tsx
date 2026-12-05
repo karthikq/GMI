@@ -13,13 +13,13 @@ export const metadata: Metadata = { title: "Section layouts", robots: { index: f
 async function LayoutsContent() {
   const user = await getSessionUser();
   if (!user) redirect("/signin");
-  if (user.role !== "admin" && user.role !== "editor") {
+  if (user.role !== "admin") {
     return (
       <section className="compose">
         <p className="kicker">Newsroom</p>
         <h1>Section layouts</h1>
         <p className="form-note error" role="status">
-          Layout management is only available to admins and editors.
+          Layout management is only available to admins.
         </p>
       </section>
     );

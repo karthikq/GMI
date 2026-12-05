@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, Inter, JetBrains_Mono, Montserrat, Newsreader } from "next/font/google";
+import Script from "next/script";
 import { Suspense } from "react";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
@@ -88,6 +89,11 @@ export default function RootLayout({
         <Suspense fallback={null}>
           <PushShell />
         </Suspense>
+        <Script
+          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4820958076016822"
+          strategy="afterInteractive"
+          crossOrigin="anonymous"
+        />
       </body>
     </html>
   );

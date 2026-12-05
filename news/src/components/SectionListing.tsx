@@ -1,7 +1,10 @@
 import Link from "next/link";
+import FollowButton from "@/components/FollowButton";
 import SectionRenderer from "@/components/editorial/SectionRenderer";
 import SubsectionNav from "@/components/SubsectionNav";
 import type { Section } from "@/lib/api";
+import { getSessionUser } from "@/lib/auth";
+import { getFollowStatuses } from "@/lib/follows";
 import type { SectionBundle } from "@/lib/queries";
 
 type Props = {
@@ -46,9 +49,17 @@ function BreadcrumbJsonLd({ section, subsection }: { section: Section; subsectio
 
 // The shared body of every section and subsection page: heading, the
 // subsection strip, then the configured editorial block program.
-export default function SectionListing({ section, subsection, items, bundle, page, signedIn, savedSlugs }: Props) {
+export default async function SectionListing({ section, subsection, items, bundle, page, signedIn, savedSlugs }: Props) {
   const current = subsection ?? section;
   const basePath = `/${section.slug}${subsection ? `/${subsection.slug}` : ""}`;
+
+  // Desk follow state — only shown on parent-desk pages.
+  const user = await getSessionUser();
+  const deskStatus = !subsection
+    ? (await getFollowStatuses(user?.id, [{ targetType: "desk", targetId: section.slug }])).get(
+        `desk:${section.slug}`,
+      )
+    : undefined;
 
   return (
     <>
@@ -62,6 +73,17 @@ export default function SectionListing({ section, subsection, items, bundle, pag
         )}
         <h1>{current.name}</h1>
         {current.blurb && <p>{current.blurb}</p>}
+        {!subsection && (
+          <p className="desk-follow">
+            <FollowButton
+              targetType="desk"
+              targetId={section.slug}
+              signedIn={Boolean(user)}
+              returnTo={`/${section.slug}`}
+              initial={deskStatus}
+            />
+          </p>
+        )}
         {items.length > 0 && (
           <SubsectionNav section={section} items={items} activeSlug={subsection?.slug} />
         )}

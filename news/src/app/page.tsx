@@ -6,6 +6,8 @@ import ScrollReveal from "@/components/ScrollReveal";
 import { Offline, PageSkeleton } from "@/components/States";
 import ArchiveSection from "@/components/ArchiveSection";
 import { getArticles, getEditorsPicks, getHome, type Article } from "@/lib/api";
+import { getSessionUser } from "@/lib/auth";
+import { followingFeed, myFollows } from "@/lib/follows";
 import { marketSlug } from "@/lib/markets";
 
 const initials = (name: string) =>
@@ -30,13 +32,21 @@ function Columnist({ article }: { article: Article }) {
 }
 
 async function HomeContent() {
-  const [home, archive, picks] = await Promise.all([
+  const [home, archive, picks, user] = await Promise.all([
     getHome(),
     getArticles({ newerThanDays: 7, limit: 4 }),
     getEditorsPicks(),
+    getSessionUser(),
   ]);
   if (!home) return <Offline />;
   const { lead, briefs, top, across, desks, mostRead, markets, opinion, pictures } = home;
+
+  // "From your following" — only for signed-in readers who follow something.
+  const followed = user ? await myFollows(user.id) : null;
+  const followingStrip =
+    followed && (followed.desks.length || followed.authors.length)
+      ? (await followingFeed(user!.id, { pageSize: 6 })).articles
+      : [];
   const [topFeature, ...topRest] = top;
   const [opinionLead, ...columns] = opinion;
 
@@ -84,6 +94,23 @@ async function HomeContent() {
       </section>
 
       {picks?.enabled && <EditorsPicks articles={picks.articles} />}
+
+      {followingStrip.length > 0 && (
+        <section className="band following-band">
+          <div className="across-head">
+            <h2>From your following</h2>
+            <span className="across-rule" aria-hidden="true" />
+            <Link href="/feed" className="across-more">
+              View all →
+            </Link>
+          </div>
+          <div className="across-grid">
+            {followingStrip.map((article) => (
+              <ArticleCard key={article.slug} article={article} variant="across" />
+            ))}
+          </div>
+        </section>
+      )}
 
       {across.length > 0 && (
         <section className="band across-band">

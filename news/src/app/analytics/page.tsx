@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { Offline, PageSkeleton } from "@/components/States";
 import { fetchAdminDashboard, fetchDashboard, type AdminDashboard } from "@/lib/analytics";
 import { getSessionUser } from "@/lib/auth";
+import { authorAudience } from "@/lib/follows";
 import { isEditorial } from "@/lib/roles";
 
 export const metadata: Metadata = { title: "Analytics", robots: { index: false } };
@@ -29,7 +30,12 @@ async function DashboardContent() {
 
   // Editors and journalists track their own stories; admins get a newsroom view.
   const isAdmin = user.role === "admin";
-  const data = await (isAdmin ? fetchAdminDashboard() : fetchDashboard(user.id)).catch(() => null);
+  const [data, audience] = await Promise.all([
+    (isAdmin ? fetchAdminDashboard() : fetchDashboard(user.id)).catch(() => null),
+    // Every editorial user sees their own follower stats (even the admin,
+    // whose own byline may have an audience).
+    authorAudience(user.id).catch(() => null),
+  ]);
   if (!data) return <Offline />;
   const adminData = isAdmin ? (data as AdminDashboard) : null;
 
@@ -71,6 +77,71 @@ async function DashboardContent() {
           <dd>{isAdmin ? totals.views : totals.perStory}</dd>
         </div>
       </dl>
+
+      {audience && (
+        <section className="section-block">
+          <div className="section-head">
+            <h2>Audience — your followers</h2>
+            <Link href={`/author/${audience.slug}`} className="more">
+              Your public profile →
+            </Link>
+          </div>
+          <dl className="profile-stats">
+            <div>
+              <dt>Followers</dt>
+              <dd>{audience.followers}</dd>
+            </div>
+            <div>
+              <dt>New, 7 days</dt>
+              <dd>{audience.new7}</dd>
+            </div>
+            <div>
+              <dt>New, 30 days</dt>
+              <dd>{audience.new30}</dd>
+            </div>
+            <div>
+              <dt>Notifications sent</dt>
+              <dd>{audience.notified}</dd>
+            </div>
+            <div>
+              <dt>Clicks</dt>
+              <dd>{audience.clicks}</dd>
+            </div>
+            <div>
+              <dt>Click rate</dt>
+              <dd>{audience.ctr == null ? "—" : `${audience.ctr}%`}</dd>
+            </div>
+          </dl>
+          <div className="dash-bars" role="img" aria-label="New followers per day, last 14 days">
+            {audience.growth.map((d) => (
+              <div key={d.day} className="dash-bar" title={`${d.count} new followers`}>
+                <i
+                  style={{
+                    height: `${(d.count / Math.max(1, ...audience.growth.map((g) => g.count))) * 100}%`,
+                  }}
+                />
+                <small>{dayLabel(d.day)}</small>
+              </div>
+            ))}
+          </div>
+          {audience.topArticles.length > 0 && (
+            <ol className="trend">
+              {audience.topArticles.map((story) => (
+                <li key={story.slug}>
+                  <div>
+                    <h3>
+                      <Link href={`/article/${story.slug}`}>{story.title}</Link>
+                    </h3>
+                    <span className="kicker muted">
+                      {story.clicks} notification {story.clicks === 1 ? "click" : "clicks"}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      )}
 
       {adminData && (
         <section className="section-block">

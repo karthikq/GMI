@@ -140,6 +140,22 @@ export default function AccountMenu({
                 Notifications
               </Link>
               <Link
+                href="/following"
+                className="account-menu-item"
+                role="menuitem"
+                onClick={() => setOpen(false)}
+              >
+                Following
+              </Link>
+              <Link
+                href="/feed"
+                className="account-menu-item"
+                role="menuitem"
+                onClick={() => setOpen(false)}
+              >
+                Your feed
+              </Link>
+              <Link
                 href="/profile/edit"
                 className="account-menu-item"
                 role="menuitem"

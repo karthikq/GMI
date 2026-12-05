@@ -9488,3 +9488,329 @@ small.nc-err { display: block; margin-top: 2px; white-space: normal; word-break:
 .nc-when { color: var(--ink-soft); font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .nc-bars li:hover .nc-bar { opacity: 0.75; }
 .nc-stats dd { font-variant-numeric: tabular-nums; }
+
+/* ── Follows: buttons, directory, management, feed ───────────────────────── */
+
+.follow-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  vertical-align: middle;
+}
+
+.follow-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.follow-btn:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.follow-btn.on {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.follow-btn.on:hover {
+  background: var(--accent-dark);
+  border-color: var(--accent-dark);
+}
+
+.follow-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+[data-theme="dark"] .follow-btn.on:hover,
+html.dark .follow-btn.on:hover { color: #171c24; }
+
+.follow-wrap.compact .follow-btn {
+  padding: 1px 8px;
+  font-size: 10.5px;
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+
+.follow-count {
+  font-size: 12px;
+  color: var(--ink-mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.follow-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  display: grid;
+  min-width: 168px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(20, 23, 28, 0.14);
+}
+
+.follow-menu-head {
+  display: block;
+  padding: 4px 8px 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-mute);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+
+.follow-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.follow-menu-item:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.follow-menu-item input { accent-color: var(--accent); }
+.follow-menu-danger { color: var(--accent); }
+.follow-menu-danger:hover { color: var(--accent-dark); }
+
+.follow-error {
+  display: block;
+  font-size: 12px;
+  color: var(--accent);
+  margin-top: 4px;
+}
+
+/* Author profile follow row. */
+.au-follow { margin-top: 12px; display: flex; align-items: center; }
+.au-desks { margin: 10px 0 0; font-size: 13px; color: var(--ink-mute); }
+.au-desks a { color: var(--accent); text-decoration: none; }
+.au-desks a:hover { text-decoration: underline; }
+
+/* Directory + feed pages share the single-column interior. */
+.interior.single {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 980px;
+}
+
+.dir-head { margin-bottom: 20px; }
+.dir-head .dek { max-width: 60ch; }
+
+.desk-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 18px 0;
+}
+
+.desk-tabs .tag { cursor: pointer; border: 1px solid var(--line); background: none; font: inherit; }
+.desk-tabs .tag:hover { border-color: var(--accent); color: var(--accent); }
+
+.dir-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 0 0 24px;
+}
+
+.dir-filters input[type="search"],
+.dir-filters select {
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.dir-filters input[type="search"] { flex: 1; min-width: 180px; }
+
+/* Author directory cards — compact editorial rows, not social cards. */
+.author-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 0;
+  border-top: 1px solid var(--line);
+}
+
+.author-card {
+  display: flex;
+  gap: 14px;
+  padding: 20px 16px 20px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.author-card:nth-child(2n) { padding-left: 16px; }
+
+.author-card .avatar {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.author-card-body { min-width: 0; }
+
+.author-card-body h2 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.author-card-body h2 a { color: var(--ink); text-decoration: none; }
+.author-card-body h2 a:hover { color: var(--accent); }
+
+.author-card-role {
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.author-card-desks {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-mute);
+}
+
+.author-card-desks a { color: var(--ink-soft); text-decoration: none; }
+.author-card-desks a:hover { color: var(--accent); }
+
+.author-card-bio {
+  margin: 7px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.author-card-meta {
+  margin: 8px 0 10px;
+  font-size: 12px;
+  color: var(--ink-mute);
+  font-variant-numeric: tabular-nums;
+}
+
+/* My-following management rows. */
+.follow-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.follow-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.follow-row-id {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.follow-row-id .avatar {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.follow-row-id strong { display: block; font-size: 14.5px; }
+
+.follow-row-id em {
+  display: block;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--ink-mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 46ch;
+}
+
+.follow-row-toggles {
+  display: flex;
+  gap: 14px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.follow-row-toggles label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.follow-row-toggles input { accent-color: var(--accent); }
+
+.follow-unfollow { flex: none; }
+.follow-unfollow:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Co-author rows in the article editor. */
+.cms-inline {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.cms-inline input { flex: 1; }
+
+@media (max-width: 720px) {
+  .author-grid { grid-template-columns: 1fr; }
+  .author-card:nth-child(2n) { padding-left: 0; }
+  .follow-row { flex-wrap: wrap; }
+  .follow-row-toggles { margin-left: 52px; }
+}

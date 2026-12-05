@@ -1,14 +1,19 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useActionState } from "react";
 import { signInWithProvider } from "@/app/actions";
 
 export default function ProviderButtons() {
   const [state, action, pending] = useActionState(signInWithProvider, null);
+  const next = useSearchParams().get("next") ?? "";
 
   return (
     <div className="auth-providers">
       <form action={action} className="provider-icons">
+        {next.startsWith("/") && !next.startsWith("//") && (
+          <input type="hidden" name="next" value={next} />
+        )}
         <button
           type="submit"
           name="provider"
