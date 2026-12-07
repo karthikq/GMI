@@ -345,6 +345,7 @@ button.nav-avatar {
   color: var(--ink);
   font: inherit;
   font-size: 13.5px;
+  font-family: var(--font-heading), sans-serif;
   text-align: left;
   cursor: pointer;
 }
@@ -613,19 +614,6 @@ button.nav-avatar {
 
 [data-theme="dark"] .brand-logo.logo-dark {
   display: block;
-}
-
-/* The homepage test mark is near-square artwork, not a wide wordmark —
-   fit it by height so the masthead keeps its shape. */
-.brand-logo.logo-home {
-  width: auto;
-  height: 150px;
-  max-width: 100%;
-}
-
-/* No dark variant of the test mark: flip lightness, keep the reds. */
-[data-theme="dark"] .brand-logo.logo-home {
-  filter: invert(1) hue-rotate(180deg);
 }
 
 .drawer-brand .brand-logo {
