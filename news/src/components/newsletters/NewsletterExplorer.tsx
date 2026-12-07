@@ -54,6 +54,7 @@ export default function NewsletterExplorer({
   subscribedIds,
   formats,
   supportedFormats,
+  recommendedFormats,
   sendTime,
   signedIn,
   premium,
@@ -63,6 +64,7 @@ export default function NewsletterExplorer({
   subscribedIds: string[];
   formats: Record<string, string>;
   supportedFormats: Record<string, string[]>;
+  recommendedFormats: Record<string, string>;
   sendTime: string | null;
   signedIn: boolean;
   premium: boolean;
@@ -89,6 +91,7 @@ export default function NewsletterExplorer({
     ...shared,
     initialFormat: formats[letter.id],
     supportedFormats: supportedFormats[letter.id],
+    recommendedFormat: recommendedFormats[letter.id],
     onChange: (on: boolean) => markSubscribed(letter.id, on),
   });
 

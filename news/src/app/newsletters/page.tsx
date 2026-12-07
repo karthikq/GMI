@@ -26,9 +26,16 @@ async function Letters() {
   const templates = await getTemplates().catch(() => []);
   const premium = user?.plan === "premium" || user?.plan === "premium-plus";
   // Which formats each newsletter's template enables — the picker only
-  // offers those; letters without a template offer all eight.
+  // offers those; letters without a template offer the full catalogue.
   const supported = Object.fromEntries(
     templates.map((t) => [t.id, normalizeFormatList(t.formats)]),
+  );
+  // Editorial recommendations per newsletter — badges in the picker, never
+  // an overwrite of the subscriber's stored pick.
+  const recommended = Object.fromEntries(
+    templates
+      .filter((t) => t.recommendedFormat)
+      .map((t) => [t.id, t.recommendedFormat as string]),
   );
 
   return (
@@ -38,6 +45,7 @@ async function Letters() {
       subscribedIds={letterIds}
       formats={formats}
       supportedFormats={supported}
+      recommendedFormats={recommended}
       sendTime={sendTime.time}
       signedIn={Boolean(user)}
       premium={premium}

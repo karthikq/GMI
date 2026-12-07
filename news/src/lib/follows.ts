@@ -41,7 +41,7 @@ export type FollowStatus = {
 export const FOLLOW_TARGET_TYPES: FollowTargetType[] = ["desk", "author"];
 const MAX_FOLLOWS = 500;
 
-const cleanSlug = (value: unknown): string =>
+export const cleanSlug = (value: unknown): string =>
   String(value ?? "")
     .trim()
     .toLowerCase()
@@ -268,6 +268,7 @@ export async function myFollows(userId: string): Promise<{
 }
 
 export type FollowListTab = "desks" | "journalists" | "editors";
+export type FollowListSort = "recent" | "oldest" | "name-asc" | "name-desc";
 
 export type FollowListItem = {
   targetType: FollowTargetType;
@@ -281,14 +282,26 @@ export type FollowListItem = {
   since: string;
 };
 
+export type FollowListCounts = { desks: number; journalists: number; editors: number };
+
 export async function listFollows(
   userId: string,
-  params: { tab?: FollowListTab; q?: string; page?: number; per?: number },
-): Promise<{ items: FollowListItem[]; total: number; page: number; pages: number }> {
+  params: { tab?: FollowListTab; q?: string; sort?: FollowListSort; page?: number; per?: number },
+): Promise<{
+  items: FollowListItem[];
+  total: number;
+  page: number;
+  pages: number;
+  counts: FollowListCounts;
+}> {
   await connect();
   await io();
   const tab: FollowListTab =
     params.tab === "journalists" || params.tab === "editors" ? params.tab : "desks";
+  const sort: FollowListSort =
+    params.sort === "oldest" || params.sort === "name-asc" || params.sort === "name-desc"
+      ? params.sort
+      : "recent";
   const page = Math.max(1, Math.floor(params.page ?? 1));
   const per = Math.min(Math.max(Math.floor(params.per ?? 12), 1), 50);
   const oid = new ObjectId(userId);
@@ -298,57 +311,78 @@ export async function listFollows(
   const docs = (await collections.follows.find({ userId: oid }).toArray()) as unknown as FollowDoc[];
   const docByTarget = new Map(docs.map((d) => [`${d.targetType}:${d.targetId}`, d]));
 
-  let items: FollowListItem[] = [];
-  if (tab === "desks") {
-    // Merge follows docs with the legacy preferences list so pre-existing
-    // desk subscriptions show up even before the user re-follows anything.
-    const prefs = await getPreferences(prefKeyForUser(oid));
-    const slugs = [...new Set([...prefs.desks, ...docs.filter((d) => d.targetType === "desk").map((d) => d.targetId)])];
-    const sections = await collections.sections
-      .find({ parent: null, slug: { $in: slugs } }, { projection: { slug: 1, name: 1, blurb: 1 } })
-      .toArray();
-    items = sections.map((section) => {
-      const doc = docByTarget.get(`desk:${section.slug}`);
-      return {
-        targetType: "desk" as const,
-        targetId: String(section.slug),
-        name: String(section.name),
-        href: `/${section.slug}`,
-        ...(section.blurb ? { detail: String(section.blurb).slice(0, 140) } : {}),
-        notifications: doc?.notifications ?? { inApp: true, push: true },
-        since: (doc?.createdAt ?? new Date()).toISOString(),
-      };
-    });
-  } else {
-    const wantRole = tab === "journalists" ? "journalist" : "editor";
-    const slugs = docs.filter((d) => d.targetType === "author").map((d) => d.targetId);
-    const resolved = await resolveEditorialAuthors(slugs);
-    items = [...resolved.values()]
-      .filter((author) => (wantRole === "editor" ? author.role !== "journalist" : author.role === "journalist"))
-      .map((author) => {
-        const doc = docByTarget.get(`author:${author.slug}`)!;
-        return {
-          targetType: "author" as const,
-          targetId: author.slug,
-          name: author.name,
-          href: `/author/${author.slug}`,
-          ...(author.photo ? { image: author.photo } : {}),
-          detail: author.designation ?? "Contributor",
-          role: (author.role === "journalist" ? "journalist" : "editor") as "journalist" | "editor",
-          notifications: doc.notifications,
-          since: doc.createdAt.toISOString(),
-        };
-      });
-  }
+  // Desk follows merge the follows docs with the legacy preferences list;
+  // author follows resolve through the editorial directory. Both run on
+  // every call so the summary counts stay accurate for the inactive tabs.
+  const [prefs, resolved] = await Promise.all([
+    getPreferences(prefKeyForUser(oid)),
+    resolveEditorialAuthors(docs.filter((d) => d.targetType === "author").map((d) => d.targetId)),
+  ]);
+  const deskSlugs = [
+    ...new Set([...prefs.desks, ...docs.filter((d) => d.targetType === "desk").map((d) => d.targetId)]),
+  ];
+  const sections = await collections.sections
+    .find({ parent: null, slug: { $in: deskSlugs } }, { projection: { slug: 1, name: 1, blurb: 1 } })
+    .toArray();
+  const deskItems: FollowListItem[] = sections.map((section) => {
+    const doc = docByTarget.get(`desk:${section.slug}`);
+    return {
+      targetType: "desk" as const,
+      targetId: String(section.slug),
+      name: String(section.name),
+      href: `/${section.slug}`,
+      ...(section.blurb ? { detail: String(section.blurb).slice(0, 140) } : {}),
+      notifications: doc?.notifications ?? { inApp: true, push: true },
+      since: (doc?.createdAt ?? new Date()).toISOString(),
+    };
+  });
+  const authorItems: FollowListItem[] = [...resolved.values()].map((author) => {
+    const doc = docByTarget.get(`author:${author.slug}`)!;
+    return {
+      targetType: "author" as const,
+      targetId: author.slug,
+      name: author.name,
+      href: `/author/${author.slug}`,
+      ...(author.photo ? { image: author.photo } : {}),
+      detail: author.designation ?? "Contributor",
+      role: (author.role === "journalist" ? "journalist" : "editor") as "journalist" | "editor",
+      notifications: doc.notifications,
+      since: doc.createdAt.toISOString(),
+    };
+  });
+  const counts: FollowListCounts = {
+    desks: deskItems.length,
+    journalists: authorItems.filter((item) => item.role === "journalist").length,
+    editors: authorItems.filter((item) => item.role !== "journalist").length,
+  };
+
+  let items =
+    tab === "desks"
+      ? deskItems
+      : authorItems.filter((item) =>
+          tab === "journalists" ? item.role === "journalist" : item.role !== "journalist",
+        );
 
   if (qRx) items = items.filter((item) => qRx.test(item.name));
-  items.sort((a, b) => a.name.localeCompare(b.name));
+  const byName = (a: FollowListItem, b: FollowListItem) => a.name.localeCompare(b.name);
+  const bySince = (a: FollowListItem, b: FollowListItem) =>
+    Date.parse(a.since) - Date.parse(b.since);
+  items.sort(
+    sort === "oldest"
+      ? bySince
+      : sort === "name-asc"
+        ? byName
+        : sort === "name-desc"
+          ? (a, b) => byName(b, a)
+          : (a, b) => bySince(b, a),
+  );
   const total = items.length;
   return {
     items: items.slice((page - 1) * per, page * per),
     total,
     page,
     pages: Math.max(1, Math.ceil(total / per)),
+    counts,
   };
 }
 
@@ -362,10 +396,74 @@ export async function followCounts(userId: string): Promise<{ desks: number; aut
 export type FeedFilter = "all" | "desks" | "journalists" | "editors";
 export const FEED_FILTERS: FeedFilter[] = ["all", "desks", "journalists", "editors"];
 
+// A feed row is the shared article shape plus the personalisation note —
+// which followed desk or byline put the story in this reader's feed.
+export type FeedArticle = Article & { feedReason?: string };
+
+export type FeedSort = "newest" | "oldest";
+
+// The followed entities behind each feed tab — drives the secondary filter
+// strip (desks the reader follows under Desks, and so on). Names resolve live.
+export async function feedSources(userId: string): Promise<{
+  desks: { slug: string; name: string }[];
+  journalists: { slug: string; name: string }[];
+  editors: { slug: string; name: string }[];
+}> {
+  const mine = await myFollows(userId);
+  const sections = mine.desks.length
+    ? await collections.sections
+        .find({ slug: { $in: mine.desks } }, { projection: { slug: 1, name: 1 } })
+        .toArray()
+    : [];
+  const deskName = new Map(sections.map((s) => [String(s.slug), String(s.name)]));
+  const byName = <T extends { name: string }>(list: T[]) =>
+    [...list].sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    desks: byName(mine.desks.map((slug) => ({ slug, name: deskName.get(slug) ?? slug }))),
+    journalists: byName(
+      mine.authors.filter((a) => a.role === "journalist").map((a) => ({ slug: a.slug, name: a.name })),
+    ),
+    editors: byName(
+      mine.authors.filter((a) => a.role !== "journalist").map((a) => ({ slug: a.slug, name: a.name })),
+    ),
+  };
+}
+
+// Why a story landed in this reader's feed. Desk follows name the desk ("You
+// follow India"); byline follows report the followed role. Each article gets
+// at most one reason — the desk wins when both apply so the note names the
+// concrete source.
+function feedReason(
+  doc: Document | undefined,
+  article: Article,
+  mine: Awaited<ReturnType<typeof myFollows>>,
+): string {
+  if (mine.desks.includes(article.section)) return `You follow ${article.sectionName}`;
+  const byIds = (ids: Set<string>) =>
+    doc &&
+    [doc.authorId, ...(Array.isArray(doc.authorIds) ? doc.authorIds : [])]
+      .filter(Boolean)
+      .some((id) => ids.has(String(id)));
+  const byNames = (names: Set<string>) =>
+    doc &&
+    [doc.author, ...(Array.isArray(doc.authors) ? doc.authors : [])]
+      .filter(Boolean)
+      .some((name) => names.has(String(name)));
+  const journalists = mine.authors.filter((a) => a.role === "journalist");
+  const editors = mine.authors.filter((a) => a.role !== "journalist");
+  if (byIds(new Set(journalists.map((a) => a.userId))) || byNames(new Set(journalists.map((a) => a.name)))) {
+    return "You follow this journalist";
+  }
+  if (byIds(new Set(editors.map((a) => a.userId))) || byNames(new Set(editors.map((a) => a.name)))) {
+    return "You follow this editor";
+  }
+  return "From a desk you follow";
+}
+
 export async function followingFeed(
   userId: string,
-  params: { filter?: string; page?: number; pageSize?: number } = {},
-): Promise<{ articles: Article[]; total: number; page: number; pages: number; empty: boolean }> {
+  params: { filter?: string; target?: string; sort?: string; page?: number; pageSize?: number } = {},
+): Promise<{ articles: FeedArticle[]; total: number; page: number; pages: number; empty: boolean }> {
   const mine = await myFollows(userId);
   if (!mine.desks.length && !mine.authors.length) {
     return { articles: [], total: 0, page: 1, pages: 1, empty: true };
@@ -373,25 +471,51 @@ export async function followingFeed(
   const filter = (FEED_FILTERS as string[]).includes(params.filter ?? "")
     ? (params.filter as FeedFilter)
     : "all";
+  const target = cleanSlug(params.target);
   const or: Record<string, unknown>[] = [];
   if (filter === "all" || filter === "desks") {
-    if (mine.desks.length) or.push({ section: { $in: mine.desks } });
+    // A `target` narrows to one followed desk; an unknown slug matches nothing.
+    const desks = filter === "all" ? mine.desks : target ? (mine.desks.includes(target) ? [target] : []) : mine.desks;
+    if (desks.length) or.push({ section: { $in: desks } });
   }
   if (filter !== "desks") {
-    const authors =
+    const authors = (
       filter === "journalists"
         ? mine.authors.filter((a) => a.role === "journalist")
         : filter === "editors"
           ? mine.authors.filter((a) => a.role !== "journalist")
-          : mine.authors;
+          : mine.authors
+    ).filter((a) => !target || a.slug === target);
     const ids = authors.map((a) => a.userId);
     const names = authors.map((a) => a.name);
     if (ids.length) or.push({ authorId: { $in: ids } }, { authorIds: { $in: ids } });
     if (names.length) or.push({ author: { $in: names } }, { authors: { $in: names } });
   }
-  if (!or.length) return { articles: [], total: 0, page: 1, pages: 1, empty: true };
-  const result = await fetchArticlesFiltered({ $or: or }, { page: params.page, pageSize: params.pageSize ?? 12 });
-  return { ...result, empty: false };
+  // No applicable sources (e.g. the Editors tab with no editors followed, or an
+  // unknown target) — not the same as following nothing at all.
+  if (!or.length) return { articles: [], total: 0, page: 1, pages: 1, empty: false };
+  const result = await fetchArticlesFiltered(
+    { $or: or },
+    { page: params.page, pageSize: params.pageSize ?? 12, sort: params.sort === "oldest" ? "oldest" : "newest" },
+  );
+  if (!result.articles.length) return { ...result, empty: false };
+  // The reason note needs the raw byline fields (co-author names and ids),
+  // which the shared list projection keeps but present() doesn't surface.
+  const raw = await collections.articles
+    .find(
+      { slug: { $in: result.articles.map((a) => a.slug) } },
+      { projection: { slug: 1, section: 1, author: 1, authors: 1, authorId: 1, authorIds: 1 } },
+    )
+    .toArray();
+  const rawBySlug = new Map(raw.map((doc) => [String(doc.slug), doc]));
+  return {
+    ...result,
+    articles: result.articles.map((article) => ({
+      ...article,
+      feedReason: feedReason(rawBySlug.get(article.slug), article, mine),
+    })),
+    empty: false,
+  };
 }
 
 // ── Author discovery (/author) ─────────────────────────────────────────────

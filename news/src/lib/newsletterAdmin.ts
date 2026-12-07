@@ -44,6 +44,47 @@ export async function setTemplateActive(id: string, active: boolean) {
   return result.matchedCount ? { ok: true as const } : { error: "Unknown newsletter." };
 }
 
+// Subscriber format distribution for one template — how many subscribers
+// picked each format. Shown in the template editor.
+export async function formatDistribution(templateId: string): Promise<{ format: string; count: number }[]> {
+  await connect();
+  await io();
+  const rows = await collections.subscribers
+    .aggregate<{ _id: string; count: number }>([
+      { $match: { letters: templateId } },
+      { $group: { _id: `$letterFormats.${templateId}`, count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+    ])
+    .toArray();
+  return rows.map((row) => ({
+    format: normalizeFormatId(row._id ?? "") === row._id ? row._id : "daily_digest",
+    count: row.count,
+  }));
+}
+
+// Delivery outcomes grouped by format over a window — the admin centre's
+// per-format performance view.
+export async function deliveryStatsByFormat(days = 30): Promise<{ format: string; sent: number; delivered: number; failed: number }[]> {
+  await connect();
+  await io();
+  const since = new Date(Date.now() - days * 86_400_000);
+  const rows = await collections.letterDeliveries
+    .aggregate<{ _id: string; sent: number; delivered: number; failed: number }>([
+      { $match: { createdAt: { $gte: since } } },
+      {
+        $group: {
+          _id: "$format",
+          sent: { $sum: { $cond: [{ $in: ["$status", ["SENT", "DELIVERED", "DELAYED"]] }, 1, 0] } },
+          delivered: { $sum: { $cond: [{ $eq: ["$status", "DELIVERED"] }, 1, 0] } },
+          failed: { $sum: { $cond: [{ $in: ["$status", ["FAILED", "BOUNCED"]] }, 1, 0] } },
+        },
+      },
+      { $sort: { sent: -1 } },
+    ])
+    .toArray();
+  return rows.map((row) => ({ format: row._id, sent: row.sent, delivered: row.delivered, failed: row.failed }));
+}
+
 // Subscriber counts per template — one aggregation, not N queries.
 export async function subscriberCounts(): Promise<Record<string, number>> {
   await connect();
@@ -320,6 +361,7 @@ export type NewsletterOverview = {
   deliveries: Record<string, number>;
   successRate: number | null;
   perLetter: { id: string; name: string; sent: number; delivered: number; failed: number; bounced: number }[];
+  perFormat: { format: string; sent: number; delivered: number; failed: number }[];
   daily: { date: string; sent: number; delivered: number; failed: number }[];
   recentFailures: { email: string; letter: string; reason?: string; at: string }[];
 };
@@ -328,7 +370,7 @@ export async function fetchNewsletterOverview(days = 30): Promise<NewsletterOver
   await connect();
   await io();
   const since = new Date(Date.now() - days * 86_400_000);
-  const [subAgg, delAgg, perLetter, daily, failures, suppressedCount, premiumCount] = await Promise.all([
+  const [subAgg, delAgg, perLetter, perFormat, daily, failures, suppressedCount, premiumCount] = await Promise.all([
     collections.subscribers
       .aggregate<{ _id: null; total: number; withLetters: number }>([
         { $group: { _id: null, total: { $sum: 1 }, withLetters: { $sum: { $cond: [{ $gt: [{ $size: { $ifNull: ["$letters", []] } }, 0] }, 1, 0] } } } },
@@ -352,6 +394,20 @@ export async function fetchNewsletterOverview(days = 30): Promise<NewsletterOver
             bounced: { $sum: { $cond: [{ $eq: ["$status", "BOUNCED"] }, 1, 0] } },
           },
         },
+      ])
+      .toArray(),
+    collections.letterDeliveries
+      .aggregate<{ _id: string; sent: number; delivered: number; failed: number }>([
+        { $match: { createdAt: { $gte: since } } },
+        {
+          $group: {
+            _id: "$format",
+            sent: { $sum: { $cond: [{ $in: ["$status", ["SENT", "DELIVERED", "DELAYED"]] }, 1, 0] } },
+            delivered: { $sum: { $cond: [{ $eq: ["$status", "DELIVERED"] }, 1, 0] } },
+            failed: { $sum: { $cond: [{ $in: ["$status", ["FAILED", "BOUNCED"]] }, 1, 0] } },
+          },
+        },
+        { $sort: { sent: -1 } },
       ])
       .toArray(),
     collections.letterDeliveries
@@ -398,6 +454,7 @@ export async function fetchNewsletterOverview(days = 30): Promise<NewsletterOver
       failed: row.failed,
       bounced: row.bounced,
     })),
+    perFormat: perFormat.map((row) => ({ format: row._id, sent: row.sent, delivered: row.delivered, failed: row.failed })),
     daily: daily.map((row) => ({ date: row._id, sent: row.sent, delivered: row.delivered, failed: row.failed })),
     recentFailures: failures.map((d) => ({
       email: d.email,

@@ -17,8 +17,11 @@ import {
 import { EMAIL_FORMATS, NEWSLETTERS } from "./newsletters";
 import { normalizeFormatId } from "./newsletterFormats";
 import { isEditorial, normalizeRole } from "./roles";
+import { authorSlug } from "./text";
 
-type StoredArticle = {
+export { authorSlug };
+
+export type StoredArticle = {
   slug: string;
   section: string;
   // Category ids are stored alongside the section slug so subsection pages
@@ -69,7 +72,7 @@ const SEARCH_FIELDS = ["title", "dek", "author", "city", "lead", "body"];
 const LIST = { projection: { body: 0, lead: 0 } };
 const HIDDEN = { projection: { _id: 0, order: 0 } };
 // Scheduled stories stay out of every list until their publish time passes.
-const PUBLISHED = () => ({ publishedAt: { $lte: new Date() } });
+export const PUBLISHED = () => ({ publishedAt: { $lte: new Date() } });
 
 const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
@@ -226,11 +229,11 @@ const sectionNames = async () => new Map((await getSectionDocs()).map((s) => [s.
 
 // Lookup tables shared by article presentation: slug→name for main sections
 // and category-id→{slug,name} for subsections.
-type CategoryMaps = {
+export type CategoryMaps = {
   names: Map<string, string>;
   subs: Map<string, { slug: string; name: string }>;
 };
-const categoryMaps = async (): Promise<CategoryMaps> => {
+export const categoryMaps = async (): Promise<CategoryMaps> => {
   const docs = await getCategoryDocs();
   const maps: CategoryMaps = { names: new Map(), subs: new Map() };
   for (const doc of docs) {
@@ -281,7 +284,15 @@ const escapeHtml = (text: string) =>
 const API_URL =
   process.env.NEWS_API_URL ?? (process.env.VERCEL ? "" : "http://localhost:4000");
 
-function present(
+// Stored image paths resolve against the news API host; missing images fall
+// back to a seeded placeholder. Shared by present() and the analytics rows.
+export function resolveArticleImage(image: unknown, slug: string): string {
+  const value = typeof image === "string" ? image : "";
+  if (!value) return `https://picsum.photos/seed/${slug}/1200/800`;
+  return value.startsWith("/") ? `${API_URL}${value}` : value;
+}
+
+export function present(
   raw: StoredArticle,
   maps: CategoryMaps,
   { full = false } = {},
@@ -289,11 +300,7 @@ function present(
   const article = raw;
   const sectionName = maps.names.get(article.section) ?? article.section;
   const sub = article.subsectionId ? maps.subs.get(String(article.subsectionId)) : undefined;
-  const image = !article.image
-    ? `https://picsum.photos/seed/${article.slug}/1200/800`
-    : article.image.startsWith("/")
-      ? `${API_URL}${article.image}`
-      : article.image;
+  const image = resolveArticleImage(article.image, article.slug);
   return {
     slug: article.slug,
     section: article.section,
@@ -339,7 +346,7 @@ function present(
   };
 }
 
-const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const WEATHER_LOCATION = process.env.WEATHER_LOCATION || "Bengaluru";
 const WEATHER_TTL = 10 * 60 * 1000;
@@ -2174,14 +2181,8 @@ export async function fetchSectionBundle(params: {
 // `user.profile` — an explicit, opt-in public block — plus article-derived
 // fallbacks. The login `email` is never exposed.
 
-// "Priya Nair" → "priya-nair" — the slug used in /author/ URLs and bylines.
-export function authorSlug(name: string): string {
-  return String(name)
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-}
+// "Priya Nair" → "priya-nair" — re-exported from ./text (the shared
+// client-safe module); kept here so existing imports keep working.
 
 export type AuthorProfile = {
   slug: string;
@@ -2330,9 +2331,9 @@ export async function fetchAuthorPage(
     .map(([slug]) => ({ slug, name: maps.names.get(slug) ?? slug }));
   // Desk fallback: the section the writer files most often.
   const desk = str(block.desk) ?? (desks[0]?.name);
-  const location =
-    str(block.location) ??
-    ([str(user?.state), str(user?.country)].filter(Boolean).join(", ") || undefined);
+  // Only the opt-in public block — the account's private country/state fields
+  // must never surface on a public profile.
+  const location = str(block.location);
   const photo = str(block.photo) ??
     (user && user.avatar !== "none" ? str(user.avatar) ?? str(user.picture) : undefined);
 
@@ -2436,7 +2437,7 @@ export async function resolveEditorialAuthor(slug: string): Promise<EditorialAut
 // filtered views. Always scoped to PUBLISHED() — scheduled stories stay out.
 export async function fetchArticlesFiltered(
   filter: Record<string, unknown>,
-  opts: { page?: number; pageSize?: number } = {},
+  opts: { page?: number; pageSize?: number; sort?: "newest" | "oldest" } = {},
 ): Promise<{ articles: Article[]; total: number; page: number; pages: number }> {
   await connect();
   await io();
@@ -2448,7 +2449,7 @@ export async function fetchArticlesFiltered(
     collections.articles.countDocuments(where),
     collections.articles
       .find(where, LIST)
-      .sort({ publishedAt: -1 })
+      .sort({ publishedAt: opts.sort === "oldest" ? 1 : -1 })
       .skip((page - 1) * pageSize)
       .limit(pageSize)
       .toArray(),

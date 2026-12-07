@@ -13,6 +13,7 @@ export default function LetterCompact({
   premium,
   initialFormat,
   supportedFormats,
+  recommendedFormat,
   sendTime,
   onChange,
 }: {
@@ -22,6 +23,7 @@ export default function LetterCompact({
   premium: boolean;
   initialFormat?: string;
   supportedFormats?: string[];
+  recommendedFormat?: string;
   sendTime?: string | null;
   onChange?: (on: boolean) => void;
 }) {
@@ -47,6 +49,7 @@ export default function LetterCompact({
           premium={premium}
           initialFormat={initialFormat}
           supportedFormats={supportedFormats}
+          recommendedFormat={recommendedFormat}
           sendTime={sendTime}
         />
         {sub.error && (

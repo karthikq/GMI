@@ -6,7 +6,8 @@
       "Exec(./node_modules/.bin/eslint)",
       "Exec(cat)",
       "Exec(npx eslint)",
-      "Exec(rm)"
+      "Exec(rm)",
+      "Exec(cd news)"
     ]
   }
 }

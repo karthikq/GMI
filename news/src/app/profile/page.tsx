@@ -2,41 +2,37 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ObjectId } from "mongodb";
 import { Suspense } from "react";
-import ArticleCard from "@/components/ArticleCard";
-import AvatarImg from "@/components/AvatarImg";
-import InviteForm from "@/components/InviteForm";
-import NewsletterPrefs from "@/components/NewsletterPrefs";
-import NotificationPrefs from "@/components/NotificationPrefs";
 import { Offline, PageSkeleton } from "@/components/States";
-import { signOutUser } from "@/app/actions";
-import { getArticles, getSections } from "@/lib/api";
+import ProfileHeader, { ReadingStatistics } from "@/components/profile/ProfileHeader";
+import ProfileOverview from "@/components/profile/Overview";
+import ProfileTabs, { type ProfileTabId } from "@/components/profile/ProfileTabs";
+import PublishedStories from "@/components/profile/PublishedStories";
+import ReadingHistory from "@/components/profile/ReadingHistory";
+import SavedStories from "@/components/profile/SavedStories";
+import {
+  AccountQuickActions,
+  FollowingSummary,
+  NewsletterSummary,
+  NewsroomQuickActions,
+} from "@/components/profile/Sidebar";
+import type { Article } from "@/lib/api";
+import { getSections } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { profileImage } from "@/lib/avatar";
 import { NEWSLETTERS } from "@/lib/newsletters";
 import { isEditorial } from "@/lib/roles";
 import { fetchStoryList } from "@/lib/analytics";
-import { followCounts } from "@/lib/follows";
+import { myFollows } from "@/lib/follows";
 import { fetchArticlesBySlugs, fetchSubscriberLetters } from "@/lib/queries";
-import { getReaderStats, getRecentReadSlugs, getSavedSlugs } from "@/lib/reading";
+import {
+  getReaderStats,
+  getRecentReadSlugs,
+  getSavedSlugs,
+  listReadArticles,
+  listSavedArticles,
+} from "@/lib/reading";
 
 export const metadata: Metadata = { title: "Your profile" };
-
-// Sample reader shown until real accounts exist.
-const reader = {
-  name: "Ananya Rao",
-  initials: "AR",
-  email: "ananya.rao@example.com",
-  city: "Bengaluru",
-  memberSince: "March 2025",
-  plan: "Free reader",
-  bio: "Reads the world desk with morning coffee and the longform pieces on Sundays.",
-  storiesRead: 128,
-  streak: 12,
-  following: ["world", "technology", "science", "longform"],
-};
-
-// Which newsletters the sample guest profile pretends to receive.
-const SAMPLE_LETTERS = new Set(["briefing", "weekend"]);
 
 const joinedFormat = new Intl.DateTimeFormat("en-GB", {
   month: "long",
@@ -52,317 +48,182 @@ function initialsOf(name: string) {
     .toUpperCase();
 }
 
-async function ProfileContent() {
+// Signed-out readers get a sign-in prompt instead of the dashboard — no
+// sample data is shown for a real account surface.
+function GuestProfile() {
+  return (
+    <div className="guest-profile">
+      <p className="kicker">Reader profile</p>
+      <h1>Your reading, all in one place</h1>
+      <p className="dek">
+        Sign in to see your saved stories, reading history, the desks and writers you follow,
+        and your newsletters.
+      </p>
+      <p className="guest-actions">
+        <Link href="/signin?next=/profile" className="button">
+          Sign in
+        </Link>
+        <Link href="/" className="button outline">
+          Keep reading
+        </Link>
+      </p>
+    </div>
+  );
+}
+
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+async function ProfileContent({ searchParams }: Props) {
+  const raw = await searchParams;
+  const param = (key: string) => {
+    const value = raw[key];
+    return typeof value === "string" ? value : "";
+  };
+
   const [sections, user] = await Promise.all([getSections(), getSessionUser()]);
   if (!sections) return <Offline />;
+  if (!user) return <GuestProfile />;
 
-  let saved: Awaited<ReturnType<typeof fetchArticlesBySlugs>>;
-  let history: Awaited<ReturnType<typeof fetchArticlesBySlugs>>;
-  let stats: { storiesRead: number; saved: number; streak: number; desks: Set<string> };
-  let subscribed = SAMPLE_LETTERS;
+  const userId = new ObjectId(user.id);
+  const editorial = isEditorial(user.role);
 
-  if (user) {
-    const userId = new ObjectId(user.id);
-    const [readerStats, savedSlugs, readSlugs, letterIds] = await Promise.all([
-      getReaderStats(userId),
-      getSavedSlugs(userId),
-      getRecentReadSlugs(userId),
-      fetchSubscriberLetters(user.email),
+  const q = param("q").trim().slice(0, 80);
+  const desk = param("desk");
+  const sort = param("sort") === "oldest" ? "oldest" : "new";
+  const status = param("status");
+  const page = Math.max(1, Math.floor(Number(param("page"))) || 1);
+
+  const tabParam = param("tab");
+  const tab: ProfileTabId =
+    tabParam === "saved"
+      ? "saved"
+      : tabParam === "history"
+        ? "history"
+        : tabParam === "stories" && editorial
+          ? "stories"
+          : "overview";
+
+  // Every tab needs the stat row and the sidebar summaries; the tab's own
+  // article list is only fetched for the section being viewed.
+  const [stats, mine, letterIds] = await Promise.all([
+    getReaderStats(userId),
+    myFollows(user.id),
+    fetchSubscriberLetters(user.email),
+  ]);
+
+  const deskNames = new Map(sections.map((section) => [section.slug, section.name]));
+  const followedDesks = mine.desks
+    .filter((slug) => deskNames.has(slug))
+    .map((slug) => ({ slug, name: deskNames.get(slug) as string }));
+  const journalists = mine.authors.filter((author) => author.role === "journalist").length;
+  const subscribed = NEWSLETTERS.filter((letter) => letterIds.includes(letter.id));
+
+  let overview: { saved: Article[]; recent: Article[] } | null = null;
+  let savedResult: Awaited<ReturnType<typeof listSavedArticles>> | null = null;
+  let historyResult: Awaited<ReturnType<typeof listReadArticles>> | null = null;
+  let stories: Awaited<ReturnType<typeof fetchStoryList>> | null = null;
+
+  if (tab === "overview") {
+    const [savedSlugs, readSlugs] = await Promise.all([
+      getSavedSlugs(userId, 4),
+      getRecentReadSlugs(userId, 5),
     ]);
-    subscribed = new Set(letterIds);
-    [saved, history] = await Promise.all([
+    const [saved, recent] = await Promise.all([
       fetchArticlesBySlugs(savedSlugs),
       fetchArticlesBySlugs(readSlugs),
     ]);
-    stats = readerStats;
+    overview = { saved, recent };
+  } else if (tab === "saved") {
+    savedResult = await listSavedArticles(userId, { q, desk, sort, page });
+  } else if (tab === "history") {
+    historyResult = await listReadArticles(userId, { q, desk, page, per: 20 });
   } else {
-    const result = await getArticles({ limit: 8 });
-    if (!result) return <Offline />;
-    saved = result.articles.slice(0, 3);
-    history = result.articles.slice(3, 8);
-    stats = {
-      storiesRead: reader.storiesRead,
-      saved: saved.length,
-      streak: reader.streak,
-      desks: new Set(reader.following),
-    };
+    stories = await fetchStoryList(user.id);
   }
 
-  const followed = stats.desks;
-  const follows = user ? await followCounts(user.id) : { desks: 0, authors: 0 };
-  const premium = user?.plan === "premium" || user?.plan === "premium-plus";
-  const stories = user && isEditorial(user.role) ? await fetchStoryList(user.id) : null;
-  const display = user
-    ? {
-        ...reader,
-        name: user.name,
-        initials: initialsOf(user.name),
-        email: user.email,
-        memberSince: joinedFormat.format(user.createdAt),
-        plan: isEditorial(user.role)
-          ? user.role[0].toUpperCase() + user.role.slice(1)
-          : user.googleId
-            ? "Google account"
-            : "Reader account",
-        bio:
-          user.bio ??
-          (user.googleId
-            ? "Signed in with your Google account."
-            : "Signed in with your email and password."),
-      }
-    : reader;
+  const badge = editorial
+    ? user.role[0].toUpperCase() + user.role.slice(1)
+    : user.plan === "premium" || user.plan === "premium-plus"
+      ? "Premium member"
+      : user.googleId
+        ? "Google account"
+        : "Reader account";
+
+  // Location only shows when the reader filled it in on their profile —
+  // there is no location sharing beyond the fields they set themselves.
+  const location = [...new Set([user.state, user.country].filter(Boolean))].join(", ");
 
   return (
     <>
-      <header className="profile-head">
-        {user ? (
-          <AvatarImg src={profileImage(user)} className="avatar profile-avatar" />
-        ) : (
-          <span className="avatar profile-avatar" aria-hidden="true">
-            {display.initials}
-          </span>
-        )}
-        <div className="profile-id">
-          <p className="kicker">Reader profile</p>
-          <h1>{display.name}</h1>
-          <p className="dek">{display.bio}</p>
-          <p className="meta">
-            <span>{display.city}</span>
-            <span>Member since {display.memberSince}</span>
-            <span className="tag">{display.plan}</span>
-          </p>
-        </div>
-        <div className="profile-actions">
-          {user && isEditorial(user.role) && (
-            <Link href="/analytics" className="button outline">
-              Analytics
-            </Link>
-          )}
-          {user?.role === "admin" && (
-            <Link href="/admin" className="button outline">
-              Subscribers
-            </Link>
-          )}
-          {user && (
-            <Link href="/profile/edit" className="button outline">
-              Edit profile
-            </Link>
-          )}
-          {user ? (
-            <form action={signOutUser}>
-              <button type="submit" className="button">
-                Sign out
-              </button>
-            </form>
-          ) : (
-            <Link href="/signin" className="button">
-              Sign in
-            </Link>
-          )}
-        </div>
-      </header>
+      <ProfileHeader
+        name={user.name}
+        initials={initialsOf(user.name)}
+        image={profileImage(user)}
+        bio={user.bio}
+        location={location || undefined}
+        memberSince={joinedFormat.format(user.createdAt)}
+        badge={badge}
+      />
 
-      <dl className="profile-stats">
-        <div>
-          <dt>Stories read</dt>
-          <dd>{stats.storiesRead}</dd>
-        </div>
-        <div>
-          <dt>Saved</dt>
-          <dd>{stats.saved}</dd>
-        </div>
-        <div>
-          <dt>Day streak</dt>
-          <dd>{stats.streak}</dd>
-        </div>
-        <div>
-          <dt>Desks followed</dt>
-          <dd>{followed.size}</dd>
-        </div>
-      </dl>
+      <ReadingStatistics
+        storiesRead={stats.storiesRead}
+        saved={stats.saved}
+        streak={stats.streak}
+        desks={mine.desks.length}
+      />
 
-      <div className="interior">
-        <div>
-          {stories && (
-            <section>
-              <div className="section-head">
-                <h2>Your stories</h2>
-              </div>
-              {stories.length ? (
-                <ol className="trend">
-                  {stories.map((story) => (
-                    <li key={story.slug}>
-                      <div>
-                        <h3>
-                          <Link href={`/article/${story.slug}`}>{story.title}</Link>
-                        </h3>
-                        <span className="kicker muted">
-                          {story.scheduled ? "Scheduled" : "Published"} · {story.sectionName} · {story.readers}{" "}
-                          {story.readers === 1 ? "reader" : "readers"}
-                        </span>{" "}
-                        <Link href={`/article/${story.slug}/edit`} className="more">
-                          Edit
-                        </Link>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="side-note">Stories you publish will show up here.</p>
-              )}
-            </section>
-          )}
+      <ProfileTabs active={tab} canPublish={editorial} />
 
-          <section className="section-block">
-            <div className="section-head">
-              <h2>Saved stories</h2>
-            </div>
-            {saved.length ? (
-              <div className="grid">
-                {saved.map((article) => (
-                  <ArticleCard key={article.slug} article={article} />
-                ))}
-              </div>
-            ) : (
-              <p className="side-note">
-                Nothing saved yet — tap the bookmark on any story to keep it here.
-              </p>
-            )}
-          </section>
-
-          <section className="section-block">
-            <div className="section-head">
-              <h2>Recently read</h2>
-            </div>
-            {history.length ? (
-              <ol className="trend">
-                {history.map((article) => (
-                  <li key={article.slug}>
-                    <div>
-                      <h3>
-                        <Link href={`/article/${article.slug}`}>{article.title}</Link>
-                      </h3>
-                      <span className="kicker muted">
-                        {article.sectionName} · {article.readMinutes} min · {article.ago}
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="side-note">Stories you open will show up here.</p>
-            )}
-          </section>
-        </div>
-
-        <aside className="sidebar">
-          {user?.role === "admin" && (
-            <section className="side-block">
-              <h2 className="rule-heading">Invite to the newsroom</h2>
-              <InviteForm />
-            </section>
-          )}
-
-          {user && (
-            <section className="side-block">
-              <h2 className="rule-heading">Following</h2>
-              <p className="side-note">
-                {follows.desks} {follows.desks === 1 ? "desk" : "desks"} · {follows.authors}{" "}
-                {follows.authors === 1 ? "writer" : "writers"}
-              </p>
-              <p className="side-note">
-                <Link href="/following" className="more">
-                  Manage follows →
-                </Link>{" "}
-                <Link href="/feed" className="more">
-                  Your feed →
-                </Link>
-              </p>
-            </section>
-          )}
-
-          <section className="side-block">
-            <h2 className="rule-heading">Desks you follow</h2>
-            <ul className="profile-desks">
-              {sections.map((section) => (
-                <li key={section.slug}>
-                  <Link
-                    href={`/${section.slug}`}
-                    className={followed.has(section.slug) ? "tag solid" : "tag"}
-                  >
-                    {section.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="side-block">
-            <h2 className="rule-heading">Newsletters</h2>
-            <NewsletterPrefs
-              editable={Boolean(user)}
-              premium={Boolean(premium)}
-              items={NEWSLETTERS.map((letter) => ({
+      {tab === "overview" && overview ? (
+        <div className="interior profile-interior">
+          <ProfileOverview saved={overview.saved} recent={overview.recent} />
+          <aside className="sidebar">
+            <NewsroomQuickActions role={user.role} />
+            <FollowingSummary
+              desks={followedDesks.slice(0, 6)}
+              journalists={journalists}
+              editors={mine.authors.length - journalists}
+              moreDesks={Math.max(0, followedDesks.length - 6)}
+            />
+            <NewsletterSummary
+              total={subscribed.length}
+              items={subscribed.slice(0, 3).map((letter) => ({
                 id: letter.id,
                 name: letter.name,
-                blurb: letter.cadence,
-                on: subscribed.has(letter.id),
+                cadence: letter.cadence,
                 premium: letter.premium,
               }))}
             />
-            <p className="side-note">
-              <Link href="/newsletters" className="more">
-                Browse all newsletters →
-              </Link>
-            </p>
-          </section>
+            <AccountQuickActions />
+          </aside>
+        </div>
+      ) : null}
 
-          <section className="side-block">
-            <h2 className="rule-heading">Notifications</h2>
-            <NotificationPrefs
-              editable={Boolean(user)}
-              desks={sections.map((s) => ({ slug: s.slug, name: s.name }))}
-            />
-          </section>
+      {tab === "saved" && savedResult ? (
+        <SavedStories result={savedResult} sections={sections} q={q} desk={desk} sort={sort} />
+      ) : null}
 
-          <section className="side-block">
-            <h2 className="rule-heading">Account</h2>
-            <dl className="profile-account">
-              <div>
-                <dt>Email</dt>
-                <dd>{display.email}</dd>
-              </div>
-              <div>
-                <dt>Plan</dt>
-                <dd>{display.plan}</dd>
-              </div>
-              <div>
-                <dt>Password</dt>
-                <dd>
-                  {!user
-                    ? "Last changed 3 months ago"
-                    : !user.hasPassword
-                      ? "Managed by your auth provider"
-                      : user.passwordChangedAt
-                        ? `Last changed ${joinedFormat.format(user.passwordChangedAt)}`
-                        : "Set when you joined"}
-                </dd>
-              </div>
-            </dl>
-            {!user && (
-              <p className="side-note">Sample profile. Sign in to see your account.</p>
-            )}
-          </section>
-        </aside>
-      </div>
+      {tab === "history" && historyResult ? (
+        <ReadingHistory result={historyResult} sections={sections} q={q} desk={desk} />
+      ) : null}
+
+      {tab === "stories" && stories ? (
+        <PublishedStories
+          stories={stories}
+          status={status}
+          q={q}
+          page={page}
+          analytics={editorial}
+        />
+      ) : null}
     </>
   );
 }
 
-export default function ProfilePage() {
+export default function ProfilePage(props: Props) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <ProfileContent />
+      <ProfileContent {...props} />
     </Suspense>
   );
 }

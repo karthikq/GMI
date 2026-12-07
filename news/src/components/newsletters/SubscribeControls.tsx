@@ -85,6 +85,7 @@ export function LetterAction({
   premium,
   initialFormat,
   supportedFormats,
+  recommendedFormat,
   sendTime,
 }: {
   letter: Newsletter;
@@ -96,6 +97,7 @@ export function LetterAction({
   premium: boolean;
   initialFormat?: string;
   supportedFormats?: string[];
+  recommendedFormat?: string;
   sendTime?: string | null;
 }) {
   const [managing, setManaging] = useState(false);
@@ -137,6 +139,7 @@ export function LetterAction({
           premium={premium}
           initialFormat={initialFormat}
           supportedFormats={supportedFormats}
+          recommendedFormat={recommendedFormat}
           sendTime={sendTime}
         />
       )}

@@ -1,7 +1,12 @@
-// The eight supported newsletter email formats. `id` is stored on the
-// subscriber's `letterFormats` map and on `letterDeliveries.format`, so ids
-// are stable once shipped. DAILY_DIGEST is the default — every unrecognised
-// or missing value resolves to it.
+// The supported newsletter email formats: the original catalogue (category
+// "standard") plus the premium editorial collection (category "editorial").
+// `id` is stored on the subscriber's `letterFormats` map and on
+// `letterDeliveries.format`, so ids are stable once shipped. DAILY_DIGEST is
+// the default — every unrecognised or missing value resolves to it.
+//
+// The registry entry doubles as the renderer key: the email dispatcher
+// (components/email) and the web renderer (components/edition) both switch
+// on the same id, so adding a format here is the single source of truth.
 //
 // Legacy ids ("daily", "classic", "corporate", "heritage", "scrapbook",
 // "storefront", "skyline", "digest") remain readable forever via
@@ -12,6 +17,8 @@ export const MIN_STORIES = 5;
 export const DEFAULT_ARTICLE_COUNT = 7;
 export const MAX_ARTICLE_COUNT = 15;
 
+export type FormatCategory = "standard" | "editorial";
+
 export type NewsletterFormatId =
   | "quick_read"
   | "daily_digest"
@@ -20,7 +27,15 @@ export type NewsletterFormatId =
   | "deep_dive"
   | "data_brief"
   | "readers_edition"
-  | "minimalist";
+  | "minimalist"
+  | "classic_newspaper"
+  | "editorial_magazine"
+  | "executive_edition"
+  | "immersive_edition"
+  | "minimalist_edition"
+  | "insight_edition"
+  | "spotlight_edition"
+  | "modern_brief";
 
 export type NewsletterFormat = {
   id: NewsletterFormatId;
@@ -35,6 +50,10 @@ export type NewsletterFormat = {
   hasImages: boolean;
   // Only the default format is free; the rest are a paid-plan perk.
   premium: boolean;
+  // Gallery grouping: the original set vs the premium editorial collection.
+  category: FormatCategory;
+  // Drives the gallery's Image-led / Text-focused filter.
+  imageLed: boolean;
 };
 
 export const NEWSLETTER_FORMATS: NewsletterFormat[] = [
@@ -49,6 +68,8 @@ export const NEWSLETTER_FORMATS: NewsletterFormat[] = [
     minStories: MIN_STORIES,
     hasImages: true,
     premium: false,
+    category: "standard",
+    imageLed: true,
   },
   {
     id: "quick_read",
@@ -61,6 +82,8 @@ export const NEWSLETTER_FORMATS: NewsletterFormat[] = [
     minStories: MIN_STORIES,
     hasImages: false,
     premium: true,
+    category: "standard",
+    imageLed: false,
   },
   {
     id: "full_edition",
@@ -73,6 +96,8 @@ export const NEWSLETTER_FORMATS: NewsletterFormat[] = [
     minStories: MIN_STORIES,
     hasImages: true,
     premium: true,
+    category: "standard",
+    imageLed: true,
   },
   {
     id: "visual_edition",
@@ -85,6 +110,8 @@ export const NEWSLETTER_FORMATS: NewsletterFormat[] = [
     minStories: MIN_STORIES,
     hasImages: true,
     premium: true,
+    category: "standard",
+    imageLed: true,
   },
   {
     id: "deep_dive",
@@ -97,6 +124,8 @@ export const NEWSLETTER_FORMATS: NewsletterFormat[] = [
     minStories: MIN_STORIES,
     hasImages: true,
     premium: true,
+    category: "standard",
+    imageLed: true,
   },
   {
     id: "data_brief",
@@ -109,6 +138,8 @@ export const NEWSLETTER_FORMATS: NewsletterFormat[] = [
     minStories: MIN_STORIES,
     hasImages: false,
     premium: true,
+    category: "standard",
+    imageLed: false,
   },
   {
     id: "readers_edition",
@@ -121,6 +152,8 @@ export const NEWSLETTER_FORMATS: NewsletterFormat[] = [
     minStories: MIN_STORIES,
     hasImages: true,
     premium: true,
+    category: "standard",
+    imageLed: true,
   },
   {
     id: "minimalist",
@@ -133,6 +166,120 @@ export const NEWSLETTER_FORMATS: NewsletterFormat[] = [
     minStories: MIN_STORIES,
     hasImages: false,
     premium: true,
+    category: "standard",
+    imageLed: false,
+  },
+  {
+    id: "classic_newspaper",
+    code: "CLASSIC_NEWSPAPER",
+    name: "Classic Newspaper",
+    style: "Broadsheet front page",
+    description:
+      "A traditional newspaper page — serif masthead, a full-width lead photograph, two-column summaries and a highlighted editorial quote.",
+    readTime: "≈ 8–10 min",
+    minStories: MIN_STORIES,
+    hasImages: true,
+    premium: true,
+    category: "editorial",
+    imageLed: true,
+  },
+  {
+    id: "editorial_magazine",
+    code: "EDITORIAL_MAGAZINE",
+    name: "Editorial Magazine",
+    style: "Bold contemporary magazine",
+    description:
+      "Oversized masthead, a crimson editorial banner, alternating image and text sections and a featured story on a crimson panel.",
+    readTime: "≈ 6–8 min",
+    minStories: MIN_STORIES,
+    hasImages: true,
+    premium: true,
+    category: "editorial",
+    imageLed: true,
+  },
+  {
+    id: "executive_edition",
+    code: "EXECUTIVE_EDITION",
+    name: "Executive Edition",
+    style: "Sophisticated business brief",
+    description:
+      "A navy-masthead business publication — executive summary, industry spotlight, market snapshot and key takeaways.",
+    readTime: "≈ 7 min",
+    minStories: MIN_STORIES,
+    hasImages: true,
+    premium: true,
+    category: "editorial",
+    imageLed: true,
+  },
+  {
+    id: "immersive_edition",
+    code: "IMMERSIVE_EDITION",
+    name: "Immersive Edition",
+    style: "Cinematic photo-led",
+    description:
+      "Photography first — a large photographic masthead, image-led features, dark editorial panels, captions and credits.",
+    readTime: "≈ 6 min",
+    minStories: MIN_STORIES,
+    hasImages: true,
+    premium: true,
+    category: "editorial",
+    imageLed: true,
+  },
+  {
+    id: "minimalist_edition",
+    code: "MINIMALIST_EDITION",
+    name: "Minimalist Edition",
+    style: "Clean modern editorial",
+    description:
+      "Generous whitespace and strong black typography — alternating image-left and image-right rows, nothing decorative.",
+    readTime: "≈ 4–5 min",
+    minStories: MIN_STORIES,
+    hasImages: true,
+    premium: true,
+    category: "editorial",
+    imageLed: true,
+  },
+  {
+    id: "insight_edition",
+    code: "INSIGHT_EDITION",
+    name: "Insight Edition",
+    style: "Analysis-focused briefing",
+    description:
+      "Analysis first — a featured photograph, highlighted insight panels, Why It Matters and key takeaways from the desk.",
+    readTime: "≈ 8 min",
+    minStories: MIN_STORIES,
+    hasImages: true,
+    premium: true,
+    category: "editorial",
+    imageLed: true,
+  },
+  {
+    id: "spotlight_edition",
+    code: "SPOTLIGHT_EDITION",
+    name: "Spotlight Edition",
+    style: "Human-interest magazine",
+    description:
+      "A warm editorial palette — a featured lead story, portrait photography, community stories and highlighted quotations.",
+    readTime: "≈ 7 min",
+    minStories: MIN_STORIES,
+    hasImages: true,
+    premium: true,
+    category: "editorial",
+    imageLed: true,
+  },
+  {
+    id: "modern_brief",
+    code: "MODERN_BRIEF",
+    name: "Modern Brief",
+    style: "Scannable visual brief",
+    description:
+      "Bold sans-serif masthead, numbered top stories, highlighted panels and alternating image blocks — built for a fast scan.",
+    readTime: "≈ 4 min",
+    minStories: MIN_STORIES,
+    hasImages: true,
+    premium: true,
+    category: "editorial",
+    imageLed: true,
   },
 ];
 

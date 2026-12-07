@@ -27,6 +27,7 @@ import { sendEditionEmail } from "./email";
 import { newsletterForTemplate, seedTemplates, type LetterTemplate } from "./letterTemplates";
 import {
   DEFAULT_FORMAT_ID,
+  getFormat,
   isKnownFormatId,
   normalizeFormatId,
   normalizeFormatList,
@@ -54,13 +55,25 @@ const workerId = process.env.HOSTNAME || `worker-${randomBytes(3).toString("hex"
 // them at read time so admins and renders always see current format ids.
 function normalizeTemplate(template: LetterTemplate): LetterTemplate {
   const formats = normalizeFormatList(template.formats);
+  const recommendedFormat =
+    isKnownFormatId(template.recommendedFormat) && formats.includes(normalizeFormatId(template.recommendedFormat))
+      ? normalizeFormatId(template.recommendedFormat)
+      : undefined;
   return {
     ...template,
     formats: formats.length ? formats : [DEFAULT_FORMAT_ID],
     defaultFormat: isKnownFormatId(template.defaultFormat)
       ? normalizeFormatId(template.defaultFormat)
       : DEFAULT_FORMAT_ID,
+    ...(recommendedFormat ? { recommendedFormat } : {}),
   };
+}
+
+// What to send a reader whose stored format is a premium layout they can no
+// longer access — prefer the template's default when it's free, else the
+// global default (always free).
+function freeFallbackFormat(template: LetterTemplate) {
+  return !getFormat(template.defaultFormat).premium ? normalizeFormatId(template.defaultFormat) : DEFAULT_FORMAT_ID;
 }
 
 export async function getTemplates(onlyActive = false): Promise<LetterTemplate[]> {
@@ -204,7 +217,18 @@ async function planEditionDeliveries(
         .toArray()
     ).map((doc) => doc.email),
   );
-  const premiumOk = template.premium ? await premiumEmails(subs.map((sub) => sub.email)) : null;
+  // Resolve each subscriber's format up front: premium layouts also require a
+  // plan, so a premium fetch is needed whenever the letter is premium OR any
+  // recipient picked a premium format.
+  const picks = new Map(
+    subs.map((sub) => [
+      sub.email,
+      normalizeFormatId(sub.letterFormats?.[template.id] ?? template.defaultFormat),
+    ]),
+  );
+  const needsPremiumCheck =
+    template.premium || [...picks.values()].some((id) => getFormat(id).premium);
+  const premiumOk = needsPremiumCheck ? await premiumEmails(subs.map((sub) => sub.email)) : null;
   const names = new Map(
     (
       await collections.users
@@ -217,7 +241,14 @@ async function planEditionDeliveries(
   let missed = 0;
   const writes = subs.map((sub) => {
     const suppressedHit = suppressed.has(sub.email);
-    const premiumBlocked = premiumOk !== null && !premiumOk.has(sub.email);
+    const premiumBlocked = template.premium && premiumOk !== null && !premiumOk.has(sub.email);
+    // A premium format the reader can no longer access falls back to a free
+    // one — their stored pick is untouched, so upgrading restores it.
+    const picked = picks.get(sub.email) ?? DEFAULT_FORMAT_ID;
+    const format =
+      getFormat(picked).premium && premiumOk !== null && !premiumOk.has(sub.email)
+        ? freeFallbackFormat(template)
+        : picked;
     // One global send time for every letter — the reader's own pick or the
     // 7:30 AM default; the day still comes from the template's schedule.
     const sendAt = recipientSendAt(
@@ -256,7 +287,7 @@ async function planEditionDeliveries(
           subscriberId: sub._id,
           email: sub.email,
           name: names.get(sub.email) || undefined,
-          format: normalizeFormatId(sub.letterFormats?.[template.id] ?? template.defaultFormat),
+          format,
           scheduledAt: sendAt,
           status,
           attempts: 0,
@@ -354,6 +385,14 @@ async function sendDelivery(delivery: LetterDeliveryDoc, template: LetterTemplat
     return "skipped";
   }
 
+  // A reader's plan may have lapsed between planning and sending — if the
+  // stored delivery format is a premium layout they can no longer access,
+  // render the free fallback instead of blocking the edition outright.
+  let format = normalizeFormatId(delivery.format);
+  if (getFormat(format).premium && !(await premiumEmails([delivery.email])).has(delivery.email)) {
+    format = freeFallbackFormat(template);
+  }
+
   const letter = newsletterForTemplate(template);
   const result = await sendEditionEmail({
     to: delivery.email,
@@ -364,7 +403,7 @@ async function sendDelivery(delivery: LetterDeliveryDoc, template: LetterTemplat
       editionDate: edition.editionDate,
       articleSlugs: edition.articleSlugs,
     },
-    format: normalizeFormatId(delivery.format),
+    format,
     deliveryId: String(delivery._id),
     letterId: template.id,
     template,

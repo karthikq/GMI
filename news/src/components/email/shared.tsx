@@ -460,7 +460,16 @@ export type ShellProps = {
   c: EditionContent;
   logoSrc?: string;
   unsubscribeUrl?: string;
+  // Signed web-edition URL — footer shows "View web edition" when present.
+  webUrl?: string;
   dark?: boolean;
+  // Full replacement for the default masthead block (logo + name + meta
+  // strip). When set, the masthead cell carries no padding — the node owns
+  // all of its own spacing, so full-bleed photographic/branded headers work.
+  masthead?: React.ReactNode;
+  // Palette overrides on top of the light/dark defaults (bg paper, ink,
+  // rule/divider, link accent, footer text).
+  colors?: { bg?: string; ink?: string; rule?: string; link?: string; foot?: string };
   children: React.ReactNode;
 };
 
@@ -483,11 +492,12 @@ function metaCell(text: string, align: "left" | "right" | "center", dark?: boole
   );
 }
 
-export function EmailShell({ c, logoSrc, unsubscribeUrl, dark, children }: ShellProps) {
-  const bg = dark ? T.charcoal : T.paper;
-  const ink = dark ? "#f0ede6" : T.ink;
-  const rule = dark ? T.gold : T.ink;
-  const link = dark ? T.gold : T.red;
+export function EmailShell({ c, logoSrc, unsubscribeUrl, webUrl, dark, masthead, colors, children }: ShellProps) {
+  const bg = colors?.bg ?? (dark ? T.charcoal : T.paper);
+  const ink = colors?.ink ?? (dark ? "#f0ede6" : T.ink);
+  const rule = colors?.rule ?? (dark ? T.gold : T.ink);
+  const link = colors?.link ?? (dark ? T.gold : T.red);
+  const foot = colors?.foot ?? (dark ? "#b9b4a8" : T.mute);
   return (
     <div style={{ background: T.outer, padding: "16px 8px", margin: 0 }}>
       <table
@@ -500,68 +510,71 @@ export function EmailShell({ c, logoSrc, unsubscribeUrl, dark, children }: Shell
         <tbody>
           {/* Masthead */}
           <tr>
-            <td style={{ padding: `${T.pad}px ${T.pad}px 0` }}>
-              <table role="presentation" width="100%" cellPadding={0} cellSpacing={0}>
-                <tbody>
-                  <tr>
-                    <td align="center" style={{ paddingBottom: 14 }}>
-                      {logoSrc ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={logoSrc} alt="Good Morning Indian" width={210} style={{ display: "block", margin: "0 auto", border: 0 }} />
-                      ) : (
-                        <span
-                          style={{
-                            fontFamily: T.serif,
-                            fontSize: 26,
-                            fontWeight: 700,
-                            letterSpacing: "0.5px",
-                            color: ink,
-                          }}
-                        >
-                          Good Morning Indian
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td
-                      align="center"
-                      style={{
-                        borderTop: `2px solid ${rule}`,
-                        borderBottom: `1px solid ${rule}`,
-                        padding: "7px 0",
-                        fontFamily: T.serif,
-                        fontSize: 22,
-                        fontWeight: 700,
-                        letterSpacing: "0.4px",
-                        color: ink,
-                      }}
-                    >
-                      {c.letterName}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td style={{ borderBottom: `1px solid ${rule}` }}>
-                      <table role="presentation" width="100%" cellPadding={0} cellSpacing={0}>
-                        <tbody>
-                          <tr>
-                            {metaCell(c.volNumber ?? "GMI EDITION", "left", dark)}
-                            {metaCell(c.editionDate, "center", dark)}
-                            {metaCell("Reported with care", "right", dark)}
-                          </tr>
-                        </tbody>
-                      </table>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+            <td style={masthead ? { padding: 0 } : { padding: `${T.pad}px ${T.pad}px 0` }}>
+              {masthead ?? (
+                <table role="presentation" width="100%" cellPadding={0} cellSpacing={0}>
+                  <tbody>
+                    <tr>
+                      <td align="center" style={{ paddingBottom: 14 }}>
+                        {logoSrc ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={logoSrc} alt="Good Morning Indian" width={210} style={{ display: "block", margin: "0 auto", border: 0 }} />
+                        ) : (
+                          <span
+                            style={{
+                              fontFamily: T.serif,
+                              fontSize: 26,
+                              fontWeight: 700,
+                              letterSpacing: "0.5px",
+                              color: ink,
+                            }}
+                          >
+                            Good Morning Indian
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td
+                        align="center"
+                        style={{
+                          borderTop: `2px solid ${rule}`,
+                          borderBottom: `1px solid ${rule}`,
+                          padding: "7px 0",
+                          fontFamily: T.serif,
+                          fontSize: 22,
+                          fontWeight: 700,
+                          letterSpacing: "0.4px",
+                          color: ink,
+                        }}
+                      >
+                        {c.letterName}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style={{ borderBottom: `1px solid ${rule}` }}>
+                        <table role="presentation" width="100%" cellPadding={0} cellSpacing={0}>
+                          <tbody>
+                            <tr>
+                              {metaCell(c.volNumber ?? "GMI EDITION", "left", dark)}
+                              {metaCell(c.editionDate, "center", dark)}
+                              {metaCell("Reported with care", "right", dark)}
+                            </tr>
+                          </tbody>
+                        </table>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              )}
             </td>
           </tr>
           {/* Body */}
           <tr>
             <td style={{ padding: `18px ${T.pad}px ${T.pad}px` }}>{children}</td>
           </tr>
-          {/* Footer */}
+          {/* Footer — same links on every format: site, preferences,
+              unsubscribe, web edition, copyright and sender identity. */}
           <tr>
             <td
               style={{
@@ -570,10 +583,14 @@ export function EmailShell({ c, logoSrc, unsubscribeUrl, dark, children }: Shell
                 fontFamily: T.sans,
               }}
             >
-              <p style={{ margin: "0 0 8px", fontSize: 12, lineHeight: 1.6, color: dark ? "#b9b4a8" : T.mute }}>
+              <p style={{ margin: "0 0 8px", fontSize: 12, lineHeight: 1.6, color: foot }}>
                 You&rsquo;re receiving this email because you subscribed to {c.letterName}.
               </p>
               <p style={{ margin: "0 0 6px", fontSize: 12, lineHeight: 1.8 }}>
+                <a href={c.siteUrl} style={{ color: link, textDecoration: "none", fontWeight: 700 }}>
+                  Good Morning Indian
+                </a>
+                {"  ·  "}
                 <a href={`${c.siteUrl}/newsletters`} style={{ color: link, textDecoration: "none", fontWeight: 700 }}>
                   Manage preferences
                 </a>
@@ -581,6 +598,14 @@ export function EmailShell({ c, logoSrc, unsubscribeUrl, dark, children }: Shell
                 <a href={unsubscribeUrl ?? `${c.siteUrl}/newsletters`} style={{ color: link, textDecoration: "none", fontWeight: 700 }}>
                   Unsubscribe
                 </a>
+                {webUrl ? (
+                  <>
+                    {"  ·  "}
+                    <a href={webUrl} style={{ color: link, textDecoration: "none", fontWeight: 700 }}>
+                      View web edition
+                    </a>
+                  </>
+                ) : null}
               </p>
               <p style={{ margin: 0, fontSize: 11, color: dark ? "#8a857a" : T.mute }}>
                 © {new Date().getFullYear()} Good Morning Indian · Reported with care

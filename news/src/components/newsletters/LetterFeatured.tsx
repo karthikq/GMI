@@ -37,6 +37,7 @@ export default function LetterFeatured({
   premium,
   initialFormat,
   supportedFormats,
+  recommendedFormat,
   sendTime,
   onChange,
 }: {
@@ -46,6 +47,7 @@ export default function LetterFeatured({
   premium: boolean;
   initialFormat?: string;
   supportedFormats?: string[];
+  recommendedFormat?: string;
   sendTime?: string | null;
   onChange?: (on: boolean) => void;
 }) {
@@ -84,6 +86,7 @@ export default function LetterFeatured({
             premium={premium}
             initialFormat={initialFormat}
             supportedFormats={supportedFormats}
+            recommendedFormat={recommendedFormat}
             sendTime={sendTime}
           />
         </div>

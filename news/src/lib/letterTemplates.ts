@@ -48,6 +48,9 @@ export type LetterTemplate = {
   articleCount: number; // target stories per edition (5–15, default 7)
   formats: string[]; // NewsletterFormat ids the reader may pick
   defaultFormat: NewsletterFormatId; // format for subscribers who never chose
+  // Optional editorial suggestion surfaced as a badge in the picker — never
+  // overwrites a subscriber's stored preference.
+  recommendedFormat?: NewsletterFormatId;
   premium: boolean;
   active: boolean;
   // What to do when the edition has fewer than minArticles fresh stories.
@@ -62,6 +65,23 @@ export type LetterTemplate = {
 // Sensible defaults when the admin form leaves a field unset.
 const DEFAULT_FORMATS = EMAIL_FORMATS.map((format) => format.id);
 
+// Editorial pairings for the code-catalogue newsletters — recommendations
+// only; a subscriber's saved pick always wins.
+const RECOMMENDED_FORMATS: Record<string, NewsletterFormatId> = {
+  briefing: "classic_newspaper",
+  pulse: "insight_edition",
+  markets: "executive_edition",
+  world: "editorial_magazine",
+  weekend: "immersive_edition",
+  india: "classic_newspaper",
+  lifestyle: "minimalist_edition",
+  culture: "spotlight_edition",
+  sports: "modern_brief",
+  gaming: "modern_brief",
+  environment: "immersive_edition",
+  business: "executive_edition",
+};
+
 function fromConstant(letter: Newsletter): LetterTemplate {
   return {
     id: letter.id,
@@ -73,6 +93,7 @@ function fromConstant(letter: Newsletter): LetterTemplate {
     articleCount: DEFAULT_ARTICLE_COUNT,
     formats: DEFAULT_FORMATS,
     defaultFormat: DEFAULT_FORMAT_ID,
+    ...(RECOMMENDED_FORMATS[letter.id] ? { recommendedFormat: RECOMMENDED_FORMATS[letter.id] } : {}),
     premium: Boolean(letter.premium),
     active: true,
     onEmpty: "send-with-fallback",
@@ -211,6 +232,17 @@ export function sanitizeTemplateInput(
     return { error: "The default format must be one of the supported formats." };
   }
 
+  // Recommended pick is optional but must be enabled for the newsletter.
+  const recommendedFormat =
+    raw.recommendedFormat == null || raw.recommendedFormat === ""
+      ? undefined
+      : isKnownFormatId(raw.recommendedFormat)
+        ? normalizeFormatId(raw.recommendedFormat)
+        : undefined;
+  if (recommendedFormat && !formats.includes(recommendedFormat)) {
+    return { error: "The recommended format must be one of the supported formats." };
+  }
+
   const rawSelection = (raw.selection ?? {}) as Record<string, unknown>;
   const selection: SelectionConfig = {
     ...(Number(rawSelection.windowHours) > 0
@@ -271,6 +303,7 @@ export function sanitizeTemplateInput(
     ),
     formats,
     defaultFormat,
+    ...(recommendedFormat ? { recommendedFormat } : {}),
     premium: raw.premium === true,
     active: raw.active === true,
     onEmpty,

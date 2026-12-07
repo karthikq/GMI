@@ -1,6 +1,7 @@
 import { ObjectId } from "mongodb";
 import { io } from "next/cache";
 import { collections, connect } from "./db";
+import { resolveArticleImage } from "./queries";
 import { EDITORIAL_ROLES } from "./roles";
 
 // Days are bucketed in the newsroom's timezone so "today" matches the desk's clock.
@@ -17,9 +18,11 @@ export type StoryRow = {
   title: string;
   sectionName: string;
   publishedAt: string;
+  updatedAt?: string;
   scheduled: boolean;
   readers: number;
   views: number;
+  image: string;
   authorId?: string;
   author: string;
 };
@@ -37,9 +40,11 @@ async function loadStories(authorId?: string) {
           title: 1,
           section: 1,
           publishedAt: 1,
+          updatedAt: 1,
           authorId: 1,
           author: 1,
           views: 1,
+          image: 1,
         },
       })
       .sort({ publishedAt: -1 })
@@ -65,9 +70,11 @@ async function loadStories(authorId?: string) {
       title: a.title as string,
       sectionName: names.get(a.section as string) ?? (a.section as string),
       publishedAt: publishedAt.toISOString(),
+      ...(a.updatedAt instanceof Date ? { updatedAt: a.updatedAt.toISOString() } : {}),
       scheduled: publishedAt.getTime() > now,
       readers: readers.get(a.slug as string) ?? 0,
       views: typeof a.views === "number" ? a.views : 0,
+      image: resolveArticleImage(a.image, a.slug as string),
       authorId: typeof a.authorId === "string" ? a.authorId : undefined,
       author: (a.author as string | undefined) ?? "Newsroom",
     };

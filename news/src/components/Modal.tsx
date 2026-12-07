@@ -13,7 +13,7 @@ export default function Modal({
   label: string;
   // Route modals close via router.back(); in-page modals pass their own onClose.
   onClose?: () => void;
-  size?: "default" | "wide";
+  size?: "default" | "wide" | "gallery";
 }) {
   const router = useRouter();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -46,7 +46,7 @@ export default function Modal({
         onClick={close}
       />
       <div
-        className={`modal-panel${size === "wide" ? " wide" : ""}`}
+        className={`modal-panel${size === "wide" ? " wide" : ""}${size === "gallery" ? " gallery" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={label}

@@ -22,7 +22,7 @@ import {
   confirmSubscription,
   createCashfreeSubscription,
 } from "@/lib/cashfree";
-import { recordRead, recordView, toggleBookmark } from "@/lib/reading";
+import { clearReadHistory, recordRead, recordView, toggleBookmark } from "@/lib/reading";
 import { sanitizeLayoutInput } from "@/lib/layouts";
 import {
   deleteArticle,
@@ -537,6 +537,20 @@ export async function toggleSave(
     };
   } catch {
     return { error: "Couldn't update your saved stories. Try again." };
+  }
+}
+
+// Removes the signed-in reader's whole reading history. Called from the
+// profile's Reading history tab after the reader confirms.
+export async function clearReadingHistory(): Promise<{ ok: true } | { error: string }> {
+  const user = await getSessionUser();
+  if (!user) return { error: "Sign in to manage your reading history." };
+  try {
+    await clearReadHistory(new ObjectId(user.id));
+    revalidatePath("/profile");
+    return { ok: true };
+  } catch {
+    return { error: "Couldn't clear your reading history. Try again." };
   }
 }
 
@@ -1102,6 +1116,66 @@ export async function previewLetterTemplate(input: {
     return await previewTemplate(String(input.id), input.format ? String(input.format) : undefined);
   } catch {
     return { error: "Couldn't build the preview." };
+  }
+}
+
+// Renders a newsletter's canned sample edition through the production email
+// and web renderers so the format gallery can show real previews — sandboxed
+// into iframes by the caller. Sample content only, so no sign-in required;
+// premium formats preview identically but stay locked at save time.
+export async function previewSampleEdition(input: {
+  letterId: string;
+  format: string;
+}): Promise<{ ok: true; emailHtml: string; webHtml: string } | { error: string }> {
+  try {
+    const letter = NEWSLETTERS.find((item) => item.id === input.letterId);
+    if (!letter) return { error: "Unknown newsletter." };
+    const format = normalizeFormatId(input.format);
+    const siteUrl = (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+    const [{ renderToStaticMarkup }, { createElement }, { sampleEditionContent }] = await Promise.all([
+      import("react-dom/server"),
+      import("react"),
+      import("@/lib/sampleEditionContent"),
+    ]);
+    const [{ default: EditionEmail }, { RESPONSIVE_CSS }, { default: WebEdition, WEB_STYLESHEET }] =
+      await Promise.all([
+        import("@/components/email/formats"),
+        import("@/components/email/shared"),
+        import("@/components/edition/WebEdition"),
+      ]);
+    const content = sampleEditionContent(letter, siteUrl);
+    const unsubscribe = `${siteUrl}/newsletters`;
+    const emailBody = renderToStaticMarkup(
+      createElement(EditionEmail, {
+        format,
+        c: content,
+        logoSrc: `${siteUrl}/logo.png`,
+        unsubscribeUrl: unsubscribe,
+        webUrl: `${siteUrl}/newsletters`,
+      }),
+    );
+    const emailHtml = `<!doctype html><html><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><style>${RESPONSIVE_CSS}</style></head><body style="margin:0;padding:0;background:#E9E7E1">${emailBody}</body></html>`;
+    const webBody = renderToStaticMarkup(
+      createElement(WebEdition, { format, c: content, unsubscribeUrl: unsubscribe }),
+    );
+    const webHtml = `<!doctype html><html><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><style>${WEB_STYLESHEET}</style></head><body style="margin:0">${webBody}</body></html>`;
+    return { ok: true, emailHtml, webHtml };
+  } catch {
+    return { error: "Couldn't build the preview." };
+  }
+}
+
+// How a template's subscribers are split across formats — admin only.
+export async function fetchFormatDistribution(input: {
+  id: string;
+}): Promise<{ ok: true; rows: { format: string; count: number }[] } | { error: string }> {
+  const user = await getSessionUser();
+  if (!newsletterRole(user?.role)) return { error: "Only admins manage newsletters." };
+  try {
+    const { formatDistribution } = await import("@/lib/newsletterAdmin");
+    return { ok: true, rows: await formatDistribution(String(input.id)) };
+  } catch {
+    return { error: "Couldn't load the format breakdown." };
   }
 }
 

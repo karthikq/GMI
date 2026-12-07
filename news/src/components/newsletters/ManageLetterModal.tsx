@@ -21,6 +21,7 @@ export default function ManageLetterModal({
   premium,
   initialFormat,
   supportedFormats,
+  recommendedFormat,
   sendTime,
 }: {
   letter: Newsletter;
@@ -30,14 +31,15 @@ export default function ManageLetterModal({
   premium: boolean;
   initialFormat?: string;
   supportedFormats?: string[];
+  recommendedFormat?: string;
   sendTime?: string | null;
 }) {
   const [formatModal, setFormatModal] = useState<"picker" | "preview" | null>(null);
+  const [formatId, setFormatId] = useState(initialFormat ?? EMAIL_FORMATS[0].id);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
 
-  const formatId = initialFormat ?? EMAIL_FORMATS[0].id;
   const formatName = EMAIL_FORMATS.find((item) => item.id === formatId)?.name ?? EMAIL_FORMATS[0].name;
 
   const unsubscribe = () =>
@@ -74,7 +76,19 @@ export default function ManageLetterModal({
   ];
 
   return createPortal(
-    <>
+    formatModal ? (
+      <NewsletterSampleModal
+        letter={letter}
+        onClose={() => setFormatModal(null)}
+        signedIn={signedIn}
+        premium={premium}
+        initialFormat={formatId}
+        supportedFormats={supportedFormats}
+        recommendedFormat={recommendedFormat}
+        startInPreview={formatModal === "preview"}
+        onSaved={(id) => setFormatId(id)}
+      />
+    ) : (
       <Modal label={`${letter.name} — Manage`} onClose={onClose}>
         <div className="nl-manage">
           <h2 className="nl-manage-title">{letter.name}</h2>
@@ -116,18 +130,7 @@ export default function ManageLetterModal({
           </div>
         </div>
       </Modal>
-      {formatModal && (
-        <NewsletterSampleModal
-          letter={letter}
-          onClose={() => setFormatModal(null)}
-          signedIn={signedIn}
-          premium={premium}
-          initialFormat={formatId}
-          supportedFormats={supportedFormats}
-          startInPreview={formatModal === "preview"}
-        />
-      )}
-    </>,
+    ),
     document.body,
   );
 }

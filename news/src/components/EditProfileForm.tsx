@@ -3,13 +3,15 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { signAvatarUpload, updateProfile } from "@/app/actions";
-import AvatarImg from "@/components/AvatarImg";
+import PersonalInformationForm, {
+  type PersonalFields,
+} from "@/components/settings/PersonalInformationForm";
+import ProfileFormActions from "@/components/settings/ProfileFormActions";
+import ProfilePhotoEditor from "@/components/settings/ProfilePhotoEditor";
+import PublicProfileForm, { BIO_MAX } from "@/components/settings/PublicProfileForm";
 import { NO_PHOTO, defaultAvatar } from "@/lib/avatar";
-import { fileToDataUrl } from "@/lib/image";
-import { COUNTRIES, DEFAULT_COUNTRY, INDIAN_STATES } from "@/lib/regions";
-
-const RING_RADIUS = 60;
-const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
+import { DEFAULT_COUNTRY } from "@/lib/regions";
+import { setUnsaved } from "@/lib/unsaved";
 
 type Signed = { url: string; apiKey: string; folder: string; timestamp: number; signature: string };
 
@@ -44,8 +46,11 @@ function uploadWithProgress(
   });
 }
 
-// Lets a signed-in reader change their display name and photo. `avatar` is a
-// custom upload (Cloudinary), `picture` the Google photo fallback.
+type Fields = PersonalFields & { name: string; bio: string };
+
+// Lets a signed-in reader change their display name, photo and private
+// details. `avatar` is a custom upload (Cloudinary), `picture` the Google
+// photo fallback. Save stays disabled until something actually changes.
 export default function EditProfileForm({
   name,
   dob,
@@ -66,32 +71,90 @@ export default function EditProfileForm({
   picture?: string;
 }) {
   const router = useRouter();
-  const fileInput = useRef<HTMLInputElement>(null);
-  const [nextName, setNextName] = useState(name);
-  const [nextDob, setNextDob] = useState(dob ?? "");
-  const [nextGender, setNextGender] = useState(gender ?? "");
-  const [nextCountry, setNextCountry] = useState(country ?? DEFAULT_COUNTRY);
-  const [nextState, setNextState] = useState(state ?? "");
-  const [nextAbout, setNextAbout] = useState(bio ?? "");
+  // `saved` is the baseline Cancel resets to and `dirty` compares against;
+  // `savedAvatar` tracks the persisted photo the same way.
+  const [saved, setSaved] = useState<Fields>({
+    name,
+    dob: dob ?? "",
+    gender: gender ?? "",
+    country: country ?? DEFAULT_COUNTRY,
+    state: state ?? "",
+    bio: bio ?? "",
+  });
+  const [fields, setFields] = useState<Fields>(saved);
+  const [savedAvatar, setSavedAvatar] = useState(avatar);
   const [preview, setPreview] = useState<string | null>(null);
   const [nextFile, setNextFile] = useState<File | null>(null);
   const [nextPhoto, setNextPhoto] = useState<string | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [photoChoice, setPhotoChoice] = useState<"google" | "none" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const upload = useRef<XMLHttpRequest | null>(null);
+  const objectUrl = useRef<string | null>(null);
 
   const uploading = progress !== null;
   const photoSource = preview
     ? "custom"
     : (photoChoice ??
-      (avatar === NO_PHOTO ? "none" : avatar ? "custom" : picture ? "google" : "none"));
+      (savedAvatar === NO_PHOTO ? "none" : savedAvatar ? "custom" : picture ? "google" : "none"));
   const shownPhoto =
     preview ??
-    (photoSource === "custom" ? avatar : photoSource === "google" ? picture : undefined) ??
-    defaultAvatar(nextGender);
+    (photoSource === "custom" ? savedAvatar : photoSource === "google" ? picture : undefined) ??
+    defaultAvatar(fields.gender);
+
+  const today = new Date().toISOString().slice(0, 10);
+  const dobError =
+    fields.dob && (fields.dob < "1900-01-01" || fields.dob > today)
+      ? "Enter a valid date of birth — it can't be in the future."
+      : null;
+  const bioInvalid = fields.bio.length > BIO_MAX;
+  const dirty =
+    fields.name !== saved.name ||
+    fields.dob !== saved.dob ||
+    fields.gender !== saved.gender ||
+    fields.country !== saved.country ||
+    fields.state !== saved.state ||
+    fields.bio !== saved.bio ||
+    nextFile !== null ||
+    nextPhoto !== null ||
+    photoChoice !== null;
+
+  const update = (key: keyof Fields, value: string) => {
+    setNotice(null);
+    // A country switch clears any state that may not exist there.
+    setFields((current) =>
+      key === "country" ? { ...current, country: value, state: "" } : { ...current, [key]: value },
+    );
+  };
+
+  // Warn before leaving with unsaved changes — beforeunload catches reloads
+  // and tab closes; the click capture catches in-app navigation, and the
+  // shared flag lets the settings dropdown ask before it navigates too.
+  useEffect(() => {
+    setUnsaved(dirty);
+    if (!dirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+    const onClick = (event: MouseEvent) => {
+      const anchor = (event.target as HTMLElement).closest?.("a[href]");
+      const href = anchor?.getAttribute("href") ?? "";
+      if (!href.startsWith("/") || href.startsWith("//")) return;
+      if (anchor?.getAttribute("target") === "_blank") return;
+      if (!window.confirm("You have unsaved changes. Leave without saving?")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      document.removeEventListener("click", onClick, true);
+      setUnsaved(false);
+    };
+  }, [dirty]);
 
   const cancelUpload = () => {
     upload.current?.abort();
@@ -99,22 +162,33 @@ export default function EditProfileForm({
     setProgress(null);
   };
 
-  useEffect(() => () => upload.current?.abort(), []);
+  useEffect(
+    () => () => {
+      upload.current?.abort();
+      if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
+    },
+    [],
+  );
 
-  const pickPhoto = async (file: File | undefined) => {
-    if (!file) return;
-    if (!file.type.startsWith("image/") || file.size > 2 * 1024 * 1024) {
-      setPhotoError("Choose an image under 2 MB.");
-      return;
+  // A cropped file (or an uncroppable GIF) ready to upload on save.
+  const chooseFile = (file: File, previewUrl: string) => {
+    if (objectUrl.current && objectUrl.current !== previewUrl) {
+      URL.revokeObjectURL(objectUrl.current);
     }
+    objectUrl.current = previewUrl.startsWith("blob:") ? previewUrl : null;
     setPhotoError(null);
+    setNotice(null);
     setPhotoChoice(null);
     setNextPhoto(null);
     setNextFile(file);
-    // Canvas downscaling would freeze a GIF on its first frame.
-    setPreview(
-      file.type === "image/gif" ? URL.createObjectURL(file) : await fileToDataUrl(file, 480),
-    );
+    setPreview(previewUrl);
+  };
+
+  const clearPendingPhoto = () => {
+    setPreview(null);
+    setNextFile(null);
+    setNextPhoto(null);
+    setPhotoError(null);
   };
 
   // Uploads the picked photo straight to Cloudinary so progress can be shown.
@@ -149,25 +223,30 @@ export default function EditProfileForm({
     }
   };
 
-  const leaveEditor = () => {
+  const cancel = () => {
     cancelUpload();
-    router.push("/profile");
+    setFields(saved);
+    clearPendingPhoto();
+    setPhotoChoice(null);
+    setError(null);
+    setNotice(null);
   };
 
   const save = () => {
-    if (uploading) return;
+    if (pending || uploading || !dirty || dobError || bioInvalid) return;
     setError(null);
+    setNotice(null);
     setPhotoError(null);
     startTransition(async () => {
       const photo = nextFile ? await uploadPhoto(nextFile) : nextPhoto;
       if (nextFile && !photo) return;
       const result = await updateProfile({
-        name: nextName,
-        dob: nextDob,
-        gender: nextGender,
-        country: nextCountry,
-        state: nextState,
-        about: nextAbout,
+        name: fields.name,
+        dob: fields.dob,
+        gender: fields.gender,
+        country: fields.country,
+        state: fields.state,
+        about: fields.bio,
         ...(photo
           ? { avatar: photo }
           : photoChoice === "google"
@@ -180,197 +259,78 @@ export default function EditProfileForm({
         setError(result.message);
         return;
       }
-      router.push("/profile");
+      // The server trims name/bio — mirror that so the fields compare clean.
+      const persisted = {
+        name: fields.name.trim(),
+        dob: fields.dob,
+        gender: fields.gender,
+        country: fields.country,
+        state: fields.state,
+        bio: fields.bio.trim(),
+      };
+      setSaved(persisted);
+      setFields(persisted);
+      if (photo) setSavedAvatar(photo);
+      else if (photoChoice === "google") setSavedAvatar(undefined);
+      else if (photoChoice === "none") setSavedAvatar(NO_PHOTO);
+      setPreview(null);
+      setPhotoChoice(null);
+      setNextPhoto(null);
+      setNotice("Your changes were saved.");
       router.refresh();
     });
   };
 
   return (
     <form
-      className="modal-confirm edit-profile-modal"
+      className="settings-form"
       onSubmit={(e) => {
         e.preventDefault();
         save();
       }}
     >
-      <div className="edit-profile-body">
-        <div className="edit-photo">
-          <div className={`avatar-upload${uploading ? " is-uploading" : ""}`}>
-            <AvatarImg src={shownPhoto} className="avatar profile-avatar" />
-            {uploading && (
-              <>
-                <svg className="avatar-ring" viewBox="0 0 128 128" aria-hidden="true">
-                  <circle className="avatar-ring-track" cx="64" cy="64" r={RING_RADIUS} />
-                  <circle
-                    className="avatar-ring-bar"
-                    cx="64"
-                    cy="64"
-                    r={RING_RADIUS}
-                    strokeDasharray={RING_LENGTH}
-                    strokeDashoffset={RING_LENGTH * (1 - Math.max(progress ?? 0, 2) / 100)}
-                  />
-                </svg>
-                <span
-                  className="avatar-progress"
-                  role="progressbar"
-                  aria-label="Uploading photo"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={progress ?? 0}
-                >
-                  {progress ?? 0}%
-                </span>
-              </>
-            )}
-          </div>
-          {photoError && (
-            <p className="form-note error edit-photo-error" role="alert">
-              {photoError}
-            </p>
-          )}
-          <button
-            type="button"
-            className="button outline"
-            onClick={() => fileInput.current?.click()}
-            disabled={pending}
-          >
-            Change photo
-          </button>
-          {!pending && (
-            <div className="edit-photo-links">
-              {picture && photoSource !== "google" && (
-                <button
-                  type="button"
-                  className="edit-photo-remove"
-                  onClick={() => {
-                    setPreview(null);
-                    setNextFile(null);
-                    setNextPhoto(null);
-                    setPhotoChoice("google");
-                  }}
-                >
-                  Use Google photo
-                </button>
-              )}
-              {photoSource !== "none" && (
-                <button
-                  type="button"
-                  className="edit-photo-remove"
-                  onClick={() => {
-                    setPreview(null);
-                    setNextFile(null);
-                    setNextPhoto(null);
-                    setPhotoChoice("none");
-                  }}
-                >
-                  Remove photo
-                </button>
-              )}
-            </div>
-          )}
-          <input
-            ref={fileInput}
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(e) => {
-              void pickPhoto(e.target.files?.[0]);
-              e.target.value = "";
+      <PublicProfileForm
+        name={fields.name}
+        bio={fields.bio}
+        disabled={pending || uploading}
+        onName={(value) => update("name", value)}
+        onBio={(value) => update("bio", value)}
+        photoEditor={
+          <ProfilePhotoEditor
+            photo={shownPhoto}
+            uploading={uploading}
+            progress={progress}
+            error={photoError}
+            disabled={pending || uploading}
+            canUseGoogle={Boolean(picture) && photoSource !== "google"}
+            canRemove={photoSource !== "none"}
+            onFile={chooseFile}
+            onError={setPhotoError}
+            onUseGoogle={() => {
+              clearPendingPhoto();
+              setPhotoChoice("google");
+            }}
+            onRemove={() => {
+              clearPendingPhoto();
+              setPhotoChoice("none");
             }}
           />
-          <p className="edit-photo-note">JPG, PNG or GIF, up to 2 MB.</p>
-        </div>
-
-        <div className="edit-profile-grid">
-          <label className="cms-field wide">
-            <span className="cms-label">Display name</span>
-            <input
-              value={nextName}
-              maxLength={80}
-              autoComplete="nickname"
-              onChange={(e) => setNextName(e.target.value)}
-            />
-          </label>
-          <label className="cms-field wide">
-            <span className="cms-label">About</span>
-            <textarea
-              value={nextAbout}
-              maxLength={600}
-              rows={3}
-              placeholder="A short bio shown on your profile and author page."
-              onChange={(e) => setNextAbout(e.target.value)}
-            />
-          </label>
-          <label className="cms-field">
-            <span className="cms-label">Date of birth</span>
-            <input
-              type="date"
-              value={nextDob}
-              min="1900-01-01"
-              max={new Date().toISOString().slice(0, 10)}
-              onChange={(e) => setNextDob(e.target.value)}
-            />
-          </label>
-          <label className="cms-field">
-            <span className="cms-label">Gender</span>
-            <select value={nextGender} onChange={(e) => setNextGender(e.target.value)}>
-              <option value="">Prefer not to say</option>
-              <option value="male">Male</option>
-              <option value="female">Female</option>
-            </select>
-          </label>
-          <label className="cms-field">
-            <span className="cms-label">Country</span>
-            <select
-              value={nextCountry}
-              onChange={(e) => {
-                setNextCountry(e.target.value);
-                setNextState("");
-              }}
-            >
-              {COUNTRIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="cms-field">
-            <span className="cms-label">State</span>
-            {nextCountry === DEFAULT_COUNTRY ? (
-              <select value={nextState} onChange={(e) => setNextState(e.target.value)}>
-                <option value="">Select state</option>
-                {INDIAN_STATES.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                value={nextState}
-                maxLength={80}
-                autoComplete="address-level1"
-                onChange={(e) => setNextState(e.target.value)}
-              />
-            )}
-          </label>
-        </div>
-      </div>
-
-      <div className="modal-confirm-actions edit-profile-actions">
-        {error && (
-          <p className="form-note error" role="alert">
-            {error}
-          </p>
-        )}
-        <button type="button" className="button outline" onClick={leaveEditor} disabled={pending}>
-          Cancel
-        </button>
-        <button type="submit" className="button" disabled={pending || uploading}>
-          {uploading ? "Uploading…" : pending ? "Saving…" : "Save changes"}
-        </button>
-      </div>
+        }
+      />
+      <PersonalInformationForm
+        fields={fields}
+        dobError={dobError}
+        disabled={pending || uploading}
+        onChange={update}
+      />
+      <ProfileFormActions
+        canSave={dirty && !dobError && !bioInvalid}
+        pending={pending}
+        uploading={uploading}
+        error={error}
+        notice={notice}
+        onCancel={cancel}
+      />
     </form>
   );
 }

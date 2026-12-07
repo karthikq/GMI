@@ -21,6 +21,7 @@ import {
   subscriberCounts,
 } from "@/lib/newsletterAdmin";
 import { fetchSubscriberDashboard } from "@/lib/queries";
+import { getFormat } from "@/lib/newsletterFormats";
 
 export const metadata: Metadata = { title: "Newsletters", robots: { index: false } };
 
@@ -39,6 +40,10 @@ type Tab = (typeof TABS)[number][0];
 type Props = {
   searchParams: Promise<Record<string, string | undefined>>;
 };
+
+function formatName(id: string) {
+  return getFormat(id).name;
+}
 
 function fmtTime(iso?: string | Date) {
   if (!iso) return "—";
@@ -156,6 +161,39 @@ async function Overview({ range }: { range: number }) {
               {!stats.perLetter.length && (
                 <tr>
                   <td colSpan={5}>No sends yet.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="section-block">
+        <div className="section-head">
+          <h2>By format</h2>
+        </div>
+        <div className="subs-table-wrap">
+          <table className="subs-table">
+            <thead>
+              <tr>
+                <th>Format</th>
+                <th>Sent</th>
+                <th>Delivered</th>
+                <th>Failed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {stats.perFormat.map((row) => (
+                <tr key={row.format}>
+                  <td>{formatName(row.format)}</td>
+                  <td>{row.sent}</td>
+                  <td>{row.delivered}</td>
+                  <td>{row.failed}</td>
+                </tr>
+              ))}
+              {!stats.perFormat.length && (
+                <tr>
+                  <td colSpan={4}>No sends yet.</td>
                 </tr>
               )}
             </tbody>

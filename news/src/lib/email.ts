@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { ObjectId } from "mongodb";
 import { createElement } from "react";
 import EditionEmail from "@/components/email/formats";
 import { RESPONSIVE_CSS } from "@/components/email/shared";
@@ -156,15 +157,15 @@ async function templateForLetter(letterId: string): Promise<LetterTemplate | und
   return seedTemplates().find((t) => t.id === letterId);
 }
 
-async function renderEdition(content: EditionContent, format: string, logoSrc?: string, unsubscribeUrl?: string): Promise<string> {
+async function renderEdition(content: EditionContent, format: string, logoSrc?: string, unsubscribeUrl?: string, webUrl?: string): Promise<string> {
   const { renderToStaticMarkup } = await import("react-dom/server");
   return renderToStaticMarkup(
-    createElement(EditionEmail, { format: normalizeFormatId(format), c: content, logoSrc, unsubscribeUrl }),
+    createElement(EditionEmail, { format: normalizeFormatId(format), c: content, logoSrc, unsubscribeUrl, webUrl }),
   );
 }
 
-async function editionHtmlDocument(content: EditionContent, format: string, logoSrc: string | undefined, unsubscribeUrl?: string): Promise<string> {
-  const body = await renderEdition(content, format, logoSrc, unsubscribeUrl);
+async function editionHtmlDocument(content: EditionContent, format: string, logoSrc: string | undefined, unsubscribeUrl?: string, webUrl?: string): Promise<string> {
+  const body = await renderEdition(content, format, logoSrc, unsubscribeUrl, webUrl);
   return `<!doctype html>
 <html><head>
 <meta charset="utf-8" />
@@ -387,6 +388,17 @@ export function unsubscribeUrl(email: string, letterId: string): string {
   return `${siteUrl}/unsubscribe?${params}`;
 }
 
+// Signed "view in browser" link for one frozen edition. The token is the same
+// HMAC that guards unsubscribe, so the URL is unguessable without the email —
+// which is what keeps premium web editions off the public web. Only real
+// edition ids produce a link (test sends and previews omit it).
+export function editionWebUrl(email: string, letterId: string, editionId: string): string | undefined {
+  if (!ObjectId.isValid(editionId)) return undefined;
+  const siteUrl = (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+  const params = new URLSearchParams({ e: email.toLowerCase(), l: letterId, t: unsubscribeToken(email, letterId) });
+  return `${siteUrl}/edition/${editionId}?${params}`;
+}
+
 // Renders a stored edition into both the HTML document and its text/plain
 // alternative — shared by real sends and admin previews.
 async function renderEditionBundle(input: {
@@ -398,6 +410,7 @@ async function renderEditionBundle(input: {
   unsubscribe: string;
   name?: string;
   template?: LetterTemplate;
+  webUrl?: string;
 }): Promise<{ html: string; text: string }> {
   const articles = await articlesBySlugs(input.edition.articleSlugs).catch(() => []);
   const content = await buildEditionContent({
@@ -409,7 +422,7 @@ async function renderEditionBundle(input: {
     ...(input.template ? { template: input.template } : {}),
   });
   return {
-    html: await editionHtmlDocument(content, normalizeFormatId(input.format), input.logoUrl, input.unsubscribe),
+    html: await editionHtmlDocument(content, normalizeFormatId(input.format), input.logoUrl, input.unsubscribe, input.webUrl),
     text: editionPlainText(content, input.unsubscribe),
   };
 }
@@ -447,6 +460,7 @@ export async function sendEditionEmail(input: {
   const logo = logoForEmail(siteUrl);
   const unsubscribe = unsubscribeUrl(input.to, input.letterId);
   const template = input.template ?? (await templateForLetter(input.letterId));
+  const webUrl = editionWebUrl(input.to, input.letterId, input.edition.id);
   const { html, text } = await renderEditionBundle({
     letter: input.letter,
     edition: input.edition,
@@ -454,6 +468,7 @@ export async function sendEditionEmail(input: {
     logoUrl: logo.src,
     siteUrl,
     unsubscribe,
+    ...(webUrl ? { webUrl } : {}),
     ...(input.name ? { name: input.name } : {}),
     ...(template ? { template } : {}),
   });

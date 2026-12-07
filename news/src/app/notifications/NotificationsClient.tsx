@@ -171,7 +171,7 @@ export default function NotificationsClient() {
             {f.label}
           </button>
         ))}
-        <Link href="/profile#notifications" className="notifpage-prefs">Notification settings</Link>
+        <Link href="/profile/notifications" className="notifpage-prefs">Notification settings</Link>
       </nav>
 
       {loading && (

@@ -5,6 +5,7 @@
 
 import type { EditionContent, EditionStory } from "@/lib/editionContent";
 import { normalizeFormatId } from "@/lib/newsletterFormats";
+import { EditorialEmail, EditorialThumb } from "./editorial";
 import {
   Cta,
   Divider,
@@ -23,7 +24,7 @@ import {
   WhyItMatters,
 } from "./shared";
 
-type FormatProps = { c: EditionContent; logoSrc?: string; unsubscribeUrl?: string };
+export type FormatProps = { c: EditionContent; logoSrc?: string; unsubscribeUrl?: string; webUrl?: string };
 
 const text: React.CSSProperties = { fontFamily: T.sans, fontSize: 15, lineHeight: 1.6, color: T.soft };
 const head: React.CSSProperties = { fontFamily: T.serif, color: T.ink, margin: 0 };
@@ -48,9 +49,9 @@ function storyTitle(story: EditionStory, size = 16): React.ReactNode {
 
 // ── 1. QUICK_READ — numbered, scannable, no images ─────────────────────────
 
-function QuickRead({ c, logoSrc, unsubscribeUrl }: FormatProps) {
+function QuickRead({ c, logoSrc, unsubscribeUrl, webUrl }: FormatProps) {
   return (
-    <EmailShell c={c} logoSrc={logoSrc} unsubscribeUrl={unsubscribeUrl}>
+    <EmailShell c={c} logoSrc={logoSrc} unsubscribeUrl={unsubscribeUrl} webUrl={webUrl}>
       <p style={{ ...text, margin: "0 0 4px" }}>{c.stories.length} stories · about a 3-minute read.</p>
       {c.stories.map((story, i) => (
         <table key={story.slug} role="presentation" width="100%" cellPadding={0} cellSpacing={0}>
@@ -93,11 +94,11 @@ function QuickRead({ c, logoSrc, unsubscribeUrl }: FormatProps) {
 
 // ── 2. DAILY_DIGEST — featured + cards, personalised (default) ─────────────
 
-function DailyDigest({ c, logoSrc, unsubscribeUrl }: FormatProps) {
+function DailyDigest({ c, logoSrc, unsubscribeUrl, webUrl }: FormatProps) {
   const [lead, ...rest] = c.stories;
   const { extras } = c;
   return (
-    <EmailShell c={c} logoSrc={logoSrc} unsubscribeUrl={unsubscribeUrl}>
+    <EmailShell c={c} logoSrc={logoSrc} unsubscribeUrl={unsubscribeUrl} webUrl={webUrl}>
       <p style={{ ...text, margin: "0 0 16px" }}>
         Good morning{extras.greetingName ? `, ${extras.greetingName}` : ""} — here is your digest.
       </p>
@@ -178,14 +179,14 @@ function EditorialCard({ story }: { story: EditionStory }) {
   );
 }
 
-function FullEdition({ c, logoSrc, unsubscribeUrl }: FormatProps) {
+function FullEdition({ c, logoSrc, unsubscribeUrl, webUrl }: FormatProps) {
   const [lead, ...rest] = c.stories;
   const news = rest.filter((s) => !OPINION_TAGS.has(s.tag));
   const opinion = rest.filter((s) => OPINION_TAGS.has(s.tag));
   const rows: EditionStory[][] = [];
   for (let i = 0; i < news.length; i += 2) rows.push(news.slice(i, i + 2));
   return (
-    <EmailShell c={c} logoSrc={logoSrc} unsubscribeUrl={unsubscribeUrl}>
+    <EmailShell c={c} logoSrc={logoSrc} unsubscribeUrl={unsubscribeUrl} webUrl={webUrl}>
       {lead && (
         <div>
           <Kicker>{lead.tag}</Kicker>
@@ -266,12 +267,12 @@ function GalleryCard({ story }: { story: EditionStory }) {
   );
 }
 
-function VisualEdition({ c, logoSrc, unsubscribeUrl }: FormatProps) {
+function VisualEdition({ c, logoSrc, unsubscribeUrl, webUrl }: FormatProps) {
   const [lead, ...rest] = c.stories;
   const rows: EditionStory[][] = [];
   for (let i = 0; i < rest.length; i += 2) rows.push(rest.slice(i, i + 2));
   return (
-    <EmailShell c={c} logoSrc={logoSrc} unsubscribeUrl={unsubscribeUrl}>
+    <EmailShell c={c} logoSrc={logoSrc} unsubscribeUrl={unsubscribeUrl} webUrl={webUrl}>
       {lead && (
         <div>
           {lead.image ? <StoryImage story={lead} width={552} /> : <ImageFallback story={lead} height={240} />}
@@ -314,11 +315,11 @@ function VisualEdition({ c, logoSrc, unsubscribeUrl }: FormatProps) {
 
 // ── 5. DEEP_DIVE — magazine analysis, dark charcoal + gold ─────────────────
 
-function DeepDive({ c, logoSrc, unsubscribeUrl }: FormatProps) {
+function DeepDive({ c, logoSrc, unsubscribeUrl, webUrl }: FormatProps) {
   const [lead, ...rest] = c.stories;
   const { extras } = c;
   return (
-    <EmailShell c={c} logoSrc={logoSrc} unsubscribeUrl={unsubscribeUrl} dark>
+    <EmailShell c={c} logoSrc={logoSrc} unsubscribeUrl={unsubscribeUrl} webUrl={webUrl} dark>
       {lead && (
         <div>
           <Kicker color={T.gold}>{lead.tag} · In depth</Kicker>
@@ -386,12 +387,12 @@ const kickerDark: React.CSSProperties = {
 
 // ── 6. DATA_BRIEF — numbers, charts & sources ──────────────────────────────
 
-function DataBrief({ c, logoSrc, unsubscribeUrl }: FormatProps) {
+function DataBrief({ c, logoSrc, unsubscribeUrl, webUrl }: FormatProps) {
   const [lead, ...rest] = c.stories;
   const { extras } = c;
   const topReads = [...c.stories].filter((s) => typeof s.reads === "number" && s.reads > 0).sort((a, b) => (b.reads ?? 0) - (a.reads ?? 0)).slice(0, 5);
   return (
-    <EmailShell c={c} logoSrc={logoSrc} unsubscribeUrl={unsubscribeUrl}>
+    <EmailShell c={c} logoSrc={logoSrc} unsubscribeUrl={unsubscribeUrl} webUrl={webUrl}>
       <p style={{ ...text, margin: "0 0 14px" }}>The edition in numbers — with sources for every figure.</p>
       {extras.markets?.length ? (
         <MarketSnapshot rows={extras.markets} source={extras.marketsSource} asOf={extras.marketsAsOf} />
@@ -470,13 +471,13 @@ function DataBrief({ c, logoSrc, unsubscribeUrl }: FormatProps) {
 
 // ── 7. READERS_EDITION — stories + poll, quiz & discussion ─────────────────
 
-function ReadersEdition({ c, logoSrc, unsubscribeUrl }: FormatProps) {
+function ReadersEdition({ c, logoSrc, unsubscribeUrl, webUrl }: FormatProps) {
   const [lead, ...rest] = c.stories;
   const main = rest.slice(0, 4);
   const recommended = rest.slice(4);
   const { extras } = c;
   return (
-    <EmailShell c={c} logoSrc={logoSrc} unsubscribeUrl={unsubscribeUrl}>
+    <EmailShell c={c} logoSrc={logoSrc} unsubscribeUrl={unsubscribeUrl} webUrl={webUrl}>
       <p style={{ ...text, margin: "0 0 14px" }}>Your stories, your say — this edition includes today&rsquo;s poll and quiz.</p>
       {lead && (
         <div style={{ marginBottom: 16 }}>
@@ -553,10 +554,10 @@ const kickerStyle: React.CSSProperties = {
 
 // ── 8. MINIMALIST — plain-text letter ──────────────────────────────────────
 
-function Minimalist({ c, logoSrc, unsubscribeUrl }: FormatProps) {
+function Minimalist({ c, logoSrc, unsubscribeUrl, webUrl }: FormatProps) {
   const { extras } = c;
   return (
-    <EmailShell c={c} logoSrc={logoSrc} unsubscribeUrl={unsubscribeUrl}>
+    <EmailShell c={c} logoSrc={logoSrc} unsubscribeUrl={unsubscribeUrl} webUrl={webUrl}>
       <p style={{ fontFamily: T.serif, fontSize: 16, lineHeight: 1.6, color: T.ink, margin: "0 0 14px" }}>
         Good morning{extras.greetingName ? `, ${extras.greetingName}` : ""}.
       </p>
@@ -593,8 +594,9 @@ export default function EditionEmail({
   c,
   logoSrc,
   unsubscribeUrl,
+  webUrl,
 }: FormatProps & { format: string }) {
-  const props = { c, logoSrc, unsubscribeUrl };
+  const props = { c, logoSrc, unsubscribeUrl, webUrl };
   switch (normalizeFormatId(format)) {
     case "quick_read":
       return <QuickRead {...props} />;
@@ -612,10 +614,26 @@ export default function EditionEmail({
       return <ReadersEdition {...props} />;
     case "minimalist":
       return <Minimalist {...props} />;
-    default:
+    default: {
+      const resolved = normalizeFormatId(format);
+      if (EDITORIAL_IDS.has(resolved)) {
+        return <EditorialEmail format={resolved} {...props} />;
+      }
       return <DailyDigest {...props} />;
+    }
   }
 }
+
+const EDITORIAL_IDS = new Set([
+  "classic_newspaper",
+  "editorial_magazine",
+  "executive_edition",
+  "immersive_edition",
+  "minimalist_edition",
+  "insight_edition",
+  "spotlight_edition",
+  "modern_brief",
+]);
 
 // ── Format thumbnails (wireframe previews for the picker cards) ────────────
 
@@ -626,8 +644,11 @@ const bar = (w: string | number, h = 4, color = "#c9c4b8"): React.CSSProperties 
   borderRadius: 1,
   marginBottom: 4,
 });
-const imgBox = (h: number): React.CSSProperties => ({
-  height: h,
+// Flex-weighted image blocks so every thumbnail fills its portrait card —
+// the min height keeps them visible inside horizontal rows too.
+const imgBox = (flex: number): React.CSSProperties => ({
+  flex,
+  minHeight: Math.min(60, flex * 2),
   background: "#dcd7cb",
   borderRadius: 2,
   marginBottom: 5,
@@ -640,12 +661,21 @@ export function FormatThumb({ format }: { format: string }) {
     border: "1px solid var(--line, #d8d3c8)",
     borderRadius: 6,
     padding: 8,
-    height: 84,
+    aspectRatio: "4/5",
     overflow: "hidden",
+    display: "flex",
+    flexDirection: "column",
   };
   const row: React.CSSProperties = { display: "flex", gap: 6, marginBottom: 5 };
   const col: React.CSSProperties = { flex: 1, minWidth: 0 };
   let body: React.ReactNode;
+  if (EDITORIAL_IDS.has(id)) {
+    return (
+      <div style={wrap} aria-hidden="true">
+        <EditorialThumb format={id} />
+      </div>
+    );
+  }
   switch (id) {
     case "quick_read":
       body = [0, 1, 2, 3].map((i) => (
@@ -698,7 +728,7 @@ export function FormatThumb({ format }: { format: string }) {
       break;
     case "deep_dive":
       body = (
-        <div style={{ background: "#23262b", borderRadius: 3, padding: 7, height: "100%" }}>
+        <div style={{ background: "#23262b", borderRadius: 3, padding: 7, flex: 1 }}>
           <div style={bar("60%", 6, "#f0ede6")} />
           <div style={imgBox(16)} />
           <div style={bar("40%", 3, "#c8a45d")} />

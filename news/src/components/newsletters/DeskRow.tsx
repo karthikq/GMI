@@ -15,6 +15,7 @@ export default function DeskRow({
   premium,
   initialFormat,
   supportedFormats,
+  recommendedFormat,
   sendTime,
   onChange,
 }: {
@@ -24,6 +25,7 @@ export default function DeskRow({
   premium: boolean;
   initialFormat?: string;
   supportedFormats?: string[];
+  recommendedFormat?: string;
   sendTime?: string | null;
   onChange?: (on: boolean) => void;
 }) {
@@ -59,6 +61,7 @@ export default function DeskRow({
           premium={premium}
           initialFormat={initialFormat}
           supportedFormats={supportedFormats}
+          recommendedFormat={recommendedFormat}
           sendTime={sendTime}
         />
       </div>

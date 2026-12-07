@@ -1,7 +1,8 @@
 "use client";
 
-import { Fragment, useState, useTransition } from "react";
+import { Fragment, useEffect, useState, useTransition } from "react";
 import {
+  fetchFormatDistribution,
   previewLetterTemplate,
   saveLetterTemplate,
   sendTestLetter,
@@ -24,6 +25,29 @@ const KIND_LABELS: Record<string, string> = {
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 // Editor for one template — same card grammar as the category manager.
+function FormatDistribution({ templateId }: { templateId: string }) {
+  const [rows, setRows] = useState<{ format: string; count: number }[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetchFormatDistribution({ id: templateId }).then((result) => {
+      if (live && "rows" in result) setRows(result.rows);
+    });
+    return () => {
+      live = false;
+    };
+  }, [templateId]);
+  if (!rows) return null;
+  const names = new Map<string, string>(EMAIL_FORMATS.map((fmt) => [fmt.id, fmt.name]));
+  return (
+    <p className="letter-hint">
+      Subscribers by format:{" "}
+      {rows.length
+        ? rows.map((row) => `${names.get(row.format) ?? row.format} ${row.count}`).join(" · ")
+        : "No subscribers yet."}
+    </p>
+  );
+}
+
 function TemplateEditor({
   template,
   onClose,
@@ -248,7 +272,26 @@ function TemplateEditor({
               ))}
             </select>
           </label>
+          <label className="cms-field small">
+            <span>Recommended format</span>
+            <select
+              value={form.recommendedFormat ?? ""}
+              onChange={(e) =>
+                patch({
+                  recommendedFormat: (e.target.value || undefined) as LetterTemplate["recommendedFormat"],
+                })
+              }
+            >
+              <option value="">None</option>
+              {EMAIL_FORMATS.filter((fmt) => form.formats.includes(fmt.id)).map((fmt) => (
+                <option key={fmt.id} value={fmt.id}>
+                  {fmt.name}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
+        {!template.id.startsWith("new-") && <FormatDistribution templateId={template.id} />}
       </fieldset>
       <div className="cat-form-flags">
         <label className="cms-switch">

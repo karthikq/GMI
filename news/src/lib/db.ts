@@ -464,6 +464,17 @@ export async function connect(): Promise<void> {
       sectionCollection.createIndex({ parent: 1, slug: 1 }, { unique: true }),
       sectionCollection.createIndex({ parent: 1, order: 1 }),
       articles.createIndex({ slug: 1 }, { unique: true }),
+      // Weighted text index powering archive search — headline and tags weigh
+      // most, body least. One text index per collection; ignore conflicts.
+      articles
+        .createIndex(
+          { title: "text", dek: "text", lead: "text", body: "text", author: "text", tags: "text" },
+          {
+            name: "article_search_text",
+            weights: { title: 10, tags: 8, dek: 6, lead: 5, author: 3, body: 2 },
+          },
+        )
+        .catch(() => {}),
       articles.createIndex({ section: 1, publishedAt: -1 }),
       articles.createIndex({ sectionId: 1, publishedAt: -1 }),
       articles.createIndex({ subsectionId: 1, publishedAt: -1 }),
