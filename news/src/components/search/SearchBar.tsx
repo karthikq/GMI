@@ -296,31 +296,33 @@ export default function SearchBar({
                     ))}
                   </div>
                 )}
-                {trending.length > 0 && (
-                  <div className="srch-drop-group">
-                    <div className="srch-drop-head">Trending topics</div>
-                    {trending.map((term) => (
-                      <button
-                        key={term}
-                        type="button"
-                        className="srch-drop-item srch-drop-main"
-                        onClick={() => go(term, tab)}
-                      >
-                        {term}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {desks.length > 0 && (
-                  <div className="srch-drop-group">
-                    <div className="srch-drop-head">Popular desks</div>
-                    {desks.map((desk) => (
-                      <a key={desk.slug} className="srch-drop-item" href={`/${desk.slug}`}>
-                        {desk.name}
-                      </a>
-                    ))}
-                  </div>
-                )}
+                <div className="srch-drop-discovery">
+                  {trending.length > 0 && (
+                    <div className="srch-drop-group">
+                      <div className="srch-drop-head">Trending topics</div>
+                      {trending.map((term) => (
+                        <button
+                          key={term}
+                          type="button"
+                          className="srch-drop-item srch-drop-main"
+                          onClick={() => go(term, tab)}
+                        >
+                          {term}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {desks.length > 0 && (
+                    <div className="srch-drop-group">
+                      <div className="srch-drop-head">Popular desks</div>
+                      {desks.map((desk) => (
+                        <a key={desk.slug} className="srch-drop-item" href={`/${desk.slug}`}>
+                          {desk.name}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </>
             ) : (
               <>
