@@ -414,7 +414,20 @@ async function saveImage(dataUrl, slug) {
 
 const str = (value, max = Infinity) => String(value ?? "").trim().slice(0, max);
 
+// Direct publishing through this API is reserved for trusted integrations:
+// the shared EDITORIAL_API_TOKEN must be configured and sent as a Bearer
+// token. Journalists and editors file through the app's review queue.
+const EDITORIAL_API_TOKEN = process.env.EDITORIAL_API_TOKEN ?? "";
+
 app.post("/api/articles", async (req, res) => {
+  if (
+    !EDITORIAL_API_TOKEN ||
+    req.headers.authorization !== `Bearer ${EDITORIAL_API_TOKEN}`
+  ) {
+    return res
+      .status(403)
+      .json({ error: "Story creation requires editorial API credentials." });
+  }
   const input = req.body ?? {};
   const field = (name, max) => str(input[name], max);
   const title = field("title", 200);
@@ -532,7 +545,7 @@ app.post("/api/articles", async (req, res) => {
 
   const words = stripHtml(blocks.join(" ")).split(/\s+/).filter(Boolean).length;
   const body = [`<p>${escapeText(lead)}</p>`, ...blocks];
-  await collections.articles.insertOne({
+  const inserted = await collections.articles.insertOne({
     slug,
     section,
     sectionId: desk._id,
@@ -553,7 +566,31 @@ app.post("/api/articles", async (req, res) => {
     body,
     publishedAt,
     revisions: [{ savedAt: new Date(), title, dek, lead, body, section, tags, author, city }],
+    // Stamped as an approved API publish so the story reads consistently in
+    // the editorial dashboards; the event below records the override.
+    review: {
+      status,
+      revision: 1,
+      submittedAt: new Date(),
+      decidedAt: new Date(),
+      decidedBy: "editorial-api",
+      publishedAt: publishedAt <= new Date() ? publishedAt : undefined,
+      scheduledFor: publishedAt > new Date() ? publishedAt : undefined,
+    },
     ...(tickerOrder !== undefined ? { tickerOrder } : {}),
+  });
+  await collections.approvalEvents.insertOne({
+    articleId: inserted.insertedId,
+    slug,
+    rev: 1,
+    prevStatus: "draft",
+    newStatus: status,
+    action: "publish_now",
+    actorId: "editorial-api",
+    actorRole: "service",
+    actorName: "Editorial API",
+    note: "Published via the editorial API (shared-token integration).",
+    at: new Date(),
   });
   res.status(201).json({ slug, status });
 });

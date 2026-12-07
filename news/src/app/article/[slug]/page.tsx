@@ -2,9 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ObjectId } from "mongodb";
 import { Fragment, Suspense } from "react";
+import AdSlot from "@/components/AdSlot";
 import ArticleCard, { ArticleImage } from "@/components/ArticleCard";
 import EmbedHydrator from "@/components/EmbedHydrator";
 import FollowButton from "@/components/FollowButton";
+import JsonLd from "@/components/JsonLd";
 import OwnerActions from "@/components/OwnerActions";
 import ReadTracker from "@/components/ReadTracker";
 import ReadingProgress from "@/components/ReadingProgress";
@@ -17,6 +19,7 @@ import { getFollowStatuses } from "@/lib/follows";
 import { isEditorial } from "@/lib/roles";
 import { authorSlug, resolveEditorialAuthors } from "@/lib/queries";
 import { isBookmarked } from "@/lib/reading";
+import { canonical, pageMeta, publisherJsonLd } from "@/lib/seo";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -28,9 +31,22 @@ export async function generateMetadata({ params }: Props) {
   const data = await getArticle(slug);
   if (!data) return {};
   const { article } = data;
-  return {
+  const meta = pageMeta({
     title: article.seo?.title ?? article.title,
     description: article.seo?.description ?? article.dek,
+    path: `/article/${article.slug}`,
+    type: "article",
+    image: article.image,
+  });
+  return {
+    ...meta,
+    openGraph: {
+      ...meta.openGraph,
+      publishedTime: article.publishedAt,
+      ...(article.updatedAt ? { modifiedTime: article.updatedAt } : {}),
+      section: article.sectionName,
+      ...(article.tags?.length ? { tags: article.tags } : {}),
+    },
   };
 }
 
@@ -47,7 +63,10 @@ async function ArticleContent({ params, searchParams }: Props) {
   const { slug } = await params;
   const { scheduled } = await searchParams;
   const user = await getSessionUser();
-  const data = await getArticle(slug, user?.id);
+  const data = await getArticle(
+    slug,
+    user ? { id: user.id, role: user.role, desks: user.desks } : undefined,
+  );
   if (!data) notFound();
   const { article, related, ownerId, stats } = data;
   const isOwner = Boolean(user && ownerId && ownerId === user.id);
@@ -87,9 +106,50 @@ async function ArticleContent({ params, searchParams }: Props) {
           ? body[body.length - 1].replace(/<[^>]*>/g, " ").match(/^.+?[.!?](?=\s|$)/)?.[0]
           : undefined;
   const sectionHref = `/${article.section}`;
+  const articleUrl = canonical(`/article/${article.slug}`);
+  const breadcrumbItems = [
+    { name: "Home", url: canonical("/") },
+    { name: article.sectionName, url: canonical(sectionHref) },
+    ...(article.subsection && article.subsectionName
+      ? [{ name: article.subsectionName, url: canonical(`${sectionHref}/${article.subsection}`) }]
+      : []),
+    { name: article.title, url: articleUrl },
+  ];
+  const newsArticleLd = {
+    "@context": "https://schema.org",
+    "@type": "NewsArticle",
+    headline: article.title,
+    description: article.dek,
+    image: [article.image],
+    datePublished: article.publishedAt,
+    dateModified: article.updatedAt ?? article.publishedAt,
+    author: credits.map((credit) => ({
+      "@type": "Person",
+      name: credit.name,
+      ...(credit.slug ? { url: canonical(`/author/${credit.slug}`) } : {}),
+    })),
+    publisher: publisherJsonLd(),
+    mainEntityOfPage: { "@type": "WebPage", "@id": articleUrl },
+    articleSection: article.subsectionName ?? article.sectionName,
+    inLanguage: "en-IN",
+    isAccessibleForFree: !article.premium,
+    ...(article.premium ? { hasPart: { "@type": "WebPageElement", isAccessibleForFree: false, cssSelector: ".paywall" } } : {}),
+  };
+  const breadcrumbLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: breadcrumbItems.map((item, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: item.name,
+      item: item.url,
+    })),
+  };
 
   return (
     <>
+      <JsonLd data={newsArticleLd} />
+      <JsonLd data={breadcrumbLd} />
       <ReadingProgress />
       <ReadTracker slug={article.slug} section={article.section} />
       {scheduled === "1" && article.status === "scheduled" && (
@@ -202,7 +262,7 @@ async function ArticleContent({ params, searchParams }: Props) {
         </header>
 
         <figure className="story-cover">
-          <ArticleImage article={article} />
+          <ArticleImage article={article} alt={article.imageAlt || article.title} />
           {article.caption && <figcaption className="figcap">{article.caption}</figcaption>}
         </figure>
 
@@ -281,6 +341,8 @@ async function ArticleContent({ params, searchParams }: Props) {
           )}
         </div>
       </article>
+
+      <AdSlot slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE ?? ""} />
 
       {related.length > 0 && (
         <section className="band related" aria-labelledby="related-heading">

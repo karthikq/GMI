@@ -12,7 +12,11 @@ import {
   fetchSubscriberSendTime,
 } from "@/lib/queries";
 
-export const metadata: Metadata = { title: "Newsletters" };
+export const metadata: Metadata = {
+  title: "Newsletters",
+  description: "Morning briefings and weekly letters from the Good Morning Indian newsroom.",
+  alternates: { canonical: "/newsletters" },
+};
 
 async function Letters() {
   const user = await getSessionUser();

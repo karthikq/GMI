@@ -6,7 +6,11 @@ import { ARCHIVE_OPTIONS } from "@/lib/archive";
 import { Offline, PageSkeleton } from "@/components/States";
 import { getArticles } from "@/lib/api";
 
-export const metadata: Metadata = { title: "Archive" };
+export const metadata: Metadata = {
+  title: "Archive",
+  description: "Browse the Good Morning Indian archive by week.",
+  alternates: { canonical: "/archive" },
+};
 
 type Props = { searchParams: Promise<{ days?: string | string[] }> };
 

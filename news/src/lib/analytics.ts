@@ -213,3 +213,157 @@ export async function fetchAdminDashboard(): Promise<AdminDashboard> {
     staff: [...staffById.values()].sort((a, b) => b.readers - a.readers || b.views - a.views).slice(0, 8),
   };
 }
+
+// ── Editorial workflow metrics (admin dashboard) ──────────────────────────
+// Counts come from the review block on articles plus the immutable
+// approvalEvents log — submissions and published stories stay separate.
+
+export type EditorialMetrics = {
+  submitted: number;
+  pendingReview: number;
+  underReview: number;
+  changesRequested: number;
+  approved: number;
+  rejected: number;
+  withdrawn: number;
+  revisionRequests: number;
+  avgReviewHours: number | null;
+  pendingByDesk: { desk: string; count: number }[];
+  reviewerLoad: { name: string; approvals: number; rejections: number; changeRequests: number }[];
+  daily: { day: string; submitted: number; approved: number; rejected: number }[];
+};
+
+export async function fetchEditorialMetrics(): Promise<EditorialMetrics> {
+  await connect();
+  const statusAgg = collections.articles
+    .aggregate<{ _id: string; count: number }>([
+      { $match: { "review.status": { $exists: true } } },
+      { $group: { _id: "$review.status", count: { $sum: 1 } } },
+    ])
+    .toArray();
+  const deskAgg = collections.articles
+    .aggregate<{ _id: string; count: number }>([
+      {
+        $match: {
+          "review.status": { $in: ["pending_review", "under_review"] },
+        },
+      },
+      { $group: { _id: { $ifNull: ["$review.desk", "$section"] }, count: { $sum: 1 } } },
+    ])
+    .toArray();
+  const submitted = collections.approvalEvents.countDocuments({ action: "submit" });
+  const changeRequests = collections.approvalEvents.countDocuments({
+    action: "request_changes",
+  });
+  const reviewerAgg = collections.approvalEvents
+    .aggregate<{
+      _id: string;
+      name: string;
+      approvals: number;
+      rejections: number;
+      changeRequests: number;
+    }>([
+      {
+        $match: {
+          action: { $in: ["approve", "reject", "request_changes"] },
+          actorName: { $exists: true },
+        },
+      },
+      { $group: { _id: "$actorId", action: "$action", name: { $last: "$actorName" }, count: { $sum: 1 } } },
+      { $group: {
+          _id: "$_id",
+          name: { $first: "$name" },
+          approvals: { $sum: { $cond: [{ $eq: ["$action", "approve"] }, "$count", 0] } },
+          rejections: { $sum: { $cond: [{ $eq: ["$action", "reject"] }, "$count", 0] } },
+          changeRequests: { $sum: { $cond: [{ $eq: ["$action", "request_changes"] }, "$count", 0] } },
+        },
+      },
+      { $sort: { approvals: -1 } },
+      { $limit: 10 },
+    ])
+    .toArray();
+
+  // Average turnaround: first "submit" → first "approve"/"reject" per revision.
+  const turnaroundAgg = collections.approvalEvents
+    .aggregate<{ _id: unknown; hours: number }>([
+      { $match: { action: { $in: ["submit", "approve", "reject"] } } },
+      { $sort: { at: 1 } },
+      {
+        $group: {
+          _id: { article: "$articleId", rev: "$rev" },
+          submitted: {
+            $min: { $cond: [{ $eq: ["$action", "submit"] }, "$at", null] },
+          },
+          decided: {
+            $min: {
+              $cond: [{ $in: ["$action", ["approve", "reject"]] }, "$at", null],
+            },
+          },
+        },
+      },
+      {
+        $match: {
+          $expr: {
+            $and: [{ $ne: ["$submitted", null] }, { $ne: ["$decided", null] }],
+          },
+        },
+      },
+      {
+        $project: { hours: { $divide: [{ $subtract: ["$decided", "$submitted"] }, 3_600_000] } },
+      },
+      { $group: { _id: null, hours: { $avg: "$hours" } } },
+    ])
+    .toArray();
+
+  // Approval activity over the last 14 days.
+  const since = new Date(Date.now() - 14 * 86_400_000);
+  const dailyAgg = collections.approvalEvents
+    .aggregate<{ _id: { day: string; action: string }; count: number }>([
+      { $match: { at: { $gte: since }, action: { $in: ["submit", "approve", "reject"] } } },
+      {
+        $group: {
+          _id: {
+            day: { $dateToString: { format: "%Y-%m-%d", date: "$at", timezone: "Asia/Kolkata" } },
+            action: "$action",
+          },
+          count: { $sum: 1 },
+        },
+      },
+    ])
+    .toArray();
+
+  const byDay = new Map<string, { submitted: number; approved: number; rejected: number }>();
+  for (let i = 13; i >= 0; i -= 1) {
+    byDay.set(dayOf(new Date(Date.now() - i * 86_400_000)), { submitted: 0, approved: 0, rejected: 0 });
+  }
+  for (const row of await dailyAgg) {
+    const entry = byDay.get(row._id.day);
+    if (!entry) continue;
+    if (row._id.action === "submit") entry.submitted += row.count;
+    else if (row._id.action === "approve") entry.approved += row.count;
+    else entry.rejected += row.count;
+  }
+
+  const statusCounts = new Map((await statusAgg).map((r) => [r._id, r.count]));
+  const turnaround = await turnaroundAgg;
+
+  return {
+    submitted: await submitted,
+    pendingReview: statusCounts.get("pending_review") ?? 0,
+    underReview: statusCounts.get("under_review") ?? 0,
+    changesRequested: statusCounts.get("changes_requested") ?? 0,
+    approved: (statusCounts.get("approved") ?? 0) + (statusCounts.get("published") ?? 0),
+    rejected: statusCounts.get("rejected") ?? 0,
+    withdrawn: statusCounts.get("withdrawn") ?? 0,
+    revisionRequests: await changeRequests,
+    avgReviewHours: turnaround[0]?.hours != null ? Math.round(turnaround[0].hours * 10) / 10 : null,
+    pendingByDesk: (await deskAgg).map((r) => ({ desk: r._id, count: r.count })),
+    reviewerLoad: (await reviewerAgg).map((r) => ({
+      name: r.name,
+      approvals: r.approvals,
+      rejections: r.rejections,
+      changeRequests: r.changeRequests,
+    })),
+    daily: [...byDay.entries()].map(([day, counts]) => ({ day, ...counts })),
+  };
+}

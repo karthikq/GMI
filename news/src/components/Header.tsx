@@ -5,9 +5,11 @@ import { getSessionUser } from "@/lib/auth";
 import { profileImage } from "@/lib/avatar";
 import { marketSlug } from "@/lib/markets";
 import { PLANS } from "@/lib/plans";
+import { pendingCount } from "@/lib/reviewService";
 import { isEditorial } from "@/lib/roles";
 import AccountMenu from "./AccountMenu";
 import LiveWeather from "./LiveWeather";
+import MastheadLogo from "./MastheadLogo";
 import MobileMenu from "./MobileMenu";
 import NavLinks from "./NavLinks";
 import NotificationBell from "./NotificationBell";
@@ -77,13 +79,26 @@ async function BellSlot() {
 async function NavAccount() {
   const user = await getSessionUser();
   const plan = PLANS.find((p) => p.id === user?.plan) ?? PLANS[0];
+  const editorial = isEditorial(user?.role);
+  const reviewer = user?.role === "admin" || user?.role === "editor";
+  const pendingApprovals =
+    user && reviewer
+      ? await pendingCount({
+          id: user.id,
+          role: user.role,
+          desks: user.desks,
+        }).catch(() => 0)
+      : 0;
   return (
     <AccountMenu
       name={user?.name}
       email={user?.email}
       image={user ? profileImage(user) : undefined}
       variant="nav"
-      canViewAnalytics={isEditorial(user?.role)}
+      isEditorial={editorial}
+      canReview={reviewer}
+      pendingApprovals={pendingApprovals}
+      canViewAnalytics={editorial}
       canViewSubscribers={user?.role === "admin"}
       canManageLayouts={user?.role === "admin"}
       canManageNewsletters={user?.role === "admin"}
@@ -243,10 +258,7 @@ export default function Header() {
             </Suspense>
           </div>
           <Link href="/" className="brand" aria-label="Good Morning Indian, home">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="Good Morning Indian" className="brand-logo logo-light" />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo-dark.png" alt="" aria-hidden="true" className="brand-logo logo-dark" />
+            <MastheadLogo />
             <span className="brand-tag">World · Business · Culture · Reported with care</span>
           </Link>
           <div className="masthead-meta right">

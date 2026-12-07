@@ -8,11 +8,21 @@ const acrossDate = (value: string) => {
   return `${monthFormat.format(date).toUpperCase()} ${date.getDate()}`;
 };
 
-export function ArticleImage({ article, className }: { article: Article; className?: string }) {
+export function ArticleImage({
+  article,
+  className,
+  alt,
+}: {
+  article: Article;
+  className?: string;
+  // Overrides the stored alt text (e.g. the story page falls back to the
+  // headline); decorative uses keep the default empty alt.
+  alt?: string;
+}) {
   return (
     // Remote placeholder photos; next/image would need the host allow-listed and gains nothing here.
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={article.image} alt="" loading="lazy" className={className} />
+    <img src={article.image} alt={alt ?? article.imageAlt ?? ""} loading="lazy" className={className} />
   );
 }
 

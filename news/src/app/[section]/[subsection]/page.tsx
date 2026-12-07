@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import SubsectionPage from "@/components/SubsectionPage";
 import { PageSkeleton } from "@/components/States";
 import { getSectionTree } from "@/lib/api";
+import { canonical } from "@/lib/seo";
 
 type Props = {
   params: Promise<{ section: string; subsection: string }>;
@@ -20,7 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     subsection.seoDescription ??
     subsection.blurb ??
     `Latest ${subsection.name} news and analysis.`;
-  const url = `/${section.slug}/${subsection.slug}`;
+  const url = canonical(`/${section.slug}/${subsection.slug}`);
   return {
     title,
     description,

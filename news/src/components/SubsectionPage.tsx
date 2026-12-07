@@ -1,8 +1,10 @@
 import { notFound } from "next/navigation";
+import JsonLd from "@/components/JsonLd";
 import SectionListing from "@/components/SectionListing";
 import { Offline } from "@/components/States";
 import { getSavedSlugs, getSectionBundle, getSectionTree } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
+import { canonical } from "@/lib/seo";
 
 // Kept for the markets/[slug] fallback that sizes its feed the same way.
 export const CATEGORY_PAGE_SIZE = 25;
@@ -34,8 +36,40 @@ export default async function SubsectionPage({
     ...(bundle.feed?.articles.map((article) => article.slug) ?? []),
   ];
   const saved = user ? await getSavedSlugs(user.id, slugs) : null;
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "CollectionPage",
+        name: `${subsection.name} — ${section.name}`,
+        description: subsection.seoDescription ?? subsection.blurb,
+        url: canonical(`/${section.slug}/${subsection.slug}`),
+        isPartOf: { "@type": "WebSite", url: canonical("/") },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Home", item: canonical("/") },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: section.name,
+            item: canonical(`/${section.slug}`),
+          },
+          {
+            "@type": "ListItem",
+            position: 3,
+            name: subsection.name,
+            item: canonical(`/${section.slug}/${subsection.slug}`),
+          },
+        ],
+      },
+    ],
+  };
   return (
-    <SectionListing
+    <>
+      <JsonLd data={jsonLd} />
+      <SectionListing
       section={section}
       subsection={subsection}
       items={section.children ?? []}
@@ -44,5 +78,6 @@ export default async function SubsectionPage({
       signedIn={Boolean(user)}
       savedSlugs={new Set(saved ?? [])}
     />
+    </>
   );
 }

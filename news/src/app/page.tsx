@@ -1,14 +1,23 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import AdSlot from "@/components/AdSlot";
 import ArticleCard, { ArticleImage, Meta } from "@/components/ArticleCard";
 import EditorsPicks from "@/components/EditorsPicks";
-import ScrollReveal from "@/components/ScrollReveal";
+import JsonLd from "@/components/JsonLd";
 import { Offline, PageSkeleton } from "@/components/States";
 import ArchiveSection from "@/components/ArchiveSection";
 import { getArticles, getEditorsPicks, getHome, type Article } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { followingFeed, myFollows } from "@/lib/follows";
 import { marketSlug } from "@/lib/markets";
+import { canonical, pageMeta, publisherJsonLd, SITE_NAME } from "@/lib/seo";
+
+export const metadata = pageMeta({
+  title: "Good Morning Indian — World, business and culture news",
+  description:
+    "Good Morning Indian is an independent daily covering world, business, technology and culture — reported with care.",
+  path: "/",
+});
 
 const initials = (name: string) =>
   name
@@ -51,7 +60,7 @@ async function HomeContent() {
   const [opinionLead, ...columns] = opinion;
 
   return (
-    <>
+    <div className="home">
       <section className="front">
         <aside className="front-briefs">
           <h2 className="rule-heading">World in brief</h2>
@@ -290,30 +299,32 @@ async function HomeContent() {
         </section>
       )}
 
-      <ScrollReveal selector={REVEAL_TARGETS} />
-    </>
+    </div>
   );
 }
 
-const REVEAL_TARGETS = [
-  ".front-briefs > *",
-  ".front .lead",
-  ".front-top > *",
-  ".across-head",
-  ".across-grid > *",
-  ".band .section-head",
-  ".grid.four > *",
-  ".desk",
-  ".side-block",
-  ".op-grid > *",
-  ".section-block .section-head",
-  ".gallery > *",
-].join(", ");
-
 export default function Home() {
+  const siteLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      publisherJsonLd(),
+      {
+        "@type": "WebSite",
+        "@id": `${canonical("/")}#website`,
+        url: canonical("/"),
+        name: SITE_NAME,
+        publisher: { "@id": `${canonical("/")}#organization` },
+        inLanguage: "en-IN",
+      },
+    ],
+  };
   return (
-    <Suspense fallback={<PageSkeleton />}>
-      <HomeContent />
-    </Suspense>
+    <>
+      <JsonLd data={siteLd} />
+      <Suspense fallback={<PageSkeleton />}>
+        <HomeContent />
+      </Suspense>
+      <AdSlot slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_HOME ?? ""} />
+    </>
   );
 }

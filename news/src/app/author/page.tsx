@@ -11,6 +11,7 @@ import { fetchSections } from "@/lib/queries";
 export const metadata: Metadata = {
   title: "Journalists & editors",
   description: "Meet the GoodMorningIndian newsroom — follow the writers and desks you read.",
+  alternates: { canonical: "/author" },
 };
 
 type Props = {

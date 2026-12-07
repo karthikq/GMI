@@ -25,6 +25,9 @@ type AccountMenuProps = {
   canManageLayouts?: boolean;
   canManageNewsletters?: boolean;
   canNotifyCentre?: boolean;
+  isEditorial?: boolean;
+  canReview?: boolean;
+  pendingApprovals?: number;
 };
 
 const SUB_STATUS: Record<string, string> = {
@@ -48,6 +51,9 @@ export default function AccountMenu({
   canManageLayouts,
   canManageNewsletters,
   canNotifyCentre,
+  isEditorial,
+  canReview,
+  pendingApprovals = 0,
 }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const [subOpen, setSubOpen] = useState(false);
@@ -155,6 +161,29 @@ export default function AccountMenu({
               >
                 Your feed
               </Link>
+              {isEditorial && (
+                <Link
+                  href="/profile/submissions"
+                  className="account-menu-item"
+                  role="menuitem"
+                  onClick={() => setOpen(false)}
+                >
+                  My submissions
+                </Link>
+              )}
+              {canReview && (
+                <Link
+                  href="/newsroom/approvals"
+                  className="account-menu-item"
+                  role="menuitem"
+                  onClick={() => setOpen(false)}
+                >
+                  Content approvals
+                  {pendingApprovals > 0 && (
+                    <span className="badge">{pendingApprovals}</span>
+                  )}
+                </Link>
+              )}
               <Link
                 href="/profile/edit"
                 className="account-menu-item"

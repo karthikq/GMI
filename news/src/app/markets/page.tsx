@@ -7,7 +7,11 @@ import { Offline, PageSkeleton } from "@/components/States";
 import { getMarketViews, getSavedSlugs, getSectionBundle, getSectionTree } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 
-export const metadata: Metadata = { title: "Markets" };
+export const metadata: Metadata = {
+  title: "Markets",
+  description: "Market figures, movers and the trading day on Good Morning Indian.",
+  alternates: { canonical: "/markets" },
+};
 
 type Props = {
   searchParams: Promise<{ page?: string }>;

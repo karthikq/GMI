@@ -11,6 +11,7 @@ export const collections = {
   pushSubscriptions: db.collection("pushSubscriptions"),
   pushEvents: db.collection("pushEvents"),
   notificationDeliveryLogs: db.collection("notificationDeliveryLogs"),
+  approvalEvents: db.collection("approvalEvents"),
 };
 
 // Init runs once per process: concurrent callers share the same in-flight

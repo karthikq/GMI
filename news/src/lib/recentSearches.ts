@@ -36,7 +36,8 @@ export function recentSearchesSnapshot(): string[] {
   return cache;
 }
 
-export const recentSearchesServerSnapshot = (): string[] => [];
+const EMPTY_RECENTS: string[] = [];
+export const recentSearchesServerSnapshot = (): string[] => EMPTY_RECENTS;
 
 function write(items: string[]) {
   cache = items.slice(0, MAX);

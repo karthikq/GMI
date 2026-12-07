@@ -38,6 +38,8 @@ import {
 export const metadata: Metadata = {
   title: "Search",
   description: "Search the GoodMorningIndian archive — stories, desks, journalists and editors.",
+  // Internal search results are a utility page — keep them out of the index.
+  robots: { index: false, follow: true },
 };
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };

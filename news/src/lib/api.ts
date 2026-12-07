@@ -52,6 +52,8 @@ export type Article = {
   author: string;
   city: string;
   image: string;
+  // Meaningful alt text for the featured image when the desk provided one.
+  imageAlt?: string;
   publishedAt: string;
   publishedTime: string;
   updatedAt?: string;
@@ -117,6 +119,7 @@ export type EditableArticle = {
   premium: boolean;
   pullQuote?: string | false;
   image: string | null;
+  imageAlt?: string;
   notify?: import("./notifications/types").NotifyOnPublish;
   coAuthors?: string[];
 };
@@ -211,7 +214,17 @@ export const getEditorsPicks = () => get(fetchEditorsPicks);
 export const getSavedSlugs = (userId: string, slugs: string[]) =>
   get(() => fetchSavedSlugs(userId, slugs));
 
-export const getArticle = (slug: string, viewerId?: string) => get(() => fetchArticle(slug, viewerId));
+// A single story must not 404 on a transient backend failure: `get()` swallows
+// errors for list endpoints, but here a Mongo hiccup would render the
+// not-found page for a real article. Errors propagate so the runtime serves an
+// error state (retryable), while a genuinely missing slug still returns null.
+export async function getArticle(
+  slug: string,
+  viewer?: { id?: string; role?: string; desks?: string[] },
+) {
+  await connection();
+  return fetchArticle(slug, viewer);
+}
 export const getEditableArticle = (slug: string, userId: string) => get(() => fetchEditableArticle(slug, userId));
 
 export function getArticles(params: {

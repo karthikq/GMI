@@ -51,6 +51,7 @@ async function Form() {
         global: canNotify(user?.role, "sendGlobal"),
         breaking: canNotify(user?.role, "sendBreaking"),
       }}
+      canPublish={user?.role === "admin"}
     />
   );
 }

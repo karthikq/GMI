@@ -16,8 +16,8 @@ function throttled(ip: string): boolean {
 }
 
 // GET /api/search/suggest?q=
-// Autocomplete groups for the search page input: term suggestions, matching
-// headlines, desks and editorial people. Empty payload under two characters.
+// Autocomplete groups for the search page input: published stories, topic
+// tags, desks, journalists and editors. Empty payload under two characters.
 export async function GET(request: Request) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
   if (throttled(ip)) return err("Too many requests — slow down.", 429);
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
     .trim()
     .slice(0, MAX_QUERY_LENGTH);
   if (q.length < 2) {
-    return Response.json({ terms: [], articles: [], desks: [], people: [] });
+    return Response.json({ stories: [], topics: [], desks: [], journalists: [], editors: [] });
   }
   const result = await searchSuggestions(q).catch(() => null);
   if (!result) return err("Suggestions are unavailable right now.", 500);

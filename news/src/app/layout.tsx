@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, Inter, JetBrains_Mono, Montserrat, Newsreader } from "next/font/google";
-import Script from "next/script";
+import { Archivo, JetBrains_Mono, Montserrat, Newsreader } from "next/font/google";
 import { Suspense } from "react";
+import AdsenseScript from "@/components/AdsenseScript";
+import Analytics from "@/components/Analytics";
+import CookieConsent from "@/components/CookieConsent";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
 import PushOptIn from "@/components/PushOptIn";
@@ -9,17 +11,17 @@ import PushRegistrar from "@/components/PushRegistrar";
 import QueryProvider from "@/components/QueryProvider";
 import ScrollToArticleStart from "@/components/ScrollToArticleStart";
 import { getSessionUser } from "@/lib/auth";
+import { siteUrl } from "@/lib/seo";
 import "./globals.css";
 
 const display2 = Newsreader({ variable: "--font-display", subsets: ["latin"] });
 const heading = Archivo({ variable: "--font-heading", subsets: ["latin"] });
-const sans = Inter({ variable: "--font-sans", subsets: ["latin"] });
 const mono = JetBrains_Mono({ variable: "--font-mono", subsets: ["latin"] });
 // Geometric sans for the Corporate Report / Skyline Dispatch email formats.
 const geometric = Montserrat({ variable: "--font-geometric", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.SITE_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(siteUrl()),
   title: { default: "Good Morning Indian", template: "%s · Good Morning Indian" },
   description: "World, business and culture news, reported with care.",
   manifest: "/manifest.webmanifest",
@@ -61,7 +63,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${display2.variable} ${heading.variable} ${sans.variable} ${mono.variable} ${geometric.variable}`}
+      className={`${display2.variable} ${heading.variable} ${mono.variable} ${geometric.variable}`}
       suppressHydrationWarning
     >
       <body id="top" suppressHydrationWarning>
@@ -89,11 +91,9 @@ export default function RootLayout({
         <Suspense fallback={null}>
           <PushShell />
         </Suspense>
-        <Script
-          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4820958076016822"
-          strategy="afterInteractive"
-          crossOrigin="anonymous"
-        />
+        <CookieConsent />
+        <AdsenseScript />
+        <Analytics />
       </body>
     </html>
   );

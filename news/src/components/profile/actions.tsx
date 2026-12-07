@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { clearReadingHistory, toggleSave } from "@/app/actions";
 import InviteForm from "@/components/InviteForm";
 import Modal from "@/components/Modal";
@@ -91,35 +92,37 @@ export function ClearHistoryButton() {
       <button type="button" className="button ghost small" onClick={() => setOpen(true)}>
         Clear history
       </button>
-      {open && (
-        <Modal label="Clear reading history" onClose={() => setOpen(false)}>
-          <div className="modal-confirm">
-            <h2>Clear your reading history?</h2>
-            <p>
-              Every story will be removed from your reading history. Your saved stories and
-              reading streak are not affected.
-            </p>
-            {error ? (
-              <p className="form-note error" role="alert">
-                {error}
+      {open &&
+        createPortal(
+          <Modal label="Clear reading history" onClose={() => setOpen(false)}>
+            <div className="modal-confirm">
+              <h2>Clear your reading history?</h2>
+              <p>
+                Every story will be removed from your reading history. Your saved stories and
+                reading streak are not affected.
               </p>
-            ) : null}
-            <div className="modal-confirm-actions">
-              <button
-                type="button"
-                className="button outline"
-                onClick={() => setOpen(false)}
-                disabled={busy}
-              >
-                Cancel
-              </button>
-              <button type="button" className="button" onClick={clear} disabled={busy}>
-                {busy ? "Clearing…" : "Clear history"}
-              </button>
+              {error ? (
+                <p className="form-note error" role="alert">
+                  {error}
+                </p>
+              ) : null}
+              <div className="modal-confirm-actions">
+                <button
+                  type="button"
+                  className="button outline"
+                  onClick={() => setOpen(false)}
+                  disabled={busy}
+                >
+                  Cancel
+                </button>
+                <button type="button" className="button" onClick={clear} disabled={busy}>
+                  {busy ? "Clearing…" : "Clear history"}
+                </button>
+              </div>
             </div>
-          </div>
-        </Modal>
-      )}
+          </Modal>,
+          document.body,
+        )}
     </>
   );
 }
@@ -133,17 +136,19 @@ export function InviteModalButton() {
       <button type="button" className="newsroom-link" onClick={() => setOpen(true)}>
         Invite to newsroom
       </button>
-      {open && (
-        <Modal label="Invite to the newsroom" onClose={() => setOpen(false)}>
-          <div className="invite-modal">
-            <h2>Invite to the newsroom</h2>
-            <p className="side-note">
-              The role is granted the next time that address signs in or registers.
-            </p>
-            <InviteForm />
-          </div>
-        </Modal>
-      )}
+      {open &&
+        createPortal(
+          <Modal label="Invite to the newsroom" onClose={() => setOpen(false)}>
+            <div className="invite-modal">
+              <h2>Invite to the newsroom</h2>
+              <p className="side-note">
+                The role is granted the next time that address signs in or registers.
+              </p>
+              <InviteForm />
+            </div>
+          </Modal>,
+          document.body,
+        )}
     </>
   );
 }

@@ -3,7 +3,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Offline, PageSkeleton } from "@/components/States";
-import { fetchAdminDashboard, fetchDashboard, type AdminDashboard } from "@/lib/analytics";
+import {
+  fetchAdminDashboard,
+  fetchDashboard,
+  fetchEditorialMetrics,
+  type AdminDashboard,
+} from "@/lib/analytics";
 import { getSessionUser } from "@/lib/auth";
 import { authorAudience } from "@/lib/follows";
 import { isEditorial } from "@/lib/roles";
@@ -30,11 +35,12 @@ async function DashboardContent() {
 
   // Editors and journalists track their own stories; admins get a newsroom view.
   const isAdmin = user.role === "admin";
-  const [data, audience] = await Promise.all([
+  const [data, audience, editorialMetrics] = await Promise.all([
     (isAdmin ? fetchAdminDashboard() : fetchDashboard(user.id)).catch(() => null),
     // Every editorial user sees their own follower stats (even the admin,
     // whose own byline may have an audience).
     authorAudience(user.id).catch(() => null),
+    isAdmin ? fetchEditorialMetrics().catch(() => null) : Promise.resolve(null),
   ]);
   if (!data) return <Offline />;
   const adminData = isAdmin ? (data as AdminDashboard) : null;
@@ -219,6 +225,92 @@ async function DashboardContent() {
               <p className="side-note">No published stories yet.</p>
             )}
           </section>
+
+          {editorialMetrics && (
+            <section className="section-block">
+              <div className="section-head">
+                <h2>Editorial workflow</h2>
+                <Link href="/newsroom/approvals" className="more">
+                  Open approvals →
+                </Link>
+              </div>
+              <div className="metric-strip">
+                <div className="metric">
+                  <span className="metric-value">{editorialMetrics.submitted}</span>
+                  <span className="metric-label">Submitted</span>
+                </div>
+                <div className="metric">
+                  <span className="metric-value">{editorialMetrics.pendingReview}</span>
+                  <span className="metric-label">Pending</span>
+                </div>
+                <div className="metric">
+                  <span className="metric-value">{editorialMetrics.underReview}</span>
+                  <span className="metric-label">Under review</span>
+                </div>
+                <div className="metric">
+                  <span className="metric-value">{editorialMetrics.changesRequested}</span>
+                  <span className="metric-label">Changes requested</span>
+                </div>
+                <div className="metric">
+                  <span className="metric-value">{editorialMetrics.approved}</span>
+                  <span className="metric-label">Approved</span>
+                </div>
+                <div className="metric">
+                  <span className="metric-value">{editorialMetrics.rejected}</span>
+                  <span className="metric-label">Rejected</span>
+                </div>
+                <div className="metric">
+                  <span className="metric-value">
+                    {editorialMetrics.avgReviewHours == null
+                      ? "—"
+                      : `${editorialMetrics.avgReviewHours}h`}
+                  </span>
+                  <span className="metric-label">Avg. turnaround</span>
+                </div>
+              </div>
+
+              {editorialMetrics.pendingByDesk.length ? (
+                <>
+                  <h3 className="sub-h">Waiting by desk</h3>
+                  <ul className="dash-desks">
+                    {editorialMetrics.pendingByDesk.map((row) => (
+                      <li key={row.desk}>
+                        <span>{row.desk}</span>
+                        <span className="dash-track">
+                          <i
+                            style={{
+                              width: `${(row.count / Math.max(1, ...editorialMetrics.pendingByDesk.map((d) => d.count))) * 100}%`,
+                            }}
+                          />
+                        </span>
+                        <span className="market-value">{row.count}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+
+              {editorialMetrics.reviewerLoad.length ? (
+                <>
+                  <h3 className="sub-h">Reviewer workload</h3>
+                  <ol className="trend">
+                    {editorialMetrics.reviewerLoad.map((reviewer, index) => (
+                      <li key={reviewer.name}>
+                        <span className="rank">{index + 1}</span>
+                        <div>
+                          <h3>{reviewer.name}</h3>
+                          <span className="kicker muted">
+                            {reviewer.approvals} approved · {reviewer.changeRequests} changes ·{" "}
+                            {reviewer.rejections} rejected
+                          </span>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                </>
+              ) : null}
+            </section>
+          )}
         </div>
 
         <aside className="sidebar">

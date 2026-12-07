@@ -29,6 +29,7 @@ async function EditContent({ params }: Props) {
         global: canNotify(user.role, "sendGlobal"),
         breaking: canNotify(user.role, "sendBreaking"),
       }}
+      canPublish={user.role === "admin"}
     />
   );
 }

@@ -21,7 +21,33 @@ import { authorSlug } from "./text";
 
 export { authorSlug };
 
+// The live editorial-review block on a story. `revision` is the revision
+// number currently submitted (0 = never submitted); `approvedRevision` is
+// the revision the public version was built from. See lib/review.ts for the
+// state machine.
+export type ReviewBlock = {
+  status: string;
+  submittedAt?: Date;
+  desk?: string;
+  reviewerId?: string;
+  reviewStartedAt?: Date;
+  reviewedBy?: string;
+  reviewCompletedAt?: Date;
+  approvedBy?: string;
+  approvedAt?: Date;
+  rejectionReason?: string;
+  feedback?: string;
+  scheduledFor?: Date;
+  revision: number;
+  approvedRevision?: number;
+  // A saved-but-not-yet-submitted edit to a published story lives in
+  // articleRevisions at this rev; the public version is untouched.
+  draftRev?: number;
+  updatedAt?: Date;
+};
+
 export type StoredArticle = {
+  _id: ObjectId;
   slug: string;
   section: string;
   // Category ids are stored alongside the section slug so subsection pages
@@ -43,6 +69,8 @@ export type StoredArticle = {
   seo?: { title?: string; description?: string };
   breaking?: boolean;
   image?: string;
+  // Meaningful alt text for the featured image (accessibility).
+  imageAlt?: string;
   publishedAt: Date;
   updatedAt?: Date;
   tickerOrder?: number;
@@ -63,6 +91,9 @@ export type StoredArticle = {
   pullQuote?: string | false;
   photoCount?: number;
   notifyOnPublish?: NotifyOnPublish;
+  review?: ReviewBlock;
+  // Set once the follower notification fan-out has run for the live version.
+  followNotifiedAt?: Date;
 };
 
 const HOUR = 60 * 60 * 1000;
@@ -311,6 +342,7 @@ export function present(
     author: article.author,
     city: article.city,
     image,
+    ...(article.imageAlt ? { imageAlt: article.imageAlt } : {}),
     publishedAt: article.publishedAt.toISOString(),
     publishedTime: timeFormat.format(article.publishedAt),
     ago: timeAgo(article.publishedAt),
@@ -1029,7 +1061,7 @@ export async function fetchEditorsPicks(): Promise<{ enabled: boolean; articles:
 
 export async function fetchArticle(
   slug: string,
-  viewerId?: string,
+  viewer?: { id?: string; role?: string; desks?: string[] },
 ): Promise<{
   article: Article;
   related: Article[];
@@ -1040,6 +1072,20 @@ export async function fetchArticle(
   await io();
   const found = (await collections.articles.findOne({ slug })) as unknown as StoredArticle | null;
   if (!found) return null;
+
+  // Unpublished work must never surface on the public article route. Stories
+  // that were never published have no publishedAt at all; scheduled ones
+  // only open to the author and reviewers of that desk.
+  if (!found.publishedAt) return null;
+  if (found.publishedAt.getTime() > Date.now()) {
+    const isAuthor = Boolean(viewer?.id && found.authorId === viewer.id);
+    const isReviewer =
+      viewer?.role === "admin" ||
+      (viewer?.role === "editor" &&
+        (!viewer.desks?.length || viewer.desks.includes(found.section)));
+    if (!isAuthor && !isReviewer) return null;
+  }
+  const viewerId = viewer?.id;
 
   // Hand-picked related stories win; otherwise take the newest from the same desk.
   const relatedQuery = found.related?.length
@@ -1136,12 +1182,13 @@ export type ArticleInput = {
   pullQuote?: string | false | null;
   publishAt?: string | null;
   image?: { data: string } | null;
+  imageAlt?: string;
   notify?: NotifyOnPublish;
   // Extra credited writers shown alongside the byline (up to four names).
   coAuthors?: string[];
 };
 
-type ArticleFields = {
+export type ArticleFields = {
   title: string;
   section: string;
   sectionId: ObjectId;
@@ -1165,6 +1212,7 @@ type ArticleFields = {
   authors?: string[];
   // undefined keeps the stored image, null removes it, a string is the hosted URL.
   image?: string | null;
+  imageAlt?: string;
 };
 
 // Probes a pasted image link — used only when Cloudinary can't take it. The
@@ -1185,7 +1233,9 @@ async function checkRemoteImage(url: string): Promise<"ok" | "not-image" | "unre
 }
 
 // Validates and normalizes a story submission shared by create and edit.
-async function prepareArticle(input: ArticleInput): Promise<{ error: string } | { fields: ArticleFields }> {
+// Exported for the review service, which snapshots the same field set into
+// articleRevisions when a story is submitted for approval.
+export async function prepareArticle(input: ArticleInput): Promise<{ error: string } | { fields: ArticleFields }> {
   const title = String(input.title ?? "").trim();
   const section = String(input.section ?? "").trim();
   const dek = String(input.dek ?? "").trim();
@@ -1319,6 +1369,9 @@ async function prepareArticle(input: ArticleInput): Promise<{ error: string } | 
       premium: Boolean(input.premium),
       pullQuote,
       ...(authors.length ? { authors } : {}),
+      ...(String(input.imageAlt ?? "").trim()
+        ? { imageAlt: String(input.imageAlt ?? "").trim().slice(0, 200) }
+        : {}),
       readMinutes: Math.max(1, Math.round(words / 60)),
       publishedAt,
       ...(input.notify?.enabled
@@ -1362,6 +1415,13 @@ export async function insertArticle(
     authorId,
     publishedAt,
     reads: 0,
+    // Admin direct-publish path — already live, so stamp the review block
+    // immediately; the approval queue never sees this story.
+    review: {
+      status: publishedAt.getTime() > Date.now() ? "scheduled" : "published",
+      revision: 0,
+      updatedAt: new Date(),
+    },
     ...(image ? { image } : {}),
     ...(pullQuote === false || typeof pullQuote === "string" ? { pullQuote } : {}),
   });
@@ -1380,9 +1440,11 @@ export async function updateArticle(
   if (existing?.authorId !== userId) return { error: "You can only edit your own stories." };
   const prepared = await prepareArticle(input);
   if ("error" in prepared) return prepared;
-  const { image, publishedAt, notifyOnPublish, pullQuote, authors, ...fields } = prepared.fields;
+  const { image, publishedAt, notifyOnPublish, pullQuote, authors, imageAlt, ...fields } = prepared.fields;
   const unset: Record<string, string> = {};
   if (image === null) unset.image = "";
+  // Cleared alt text removes the field; a non-empty value is set below.
+  if (!imageAlt) unset.imageAlt = "";
   // Clearing the stored quote restores the automatic pick on the next read.
   if (pullQuote === null) unset.pullQuote = "";
   // An emptied co-author list removes the stored names entirely.
@@ -1406,6 +1468,7 @@ export async function updateArticle(
         ...(pullQuote === false || typeof pullQuote === "string" ? { pullQuote } : {}),
         ...(notifyOnPublish ? { notifyOnPublish } : {}),
         ...(authors?.length ? { authors } : {}),
+        ...(imageAlt ? { imageAlt } : {}),
       },
       ...(Object.keys(unset).length ? { $unset: unset } : {}),
     },
@@ -1424,7 +1487,62 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
   await io();
   const doc = (await collections.articles.findOne({ slug, authorId: userId })) as unknown as StoredArticle | null;
   if (!doc) return null;
-  const related = await fetchArticlesBySlugs(doc.related ?? []);
+
+  // A live story's edits live in articleRevisions, not the public document —
+  // the form must open the pending revision's content, not the published one.
+  // Priority: the saved draft revision, then the revision under review.
+  const revToLoad = doc.review?.draftRev ?? doc.review?.revision;
+  const revision =
+    doc.publishedAt && revToLoad
+      ? await collections.articleRevisions.findOne({ articleId: doc._id, rev: revToLoad })
+      : null;
+  const source = (revision?.content ?? null) as
+    | {
+        title: string;
+        dek: string;
+        lead: string;
+        body: string[];
+        author: string;
+        authors?: string[];
+        city: string;
+        section: string;
+        subsection?: string;
+        tags?: string[];
+        sources?: { label: string; url: string }[];
+        related?: string[];
+        seo?: { title?: string; description?: string };
+        breaking?: boolean;
+        premium?: boolean;
+        pullQuote?: string | false | null;
+        image?: string | null;
+        notifyOnPublish?: unknown;
+      }
+    | null;
+
+  const related = await fetchArticlesBySlugs(source ? (source.related ?? []) : (doc.related ?? []));
+  if (source) {
+    return {
+      slug: doc.slug,
+      title: source.title,
+      dek: source.dek,
+      lead: source.lead,
+      body: source.body,
+      section: source.section,
+      subsection: source.subsection ?? "",
+      author: source.author,
+      city: source.city,
+      tags: source.tags ?? [],
+      sources: source.sources ?? [],
+      related: related.map(({ slug, title, sectionName }) => ({ slug, title, sectionName })),
+      seo: source.seo ?? {},
+      breaking: Boolean(source.breaking),
+      premium: Boolean(source.premium),
+      pullQuote: source.pullQuote ?? undefined,
+      image: typeof source.image === "string" ? source.image : null,
+      notify: (source.notifyOnPublish as EditableArticle["notify"]) ?? undefined,
+      coAuthors: source.authors ?? [],
+    };
+  }
   return {
     slug: doc.slug,
     title: doc.title,
@@ -1443,6 +1561,7 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
     premium: Boolean(doc.premium),
     pullQuote: doc.pullQuote ?? undefined,
     image: doc.image ?? null,
+    imageAlt: doc.imageAlt ?? "",
     notify: (doc.notifyOnPublish as EditableArticle["notify"]) ?? undefined,
     coAuthors: doc.authors ?? [],
   };

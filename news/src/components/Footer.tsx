@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { getNavSections } from "@/lib/api";
 import NewsletterBanner from "./NewsletterBanner";
+import CookiePrefsLink from "./CookiePrefsLink";
 
 async function FooterSections() {
   const sections = await getNavSections();
@@ -56,9 +57,45 @@ export default function Footer() {
               </li>
             </ul>
           </div>
+          <div>
+            <h3 className="footer-heading">Policies</h3>
+            <ul className="footer-links">
+              <li>
+                <Link href="/about-us">About us</Link>
+              </li>
+              <li>
+                <Link href="/contact-us">Contact us</Link>
+              </li>
+              <li>
+                <Link href="/privacy-policy">Privacy policy</Link>
+              </li>
+              <li>
+                <Link href="/terms-and-conditions">Terms and conditions</Link>
+              </li>
+              <li>
+                <Link href="/disclaimer">Disclaimer</Link>
+              </li>
+              <li>
+                <Link href="/editorial-policy">Editorial policy</Link>
+              </li>
+              <li>
+                <Link href="/corrections-policy">Corrections policy</Link>
+              </li>
+              <li>
+                <Link href="/cookie-policy">Cookie policy</Link>
+              </li>
+              <li>
+                <Link href="/refund-policy">Refund policy</Link>
+              </li>
+              <li>
+                <Link href="/sitemap">Sitemap</Link>
+              </li>
+            </ul>
+          </div>
         </div>
         <div className="container footer-bottom">
           <span>© Good Morning Indian</span>
+          <CookiePrefsLink />
           <span>Photos: picsum.photos · Market figures are samples · Weather by WeatherAPI.com</span>
         </div>
       </footer>

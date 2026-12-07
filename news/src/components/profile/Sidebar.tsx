@@ -7,9 +7,16 @@ import { InviteModalButton } from "./actions";
 // The overview sidebar: newsroom tools (editorial accounts only), plus the
 // compact following, newsletter and account summaries.
 
-export function NewsroomQuickActions({ role }: { role: Role }) {
+export function NewsroomQuickActions({
+  role,
+  pendingApprovals = 0,
+}: {
+  role: Role;
+  pendingApprovals?: number;
+}) {
   if (!isEditorial(role)) return null;
   const admin = role === "admin";
+  const reviewer = admin || role === "editor";
   return (
     <section className="side-block">
       <h2 className="rule-heading">Your newsroom</h2>
@@ -17,6 +24,17 @@ export function NewsroomQuickActions({ role }: { role: Role }) {
         <Link href="/write" className="newsroom-link">
           Write a story
         </Link>
+        <Link href="/profile/submissions" className="newsroom-link">
+          My submissions
+        </Link>
+        {reviewer ? (
+          <Link href="/newsroom/approvals" className="newsroom-link">
+            Content approvals
+            {pendingApprovals > 0 && (
+              <span className="badge">{pendingApprovals}</span>
+            )}
+          </Link>
+        ) : null}
         <Link href="/profile?tab=stories" className="newsroom-link">
           Your stories
         </Link>

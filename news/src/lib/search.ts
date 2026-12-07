@@ -7,6 +7,7 @@
 // People results come from the author directory — only editorial accounts
 // (journalist/editor/admin) ever resolve, so private reader accounts are never
 // discoverable through search.
+import { ObjectId } from "mongodb";
 import { io } from "next/cache";
 import type { Article, Section } from "./api";
 import { collections, connect, type CategoryDoc } from "./db";
@@ -16,6 +17,7 @@ import {
   escapeRegex,
   PUBLISHED,
   present,
+  resolveArticleImage,
   resolveEditorialAuthors,
   type StoredArticle,
 } from "./queries";
@@ -579,34 +581,65 @@ export async function siteSearch(state: SearchState): Promise<SearchResults> {
 
 // ── Autocomplete ─────────────────────────────────────────────────────────────
 
-export type SuggestResult = {
-  terms: string[];
-  articles: { slug: string; title: string; sectionName: string }[];
-  desks: { slug: string; name: string }[];
-  people: { slug: string; name: string; role: string; photo?: string }[];
+export type SuggestPerson = {
+  slug: string;
+  name: string;
+  role: string;
+  photo?: string;
+  desk?: string;
 };
 
+export type SuggestResult = {
+  stories: {
+    slug: string;
+    title: string;
+    sectionName: string;
+    image: string;
+    imageAlt?: string;
+  }[];
+  topics: string[];
+  desks: { slug: string; name: string }[];
+  journalists: SuggestPerson[];
+  editors: SuggestPerson[];
+};
+
+const suggestPerson = (author: AuthorCard, assignedDesk?: string): SuggestPerson => ({
+  slug: author.slug,
+  name: author.name,
+  role: author.designation ?? (author.role === "journalist" ? "Journalist" : "Editor"),
+  ...(author.photo ? { photo: author.photo } : {}),
+  ...(assignedDesk || author.desks[0] ? { desk: assignedDesk ?? author.desks[0]!.name } : {}),
+});
+
+const PUBLIC_SUGGESTIONS = () => ({
+  ...PUBLISHED(),
+  $or: [{ "review.status": { $exists: false } }, { "review.status": "published" }],
+});
+
 // Type-ahead data: headline substring matches first (partial words matter
-// while typing), then any extra text-index hits; tags serve as query-term
-// suggestions; desks and people match on name.
+// while typing), then any extra text-index hits; tags serve as topics; desks
+// and editorial people match on name. Every group is capped at three entries.
 export async function searchSuggestions(q: string): Promise<SuggestResult> {
   await connect();
-  const empty: SuggestResult = { terms: [], articles: [], desks: [], people: [] };
+  const empty: SuggestResult = { stories: [], topics: [], desks: [], journalists: [], editors: [] };
   const query = q.trim().slice(0, MAX_QUERY_LENGTH);
   if (query.length < 2) return empty;
 
   const rx = { $regex: escapeRegex(query), $options: "i" };
   const [titleHits, tags, deskList, people] = await Promise.all([
     collections.articles
-      .find({ ...PUBLISHED(), title: rx }, { projection: { slug: 1, title: 1, section: 1 } })
+      .find(
+        { ...PUBLIC_SUGGESTIONS(), title: rx },
+        { projection: { slug: 1, title: 1, section: 1, image: 1, imageAlt: 1 } },
+      )
       .sort({ publishedAt: -1 })
-      .limit(5)
+      .limit(3)
       .toArray(),
     collections.articles
-      .distinct("tags", { ...PUBLISHED(), tags: rx })
+      .distinct("tags", { ...PUBLIC_SUGGESTIONS(), tags: rx })
       .catch(() => [] as string[]),
     deskDocs(query).then((docs) => docs.slice(0, 3)),
-    authorsDirectory({ q: query, per: 3 }).catch(() => ({ authors: [] as AuthorCard[] })),
+    authorsDirectory({ q: query, per: 48 }).catch(() => ({ authors: [] as AuthorCard[] })),
   ]);
 
   // Extra headline matches via the text index cover multi-word queries where
@@ -615,8 +648,17 @@ export async function searchSuggestions(q: string): Promise<SuggestResult> {
   try {
     extraHits = (await collections.articles
       .find(
-        { ...PUBLISHED(), $text: { $search: query } },
-        { projection: { slug: 1, title: 1, section: 1, score: { $meta: "textScore" } } },
+        { ...PUBLIC_SUGGESTIONS(), $text: { $search: query } },
+        {
+          projection: {
+            slug: 1,
+            title: 1,
+            section: 1,
+            image: 1,
+            imageAlt: 1,
+            score: { $meta: "textScore" },
+          },
+        },
       )
       .sort({ score: { $meta: "textScore" }, publishedAt: -1 })
       .limit(4)
@@ -627,29 +669,59 @@ export async function searchSuggestions(q: string): Promise<SuggestResult> {
 
   const names = (await categoryMaps()).names;
   const seen = new Set<string>();
-  const articles: SuggestResult["articles"] = [];
+  const stories: SuggestResult["stories"] = [];
   for (const doc of [...titleHits, ...extraHits]) {
     const slug = String(doc.slug);
     if (seen.has(slug)) continue;
     seen.add(slug);
-    articles.push({
+    stories.push({
       slug,
       title: String(doc.title),
       sectionName: names.get(String(doc.section)) ?? String(doc.section),
+      image: resolveArticleImage(doc.image, slug),
+      ...(typeof doc.imageAlt === "string" && doc.imageAlt ? { imageAlt: doc.imageAlt } : {}),
     });
-    if (articles.length >= 6) break;
+    if (stories.length >= 3) break;
   }
 
+  const topicSeen = new Set<string>();
+  const topics = (tags as string[]).filter((tag): tag is string => {
+    if (typeof tag !== "string") return false;
+    const key = tag.trim().toLowerCase();
+    if (!key || topicSeen.has(key)) return false;
+    topicSeen.add(key);
+    return true;
+  });
+
+  const peopleIds = people.authors
+    .map((author) => author.userId)
+    .filter(ObjectId.isValid)
+    .map((id) => new ObjectId(id));
+  const assignedDocs = peopleIds.length
+    ? await collections.users
+        .find({ _id: { $in: peopleIds } }, { projection: { desks: 1 } })
+        .toArray()
+        .catch(() => [])
+    : [];
+  const assignedDeskById = new Map(
+    assignedDocs.map((doc) => {
+      const slug = Array.isArray(doc.desks) ? String(doc.desks[0] ?? "") : "";
+      return [String(doc._id), slug ? (names.get(slug) ?? slug) : ""] as const;
+    }),
+  );
+
   return {
-    terms: (tags as string[]).filter((t): t is string => typeof t === "string").slice(0, 4),
-    articles,
+    stories,
+    topics: topics.slice(0, 3),
     desks: deskList.map((doc) => ({ slug: doc.slug, name: doc.name })),
-    people: people.authors.map((author) => ({
-      slug: author.slug,
-      name: author.name,
-      role: author.role === "journalist" ? "Journalist" : "Editor",
-      ...(author.photo ? { photo: author.photo } : {}),
-    })),
+    journalists: people.authors
+      .filter((author) => author.role === "journalist")
+      .slice(0, 3)
+      .map((author) => suggestPerson(author, assignedDeskById.get(author.userId))),
+    editors: people.authors
+      .filter((author) => author.role !== "journalist")
+      .slice(0, 3)
+      .map((author) => suggestPerson(author, assignedDeskById.get(author.userId))),
   };
 }
 
@@ -665,7 +737,7 @@ export async function popularDesks(limit = 6): Promise<DeskHit[]> {
       .toArray(),
     collections.articles
       .aggregate<{ _id: string; n: number }>([
-        { $match: PUBLISHED() },
+        { $match: PUBLIC_SUGGESTIONS() },
         { $group: { _id: "$section", n: { $sum: 1 } } },
       ])
       .toArray(),
@@ -690,15 +762,30 @@ export async function trendingTopics(limit = 8): Promise<string[]> {
   const since = new Date(Date.now() - 30 * 86_400_000);
   const rows = await collections.articles
     .aggregate<{ _id: string; n: number }>([
-      { $match: { publishedAt: { $lte: new Date(), $gte: since }, tags: { $exists: true } } },
+      {
+        $match: {
+          ...PUBLIC_SUGGESTIONS(),
+          publishedAt: { $lte: new Date(), $gte: since },
+          tags: { $exists: true },
+        },
+      },
       { $unwind: "$tags" },
       { $group: { _id: "$tags", n: { $sum: 1 } } },
       { $sort: { n: -1 } },
-      { $limit: limit },
+      { $limit: limit * 4 },
     ])
     .toArray()
     .catch(() => []);
-  return rows.map((row) => String(row._id)).filter(Boolean);
+  const seen = new Set<string>();
+  return rows
+    .map((row) => String(row._id))
+    .filter((tag) => {
+      const key = tag.trim().toLowerCase();
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, limit);
 }
 
 // Every active top-level desk for the filter sidebar, newest ordered, with

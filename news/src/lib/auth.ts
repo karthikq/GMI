@@ -32,6 +32,8 @@ export type SessionUser = {
   // The latest Cashfree mandate started on this account, if any. Read by the
   // subscribe page to re-check statuses that never reached a final state.
   subscription?: { id?: string; cfId?: string; planId?: string; status?: string };
+  // Desk slugs an editor is assigned to review; absent/empty = all desks.
+  desks?: string[];
 };
 
 // The NextAuth JWT only carries our Mongo user id; profile fields, role and
@@ -68,6 +70,9 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       plan: user.plan,
       phone: user.phone,
       subscription: user.subscription,
+      desks: Array.isArray(user.desks)
+        ? user.desks.filter((d): d is string => typeof d === "string")
+        : undefined,
     };
   } catch {
     return null;

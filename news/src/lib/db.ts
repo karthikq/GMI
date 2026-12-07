@@ -236,12 +236,103 @@ export type SuppressionDoc = Document & {
   createdAt: Date;
 };
 
+export type ContactMessageDoc = Document & {
+  name: string;
+  email: string;
+  category: string;
+  subject: string;
+  message: string;
+  ip?: string;
+  // Brevo delivery outcome — "pending" until the inbox send resolves.
+  delivery: "sent" | "failed" | "skipped" | "ambiguous" | "pending";
+  createdAt: Date;
+};
+
 export type AuditDoc = Document & {
   userId?: string;
   userEmail?: string;
   action: string;
   target: string;
   detail?: string;
+  at: Date;
+};
+
+// ── Editorial approval workflow ────────────────────────────────────────────
+// The articles document carries a `review` block with the current state (see
+// StoredArticle.review in queries.ts and the state machine in review.ts).
+// These two collections hold what must never be mutated: one frozen revision
+// per submission, and one event per decision.
+
+export type RevisionStatus =
+  | "draft"
+  | "submitted"
+  | "under_review"
+  | "changes_requested"
+  | "approved"
+  | "rejected"
+  | "withdrawn"
+  | "superseded";
+
+// A frozen copy of the story exactly as it was submitted — reviewers approve
+// this revision, never the mutable article document. Edits to a live story
+// land here too, so the public version stays untouched until approval.
+export type ArticleRevisionDoc = Document & {
+  articleId: ObjectId;
+  slug: string;
+  rev: number;
+  status: RevisionStatus;
+  content: {
+    title: string;
+    dek: string;
+    lead: string;
+    body: string[];
+    author: string;
+    authors?: string[];
+    city: string;
+    section: string;
+    sectionId?: ObjectId;
+    subsection?: string;
+    subsectionId?: ObjectId;
+    image?: string | null;
+    tags: string[];
+    sources: { label: string; url: string }[];
+    related: string[];
+    seo: { title?: string; description?: string };
+    breaking: boolean;
+    premium: boolean;
+    pullQuote?: string | false | null;
+    readMinutes: number;
+    wordCount: number;
+    publishAt?: Date | null;
+    notifyOnPublish?: unknown;
+  };
+  submittedBy?: string;
+  submittedAt?: Date;
+  savedBy: string;
+  savedAt: Date;
+  checklist?: Record<string, boolean>;
+  checklistBy?: string;
+  checklistAt?: Date;
+  reviewedBy?: string;
+  reviewedAt?: Date;
+  feedback?: string;
+};
+
+// Immutable audit trail — one row per editorial action. `actorRole` and the
+// override flag make admin self-approvals visible forever.
+export type ApprovalEventDoc = Document & {
+  articleId: ObjectId;
+  slug: string;
+  rev: number;
+  prevStatus: string;
+  newStatus: string;
+  action: string;
+  actorId?: string;
+  actorRole?: string;
+  actorName?: string;
+  override?: boolean;
+  feedback?: string;
+  note?: string;
   at: Date;
 };
 
@@ -279,6 +370,8 @@ export const collections = {
   schedulerState: db.collection<SchedulerStateDoc>("schedulerState"),
   suppressions: db.collection<SuppressionDoc>("suppressions"),
   auditLog: db.collection<AuditDoc>("auditLog"),
+  // /contact-us submissions — kept for rate limiting and as a delivery record.
+  contactMessages: db.collection<ContactMessageDoc>("contactMessages"),
   engagements: db.collection<EngagementDoc>("engagements"),
   // ── Notification centre ──────────────────────────────────────────────
   notifications: db.collection<NotificationDoc>("notifications"),
@@ -299,6 +392,9 @@ export const collections = {
   // Reader following — unified model for desks (kept in sync with the legacy
   // notificationPreferences.desks list) and authors (journalists + editors).
   follows: db.collection("follows"),
+  // ── Editorial approval workflow ─────────────────────────────────────
+  articleRevisions: db.collection<ArticleRevisionDoc>("articleRevisions"),
+  approvalEvents: db.collection<ApprovalEventDoc>("approvalEvents"),
 };
 
 // Replaces sections, articles and markets with the sample data. Subscribers are kept.
@@ -464,6 +560,22 @@ async function migrateLegacyTemplateFormats() {
   );
 }
 
+// Articles published before the approval workflow existed have no `review`
+// block. Stamp them once so status queries and dashboards treat them as
+// published/scheduled — the filter on "review.status" missing makes re-runs
+// no-ops, and nothing already queued is ever touched.
+async function backfillReviewStates() {
+  const now = new Date();
+  await collections.articles.updateMany(
+    { "review.status": { $exists: false }, publishedAt: { $lte: now } },
+    { $set: { review: { status: "published", revision: 0, updatedAt: now } } },
+  );
+  await collections.articles.updateMany(
+    { "review.status": { $exists: false }, publishedAt: { $gt: now } },
+    { $set: { review: { status: "scheduled", revision: 0, updatedAt: now } } },
+  );
+}
+
 // Init runs once per process (not per module reload): the promise is kept on
 // globalThis so dev hot reloads don't rebuild every index, and concurrent
 // callers share the same in-flight run. A failure clears the cache so the
@@ -476,7 +588,7 @@ export async function connect(): Promise<void> {
   await io();
   globalForDb.mongoAppReady ??= (async () => {
     await connectMongo();
-    const { sections: sectionCollection, articles, subscribers, deliveries, users, sessions, bookmarks, reads, invites, layouts, letterTemplates, letterEditions, letterDeliveries, deliveryAttempts, webhookEvents, schedulerRuns, suppressions, auditLog } = collections;
+    const { sections: sectionCollection, articles, subscribers, deliveries, users, sessions, bookmarks, reads, invites, layouts, letterTemplates, letterEditions, letterDeliveries, deliveryAttempts, webhookEvents, schedulerRuns, suppressions, auditLog, contactMessages } = collections;
     // The original global unique slug index predates subsections — two
     // different sections may now own a child with the same slug, so
     // uniqueness is enforced per parent instead.
@@ -544,6 +656,10 @@ export async function connect(): Promise<void> {
       schedulerRuns.createIndex({ startedAt: -1 }),
       suppressions.createIndex({ email: 1 }, { unique: true }),
       collections.engagements.createIndex({ letterId: 1, kind: 1, at: -1 }),
+      contactMessages.createIndex({ email: 1, createdAt: -1 }),
+      contactMessages.createIndex({ ip: 1, createdAt: -1 }),
+      // Contact messages age out after 90 days.
+      contactMessages.createIndex({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 }),
       auditLog.createIndex({ at: -1 }),
       // ── Notification centre ──────────────────────────────────────────
       collections.notifications.createIndex({ createdAt: -1 }),
@@ -595,6 +711,29 @@ export async function connect(): Promise<void> {
         { "meta.followKey": 1 },
         { unique: true, sparse: true },
       ),
+      // Editorial workflow notices dedupe the same way.
+      collections.notifications.createIndex(
+        { "meta.reviewKey": 1 },
+        { unique: true, sparse: true },
+      ),
+      // ── Editorial approval workflow ──────────────────────────────────
+      // One revision number per story — a resubmission can't collide with
+      // the version currently under review.
+      collections.articleRevisions.createIndex(
+        { articleId: 1, rev: 1 },
+        { unique: true },
+      ),
+      collections.articleRevisions.createIndex({ articleId: 1, status: 1 }),
+      collections.articleRevisions.createIndex({ submittedAt: -1 }),
+      collections.approvalEvents.createIndex({ articleId: 1, at: -1 }),
+      collections.approvalEvents.createIndex({ at: -1 }),
+      collections.approvalEvents.createIndex({ actorId: 1, at: -1 }),
+      // Approval queue lookups: by review status, desk, reviewer, author
+      // and how long a submission has been waiting.
+      articles.createIndex({ "review.status": 1, "review.submittedAt": 1 }),
+      articles.createIndex({ "review.desk": 1, "review.status": 1 }),
+      articles.createIndex({ "review.reviewerId": 1 }),
+      articles.createIndex({ authorId: 1, "review.status": 1 }),
     ]);
     if ((await articles.estimatedDocumentCount()) === 0) {
       const counts = await seed();
@@ -606,6 +745,7 @@ export async function connect(): Promise<void> {
     await upsertCategoryTree();
     await upsertLayoutDefaults();
     await upsertLetterTemplates();
+    await backfillReviewStates();
   })().catch((error) => {
     globalForDb.mongoAppReady = undefined;
     throw error;

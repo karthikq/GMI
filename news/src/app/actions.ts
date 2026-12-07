@@ -2,6 +2,7 @@
 
 import { ObjectId } from "mongodb";
 import { refresh, revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { signIn as naSignIn, signOut as naSignOut } from "@/auth";
 import { getSessionUser } from "@/lib/auth";
@@ -12,7 +13,11 @@ import { COUNTRIES, INDIAN_STATES } from "@/lib/regions";
 import { isHostedImage, signUpload, uploadImage } from "@/lib/cloudinary";
 import { collections, connect } from "@/lib/db";
 import { deliverLetterNow } from "@/lib/delivery";
-import { sendNewsletterConfirmEmail, sendWelcomeEmail } from "@/lib/email";
+import {
+  sendContactInboxEmail,
+  sendNewsletterConfirmEmail,
+  sendWelcomeEmail,
+} from "@/lib/email";
 import { EMAIL_FORMATS, NEWSLETTERS } from "@/lib/newsletters";
 import { normalizeFormatId, normalizeFormatList } from "@/lib/newsletterFormats";
 import { PLANS } from "@/lib/plans";
@@ -571,59 +576,24 @@ export async function searchArticles(query: string): Promise<RelatedPick[]> {
   }
 }
 
+// Legacy entry points kept for older callers — they now route through the
+// approval workflow: admins may still publish directly (audited), everyone
+// else's stories go into the review queue.
 export async function createArticle(input: ArticleInput): Promise<{ message: string } | void> {
   const user = await getSessionUser();
   if (!user || !isEditorial(user.role)) {
     return { message: "Only editorial staff can publish stories." };
   }
-  let result: { slug: string; scheduled: boolean };
-  try {
-    const notify = sanitizeNotifySpec(input.notify, user.role);
-    const inserted = await insertArticle(notify ? { ...input, notify } : input, user.id);
-    if ("error" in inserted) {
-      return { message: inserted.error };
-    }
-    result = inserted;
-    // Durable publish-notification job — reschedules itself until the story's
-    // publishedAt has passed, so scheduled articles notify on real publish.
-    // Always queued (not just when "Notify Readers" is on): the worker also
-    // runs the follower fan-out for authors and desks.
-    await enqueueJob({
-      kind: "article-notify",
-      idempotencyKey: `article-notify:${result.slug}`,
-      runAt: new Date(),
-      payload: { slug: result.slug },
-    });
-    if (!result.scheduled) {
-      import("@/lib/notifications/worker")
-        .then(({ runNotificationTick }) => runNotificationTick("manual"))
-        .catch(() => {});
-    }
-  } catch {
-    return { message: "Can't reach the news server. Try again shortly." };
-  }
-  revalidatePath("/", "layout");
-  redirect(`/article/${result.slug}${result.scheduled ? "?scheduled=1" : ""}`);
+  return saveStory(input, user.role === "admin" ? "publish" : "submit");
 }
 
-// Saves edits to a story the signed-in editor wrote. Ownership is checked in the query.
+// Saves edits to a story the signed-in editor wrote. Ownership is checked in
+// the service; live stories keep serving the approved version until the edit
+// is reviewed (admins may still save live edits directly).
 export async function updateStory(slug: string, input: ArticleInput): Promise<{ message: string } | void> {
   const user = await getSessionUser();
   if (!user || !isEditorial(user.role)) return { message: "Only editorial staff can edit stories." };
-  const notify = sanitizeNotifySpec(input.notify, user.role);
-  const result = await updateArticle(slug, notify ? { ...input, notify } : input, user.id);
-  if ("error" in result) return { message: result.error };
-  // Every edit re-queues the idempotent publish job — the worker's markers
-  // (followNotifiedAt, per-article campaign) block duplicate notifications
-  // for corrections and minor updates.
-  await enqueueJob({
-    kind: "article-notify",
-    idempotencyKey: `article-notify:${result.slug}`,
-    runAt: new Date(),
-    payload: { slug: result.slug },
-  });
-  revalidatePath("/", "layout");
-  redirect(`/article/${result.slug}`);
+  return saveStoryEdits(slug, input, user.role === "admin" ? "publish" : "submit");
 }
 
 // Deletes a story the signed-in editor wrote, then returns to the front page.
@@ -1353,3 +1323,409 @@ export async function retryFailedFollowJobs(): Promise<{ ok: true; retried: numb
   revalidatePath("/admin/notifications");
   return { ok: true, retried: result.modifiedCount };
 }
+
+// ── /contact-us ────────────────────────────────────────────────────────────
+
+const CONTACT_CATEGORIES = new Set([
+  "general",
+  "editorial",
+  "news-tip",
+  "correction",
+  "advertising",
+  "subscription",
+  "privacy",
+]);
+
+// Public contact form — validates, rate-limits, stores, and delivers to the
+// newsroom inbox via Brevo. Reports the true delivery outcome; never claims
+// success when the email didn't leave.
+export async function submitContactMessage(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const honeypot = String(formData.get("website") ?? "");
+  if (honeypot) {
+    // Bot filled the invisible field — pretend success, store nothing.
+    return { ok: true, message: "Message received. Thank you." };
+  }
+
+  const name = String(formData.get("name") ?? "").trim();
+  const email = String(formData.get("email") ?? "").trim();
+  const category = String(formData.get("category") ?? "").trim();
+  const subject = String(formData.get("subject") ?? "").trim();
+  const message = String(formData.get("message") ?? "").trim();
+
+  const errors: Record<string, string> = {};
+  if (name.length < 2 || name.length > 120) errors.name = "Enter your name.";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = "Enter a valid email.";
+  if (!CONTACT_CATEGORIES.has(category)) errors.category = "Choose a category.";
+  if (subject.length < 4 || subject.length > 200) errors.subject = "Enter a subject (4+ characters).";
+  if (message.length < 10 || message.length > 5000)
+    errors.message = "Message must be 10-5000 characters.";
+  if (Object.keys(errors).length) return { ok: false, message: "Fix the highlighted fields.", errors };
+
+  const ip = (await headers())
+    .get("x-forwarded-for")
+    ?.split(",")[0]
+    .trim() ?? "unknown";
+
+  try {
+    await connect();
+    const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    // Rate limits: 5/hour per IP, 3/hour per address.
+    const [byIp, byEmail] = await Promise.all([
+      collections.contactMessages.countDocuments({ ip, createdAt: { $gt: hourAgo } }),
+      collections.contactMessages.countDocuments({ email, createdAt: { $gt: hourAgo } }),
+    ]);
+    if (byIp >= 5 || byEmail >= 3) {
+      return { ok: false, message: "Too many messages — please try again later." };
+    }
+
+    const doc = {
+      name,
+      email,
+      category,
+      subject,
+      message,
+      ip,
+      delivery: "pending" as const,
+      createdAt: new Date(),
+    };
+    const insert = await collections.contactMessages.insertOne(doc);
+
+    const inbox = process.env.CONTACT_INBOX_EMAIL;
+    if (!inbox) {
+      await collections.contactMessages.updateOne(
+        { _id: insert.insertedId },
+        { $set: { delivery: "skipped" } },
+      );
+      return {
+        ok: false,
+        message:
+          "Your message was recorded but our inbox isn't configured — please reach us via the listed contacts.",
+      };
+    }
+
+    const result = await sendContactInboxEmail({ inbox, name, email, category, subject, message });
+    await collections.contactMessages.updateOne(
+      { _id: insert.insertedId },
+      { $set: { delivery: result.outcome } },
+    );
+    if (result.outcome === "sent") {
+      return { ok: true, message: "Message sent to the newsroom. We read every note." };
+    }
+    return {
+      ok: false,
+      message: "Your message was recorded but delivery failed — please try again shortly.",
+    };
+  } catch {
+    return { ok: false, message: "Couldn't send — please try again shortly." };
+  }
+}
+
+// ── Editorial approval workflow ────────────────────────────────────────────
+// Journalists and editors file stories into a review queue; editors and
+// admins approve, schedule, send back or reject them. The state machine and
+// permissions live in lib/review.ts, the atomic transitions in
+// lib/reviewService.ts — these actions only add session + cache plumbing.
+
+const toActor = (user: { id: string; role: Role; name: string; email: string; desks?: string[] }) => ({
+  id: user.id,
+  role: user.role,
+  name: user.name,
+  email: user.email,
+  desks: user.desks,
+});
+
+const actorOr = async () => {
+  const user = await getSessionUser();
+  return user ? toActor(user) : null;
+};
+
+// Creates a new story. `intent`:
+//  - "draft"  → saved unpublished, editable any time
+//  - "submit" → straight into the approval queue
+//  - "publish"→ admin-only direct publish (recorded); everyone else is
+//               redirected into the review flow instead
+export async function saveStory(
+  input: ArticleInput,
+  intent: "draft" | "submit" | "publish",
+): Promise<{ message: string } | void> {
+  const user = await getSessionUser();
+  if (!user || !isEditorial(user.role)) {
+    return { message: "Only editorial staff can file stories." };
+  }
+  const actor = toActor(user);
+  const notify = sanitizeNotifySpec(input.notify, user.role);
+  const clean = notify ? { ...input, notify } : input;
+
+  if (intent === "publish" && user.role === "admin") {
+    let result: { slug: string; scheduled: boolean };
+    try {
+      const inserted = await insertArticle(clean, user.id);
+      if ("error" in inserted) return { message: inserted.error };
+      result = inserted;
+      const { recordAuditNote } = await import("@/lib/reviewActions");
+      await recordAuditNote(actor, "admin.direct_publish", result.slug);
+      await enqueueJob({
+        kind: "article-notify",
+        idempotencyKey: `article-notify:${result.slug}`,
+        runAt: new Date(),
+        payload: { slug: result.slug },
+      });
+      if (!result.scheduled) {
+        import("@/lib/notifications/worker")
+          .then(({ runNotificationTick }) => runNotificationTick("manual"))
+          .catch(() => {});
+      }
+    } catch {
+      return { message: "Can't reach the news server. Try again shortly." };
+    }
+    revalidatePath("/", "layout");
+    redirect(`/article/${result.slug}${result.scheduled ? "?scheduled=1" : ""}`);
+  }
+  if (intent === "publish") {
+    return { message: "Stories need editorial approval before they publish — submit for review instead." };
+  }
+
+  try {
+    const { createSubmission } = await import("@/lib/reviewService");
+    const created = await createSubmission(clean, actor, { submit: intent === "submit" });
+    if ("error" in created) return { message: created.error };
+    revalidatePath("/profile/submissions", "page");
+    if (intent === "submit") {
+      redirect(`/profile/submissions/${created.id}/submitted`);
+    }
+    redirect(`/profile/submissions`);
+  } catch (error) {
+    if (error instanceof Error && error.message === "NEXT_REDIRECT") throw error;
+    return { message: "Can't reach the news server. Try again shortly." };
+  }
+}
+
+// Saves edits to an existing story — draft fields directly, or a stored
+// revision when the story is already live. `intent` "submit" also sends the
+// result back into the queue.
+export async function saveStoryEdits(
+  slug: string,
+  input: ArticleInput,
+  intent: "draft" | "submit" | "publish",
+): Promise<{ message: string } | void> {
+  const user = await getSessionUser();
+  if (!user || !isEditorial(user.role)) return { message: "Only editorial staff can edit stories." };
+  const actor = toActor(user);
+  const notify = sanitizeNotifySpec(input.notify, user.role);
+  const clean = notify ? { ...input, notify } : input;
+
+  // Admins keep the direct publish path on their own live stories (audited);
+  // everyone else's edits go through review.
+  if (intent === "publish") {
+    if (user.role !== "admin") {
+      return { message: "Stories need editorial approval before they publish — submit for review instead." };
+    }
+    const result = await updateArticle(slug, clean, user.id);
+    if ("error" in result) return { message: result.error };
+    const { recordAuditNote } = await import("@/lib/reviewActions");
+    await recordAuditNote(actor, "admin.direct_edit_publish", slug);
+    await enqueueJob({
+      kind: "article-notify",
+      idempotencyKey: `article-notify:${result.slug}`,
+      runAt: new Date(),
+      payload: { slug: result.slug },
+    });
+    revalidatePath("/", "layout");
+    redirect(`/article/${result.slug}`);
+  }
+
+  try {
+    const { saveEdits, submitForReview } = await import("@/lib/reviewService");
+    const saved = await saveEdits(slug, clean, actor);
+    if ("error" in saved) return { message: saved.error };
+    if (intent === "submit") {
+      const submitted = await submitForReview(slug, actor);
+      if ("error" in submitted) return { message: submitted.error };
+      revalidatePath("/profile/submissions", "page");
+      redirect(`/profile/submissions/${submitted.id}/submitted`);
+    }
+    revalidatePath("/profile/submissions", "page");
+    redirect(`/profile/submissions`);
+  } catch (error) {
+    if (error instanceof Error && error.message === "NEXT_REDIRECT") throw error;
+    return { message: "Can't reach the news server. Try again shortly." };
+  }
+}
+
+// Sends a saved draft (or the draft revision on a live story) into the queue
+// without changing its content.
+export async function submitForReviewAction(
+  articleId: string,
+): Promise<{ ok: true; id?: string } | { error: string }> {
+  const actor = await actorOr();
+  if (!actor) return { error: "Sign in to submit stories." };
+  try {
+    const { submitForReview } = await import("@/lib/reviewService");
+    const result = await submitForReview(articleId, actor);
+    if ("error" in result) return result;
+    revalidatePath("/profile/submissions", "page");
+    revalidatePath("/newsroom/approvals", "page");
+    return { ok: true, id: result.id };
+  } catch {
+    return { error: "Couldn't submit the story. Try again." };
+  }
+}
+
+export async function withdrawSubmissionAction(
+  articleId: string,
+): Promise<{ ok: true } | { error: string }> {
+  const actor = await actorOr();
+  if (!actor) return { error: "Sign in to withdraw submissions." };
+  try {
+    const { withdrawSubmission } = await import("@/lib/reviewService");
+    const result = await withdrawSubmission(articleId, actor);
+    if ("error" in result) return result;
+    revalidatePath("/profile/submissions", "page");
+    revalidatePath("/newsroom/approvals", "page");
+    return { ok: true };
+  } catch {
+    return { error: "Couldn't withdraw the submission. Try again." };
+  }
+}
+
+// ── Reviewer actions ───────────────────────────────────────────────────────
+
+const reviewerOr = async () => {
+  const user = await getSessionUser();
+  if (!user || (user.role !== "admin" && user.role !== "editor")) return null;
+  return toActor(user);
+};
+
+export async function startReviewAction(articleId: string): Promise<{ ok: true } | { error: string }> {
+  const actor = await reviewerOr();
+  if (!actor) return { error: "Only editors and admins can review stories." };
+  try {
+    const { startReview } = await import("@/lib/reviewService");
+    const result = await startReview(articleId, actor);
+    if ("error" in result) return result;
+    refresh();
+    return { ok: true };
+  } catch {
+    return { error: "Couldn't start the review. Try again." };
+  }
+}
+
+export async function saveReviewChecklistAction(
+  articleId: string,
+  items: Record<string, boolean>,
+): Promise<{ ok: true } | { error: string }> {
+  const actor = await reviewerOr();
+  if (!actor) return { error: "Only editors and admins can review stories." };
+  try {
+    const { saveChecklist } = await import("@/lib/reviewService");
+    const result = await saveChecklist(articleId, items, actor);
+    if ("error" in result) return result;
+    return { ok: true };
+  } catch {
+    return { error: "Couldn't save the checklist. Try again." };
+  }
+}
+
+export async function approveSubmissionAction(
+  articleId: string,
+  publishAt?: string,
+): Promise<{ ok: true; scheduledFor?: string } | { error: string }> {
+  const actor = await reviewerOr();
+  if (!actor) return { error: "Only editors and admins can approve stories." };
+  try {
+    const { approveSubmission } = await import("@/lib/reviewService");
+    const result = await approveSubmission(articleId, actor, { publishAt: publishAt || null });
+    if ("error" in result) return result;
+    revalidatePath("/", "layout");
+    refresh();
+    return { ok: true, scheduledFor: result.scheduledFor };
+  } catch {
+    return { error: "Couldn't approve the story. Try again." };
+  }
+}
+
+export async function requestChangesAction(
+  articleId: string,
+  feedback: string,
+): Promise<{ ok: true } | { error: string }> {
+  const actor = await reviewerOr();
+  if (!actor) return { error: "Only editors and admins can review stories." };
+  try {
+    const { requestChanges } = await import("@/lib/reviewService");
+    const result = await requestChanges(articleId, feedback, actor);
+    if ("error" in result) return result;
+    refresh();
+    return { ok: true };
+  } catch {
+    return { error: "Couldn't send the feedback. Try again." };
+  }
+}
+
+export async function rejectSubmissionAction(
+  articleId: string,
+  reason: string,
+): Promise<{ ok: true } | { error: string }> {
+  const actor = await reviewerOr();
+  if (!actor) return { error: "Only editors and admins can reject stories." };
+  try {
+    const { rejectSubmission } = await import("@/lib/reviewService");
+    const result = await rejectSubmission(articleId, reason, actor);
+    if ("error" in result) return result;
+    refresh();
+    return { ok: true };
+  } catch {
+    return { error: "Couldn't reject the story. Try again." };
+  }
+}
+
+export async function assignReviewerAction(
+  articleId: string,
+  reviewerId: string | null,
+): Promise<{ ok: true } | { error: string }> {
+  const actor = await reviewerOr();
+  if (!actor || actor.role !== "admin") return { error: "Only admins can assign reviewers." };
+  try {
+    const { assignReviewer } = await import("@/lib/reviewService");
+    const result = await assignReviewer(articleId, reviewerId, actor);
+    if ("error" in result) return result;
+    refresh();
+    return { ok: true };
+  } catch {
+    return { error: "Couldn't assign the reviewer. Try again." };
+  }
+}
+
+export async function publishNowAction(articleId: string): Promise<{ ok: true } | { error: string }> {
+  const actor = await reviewerOr();
+  if (!actor || actor.role !== "admin") return { error: "Only admins can publish directly." };
+  try {
+    const { publishNow } = await import("@/lib/reviewService");
+    const result = await publishNow(articleId, actor);
+    if ("error" in result) return result;
+    revalidatePath("/", "layout");
+    refresh();
+    return { ok: true };
+  } catch {
+    return { error: "Couldn't publish the story. Try again." };
+  }
+}
+
+// Admin: which checklist items block approval.
+export async function saveChecklistConfigAction(
+  items: string[],
+): Promise<{ ok: true } | { error: string }> {
+  const actor = await reviewerOr();
+  if (!actor || actor.role !== "admin") return { error: "Only admins manage the checklist." };
+  try {
+    const { saveRequiredChecklist } = await import("@/lib/reviewService");
+    const result = await saveRequiredChecklist(items, actor);
+    if ("error" in result) return result;
+    return { ok: true };
+  } catch {
+    return { error: "Couldn't save the checklist. Try again." };
+  }
+}
+

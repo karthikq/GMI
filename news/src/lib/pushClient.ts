@@ -36,6 +36,8 @@ export function isInstalledPwa(): boolean {
 
 const INSTALL_KEY = "gmi-install-id";
 const DISMISS_KEY = "gmi-push-dismissed";
+// A dismissed opt-in card stays quiet for a week, then may surface again.
+const DISMISS_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
 // Random per-browser-profile identifier. Works as the bearer credential for
 // the anonymous inbox — whoever holds this id owns this browser's rows.
@@ -49,9 +51,10 @@ export function installId(): string {
   return id;
 }
 
-export function wasPromptDismissed(): boolean {
+export function wasPromptDismissed(withinMs = DISMISS_COOLDOWN_MS): boolean {
   try {
-    return Boolean(localStorage.getItem(DISMISS_KEY));
+    const ts = Number(localStorage.getItem(DISMISS_KEY));
+    return Number.isFinite(ts) && ts > 0 && Date.now() - ts < withinMs;
   } catch {
     return false;
   }

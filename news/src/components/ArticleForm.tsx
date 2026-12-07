@@ -3,9 +3,9 @@
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, useTransition } from "react";
 import {
-  createArticle,
+  saveStory,
+  saveStoryEdits,
   searchArticles,
-  updateStory,
   type ArticleInput,
   type RelatedPick,
 } from "@/app/actions";
@@ -58,6 +58,7 @@ type Draft = Snapshot & {
   related: RelatedPick[];
   sources: Source[];
   imageData: string | null;
+  imageAlt: string;
 };
 
 const slugify = (title: string) =>
@@ -114,10 +115,13 @@ export default function ArticleForm({
   sections,
   initial,
   notifyPerms = { desk: false, global: false, breaking: false },
+  canPublish = false,
 }: {
   sections: Section[];
   initial?: EditableArticle;
   notifyPerms?: { desk: boolean; global: boolean; breaking: boolean };
+  // Admins may still publish directly; everyone else submits for review.
+  canPublish?: boolean;
 }) {
   const editing = Boolean(initial);
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -144,6 +148,7 @@ export default function ArticleForm({
   );
   const [imageData, setImageData] = useState<string | null>(initial?.image ?? null);
   const [imageUrl, setImageUrl] = useState("");
+  const [imageAlt, setImageAlt] = useState(initial?.imageAlt ?? "");
   const [seoTitle, setSeoTitle] = useState(initial?.seo.title ?? "");
   const [seoDesc, setSeoDesc] = useState(initial?.seo.description ?? "");
   const [related, setRelated] = useState<RelatedPick[]>(initial?.related ?? []);
@@ -173,6 +178,8 @@ export default function ArticleForm({
   const [preview, setPreview] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const [activeIntent, setActiveIntent] = useState<"draft" | "submit" | "publish" | null>(null);
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [flagged, setFlagged] = useState(false);
@@ -214,6 +221,7 @@ export default function ArticleForm({
     related,
     sources,
     imageData,
+    imageAlt,
   });
 
   // Restore any saved draft once, after hydration. The flag lives inside the
@@ -246,6 +254,7 @@ export default function ArticleForm({
         setRelated(saved.related ?? []);
         setSources(saved.sources ?? []);
         setImageData(saved.imageData ?? null);
+        setImageAlt(saved.imageAlt ?? "");
         setRestored(saved.savedAt);
       }
       setRevisions(readJson<Snapshot[]>(REVISIONS_KEY) ?? []);
@@ -293,7 +302,7 @@ export default function ArticleForm({
     }, 1200);
     return () => clearTimeout(handle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, dek, lead, blocks, section, subsection, tags, author, city, slug, publishAt, breaking, premium, quoteMode, pullQuote, seoTitle, seoDesc, related, sources, imageData]);
+  }, [title, dek, lead, blocks, section, subsection, tags, author, city, slug, publishAt, breaking, premium, quoteMode, pullQuote, seoTitle, seoDesc, related, sources, imageData, imageAlt]);
 
   // Debounced related-article search.
   useEffect(() => {
@@ -302,25 +311,6 @@ export default function ArticleForm({
     }, 300);
     return () => clearTimeout(handle);
   }, [pickQuery, related]);
-
-  const saveDraft = () => {
-    const saved = writeJson(DRAFT_KEY, currentDraft());
-    setDraftFull(!saved);
-    lastSnapshot.current = Date.now();
-    storeRevisions({
-      savedAt: Date.now(),
-      title,
-      dek,
-      lead,
-      body: blocks,
-      section,
-      subsection,
-      tags,
-      author,
-      city,
-    });
-    if (saved) setAutosavedAt(new Date());
-  };
 
   const discardDraft = () => {
     localStorage.removeItem(DRAFT_KEY);
@@ -506,7 +496,7 @@ export default function ArticleForm({
     );
   };
 
-  const publish = () => {
+  const publish = (intent: "draft" | "submit" | "publish") => {
     if (hasAdultWords([title, dek, lead, ...blocks, ...tags, seoTitle, seoDesc].join(" "))) {
       setFlagged(true);
       setAttempted(true);
@@ -514,14 +504,25 @@ export default function ArticleForm({
       return;
     }
     setFlagged(false);
-    const problems = validate();
-    if (Object.keys(problems).length) {
-      setAttempted(true);
-      setError("Fix the highlighted fields below.");
-      return;
+    // Drafts persist whatever exists — only a headline is required. Full
+    // editorial validation runs on submit and publish.
+    if (intent === "draft") {
+      if (title.trim().length < 2) {
+        setAttempted(true);
+        setError("Give the story a headline first.");
+        return;
+      }
+    } else {
+      const problems = validate();
+      if (Object.keys(problems).length) {
+        setAttempted(true);
+        setError("Fix the highlighted fields below.");
+        return;
+      }
     }
     setAttempted(false);
     setError(null);
+    setActiveIntent(intent);
     if (!editing) discardDraft();
     const payload: ArticleInput = {
       title: title.trim(),
@@ -554,6 +555,7 @@ export default function ArticleForm({
       publishAt: publishAt || null,
       // An unchanged image is left out so the update keeps the stored one.
       image: imageData === (initial?.image ?? null) ? undefined : imageData ? { data: imageData } : null,
+      imageAlt: imageAlt.trim(),
       notify: notifyOn
         ? {
             enabled: true,
@@ -572,7 +574,9 @@ export default function ArticleForm({
         : undefined,
     };
     startTransition(async () => {
-      const result = initial ? await updateStory(initial.slug, payload) : await createArticle(payload);
+      const result = initial
+        ? await saveStoryEdits(initial.slug, payload, intent)
+        : await saveStory(payload, intent);
       if (result?.message) setToast(result.message);
     });
   };
@@ -589,8 +593,21 @@ export default function ArticleForm({
   );
   const exitTo = initial ? `/article/${initial.slug}` : "/";
   const cancel = () => (dirty ? setConfirmCancel(true) : router.push(exitTo));
-  const submitLabel = editing ? "Save changes" : "Publish";
-  const busyLabel = editing ? "Saving…" : "Publishing…";
+  const submitLabel = canPublish
+    ? editing
+      ? "Save changes"
+      : "Publish"
+    : editing
+      ? "Submit changes for review"
+      : "Submit for review";
+  const busyLabel =
+    activeIntent === "draft"
+      ? "Saving draft…"
+      : activeIntent === "publish"
+        ? editing
+          ? "Saving…"
+          : "Publishing…"
+        : "Submitting…";
 
   const previewBody = [`<p>${lead.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</p>`, ...blocks];
   // Same pick the article page makes — a custom line wins, "off" hides it,
@@ -624,11 +641,14 @@ export default function ArticleForm({
         </div>
         <div className="cms-actions">
           {autosavedAt && <span className="cms-saved">Saved {timeLabel(autosavedAt.getTime())}</span>}
-          {!editing && (
-            <button type="button" className="button outline" onClick={saveDraft}>
-              Save draft
-            </button>
-          )}
+          <button
+            type="button"
+            className="button outline"
+            onClick={() => publish("draft")}
+            disabled={pending}
+          >
+            {pending && activeIntent === "draft" ? "Saving…" : "Save draft"}
+          </button>
           <button type="button" className="button outline" onClick={() => setPreview(true)}>
             Preview
           </button>
@@ -640,9 +660,36 @@ export default function ArticleForm({
               Clear
             </button>
           )}
-          <button type="button" className="button" onClick={publish} disabled={pending}>
-            {pending ? busyLabel : submitLabel}
-          </button>
+          {!canPublish && (
+            <button
+              type="button"
+              className="button"
+              onClick={() => setConfirmSubmit(true)}
+              disabled={pending}
+            >
+              {pending && activeIntent === "submit" ? "Submitting…" : submitLabel}
+            </button>
+          )}
+          {canPublish && (
+            <>
+              <button
+                type="button"
+                className="button outline"
+                onClick={() => setConfirmSubmit(true)}
+                disabled={pending}
+              >
+                Submit for review
+              </button>
+              <button
+                type="button"
+                className="button"
+                onClick={() => publish("publish")}
+                disabled={pending}
+              >
+                {pending && activeIntent === "publish" ? busyLabel : submitLabel}
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -1076,6 +1123,16 @@ export default function ArticleForm({
                 {hint("Paste a direct link to the image instead of uploading a file.")}
               </label>
             )}
+            <label className="cms-field small">
+              <span>Alt text</span>
+              <input
+                type="text"
+                value={imageAlt}
+                placeholder="Describe the image for screen readers"
+                onChange={(event) => setImageAlt(event.target.value)}
+                maxLength={200}
+              />
+            </label>
             {hint("Optional — a generated photo is used when none is uploaded.")}
           </Panel>
 
@@ -1368,6 +1425,37 @@ export default function ArticleForm({
         </Modal>
       )}
 
+      {confirmSubmit && (
+        <Modal label="Submit for editorial review" onClose={() => setConfirmSubmit(false)}>
+          <div className="modal-confirm">
+            <h2>Submit story for editorial review?</h2>
+            <p>
+              Your story will be reviewed by an editor or administrator before it is published.
+            </p>
+            <div className="modal-confirm-actions">
+              <button
+                type="button"
+                className="button outline"
+                onClick={() => setConfirmSubmit(false)}
+              >
+                Continue editing
+              </button>
+              <button
+                type="button"
+                className="button"
+                disabled={pending}
+                onClick={() => {
+                  setConfirmSubmit(false);
+                  publish("submit");
+                }}
+              >
+                Submit for review
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
       {preview && (
         <Modal label="Story preview" size="wide" onClose={() => setPreview(false)}>
           <div className="modal-preview">
@@ -1384,7 +1472,16 @@ export default function ArticleForm({
                 >
                   Back to editing
                 </button>
-                <button type="button" className="button" onClick={publish} disabled={pending}>
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => {
+                    setPreview(false);
+                    if (canPublish) publish("publish");
+                    else setConfirmSubmit(true);
+                  }}
+                  disabled={pending}
+                >
                   {pending ? busyLabel : submitLabel}
                 </button>
               </div>

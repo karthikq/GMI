@@ -222,7 +222,12 @@ async function sendViaBrevoDetailed(
   subject: string,
   html: string,
   attachment?: { content: string; name: string }[],
-  extra?: { tags?: string[]; headers?: Record<string, string>; text?: string },
+  extra?: {
+    tags?: string[];
+    headers?: Record<string, string>;
+    text?: string;
+    replyTo?: { email: string; name?: string };
+  },
 ): Promise<BrevoResult> {
   const apiKey = process.env.BREVO_API_KEY;
   if (!apiKey) {
@@ -256,6 +261,7 @@ async function sendViaBrevoDetailed(
         ...(attachment ? { attachment } : {}),
         ...(extra?.tags ? { tags: extra.tags } : {}),
         ...(extra?.headers ? { headers: extra.headers } : {}),
+        ...(extra?.replyTo ? { replyTo: extra.replyTo } : {}),
       }),
       signal: AbortSignal.timeout(30_000),
     });
@@ -308,6 +314,36 @@ async function sendViaBrevo(
 
 // Sends the welcome email via Brevo's transactional API. No-ops (with a log)
 // when BREVO_API_KEY isn't configured, so local dev doesn't fail.
+// Delivers a /contact-us message to the newsroom inbox with the sender's
+// address in Reply-To so the desk can answer straight from the mail client.
+// Returns the Brevo outcome — the action records whether the note actually
+// left the server instead of claiming success blindly.
+export async function sendContactInboxEmail(input: {
+  inbox: string;
+  name: string;
+  email: string;
+  category: string;
+  subject: string;
+  message: string;
+}): Promise<BrevoResult> {
+  const esc = (s: string) =>
+    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const html = `<h2>New ${esc(input.category)} message</h2>
+<p><strong>From:</strong> ${esc(input.name)} &lt;${esc(input.email)}&gt;</p>
+<p><strong>Category:</strong> ${esc(input.category)}</p>
+<p><strong>Subject:</strong> ${esc(input.subject)}</p>
+<hr>
+<p style="white-space:pre-wrap">${esc(input.message)}</p>`;
+  return sendViaBrevoDetailed(
+    input.inbox,
+    undefined,
+    `[Contact:${input.category}] ${input.subject}`,
+    html,
+    undefined,
+    { replyTo: { email: input.email, name: input.name }, tags: ["contact-form"] },
+  );
+}
+
 export async function sendWelcomeEmail(to: string, name: string): Promise<void> {
   const siteUrl = (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
   const logo = logoForEmail(siteUrl);

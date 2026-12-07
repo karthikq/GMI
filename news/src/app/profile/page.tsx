@@ -22,6 +22,7 @@ import { profileImage } from "@/lib/avatar";
 import { NEWSLETTERS } from "@/lib/newsletters";
 import { isEditorial } from "@/lib/roles";
 import { fetchStoryList } from "@/lib/analytics";
+import { pendingCount } from "@/lib/reviewService";
 import { myFollows } from "@/lib/follows";
 import { fetchArticlesBySlugs, fetchSubscriberLetters } from "@/lib/queries";
 import {
@@ -178,7 +179,18 @@ async function ProfileContent({ searchParams }: Props) {
         <div className="interior profile-interior">
           <ProfileOverview saved={overview.saved} recent={overview.recent} />
           <aside className="sidebar">
-            <NewsroomQuickActions role={user.role} />
+            <NewsroomQuickActions
+              role={user.role}
+              pendingApprovals={
+                editorial
+                  ? await pendingCount({
+                      id: user.id,
+                      role: user.role,
+                      desks: user.desks,
+                    })
+                  : 0
+              }
+            />
             <FollowingSummary
               desks={followedDesks.slice(0, 6)}
               journalists={journalists}
