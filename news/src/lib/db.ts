@@ -436,6 +436,32 @@ async function upsertLetterTemplates() {
       ),
     ),
   );
+  await migrateLegacyTemplateFormats();
+}
+
+// Templates seeded before the editorial formats shipped still list only
+// legacy format ids, so the picker and save-validation hide/reject every
+// newer format. Upgrade those docs once: keep their existing picks
+// (normalised) and enable the full current catalogue. Only docs containing
+// legacy ids match, so re-runs are no-ops and admin-curated format lists
+// (always stored with current ids) are never touched.
+async function migrateLegacyTemplateFormats() {
+  const { LEGACY_FORMAT_MAP, migrateLegacyFormatList } = await import("./newsletterFormats");
+  const legacyIds = Object.keys(LEGACY_FORMAT_MAP);
+  const stale = await collections.letterTemplates
+    .find({ formats: { $elemMatch: { $in: legacyIds } } })
+    .project({ formats: 1 })
+    .toArray();
+  await Promise.all(
+    stale.map((doc) => {
+      const formats = migrateLegacyFormatList(doc.formats);
+      if (!formats) return Promise.resolve();
+      return collections.letterTemplates.updateOne(
+        { _id: doc._id, formats: { $elemMatch: { $in: legacyIds } } },
+        { $set: { formats, updatedAt: new Date() } },
+      );
+    }),
+  );
 }
 
 // Init runs once per process (not per module reload): the promise is kept on

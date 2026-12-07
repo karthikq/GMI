@@ -332,3 +332,19 @@ export function normalizeFormatList(raw: unknown): NewsletterFormatId[] {
   }
   return [...out];
 }
+
+// One-time upgrade for letterTemplates docs seeded before the current
+// catalogue shipped: their `formats` arrays still hold legacy ids ("daily",
+// "classic", …), which normalise to only the original standard set and so
+// hide every newer format from the picker. Returns the expanded list —
+// the doc's existing picks (normalised) plus the full current catalogue —
+// when there is anything to migrate, or null when the doc is already on
+// current ids. Because migrated and admin-saved docs contain no legacy ids,
+// the upgrade is naturally idempotent and never overwrites an admin's
+// later restriction of the format list.
+export function migrateLegacyFormatList(raw: unknown): NewsletterFormatId[] | null {
+  if (!Array.isArray(raw) || !raw.some((item) => typeof item === "string" && item in LEGACY_FORMAT_MAP)) {
+    return null;
+  }
+  return [...new Set([...normalizeFormatList(raw), ...NEWSLETTER_FORMATS.map((format) => format.id)])];
+}

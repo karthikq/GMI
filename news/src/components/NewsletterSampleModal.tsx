@@ -102,6 +102,13 @@ export default function NewsletterSampleModal({
   const active = formats.find((item) => item.id === format) ?? formats[0];
   const allowed = !active.premium || premium;
   const visible = formats.filter((item) => matches(item, category, filter));
+  // Tab counts come from the formats this newsletter actually enables —
+  // never hardcoded, so a restricted template's tabs stay truthful.
+  const counts: Record<Category, number> = {
+    all: formats.length,
+    standard: formats.filter((item) => item.category === "standard").length,
+    editorial: formats.filter((item) => item.category === "editorial").length,
+  };
 
   const select = (item: EmailFormat) => {
     setFormat(item.id);
@@ -180,7 +187,7 @@ export default function NewsletterSampleModal({
                   className={`fmt-tab${category === id ? " on" : ""}`}
                   onClick={() => setCategory(id)}
                 >
-                  {label}
+                  {label} ({counts[id]})
                 </button>
               ))}
             </div>
