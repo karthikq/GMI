@@ -96,7 +96,7 @@ export type Edition = {
   updated: string;
   stories: number;
   weather: Weather | null;
-  market: { name: string; change: number; value?: string };
+  market: { name: string; change: number; value?: string } | null;
 };
 
 export type TickerItem = { slug: string; title: string; time: string };
@@ -163,7 +163,7 @@ export type MarketDetail = {
 };
 
 export type HomeData = {
-  lead: Article;
+  lead: Article | undefined;
   briefs: Article[];
   top: Article[];
   across: Article[];

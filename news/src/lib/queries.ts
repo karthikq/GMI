@@ -129,7 +129,12 @@ const ROLES: Record<string, string> = {
 const getSectionDocs = () => collections.sections.find({ parent: null }, HIDDEN).sort({ order: 1 }).toArray();
 const getCategoryDocs = () =>
   collections.sections.find({}).sort({ order: 1 }).toArray() as Promise<CategoryDoc[]>;
-const getMarketDocs = () => collections.markets.find({}, HIDDEN).sort({ order: 1 }).toArray();
+// The tracked markets live in code (MARKET_SYMBOLS is also the Yahoo symbol
+// lookup), not in Mongo — values always come from the live quote call, so a
+// missing/empty database can't show stale figures. "—"/0 only surface when
+// Yahoo itself is unreachable.
+const trackedMarkets = (): Market[] =>
+  Object.keys(MARKET_SYMBOLS).map((name) => ({ name, value: "—", change: 0 }));
 
 type Point = { t: number; c: number };
 
@@ -175,9 +180,8 @@ async function withLiveQuotes(markets: Market[]): Promise<Market[]> {
 }
 
 export async function fetchMarketViews(): Promise<MarketView[]> {
-  await connect();
   await io();
-  const docs = (await getMarketDocs()) as unknown as Market[];
+  const docs = trackedMarkets();
   return Promise.all(
     docs.map(async (market) => {
       const symbol = MARKET_SYMBOLS[market.name];
@@ -217,9 +221,8 @@ async function history(symbol: string, range: string, interval: string) {
 }
 
 export async function fetchMarketDetail(slug: string, range: MarketRange): Promise<MarketDetail | null> {
-  await connect();
   await io();
-  const doc = ((await getMarketDocs()) as unknown as Market[]).find((m) => marketSlug(m.name) === slug);
+  const doc = trackedMarkets().find((m) => marketSlug(m.name) === slug);
   const symbol = doc && MARKET_SYMBOLS[doc.name];
   if (!doc || !symbol) return null;
   const { range: span, interval } = MARKET_RANGES[range];
@@ -842,7 +845,7 @@ export async function fetchEdition(): Promise<Edition> {
   const now = new Date();
   const [stories, [market], weather] = await Promise.all([
     collections.articles.countDocuments(PUBLISHED()),
-    getMarketDocs(),
+    trackedMarkets(),
     getWeather(),
   ]);
   // The header chip shows the first market (Nifty 50) with a live quote —
@@ -862,14 +865,13 @@ export async function fetchEdition(): Promise<Edition> {
           change: quote ? Number(quote.change.toFixed(2)) : market.change,
           value: quote ? formatPrice(quote.price) : market.value,
         }
-      : null) as Edition["market"],
+      : null),
   };
 }
 
 export async function fetchMarkets(): Promise<Market[]> {
-  await connect();
   await io();
-  return withLiveQuotes((await getMarketDocs()) as unknown as Market[]);
+  return withLiveQuotes(trackedMarkets());
 }
 
 export async function fetchTicker(): Promise<TickerItem[]> {
@@ -895,7 +897,7 @@ export async function fetchHome(): Promise<HomeData> {
   const [sections, newest, markets, maps] = await Promise.all([
     fetchSectionTree(),
     collections.articles.find(PUBLISHED(), LIST).sort({ publishedAt: -1 }).toArray(),
-    getMarketDocs(),
+    trackedMarkets(),
     categoryMaps(),
   ]);
   const used = new Set<StoredArticle>();
@@ -909,7 +911,7 @@ export async function fetchHome(): Promise<HomeData> {
   const inSection = (slug: string) => docs.filter((a) => a.section === slug);
   const deskSections = sections.filter((s) => DESKS.includes(s.slug));
 
-  const [lead] = take(inSection("world"), 1);
+  const lead = take(inSection("world"), 1)[0] ?? take(docs, 1)[0];
   const briefs = take(inSection("world"), 4);
   const opinion = take(inSection("opinion"), 4);
   const pictures = take(inSection("in-pictures"), 5);
@@ -923,18 +925,16 @@ export async function fetchHome(): Promise<HomeData> {
   const across = deskSections
     .filter((s) => s.slug !== "world")
     .flatMap((s) => take(inSection(s.slug), 1));
-  const desks = deskSections
-    .map((section) => {
-      const [feature, ...list] = take(inSection(section.slug), 3);
-      return { section, feature, list };
-    })
-    .filter((desk) => desk.feature);
+  const desks = deskSections.flatMap((section) => {
+    const [feature, ...list] = take(inSection(section.slug), 3);
+    return feature ? [{ section, feature, list }] : [];
+  });
   const mostRead = [...docs]
     .sort((a, b) => b.reads - a.reads)
     .slice(0, 5)
     .map((a) => present(a, maps));
 
-  return { lead, briefs, top, across, desks, mostRead, markets: await withLiveQuotes(markets as unknown as Market[]), opinion, pictures };
+  return { lead, briefs, top, across, desks, mostRead, markets: await withLiveQuotes(markets), opinion, pictures };
 }
 
 export async function fetchArticles(params: {

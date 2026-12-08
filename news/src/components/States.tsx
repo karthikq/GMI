@@ -10,6 +10,18 @@ export function Offline() {
   );
 }
 
+export function Empty() {
+  return (
+    <div className="notice">
+      <h1>No stories yet</h1>
+      <p>
+        Nothing has been published yet — once the newsroom files its first stories, the front
+        page fills itself in.
+      </p>
+    </div>
+  );
+}
+
 export function PageSkeleton() {
   return (
     <div className="skeleton" aria-busy="true" aria-label="Loading">

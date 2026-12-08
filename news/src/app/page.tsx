@@ -4,7 +4,7 @@ import AdSlot from "@/components/AdSlot";
 import ArticleCard, { ArticleImage, Meta } from "@/components/ArticleCard";
 import EditorsPicks from "@/components/EditorsPicks";
 import JsonLd from "@/components/JsonLd";
-import { Offline, PageSkeleton } from "@/components/States";
+import { Empty, Offline, PageSkeleton } from "@/components/States";
 import ArchiveSection from "@/components/ArchiveSection";
 import { getArticles, getEditorsPicks, getHome, type Article } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
@@ -49,6 +49,7 @@ async function HomeContent() {
   ]);
   if (!home) return <Offline />;
   const { lead, briefs, top, across, desks, mostRead, markets, opinion, pictures } = home;
+  if (!lead) return <Empty />;
 
   // "From your following" — only for signed-in readers who follow something.
   const followed = user ? await myFollows(user.id) : null;

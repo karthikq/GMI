@@ -1,7 +1,7 @@
 import type { Document, ObjectId } from "mongodb";
 import { io } from "next/cache";
 import { client, connectMongo, db } from "./mongodb";
-import { articles, markets, sections, subsections, tickerSlugs } from "./data";
+import { sections, subsections } from "./data";
 import { defaultSectionConfig, type CollectionsConfig, type LayoutBlock } from "./layouts";
 import type {
   NotificationCampaignDoc,
@@ -15,8 +15,6 @@ import type {
   PushSubscriptionDoc,
   UserNotificationDoc,
 } from "./notifications/types";
-
-const HOUR = 60 * 60 * 1000;
 
 // The shared client/pool lives in ./mongodb — re-exported here so existing
 // imports keep working.
@@ -351,7 +349,6 @@ export type LayoutDoc = Document & {
 export const collections = {
   sections: db.collection<CategoryDoc>("sections"),
   articles: db.collection("articles"),
-  markets: db.collection("markets"),
   subscribers: db.collection<SubscriberDoc>("subscribers"),
   deliveries: db.collection<DeliveryDoc>("deliveries"),
   users: db.collection("users"),
@@ -397,38 +394,19 @@ export const collections = {
   approvalEvents: db.collection<ApprovalEventDoc>("approvalEvents"),
 };
 
-// Replaces sections, articles and markets with the sample data. Subscribers are kept.
+// Replaces sections with the sample data. Articles and subscribers are kept
+// untouched.
 async function seed() {
-  const now = Date.now();
-  const docs = articles.map(({ hoursAgo, ...article }) => {
-    const tickerOrder = tickerSlugs.indexOf(article.slug);
-    return {
-      ...article,
-      publishedAt: new Date(now - hoursAgo * HOUR),
-      readMinutes: Math.max(1, Math.round(article.body.join(" ").split(/\s+/).length / 60)),
-      ...(tickerOrder >= 0 ? { tickerOrder } : {}),
-    };
-  });
-
-  await Promise.all([
-    collections.sections.deleteMany({}),
-    collections.articles.deleteMany({}),
-    collections.markets.deleteMany({}),
-  ]);
-  await Promise.all([
-    collections.sections.insertMany(
-      sections.map((section, order) => ({
-        ...section,
-        parent: null,
-        order,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      })),
-    ),
-    collections.articles.insertMany(docs),
-    collections.markets.insertMany(markets.map((market, order) => ({ ...market, order }))),
-  ]);
-  return { articles: docs.length };
+  await collections.sections.deleteMany({});
+  await collections.sections.insertMany(
+    sections.map((section, order) => ({
+      ...section,
+      parent: null,
+      order,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })),
+  );
 }
 
 const slugify = (title: string) =>
@@ -736,8 +714,8 @@ export async function connect(): Promise<void> {
       articles.createIndex({ authorId: 1, "review.status": 1 }),
     ]);
     if ((await articles.estimatedDocumentCount()) === 0) {
-      const counts = await seed();
-      console.log(`Empty database: seeded ${counts.articles} sample articles.`);
+      await seed();
+      console.log("Empty database: seeded sample sections.");
     }
     // Older databases only carry the original desks; upsert the canonical
     // section/subsection tree so new categories appear without touching

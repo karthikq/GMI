@@ -32,16 +32,19 @@ async function EditionLeft() {
 async function EditionRight() {
   const edition = await getEdition();
   if (!edition) return null;
-  const up = edition.market.change >= 0;
+  const market = edition.market;
+  const up = (market?.change ?? 0) >= 0;
   return (
     <>
       <LiveWeather fallback={edition.weather} />
-      <span>
-        {edition.market.name} {edition.market.value}{" "}
-        <b className={up ? "up" : "down"}>
-          {up ? "▲" : "▼"} {Math.abs(edition.market.change)}%
-        </b>
-      </span>
+      {market && (
+        <span>
+          {market.name} {market.value}{" "}
+          <b className={up ? "up" : "down"}>
+            {up ? "▲" : "▼"} {Math.abs(market.change)}%
+          </b>
+        </span>
+      )}
     </>
   );
 }
