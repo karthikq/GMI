@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import ArticleForm from "@/components/ArticleForm";
 import { PageSkeleton } from "@/components/States";
-import { getEditableArticle, getSectionTree } from "@/lib/api";
+import { getEditableArticle, getLocationOptions, getSectionTree, getSeries } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { canNotify } from "@/lib/notifications/permissions";
 import { isEditorial } from "@/lib/roles";
@@ -18,12 +18,19 @@ async function EditContent({ params }: Props) {
   if (!user) redirect("/signin");
   if (!isEditorial(user.role)) notFound();
   // Only the author gets a result here; anyone else sees the not-found page.
-  const [article, sections] = await Promise.all([getEditableArticle(slug, user.id), getSectionTree()]);
+  const [article, sections, seriesList, locationOptions] = await Promise.all([
+    getEditableArticle(slug, user.id),
+    getSectionTree(),
+    getSeries(),
+    getLocationOptions(),
+  ]);
   if (!article) notFound();
   return (
     <ArticleForm
       sections={sections ?? []}
       initial={article}
+      seriesList={seriesList ?? []}
+      locationOptions={locationOptions ?? undefined}
       notifyPerms={{
         desk: canNotify(user.role, "sendDesk"),
         global: canNotify(user.role, "sendGlobal"),

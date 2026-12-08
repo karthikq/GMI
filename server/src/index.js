@@ -7,6 +7,7 @@ import { collections, connect, db } from "./db.js";
 import { closeMongo } from "./mongo.js";
 import { registerPushRoutes } from "./push.js";
 import { seed, seedCategories } from "./seed.js";
+import { isArticleType } from "./taxonomy.js";
 
 const PORT = process.env.PORT || 4000;
 // Base the frontend uses for this API; needed to turn stored image paths into absolute URLs.
@@ -498,6 +499,92 @@ app.post("/api/articles", async (req, res) => {
     .filter(Boolean)
     .slice(0, 8);
 
+  // Article type — validated against the taxonomy whitelist; bad or missing
+  // values fall back to "news".
+  const articleType = isArticleType(input.articleType) ? input.articleType : "news";
+  const sponsored = Boolean(input.sponsored);
+
+  const topics = (Array.isArray(input.topics) ? input.topics : [])
+    .map((topic) => str(topic, 40).toLowerCase().replace(/\s+/g, "-"))
+    .filter(Boolean)
+    .slice(0, 10);
+
+  // Related sections: sibling desks the story also appears under. The
+  // primary desk can't be related, and every entry must be a real section.
+  const relatedSlugs = [
+    ...new Set(
+      (Array.isArray(input.relatedSections) ? input.relatedSections : [])
+        .map((slug) => str(slug, 80))
+        .filter((slug) => slug && slug !== section),
+    ),
+  ].slice(0, 6);
+  const relatedDocs = relatedSlugs.length
+    ? await collections.sections
+        .find({ parent: null, slug: { $in: relatedSlugs } })
+        .project({ slug: 1 })
+        .toArray()
+    : [];
+  const relatedSections = relatedDocs.map((doc) => doc.slug);
+  const relatedSectionIds = relatedDocs.map((doc) => doc._id);
+
+  // Related subsections: {section, slug} pairs — each must live under the
+  // declared (related) section.
+  const relatedSubPicks = (Array.isArray(input.relatedSubsections) ? input.relatedSubsections : [])
+    .map((pick) => ({ section: str(pick?.section, 80), slug: str(pick?.slug, 80) }))
+    .filter((pick) => pick.section && pick.slug && relatedSections.includes(pick.section))
+    .slice(0, 12);
+  const relSubParents = relatedSubPicks.length
+    ? await collections.sections
+        .find({ parent: null, slug: { $in: relatedSubPicks.map((p) => p.section) } })
+        .project({ slug: 1 })
+        .toArray()
+    : [];
+  const relParentIds = new Map(relSubParents.map((doc) => [doc.slug, doc._id]));
+  const relSubDocs = relatedSubPicks.length
+    ? await collections.sections
+        .find({
+          parent: { $in: [...relParentIds.values()] },
+          slug: { $in: relatedSubPicks.map((p) => p.slug) },
+        })
+        .project({ parent: 1, slug: 1 })
+        .toArray()
+    : [];
+  const relParentById = new Map([...relParentIds].map(([slug, id]) => [String(id), slug]));
+  const relatedSubsections = relSubDocs.map((doc) => ({
+    id: doc._id,
+    section: relParentById.get(String(doc.parent)) ?? "",
+    slug: doc.slug,
+  })).filter((pick) => pick.section);
+  const relatedSubsectionIds = relatedSubsections.map((pick) => pick.id);
+
+  // Locations: id picks resolved against the static catalogue fields the app
+  // validates — the API stores the structured picks as submitted.
+  const locations = (Array.isArray(input.locations) ? input.locations : [])
+    .map((pick) => {
+      const out = {};
+      for (const key of ["countryId", "stateId", "cityId", "regionId"]) {
+        const value = str(pick?.[key], 80);
+        if (value) out[key] = value;
+      }
+      const district = str(pick?.district, 80);
+      if (district) out.district = district;
+      return Object.keys(out).length ? out : null;
+    })
+    .filter(Boolean)
+    .slice(0, 10);
+
+  // Optional editorial series.
+  const seriesSlug = str(input.series, 80);
+  const seriesDoc = seriesSlug
+    ? await collections.series.findOne(
+        { slug: seriesSlug, active: { $ne: false } },
+        { projection: { name: 1 } },
+      )
+    : null;
+  if (seriesSlug && !seriesDoc) {
+    return res.status(400).json({ error: "That series doesn't exist." });
+  }
+
   const sources = (Array.isArray(input.sources) ? input.sources : [])
     .map((source) => ({ label: str(source?.label, 120), url: str(source?.url, 500) }))
     .filter((source) => source.label && /^https?:\/\//i.test(source.url))
@@ -555,8 +642,19 @@ app.post("/api/articles", async (req, res) => {
     author,
     city,
     tags,
+    topics,
     sources,
     related,
+    articleType,
+    sponsored,
+    relatedSections,
+    relatedSectionIds,
+    relatedSubsections: relatedSubsections.map(({ section: sec, slug: subSlug }) => ({ section: sec, slug: subSlug })),
+    relatedSubsectionIds,
+    ...(locations.length ? { locations } : {}),
+    ...(seriesDoc
+      ? { seriesId: seriesDoc._id, seriesSlug, seriesName: seriesDoc.name }
+      : {}),
     seo,
     image,
     status,

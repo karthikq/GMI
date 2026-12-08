@@ -4,6 +4,7 @@ import { ObjectId } from "mongodb";
 import { Suspense } from "react";
 import { Offline, PageSkeleton } from "@/components/States";
 import ProfileHeader, { ReadingStatistics } from "@/components/profile/ProfileHeader";
+import PremiumPlusTab from "@/components/profile/PremiumPlusTab";
 import ProfileOverview from "@/components/profile/Overview";
 import ProfileTabs, { type ProfileTabId } from "@/components/profile/ProfileTabs";
 import PublishedStories from "@/components/profile/PublishedStories";
@@ -22,6 +23,8 @@ import { profileImage } from "@/lib/avatar";
 import { NEWSLETTERS } from "@/lib/newsletters";
 import { isEditorial } from "@/lib/roles";
 import { fetchStoryList } from "@/lib/analytics";
+import { getViewer } from "@/lib/access";
+import { fetchPlusDashboard, type PlusDashboard } from "@/lib/premiumPlus";
 import { pendingCount } from "@/lib/reviewService";
 import { myFollows } from "@/lib/follows";
 import { fetchArticlesBySlugs, fetchSubscriberLetters } from "@/lib/queries";
@@ -81,12 +84,19 @@ async function ProfileContent({ searchParams }: Props) {
     return typeof value === "string" ? value : "";
   };
 
-  const [sections, user] = await Promise.all([getSections(), getSessionUser()]);
+  const [sections, user, viewer] = await Promise.all([
+    getSections(),
+    getSessionUser(),
+    getViewer(),
+  ]);
   if (!sections) return <Offline />;
   if (!user) return <GuestProfile />;
 
   const userId = new ObjectId(user.id);
   const editorial = isEditorial(user.role);
+  // The Premium Plus tab follows the effective plan — an expired mandate
+  // resolves to free and the tab disappears with it.
+  const isPlus = viewer.user?.id === user.id && viewer.plan === "premium-plus";
 
   const q = param("q").trim().slice(0, 80);
   const desk = param("desk");
@@ -102,7 +112,9 @@ async function ProfileContent({ searchParams }: Props) {
         ? "history"
         : tabParam === "stories" && editorial
           ? "stories"
-          : "overview";
+          : tabParam === "plus" && isPlus
+            ? "plus"
+            : "overview";
 
   // Every tab needs the stat row and the sidebar summaries; the tab's own
   // article list is only fetched for the section being viewed.
@@ -123,6 +135,7 @@ async function ProfileContent({ searchParams }: Props) {
   let savedResult: Awaited<ReturnType<typeof listSavedArticles>> | null = null;
   let historyResult: Awaited<ReturnType<typeof listReadArticles>> | null = null;
   let stories: Awaited<ReturnType<typeof fetchStoryList>> | null = null;
+  let plusDashboard: PlusDashboard | null = null;
 
   if (tab === "overview") {
     const [savedSlugs, readSlugs] = await Promise.all([
@@ -138,6 +151,8 @@ async function ProfileContent({ searchParams }: Props) {
     savedResult = await listSavedArticles(userId, { q, desk, sort, page });
   } else if (tab === "history") {
     historyResult = await listReadArticles(userId, { q, desk, page, per: 20 });
+  } else if (tab === "plus") {
+    plusDashboard = await fetchPlusDashboard(user.id);
   } else {
     stories = await fetchStoryList(user.id);
   }
@@ -173,7 +188,7 @@ async function ProfileContent({ searchParams }: Props) {
         desks={mine.desks.length}
       />
 
-      <ProfileTabs active={tab} canPublish={editorial} />
+      <ProfileTabs active={tab} canPublish={editorial} isPlus={isPlus} />
 
       {tab === "overview" && overview ? (
         <div className="interior profile-interior">
@@ -217,6 +232,10 @@ async function ProfileContent({ searchParams }: Props) {
 
       {tab === "history" && historyResult ? (
         <ReadingHistory result={historyResult} sections={sections} q={q} desk={desk} />
+      ) : null}
+
+      {tab === "plus" && plusDashboard ? (
+        <PremiumPlusTab dashboard={plusDashboard} user={user} />
       ) : null}
 
       {tab === "stories" && stories ? (

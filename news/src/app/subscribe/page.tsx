@@ -6,10 +6,39 @@ import Confetti from "@/components/Confetti";
 import PlanCheckoutButton from "@/components/PlanCheckoutButton";
 import { PageSkeleton } from "@/components/States";
 import { getSessionUser } from "@/lib/auth";
+import { getAudioConfig } from "@/lib/audio/config";
+import { getPremiumPlusFlags, type PremiumPlusFlags } from "@/lib/featureFlags";
 import { awaitReconcile } from "@/lib/cashfree";
-import { PLANS } from "@/lib/plans";
+import { PLANS, type Plan } from "@/lib/plans";
 
 export const metadata: Metadata = { title: "Subscribe" };
+
+// Feature rows for the comparison table — flag-gated rows only appear when
+// the capability is actually switched on and working, so the page never
+// sells a feature that isn't there.
+type CompareRow = {
+  label: string;
+  free: boolean;
+  premium: boolean;
+  plus: boolean;
+  flag?: keyof PremiumPlusFlags;
+  needsAudio?: boolean;
+};
+
+const COMPARE_ROWS: CompareRow[] = [
+  { label: "Unlimited free news", free: true, premium: true, plus: true },
+  { label: "Breaking news alerts", free: true, premium: true, plus: true },
+  { label: "Daily newsletter", free: true, premium: true, plus: true },
+  { label: "Bookmark articles", free: true, premium: true, plus: true },
+  { label: "Premium articles", free: false, premium: true, plus: true },
+  { label: "Ad-free reading", free: false, premium: true, plus: true },
+  { label: "Exclusive newsletter", free: false, premium: true, plus: true },
+  { label: "Exclusive deep-dive reports", free: false, premium: false, plus: true, flag: "deep-dives" },
+  { label: "Listen to news articles", free: false, premium: false, plus: true, flag: "article-audio", needsAudio: true },
+  { label: "Advanced premium archives", free: false, premium: false, plus: true, flag: "premium-archives" },
+  { label: "Early access to selected stories", free: false, premium: false, plus: true, flag: "early-access" },
+  { label: "Exclusive interviews & research reports", free: false, premium: false, plus: true },
+];
 
 const STATUS_MESSAGES: Record<string, { kind: "ok" | "error"; text: string }> = {
   success: { kind: "ok", text: "You're subscribed — your plan is now active." },
@@ -25,8 +54,31 @@ const STATUS_MESSAGES: Record<string, { kind: "ok" | "error"; text: string }> = 
 // (ACTIVE / CANCELLED / COMPLETED / EXPIRED) is final and needs no re-check.
 const NON_FINAL = new Set(["created", "INITIALIZED", "PENDING", "BANK_APPROVAL_PENDING", ""]);
 
+// A plan's advertised features, minus anything the site's switches have
+// turned off or that lacks a working pipeline (audio without TTS config).
+function advertisedFeatures(
+  plan: Plan,
+  flags: PremiumPlusFlags,
+  audioEnabled: boolean,
+): Plan["features"] {
+  return plan.features.filter((feature) => {
+    if (feature.flag && !flags[feature.flag]) return false;
+    if (feature.needsAudioConfig && !audioEnabled) return false;
+    return true;
+  });
+}
+
 async function Plans({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const [params, sessionUser] = await Promise.all([searchParams, getSessionUser()]);
+  const [params, sessionUser, flags, audioConfig] = await Promise.all([
+    searchParams,
+    getSessionUser(),
+    getPremiumPlusFlags(),
+    getAudioConfig(),
+  ]);
+  const audioEnabled = audioConfig.enabled;
+  const rows = COMPARE_ROWS.filter(
+    (row) => (!row.flag || flags[row.flag]) && (!row.needsAudio || audioEnabled),
+  );
   let user = sessionUser;
   let { status } = params;
 
@@ -79,7 +131,7 @@ async function Plans({ searchParams }: { searchParams: Promise<{ status?: string
               <p className="plan-price">{plan.price}</p>
               <p className="plan-term">{plan.term}</p>
               <ul className="plan-features">
-                {plan.features.map((feature) => (
+                {advertisedFeatures(plan, flags, audioEnabled).map((feature) => (
                   <li key={feature.text} className={feature.included ? "on" : "off"}>
                     {feature.text}
                   </li>
@@ -105,6 +157,42 @@ async function Plans({ searchParams }: { searchParams: Promise<{ status?: string
           );
         })}
       </div>
+      <section className="plan-compare" aria-label="Plan comparison">
+        <h2>Compare plans</h2>
+        <div className="plan-compare-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Feature</th>
+                {PLANS.map((plan) => (
+                  <th key={plan.id} scope="col">
+                    {plan.name}
+                    <span className="plan-compare-price">
+                      {plan.price} · {plan.term}
+                    </span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.label}>
+                  <th scope="row">{row.label}</th>
+                  <td className={row.free ? "on" : "off"} aria-label={row.free ? "Included" : "Not included"}>
+                    {row.free ? "✓" : "—"}
+                  </td>
+                  <td className={row.premium ? "on" : "off"} aria-label={row.premium ? "Included" : "Not included"}>
+                    {row.premium ? "✓" : "—"}
+                  </td>
+                  <td className={row.plus ? "on" : "off"} aria-label={row.plus ? "Included" : "Not included"}>
+                    {row.plus ? "✓" : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
       {!user && (
         <p className="plans-note">You&rsquo;ll be asked to sign in before your plan is saved.</p>
       )}

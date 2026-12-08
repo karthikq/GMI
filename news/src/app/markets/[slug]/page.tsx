@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import {
   getMarketAlerts,
   getMarketAnalysis,
@@ -10,13 +11,14 @@ import {
   getMarketTrending,
   getMarketViews,
   getMarketWatching,
-  getSectionBundle,
+  getSectionTree,
 } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { isMarketRange, instrumentBySlug, MARKET_RANGES, planAtLeast, type MarketPoint, type MarketRange } from "@/lib/markets";
 import type { MarketDetail } from "@/lib/api";
 import CurrencyToggle from "@/components/CurrencyToggle";
 import QuoteChart from "@/components/QuoteChart";
+import { PageSkeleton } from "@/components/States";
 import SubsectionPage from "@/components/SubsectionPage";
 import ConstituentsPanel from "@/components/markets/ConstituentsPanel";
 import HistoryPanel from "@/components/markets/HistoryPanel";
@@ -73,6 +75,7 @@ function QuoteBlock({
   signedIn,
   canAlert,
   showIndicators,
+  tabs,
 }: {
   detail: MarketDetail;
   slug: string;
@@ -81,6 +84,7 @@ function QuoteBlock({
   signedIn: boolean;
   canAlert: boolean;
   showIndicators: boolean;
+  tabs: MarketTab[];
 }) {
   return (
     <>
@@ -91,6 +95,7 @@ function QuoteBlock({
         signedIn={signedIn}
         canAlert={canAlert}
       />
+      <MarketTabs slug={slug} tabs={tabs} current="overview" />
       <div className="quote-toolbar">
         <RangeNav slug={slug} current={detail.range} />
       </div>
@@ -112,13 +117,12 @@ function QuoteBlock({
   );
 }
 
-export default async function Page({
-  params,
-  searchParams,
-}: {
+type Props = {
   params: Promise<{ slug: string }>;
   searchParams: Promise<{ tab?: string; range?: string; from?: string; to?: string; hpage?: string }>;
-}) {
+};
+
+async function InstrumentPage({ params, searchParams }: Props) {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
   const range = isMarketRange(query.range ?? "") ? (query.range as MarketRange) : "1D";
 
@@ -170,6 +174,7 @@ export default async function Page({
       signedIn={signedIn}
       canAlert={canAlert}
       showIndicators={canAlert}
+      tabs={tabs}
     />
   );
 
@@ -207,6 +212,18 @@ export default async function Page({
                     <MarketNewsList articles={analysis.slice(0, 3)} />
                   </section>
                 ) : null}
+              </>
+            )}
+            {tab !== "overview" && (
+              <>
+                <InstrumentHeader
+                  detail={detail}
+                  watching={Boolean(watching)}
+                  alerts={alerts ?? []}
+                  signedIn={signedIn}
+                  canAlert={canAlert}
+                />
+                <MarketTabs slug={slug} tabs={tabs} current={tab} />
               </>
             )}
             {tab === "history" && (
@@ -249,6 +266,14 @@ export default async function Page({
   );
 }
 
+export default function Page(props: Props) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <InstrumentPage {...props} />
+    </Suspense>
+  );
+}
+
 export async function generateMetadata({
   params,
 }: {
@@ -263,6 +288,8 @@ export async function generateMetadata({
     };
   }
   // Non-market slugs render a subsection page.
-  const bundle = await getSectionBundle({ sectionSlug: slug });
-  return bundle ? { title: bundle.section.name } : {};
+  const tree = await getSectionTree();
+  const section = tree?.find((item) => item.slug === "markets");
+  const subsection = section?.children?.find((item) => item.slug === slug);
+  return section && subsection ? { title: `${subsection.name} — ${section.name}` } : {};
 }

@@ -212,6 +212,16 @@ export default function AccountMenu({
                   Subscribers
                 </Link>
               )}
+              {canViewSubscribers && (
+                <Link
+                  href="/admin/premium-plus"
+                  className="account-menu-item"
+                  role="menuitem"
+                  onClick={() => setOpen(false)}
+                >
+                  Premium Plus
+                </Link>
+              )}
               {canManageLayouts && (
                 <Link
                   href="/admin/layouts"

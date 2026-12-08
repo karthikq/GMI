@@ -11,6 +11,7 @@ import {
   type SchedulerStateDoc,
 } from "./db";
 import { editionIssueHtml, sendEditionEmail } from "./email";
+import { RELEASED } from "./queries";
 import { getTemplates, pickEditionArticles } from "./deliveryEngine";
 import { newsletterForTemplate, type LetterTemplate } from "./letterTemplates";
 import { normalizeFormatId } from "./newsletterFormats";
@@ -183,7 +184,12 @@ export async function updateEditionArticles(
   const clean = [...new Set(addSlugs.map((s) => String(s).trim()).filter(Boolean))].slice(0, 20);
   if (!clean.length) return { error: "No article slugs to add." };
   const found = await collections.articles
-    .find({ slug: { $in: clean }, publishedAt: { $lte: new Date() } }, { projection: { slug: 1 } })
+    .find(
+      // Members-first embargo — an early-access story can't join a mailed
+      // edition before its public release instant.
+      { slug: { $in: clean }, publishedAt: { $lte: new Date() }, $and: [RELEASED()] },
+      { projection: { slug: 1 } },
+    )
     .toArray();
   const eligible = found.map((doc) => String(doc.slug)).filter((slug) => !edition.articleSlugs.includes(slug));
   if (!eligible.length) return { error: "None of those are published articles not already in the edition." };

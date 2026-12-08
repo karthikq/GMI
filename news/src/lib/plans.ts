@@ -9,7 +9,17 @@ export type Plan = {
   term: string;
   cta: string;
   recommended?: boolean;
-  features: { text: string; included: boolean }[];
+  features: {
+    text: string;
+    included: boolean;
+    // Optional entitlement key — the subscription page hides a feature row
+    // when the site's feature switches turn it off, so we never advertise
+    // something readers can't use.
+    flag?: "deep-dives" | "article-audio" | "premium-archives" | "early-access";
+    // Functional dependency — e.g. audio additionally needs the TTS
+    // pipeline itself enabled, not just the feature flag.
+    needsAudioConfig?: boolean;
+  }[];
 };
 
 export const PLANS: Plan[] = [
@@ -53,10 +63,11 @@ export const PLANS: Plan[] = [
     cta: "Choose Premium Plus",
     features: [
       { text: "Everything in Premium", included: true },
-      { text: "Deep-dive reports", included: true },
-      { text: "News audio", included: true },
-      { text: "Premium archives", included: true },
-      { text: "Early access", included: true },
+      { text: "Exclusive deep-dive reports", included: true, flag: "deep-dives" },
+      { text: "Listen to news articles", included: true, flag: "article-audio", needsAudioConfig: true },
+      { text: "Advanced premium archives", included: true, flag: "premium-archives" },
+      { text: "Early access to selected stories", included: true, flag: "early-access" },
+      { text: "Exclusive interviews and research reports, when available", included: true },
     ],
   },
 ];

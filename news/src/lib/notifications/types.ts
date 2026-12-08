@@ -302,7 +302,7 @@ export type NotificationTemplateDoc = Document & {
 };
 
 export type NotificationJobDoc = Document & {
-  kind: "deliver-campaign" | "run-rule" | "article-notify";
+  kind: "deliver-campaign" | "run-rule" | "article-notify" | "article-audio";
   idempotencyKey: string; // unique — prevents duplicate delivery jobs
   runAt: Date;
   status: "QUEUED" | "PROCESSING" | "DONE" | "FAILED" | "CANCELLED";

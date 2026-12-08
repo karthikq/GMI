@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { signOutUser } from "@/app/actions";
 import { unclaimSubscription } from "@/lib/pushClient";
 import type { Section } from "@/lib/api";
+import { NAV_EXPLORE, NAV_GROUPS, PRIMARY_NAV_SLUGS } from "@/lib/taxonomy";
 
 export default function MobileMenu({
   sections,
@@ -121,18 +122,69 @@ export default function MobileMenu({
                 Front page
               </Link>
             </li>
-            {sections.map((section) => {
-              const href = `/${section.slug}`;
-              const current = pathname === href || pathname.startsWith(`${href}/`);
-              return (
-                <li key={section.slug}>
-                  <Link href={href} aria-current={current ? "page" : undefined}>
-                    {section.name}
-                  </Link>
-                </li>
-              );
-            })}
+            {sections
+              .filter((section) => (PRIMARY_NAV_SLUGS as readonly string[]).includes(section.slug))
+              .map((section) => {
+                const href = `/${section.slug}`;
+                const current = pathname === href || pathname.startsWith(`${href}/`);
+                return (
+                  <li key={section.slug}>
+                    <Link href={href} aria-current={current ? "page" : undefined}>
+                      {section.name}
+                    </Link>
+                  </li>
+                );
+              })}
           </ul>
+          <div className="drawer-groups">
+            {(() => {
+              const primary = new Set<string>(PRIMARY_NAV_SLUGS);
+              const rest = sections.filter((s) => !primary.has(s.slug));
+              const defaultGroupOf = (slug: string) =>
+                NAV_GROUPS.find((g) => g.sections.includes(slug))?.id ??
+                NAV_GROUPS[NAV_GROUPS.length - 1].id;
+              return NAV_GROUPS.map((group) => ({
+                ...group,
+                items: rest.filter((s) => (s.navGroup ?? defaultGroupOf(s.slug)) === group.id),
+              }))
+                .filter((group) => group.items.length || group.links?.length)
+                .map((group) => (
+                  <details key={group.id} className="drawer-group">
+                    <summary>
+                      {group.label}
+                      <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                        <path
+                          d="m6 9 6 6 6-6"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </summary>
+                    <ul className="drawer-links">
+                      {group.items.map((section) => {
+                        const href = `/${section.slug}`;
+                        const current = pathname === href || pathname.startsWith(`${href}/`);
+                        return (
+                          <li key={section.slug}>
+                            <Link href={href} aria-current={current ? "page" : undefined}>
+                              {section.name}
+                            </Link>
+                          </li>
+                        );
+                      })}
+                      {(group.links ?? []).map((link) => (
+                        <li key={link.href}>
+                          <Link href={link.href}>{link.label}</Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ));
+            })()}
+          </div>
 
           <p className="drawer-label">Explore</p>
           <ul className="drawer-links">
@@ -144,6 +196,13 @@ export default function MobileMenu({
                 Newsletters
               </Link>
             </li>
+            {NAV_EXPLORE.links.filter((l) => l.href !== "/newsletters").map((link) => (
+              <li key={link.href}>
+                <Link href={link.href} aria-current={pathname === link.href ? "page" : undefined}>
+                  {link.label}
+                </Link>
+              </li>
+            ))}
             <li>
               <Link href="/search" aria-current={pathname === "/search" ? "page" : undefined}>
                 Search the archive

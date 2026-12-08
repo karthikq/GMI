@@ -115,6 +115,12 @@ async function AdminContent({
           <Link href="/admin/categories" className="more">
             Manage categories →
           </Link>{" "}
+          <Link href="/admin/series" className="more">
+            Series →
+          </Link>{" "}
+          <Link href="/admin/locations" className="more">
+            Locations →
+          </Link>{" "}
           <Link href="/admin/editors-picks" className="more">
             Editor&apos;s picks →
           </Link>{" "}

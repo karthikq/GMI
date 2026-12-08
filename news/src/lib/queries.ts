@@ -26,15 +26,15 @@ import {
   accessLevelAt,
   cleanKeyTakeaways,
   cleanPreviewBlocks,
-  DEFAULT_PREVIEW_BLOCKS,
-  DEEP_DIVE_TYPE,
   inEarlyAccessWindow,
   isAccessLevel,
+  planAtLeast,
   sanitizeEarlyAccess,
   type AccessLevel,
   type EarlyAccess,
   type EarlyAccessInput,
 } from "./entitlements";
+import { getPremiumPlusFlags, type PremiumPlusFlags } from "./featureFlags";
 import {
   ARTICLE_TYPE_LABELS,
   DEFAULT_ARTICLE_TYPE,
@@ -59,8 +59,11 @@ import {
   staticLocation,
   WORLD_REGION_LOCATIONS,
   type ArticleLocation,
+  type LocationEntry,
+  type LocationOptions,
 } from "./locations";
 import { authorSlug } from "./text";
+import { isDatavizBlock, rewriteDatavizBlocks } from "./dataviz.ts";
 
 export { authorSlug };
 
@@ -170,9 +173,9 @@ export type StoredArticle = {
 
 const HOUR = 60 * 60 * 1000;
 const DESKS = ["world", "business", "technology", "culture", "science"];
-const SEARCH_FIELDS = ["title", "dek", "author", "city", "lead", "body"];
+const SEARCH_FIELDS = ["title", "dek", "author", "city", "lead", "body", "tags", "topics", "seriesName"];
 // List views never show the story text, so it is left out of those queries.
-const LIST = { projection: { body: 0, lead: 0 } };
+export const LIST = { projection: { body: 0, lead: 0 } };
 const HIDDEN = { projection: { _id: 0, order: 0 } };
 // Scheduled stories stay out of every list until their publish time passes.
 export const PUBLISHED = () => ({ publishedAt: { $lte: new Date() } });
@@ -234,7 +237,7 @@ export async function fetchMarketNews(slug: string, limit = 6): Promise<Article[
   await io();
   const rx = escapeRegex(inst.name);
   const named = {
-    ...PUBLISHED(),
+    ...PUBLISHED(), $and: [RELEASED()],
     section: { $in: ["markets", "business", "economy", "world"] },
     $or: [
       { tags: { $in: [inst.slug, inst.symbol.toLowerCase(), inst.name.toLowerCase()] } },
@@ -249,7 +252,7 @@ export async function fetchMarketNews(slug: string, limit = 6): Promise<Article[
     .toArray();
   if (!docs.length) {
     docs = await collections.articles
-      .find({ ...PUBLISHED(), section: { $in: ["markets", "business", "economy"] } }, LIST)
+      .find({ ...PUBLISHED(), $and: [RELEASED()], section: { $in: ["markets", "business", "economy"] } }, LIST)
       .sort({ publishedAt: -1 })
       .limit(limit)
       .toArray();
@@ -269,7 +272,7 @@ export async function fetchMarketAnalysis(slug: string, limit = 4): Promise<Arti
   const docs = await collections.articles
     .find(
       {
-        ...PUBLISHED(),
+        ...PUBLISHED(), $and: [RELEASED()],
         section: { $in: ["opinion", "longform"] },
         $or: [
           { tags: { $in: [inst.slug, inst.symbol.toLowerCase(), inst.name.toLowerCase(), "markets", "business", "economy"] } },
@@ -291,7 +294,7 @@ export async function fetchMarketTrending(limit = 5): Promise<Article[]> {
   await connect();
   await io();
   const docs = await collections.articles
-    .find({ ...PUBLISHED(), section: { $in: ["markets", "business", "economy"] } }, LIST)
+    .find({ ...PUBLISHED(), $and: [RELEASED()], section: { $in: ["markets", "business", "economy"] } }, LIST)
     .sort({ publishedAt: -1 })
     .limit(limit)
     .toArray();
@@ -327,13 +330,6 @@ export function invalidateLocationCache() {
   locCache = null;
 }
 
-export type LocationEntry = {
-  id: string;
-  name: string;
-  kind: string;
-  parentId?: string;
-};
-
 export async function allLocationEntries(): Promise<LocationEntry[]> {
   if (locCache && Date.now() - locCache.at < LOC_TTL) return locCache.entries;
   const custom = (await collections.locations
@@ -348,7 +344,7 @@ export async function allLocationEntries(): Promise<LocationEntry[]> {
     ...INDIA_STATE_LOCATIONS,
     ...CITY_LOCATIONS,
   ];
-  for (const loc of [...builtins, ...custom.map((d) => ({
+  for (const loc of [...builtins, ...custom.map((d): LocationEntry => ({
     id: d.locId,
     name: d.name,
     kind: d.kind,
@@ -364,15 +360,25 @@ export async function allLocationEntries(): Promise<LocationEntry[]> {
 
 // Dropdown-friendly shape for the editor: regions, countries, then India
 // states/UTs, then every managed city grouped under its parent.
-export async function fetchLocationOptions() {
+// Grouped option tree for the editor's cascading location dropdowns —
+// static catalogue plus admin-managed entries, filtered to active rows.
+export async function fetchLocationOptions(): Promise<LocationOptions> {
   await connect();
   const entries = await allLocationEntries();
-  const regions = entries.filter((e) => e.kind === "region");
-  const countries = entries.filter((e) => e.kind === "country");
-  const states = entries.filter((e) => e.kind === "state" || e.kind === "ut");
-  const cities = entries.filter((e) => e.kind === "city");
-  const districts = entries.filter((e) => e.kind === "district");
-  return { regions, countries, states, cities, districts };
+  const options: LocationOptions = {
+    countries: entries.filter((e) => e.kind === "country"),
+    regions: entries.filter((e) => e.kind === "region"),
+    statesByCountry: {},
+    citiesByParent: {},
+  };
+  for (const e of entries) {
+    if (e.kind === "state" || e.kind === "ut") {
+      if (e.parentId) (options.statesByCountry[e.parentId] ??= []).push(e);
+    } else if (e.kind === "city" || e.kind === "district") {
+      if (e.parentId) (options.citiesByParent[e.parentId] ??= []).push(e);
+    }
+  }
+  return options;
 }
 
 const toSection = (doc: CategoryDoc, parent?: CategoryDoc): Section => ({
@@ -729,7 +735,7 @@ async function categoryFilter(
     const subSlugs = [child.slug, ...grandChildren.map((doc) => doc.slug)];
     const geoClauses = await geoClausesFor(child, parent);
     return {
-      ...PUBLISHED(),
+      ...PUBLISHED(), $and: [RELEASED()],
       $or: [
         { subsectionId: { $in: subIds } },
         { relatedSubsectionIds: { $in: subIds } },
@@ -764,7 +770,7 @@ async function categoryFilter(
     });
     or.push({ "locations.id": { $in: Object.keys(REGION_SLUG_SET) } });
   }
-  return { ...PUBLISHED(), $or: or };
+  return { ...PUBLISHED(), $and: [RELEASED()], $or: or };
 }
 
 // Published stories for a section (its own plus every subsection's) or one
@@ -930,6 +936,8 @@ export type CategoryInput = {
   newsletter?: boolean;
   icon?: string;
   navGroup?: string;
+  // Header position — sections only; blank leaves the current order.
+  navOrder?: number;
   featured?: boolean;
   seoTitle?: string;
   seoDescription?: string;
@@ -955,6 +963,7 @@ type PreparedCategory =
         newsletter: boolean;
         icon: string;
         navGroup: string | null;
+        navOrder: number | null;
         featured: boolean;
         seoTitle: string;
         seoDescription: string;
@@ -1027,6 +1036,10 @@ async function prepareCategory(
       navGroup: !parent && String(input.navGroup ?? "").trim()
         ? String(input.navGroup).trim().slice(0, 40)
         : null,
+      navOrder:
+        !parent && Number.isFinite(input.navOrder)
+          ? Math.max(0, Math.floor(Number(input.navOrder)))
+          : null,
       featured: Boolean(input.featured),
       seoTitle: String(input.seoTitle ?? "").trim().slice(0, 70),
       seoDescription: String(input.seoDescription ?? "").trim().slice(0, 160),
@@ -1048,7 +1061,7 @@ async function auditTaxonomy(
       actorId: actor?.id,
       actorEmail: actor?.email,
       action,
-      targetType: "category",
+      targetType: action.split(".")[0],
       targetId: target.id,
       slug: target.slug,
       name: target.name,
@@ -1067,7 +1080,7 @@ export async function insertCategory(
   await connect();
   const prepared = await prepareCategory(input);
   if ("error" in prepared) return prepared;
-  const { parent, parentSub, group, navGroup, icon, seoTitle, seoDescription, ...fields } =
+  const { parent, parentSub, group, navGroup, navOrder, icon, seoTitle, seoDescription, ...fields } =
     prepared.fields;
   const [eldest] = await collections.sections
     .find({ parent: parent ? parent._id : null }, { projection: { order: 1 } })
@@ -1082,6 +1095,7 @@ export async function insertCategory(
       ...(parentSub ? { parentSub } : {}),
       ...(group ? { group } : {}),
       ...(navGroup ? { navGroup } : {}),
+      ...(navOrder !== null ? { navOrder } : {}),
       ...(icon ? { icon } : {}),
       order: (eldest?.order ?? -1) + 1,
       ...(seoTitle ? { seoTitle } : {}),
@@ -1116,7 +1130,7 @@ export async function updateCategory(
   if (!doc) return { error: "Unknown category." };
   const prepared = await prepareCategory(input, _id);
   if ("error" in prepared) return prepared;
-  const { parent, parentSub, group, navGroup, icon, seoTitle, seoDescription, ...fields } =
+  const { parent, parentSub, group, navGroup, navOrder, icon, seoTitle, seoDescription, ...fields } =
     prepared.fields;
   if (parent && String(parent._id) !== String(doc.parent ?? "")) {
     return { error: "A category can't be moved to a different parent." };
@@ -1127,6 +1141,7 @@ export async function updateCategory(
       ...(parentSub ? { parentSub } : {}),
       ...(group ? { group } : {}),
       ...(navGroup ? { navGroup } : {}),
+      ...(navOrder !== null ? { navOrder } : {}),
       ...(icon ? { icon } : {}),
       ...(seoTitle ? { seoTitle } : {}),
       ...(seoDescription ? { seoDescription } : {}),
@@ -1306,7 +1321,7 @@ export async function fetchEdition(): Promise<Edition> {
   await io();
   const now = new Date();
   const [stories, weather, quote] = await Promise.all([
-    collections.articles.countDocuments(PUBLISHED()),
+    collections.articles.countDocuments(PUBLIC()),
     getWeather(),
     // The header chip shows Nifty 50 — the same 5-minute-cached provider call
     // the markets strip uses.
@@ -1336,7 +1351,7 @@ export async function fetchTicker(): Promise<TickerItem[]> {
   await io();
   const items = await collections.articles
     .find(
-      { $and: [PUBLISHED(), { $or: [{ tickerOrder: { $exists: true } }, { breaking: true }] }] },
+      { $and: [PUBLISHED(), RELEASED(), { $or: [{ tickerOrder: { $exists: true } }, { breaking: true }] }] },
       { projection: { slug: 1, title: 1, publishedAt: 1, tickerOrder: 1, breaking: 1 } },
     )
     .toArray();
@@ -1353,7 +1368,7 @@ export async function fetchHome(): Promise<HomeData> {
   await io();
   const [sections, newest, maps] = await Promise.all([
     fetchSectionTree(),
-    collections.articles.find(PUBLISHED(), LIST).sort({ publishedAt: -1 }).toArray(),
+    collections.articles.find(PUBLIC(), LIST).sort({ publishedAt: -1 }).toArray(),
     categoryMaps(),
   ]);
   const used = new Set<StoredArticle>();
@@ -1401,6 +1416,13 @@ export async function fetchArticles(params: {
   offset?: number;
   olderThanDays?: number;
   newerThanDays?: number;
+  // Premium archive filters — the API route only passes these after the
+  // premium-archives entitlement check; public callers leave them unset.
+  from?: string;
+  to?: string;
+  author?: string;
+  articleType?: string;
+  sort?: "newest" | "oldest" | "most-read";
 }): Promise<{ total: number; articles: Article[] }> {
   await connect();
   await io();
@@ -1408,24 +1430,66 @@ export async function fetchArticles(params: {
   const offset = Math.max(params.offset || 0, 0);
 
   const filter: Record<string, unknown> = { ...PUBLISHED() };
-  if (params.section) filter.section = String(params.section);
-  if (params.subsection) filter.subsection = String(params.subsection);
+  const and: unknown[] = [RELEASED()];
+  // Desk filters honour related classifications too — a cross-filed story
+  // answers to every desk it belongs to.
+  if (params.section) {
+    and.push({
+      $or: [
+        { section: String(params.section) },
+        { relatedSections: String(params.section) },
+      ],
+    });
+  }
+  if (params.subsection) {
+    and.push({
+      $or: [
+        { subsection: String(params.subsection) },
+        { "relatedSubsections.slug": String(params.subsection) },
+      ],
+    });
+  }
+  if (params.articleType) {
+    and.push({ articleType: String(params.articleType).slice(0, 40) });
+  }
+  if (params.author) {
+    const rx = { $regex: `^${escapeRegex(String(params.author).trim().slice(0, 80))}$`, $options: "i" };
+    and.push({ $or: [{ author: rx }, { authors: rx }] });
+  }
+  filter.$and = and;
   const window: Record<string, Date> = { ...PUBLISHED().publishedAt };
   if (params.olderThanDays && params.olderThanDays > 0) window.$lte = new Date(Date.now() - params.olderThanDays * 24 * HOUR);
   if (params.newerThanDays) window.$gt = new Date(Date.now() - params.newerThanDays * 24 * HOUR);
+  if (params.from) {
+    const from = new Date(params.from);
+    if (!Number.isNaN(from.getTime())) window.$gte = from;
+  }
+  if (params.to) {
+    const to = new Date(params.to);
+    if (!Number.isNaN(to.getTime())) window.$lte = to;
+  }
   filter.publishedAt = window;
   const terms = params.q ? String(params.q).split(/\s+/).filter(Boolean) : [];
   // Every term must appear somewhere in the story, matching the old substring search.
   if (terms.length) {
-    filter.$and = terms.map((term) => ({
-      $or: SEARCH_FIELDS.map((field) => ({ [field]: { $regex: escapeRegex(term), $options: "i" } })),
-    }));
+    filter.$and = [
+      ...(filter.$and as unknown[]),
+      ...terms.map((term) => ({
+        $or: SEARCH_FIELDS.map((field) => ({ [field]: { $regex: escapeRegex(term), $options: "i" } })),
+      })),
+    ];
   }
 
+  const sort: Record<string, 1 | -1> =
+    params.sort === "oldest"
+      ? { publishedAt: 1 }
+      : params.sort === "most-read"
+        ? { reads: -1, publishedAt: -1 }
+        : { publishedAt: -1 };
   const [maps, total, found] = await Promise.all([
     categoryMaps(),
     collections.articles.countDocuments(filter),
-    collections.articles.find(filter, LIST).sort({ publishedAt: -1 }).skip(offset).limit(limit).toArray(),
+    collections.articles.find(filter, LIST).sort(sort).skip(offset).limit(limit).toArray(),
   ]);
   return { total, articles: (found as unknown as StoredArticle[]).map((a) => present(a, maps)) };
 }
@@ -1438,7 +1502,11 @@ export async function fetchArticlesBySlugs(slugs: string[]): Promise<Article[]> 
   await connect();
   const [maps, docs] = await Promise.all([
     categoryMaps(),
-    collections.articles.find({ slug: { $in: slugs } }, LIST).toArray(),
+    // Published + publicly released only — a slug stashed in a saved list or
+    // history row must never hydrate an embargoed story.
+    collections.articles
+      .find({ slug: { $in: slugs }, ...PUBLISHED(), $and: [RELEASED()] }, LIST)
+      .toArray(),
   ]);
   const bySlug = new Map((docs as unknown as StoredArticle[]).map((a) => [a.slug, a]));
   return slugs
@@ -1500,7 +1568,7 @@ export async function fetchPicksArticles(slugs: string[]): Promise<Article[]> {
   await connect();
   const [maps, docs] = await Promise.all([
     categoryMaps(),
-    collections.articles.find({ ...PUBLISHED(), slug: { $in: slugs } }, LIST).toArray(),
+    collections.articles.find({ ...PUBLISHED(), $and: [RELEASED()], slug: { $in: slugs } }, LIST).toArray(),
   ]);
   const bySlug = new Map((docs as unknown as StoredArticle[]).map((a) => [a.slug, a]));
   return slugs
@@ -1517,12 +1585,21 @@ export async function fetchEditorsPicks(): Promise<{ enabled: boolean; articles:
 
 export async function fetchArticle(
   slug: string,
-  viewer?: { id?: string; role?: string; desks?: string[] },
+  viewer?: {
+    id?: string;
+    role?: string;
+    desks?: string[];
+    plan?: string;
+    flags?: Partial<PremiumPlusFlags>;
+  },
 ): Promise<{
   article: Article;
   related: Article[];
   ownerId: string | null;
   stats: { views: number; readers: number; saved: number } | null;
+  // True when the returned body is the public preview — the full text was
+  // withheld because the viewer's plan doesn't cover the access level.
+  bodyGated: boolean;
 } | null> {
   await connect();
   await io();
@@ -1533,20 +1610,47 @@ export async function fetchArticle(
   // that were never published have no publishedAt at all; scheduled ones
   // only open to the author and reviewers of that desk.
   if (!found.publishedAt) return null;
+  const isAuthor = Boolean(viewer?.id && found.authorId === viewer.id);
+  const isReviewer =
+    viewer?.role === "admin" ||
+    (viewer?.role === "editor" &&
+      (!viewer.desks?.length || viewer.desks.includes(found.section)));
   if (found.publishedAt.getTime() > Date.now()) {
-    const isAuthor = Boolean(viewer?.id && found.authorId === viewer.id);
-    const isReviewer =
-      viewer?.role === "admin" ||
-      (viewer?.role === "editor" &&
-        (!viewer.desks?.length || viewer.desks.includes(found.section)));
     if (!isAuthor && !isReviewer) return null;
   }
+
+  // Feature switches are enforced at the content layer too: a disabled
+  // deep-dives feature 404s the report for ordinary readers — editorial and
+  // the author keep their preview so they can still manage it.
+  const flags = viewer?.flags ?? (await getPremiumPlusFlags());
+  if (
+    found.articleType === "deep-dive" &&
+    flags["deep-dives"] === false &&
+    !isAuthor &&
+    !isEditorial(viewer?.role)
+  ) {
+    return null;
+  }
+
   const viewerId = viewer?.id;
 
-  // Hand-picked related stories win; otherwise take the newest from the same desk.
-  const relatedQuery = found.related?.length
-    ? { slug: { $in: found.related } }
-    : { ...PUBLISHED(), section: found.section, slug: { $ne: found.slug } };
+  // Entitlement check — the same rule every surface applies. The protected
+  // body never leaves this function for an under-entitled viewer: the HTML,
+  // hydration payload and RSC stream all carry the truncated copy only.
+  const level = accessLevelAt(found);
+  const required = level === "public" ? "free" : level;
+  const bodyGated = !(
+    isAuthor ||
+    isEditorial(viewer?.role) ||
+    planAtLeast(viewer?.plan ?? "free", required)
+  );
+
+  // Hand-picked related stories win; otherwise take the newest from the same
+  // desk. Both branches apply the public release window — an embargoed
+  // early-access story must never be recommended to a general reader.
+  const relatedQuery: Record<string, unknown> = found.related?.length
+    ? { $and: [PUBLISHED(), RELEASED(), { slug: { $in: found.related } }] }
+    : { $and: [PUBLISHED(), RELEASED()], section: found.section, slug: { $ne: found.slug } };
   const [maps, relatedDocs] = await Promise.all([
     categoryMaps(),
     collections.articles
@@ -1570,11 +1674,23 @@ export async function fetchArticle(
     ]);
     stats = { views: found.views ?? 0, readers, saved };
   }
+
+  // Gated readers get the preview cut: the lead plus the configured number
+  // of body blocks, so the paywall sells a real opening rather than a gap.
+  const shown = bodyGated
+    ? {
+        ...found,
+        body: found.body.slice(0, cleanPreviewBlocks(found.previewBlocks)),
+        // Sources are part of the protected report.
+        sources: [],
+      }
+    : found;
   return {
-    article: present(found, maps, { full: true }),
+    article: present(shown, maps, { full: true }),
     related: related.map((a) => present(a, maps)),
     ownerId: found.authorId ?? null,
     stats,
+    bodyGated,
   };
 }
 
@@ -1583,12 +1699,15 @@ export async function searchArticles(
 ): Promise<{ slug: string; title: string; sectionName: string }[]> {
   await connect();
   await io();
-  const filter: Record<string, unknown> = { ...PUBLISHED() };
+  const filter: Record<string, unknown> = { ...PUBLISHED(), $and: [RELEASED()] };
   const terms = q.split(/\s+/).filter(Boolean);
   if (terms.length) {
-    filter.$and = terms.map((term) => ({
-      $or: ["title", "dek"].map((field) => ({ [field]: { $regex: escapeRegex(term), $options: "i" } })),
-    }));
+    filter.$and = [
+      ...(filter.$and as unknown[]),
+      ...terms.map((term) => ({
+        $or: ["title", "dek"].map((field) => ({ [field]: { $regex: escapeRegex(term), $options: "i" } })),
+      })),
+    ];
   }
   const [names, found] = await Promise.all([
     sectionNames(),
@@ -1649,6 +1768,16 @@ export type ArticleInput = {
   seo?: { title?: string; description?: string };
   breaking?: boolean;
   premium?: boolean;
+  // Explicit reader access level; when unset the premium flag decides
+  // (premium → "premium", else "public"). Deep-dive reports default to
+  // "premium-plus".
+  accessLevel?: string;
+  // Deep-dive report extras — honoured when articleType is "deep-dive".
+  executiveSummary?: string;
+  keyTakeaways?: string[];
+  previewBlocks?: number;
+  // Members-first release window; breaking news can't take one.
+  earlyAccess?: EarlyAccessInput;
   // undefined leaves the stored value; null restores the automatic pick;
   // false hides the pull quote; a string shows that line.
   pullQuote?: string | false | null;
@@ -1689,6 +1818,13 @@ export type ArticleFields = {
   seo: { title?: string; description?: string };
   breaking: boolean;
   premium: boolean;
+  // Reader access level + members-first release window (premium-plus).
+  accessLevel: AccessLevel;
+  earlyAccess?: EarlyAccess;
+  // Deep-dive report extras.
+  executiveSummary?: string;
+  keyTakeaways?: string[];
+  previewBlocks?: number;
   pullQuote?: string | false | null;
   readMinutes: number;
   publishedAt?: Date;
@@ -1726,9 +1862,17 @@ export async function prepareArticle(input: ArticleInput): Promise<{ error: stri
   const author = String(input.author ?? "").trim();
   const city = String(input.city ?? "").trim();
   const lead = String(input.lead ?? "").trim();
-  const body = (Array.isArray(input.body) ? input.body : [])
+  const rawBody = (Array.isArray(input.body) ? input.body : [])
     .map((block) => String(block).trim())
-    .filter((block) => stripHtml(block).replace(/&nbsp;/g, " ").trim() || hasMedia(block));
+    .filter(
+      (block) =>
+        stripHtml(block).replace(/&nbsp;/g, " ").trim() || hasMedia(block) || isDatavizBlock(block),
+    );
+  // Data-visualization blocks carry a JSON config attribute — it is decoded,
+  // re-validated and re-encoded so only canonical configs reach storage.
+  const rewritten = rewriteDatavizBlocks(rawBody);
+  if ("error" in rewritten) return { error: rewritten.error };
+  const body = rewritten.blocks;
 
   if (title.length < 10 || title.length > 200) {
     return { error: "Give the story a headline between 10 and 200 characters." };
@@ -1989,6 +2133,33 @@ export async function prepareArticle(input: ArticleInput): Promise<{ error: stri
 
   const publishDate = input.publishAt ? new Date(input.publishAt) : null;
   const publishedAt = publishDate && !Number.isNaN(publishDate.getTime()) ? publishDate : undefined;
+
+  // Paid access level. A deep-dive defaults to Premium Plus; explicit
+  // accessLevel values win. The premium flag remains the legacy signal and
+  // is kept in sync so older premium surfaces behave identically.
+  const accessLevel: AccessLevel = isAccessLevel(input.accessLevel)
+    ? input.accessLevel
+    : articleType === "deep-dive"
+      ? "premium-plus"
+      : input.premium
+        ? "premium"
+        : "public";
+  const premium = Boolean(input.premium) || accessLevel !== "public";
+
+  // Members-first window — validated against the requested publish date;
+  // stored as UTC instants on the article.
+  const earlyAccessResult = sanitizeEarlyAccess(input.earlyAccess, {
+    publishAt: publishedAt,
+    breaking: Boolean(input.breaking),
+  });
+  if (earlyAccessResult.error) return { error: earlyAccessResult.error };
+  const earlyAccess = earlyAccessResult.earlyAccess;
+
+  // Deep-dive report extras.
+  const executiveSummary = String(input.executiveSummary ?? "").trim().slice(0, 1200);
+  const keyTakeaways = cleanKeyTakeaways(input.keyTakeaways);
+  const previewBlocks = cleanPreviewBlocks(input.previewBlocks);
+
   const words = (stripHtml(body.join(" ")) + " " + lead).split(/\s+/).filter(Boolean).length;
   return {
     fields: {
@@ -1997,6 +2168,11 @@ export async function prepareArticle(input: ArticleInput): Promise<{ error: stri
       sectionId: desk._id,
       ...(subsection ? { subsection, subsectionId } : {}),
       articleType,
+      accessLevel,
+      ...(earlyAccess ? { earlyAccess } : {}),
+      ...(articleType === "deep-dive" && executiveSummary ? { executiveSummary } : {}),
+      ...(articleType === "deep-dive" && keyTakeaways.length ? { keyTakeaways } : {}),
+      ...(articleType === "deep-dive" ? { previewBlocks } : {}),
       ...(relatedSectionDocs.length
         ? {
             relatedSections: relatedSectionDocs.map((doc) => doc.slug),
@@ -2023,7 +2199,7 @@ export async function prepareArticle(input: ArticleInput): Promise<{ error: stri
       related,
       seo,
       breaking: Boolean(input.breaking),
-      premium: Boolean(input.premium),
+      premium,
       pullQuote,
       ...(authors.length ? { authors } : {}),
       ...(String(input.imageAlt ?? "").trim()
@@ -2057,7 +2233,9 @@ export async function insertArticle(
   const prepared = await prepareArticle(input);
   if ("error" in prepared) return prepared;
   const { image, pullQuote, ...fields } = prepared.fields;
-  const publishedAt = fields.publishedAt ?? new Date();
+  // An early-access start instant doubles as the go-live time — the story
+  // enters its members-only window the moment it publishes.
+  const publishedAt = fields.earlyAccess?.startAt ?? fields.publishedAt ?? new Date();
 
   // Headlines often repeat, so the slug gets a numeric suffix until it is free.
   const base = slugify(input.slug?.trim() || fields.title) || "story";
@@ -2131,6 +2309,16 @@ export async function updateArticle(
     unset.seriesName = "";
   }
   if (!fields.sponsored) unset.sponsored = "";
+  // Turning off early access removes the window entirely.
+  if (!fields.earlyAccess) unset.earlyAccess = "";
+  // Leaving the deep-dive type clears its report-only extras.
+  if (fields.articleType !== "deep-dive" || !fields.executiveSummary) {
+    unset.executiveSummary = "";
+  }
+  if (fields.articleType !== "deep-dive" || !fields.keyTakeaways?.length) {
+    unset.keyTakeaways = "";
+  }
+  if (fields.articleType !== "deep-dive") unset.previewBlocks = "";
   await collections.articles.updateOne(
     { slug, authorId: userId },
     {
@@ -2147,6 +2335,18 @@ export async function updateArticle(
       ...(Object.keys(unset).length ? { $unset: unset } : {}),
     },
   );
+  // An edited story makes existing narration stale — recompute the hash
+  // against the new text and flag the audio doc when it no longer matches.
+  import("./audio/service")
+    .then(({ flagAudioIfChanged }) =>
+      flagAudioIfChanged(slug, {
+        title: fields.title,
+        dek: fields.dek,
+        lead: fields.lead,
+        body: fields.body,
+      }),
+    )
+    .catch(() => {});
   return { slug };
 }
 
@@ -2154,6 +2354,32 @@ export async function deleteArticle(slug: string, userId: string): Promise<{ ok:
   await connect();
   const result = await collections.articles.deleteOne({ slug, authorId: userId });
   return result.deletedCount ? { ok: true } : { error: "You can only delete your own stories." };
+}
+
+// Stored early-access instants → the datetime-local strings the form binds.
+// datetime-local carries no zone, so instants are rendered in server-local
+// time — the same convention publishAt uses on the way back in.
+const toLocalInput = (value: Date | string | null | undefined) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
+function editableEarlyAccess(ea?: {
+  enabled?: boolean;
+  startAt?: Date | string | null;
+  releaseAt?: Date | string | null;
+  finalAccess?: string;
+} | null): EditableArticle["earlyAccess"] | undefined {
+  if (!ea?.enabled) return undefined;
+  return {
+    enabled: true,
+    startAt: toLocalInput(ea.startAt),
+    releaseAt: toLocalInput(ea.releaseAt),
+    finalAccess: isAccessLevel(ea.finalAccess) ? ea.finalAccess : "public",
+  };
 }
 
 export async function fetchEditableArticle(slug: string, userId: string): Promise<EditableArticle | null> {
@@ -2196,6 +2422,16 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
         seo?: { title?: string; description?: string };
         breaking?: boolean;
         premium?: boolean;
+        accessLevel?: string;
+        earlyAccess?: {
+          enabled?: boolean;
+          startAt?: Date | string | null;
+          releaseAt?: Date | string;
+          finalAccess?: string;
+        };
+        executiveSummary?: string;
+        keyTakeaways?: string[];
+        previewBlocks?: number;
         pullQuote?: string | false | null;
         image?: string | null;
         notifyOnPublish?: unknown;
@@ -2309,6 +2545,11 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
       seo: source.seo ?? {},
       breaking: Boolean(source.breaking),
       premium: Boolean(source.premium),
+      accessLevel: source.accessLevel,
+      earlyAccess: editableEarlyAccess(source.earlyAccess),
+      executiveSummary: source.executiveSummary ?? "",
+      keyTakeaways: source.keyTakeaways ?? [],
+      previewBlocks: source.previewBlocks,
       pullQuote: source.pullQuote ?? undefined,
       image: typeof source.image === "string" ? source.image : null,
       notify: (source.notifyOnPublish as EditableArticle["notify"]) ?? undefined,
@@ -2333,6 +2574,11 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
     seo: doc.seo ?? {},
     breaking: Boolean(doc.breaking),
     premium: Boolean(doc.premium),
+    accessLevel: doc.accessLevel,
+    earlyAccess: editableEarlyAccess(doc.earlyAccess),
+    executiveSummary: doc.executiveSummary ?? "",
+    keyTakeaways: doc.keyTakeaways ?? [],
+    previewBlocks: doc.previewBlocks,
     pullQuote: doc.pullQuote ?? undefined,
     image: doc.image ?? null,
     imageAlt: doc.imageAlt ?? "",
@@ -2934,7 +3180,7 @@ export async function fetchSectionBundle(params: {
   const [poolDocs, manualDocs, feedTotal, feedDocs] = await Promise.all([
     collections.articles.find(filter, LIST).sort({ publishedAt: -1 }).limit(LAYOUT_POOL_LIMIT).toArray(),
     manualSlugs.length
-      ? collections.articles.find({ ...PUBLISHED(), slug: { $in: manualSlugs } }, LIST).toArray()
+      ? collections.articles.find({ ...PUBLISHED(), $and: [RELEASED()], slug: { $in: manualSlugs } }, LIST).toArray()
       : Promise.resolve([]),
     feedBlock ? collections.articles.countDocuments(filter) : Promise.resolve(0),
     feedBlock
@@ -2953,10 +3199,12 @@ export async function fetchSectionBundle(params: {
   );
   const presentDocs = (docs: StoredArticle[]) => docs.map((doc) => present(doc, maps));
 
-  // A story belongs to a subsection by id, or — for stories written before
-  // ids existed — by matching slug under the right parent.
+  // A story belongs to a subsection by id — primary or related — or, for
+  // stories written before ids existed, by matching slug under the right
+  // parent.
   const matchesSub = (article: StoredArticle, sub: CategoryDoc) =>
     String(article.subsectionId ?? "") === String(sub._id) ||
+    (article.relatedSubsectionIds ?? []).some((id) => String(id) === String(sub._id)) ||
     (!article.subsectionId && article.subsection === sub.slug) ||
     (!article.subsectionId && !article.subsection && article.section === sub.slug);
 
@@ -3139,12 +3387,12 @@ async function resolveAuthor(slug: string): Promise<{ name: string; authorId?: s
   );
   if (user?.name) return { name: String(user.name), authorId: String(user._id) };
 
-  const bylines = (await collections.articles.distinct("author", PUBLISHED())) as string[];
-  const coBylines = (await collections.articles.distinct("authors", PUBLISHED())) as string[];
+  const bylines = (await collections.articles.distinct("author", PUBLIC())) as string[];
+  const coBylines = (await collections.articles.distinct("authors", PUBLIC())) as string[];
   const hit = [...bylines, ...coBylines].find((name) => authorSlug(name) === slug);
   if (!hit) return null;
   const sample = await collections.articles.findOne(
-    { ...PUBLISHED(), author: hit },
+    { ...PUBLISHED(), $and: [RELEASED()], author: hit },
     { projection: { authorId: 1 }, sort: { publishedAt: -1 } },
   );
   const authorId = sample?.authorId && ObjectId.isValid(sample.authorId) ? sample.authorId : undefined;
@@ -3181,7 +3429,7 @@ export async function fetchAuthorPage(
   const page = Math.max(1, Math.floor(opts.page ?? 1));
   const pageSize = Math.min(Math.max(Math.floor(opts.pageSize ?? 12), 1), 50);
   const sort: AuthorSort = opts.sort === "popular" ? "popular" : "latest";
-  const filter = { ...PUBLISHED(), ...authorFilter(author) };
+  const filter = { ...PUBLISHED(), $and: [RELEASED()], ...authorFilter(author) };
 
   const [maps, user, total, docs, stats] = await Promise.all([
     categoryMaps(),
@@ -3337,7 +3585,7 @@ export async function fetchArticlesFiltered(
   await io();
   const page = Math.max(1, Math.floor(opts.page ?? 1));
   const pageSize = Math.min(Math.max(Math.floor(opts.pageSize ?? 12), 1), 50);
-  const where = { ...PUBLISHED(), ...filter };
+  const where = { ...PUBLISHED(), $and: [RELEASED()], ...filter };
   const [maps, total, docs] = await Promise.all([
     categoryMaps(),
     collections.articles.countDocuments(where),
@@ -3385,7 +3633,7 @@ export async function fetchDiscovery(
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
 
-  let where: Record<string, unknown> = PUBLISHED();
+  let where: Record<string, unknown> = PUBLIC();
   let sort: Record<string, -1 | 1> = { publishedAt: -1 };
 
   switch (kind) {
@@ -3394,13 +3642,13 @@ export async function fetchDiscovery(
     case "briefing":
       // Today's briefing window — everything filed since midnight, newest
       // first, capped by the shared pagination.
-      where = { ...PUBLISHED(), publishedAt: { $gte: startOfToday, $lte: new Date() } };
+      where = { ...PUBLISHED(), $and: [RELEASED()], publishedAt: { $gte: startOfToday, $lte: new Date() } };
       break;
     case "trending":
       // Real engagement over the last week — views opened by anyone, reads
       // logged by signed-in readers. Nothing is invented: sort by the two
       // counters that actually exist.
-      where = { ...PUBLISHED(), publishedAt: { $gte: new Date(now - week), $lte: new Date() } };
+      where = { ...PUBLISHED(), $and: [RELEASED()], publishedAt: { $gte: new Date(now - week), $lte: new Date() } };
       sort = { views: -1, reads: -1, publishedAt: -1 };
       break;
     case "most-read":
@@ -3408,7 +3656,7 @@ export async function fetchDiscovery(
       break;
     case "explainers":
       where = {
-        ...PUBLISHED(),
+        ...PUBLISHED(), $and: [RELEASED()],
         $or: [
           { articleType: "explainer" },
           // Legacy longform explainers keep appearing until reclassified.
@@ -3417,24 +3665,33 @@ export async function fetchDiscovery(
       };
       break;
     case "fact-check":
-      where = { ...PUBLISHED(), articleType: "fact-check" };
+      where = { ...PUBLISHED(), $and: [RELEASED()], articleType: "fact-check" };
       break;
     case "data-stories":
-      where = { ...PUBLISHED(), articleType: "data-story" };
+      where = { ...PUBLISHED(), $and: [RELEASED()], articleType: "data-story" };
       break;
     case "polls":
       where = {
-        ...PUBLISHED(),
+        ...PUBLISHED(), $and: [RELEASED()],
         $or: [{ topics: "reader-poll" }, { topics: "poll" }],
       };
       break;
     case "live":
       where = {
-        ...PUBLISHED(),
+        ...PUBLISHED(), $and: [RELEASED()],
         publishedAt: { $gte: new Date(now - 3 * day), $lte: new Date() },
         $or: [{ breaking: true }, { articleType: { $in: ["live-blog", "breaking-news"] } }],
       };
       break;
+    case "deep-dives": {
+      // The feature switch kills the landing page as well as the bodies.
+      const flags = await getPremiumPlusFlags();
+      if (flags["deep-dives"] === false) {
+        return { kind, articles: [], total: 0, page, pages: 1 };
+      }
+      where = { ...PUBLISHED(), $and: [RELEASED()], articleType: "deep-dive" };
+      break;
+    }
   }
 
   const [maps, total, docs] = await Promise.all([
@@ -3465,7 +3722,7 @@ export async function fetchSeriesPage(
   await io();
   const series = await collections.series.findOne({ slug, active: { $ne: false } });
   if (!series) return { series: null, articles: [], total: 0, pages: 0 };
-  const where = { ...PUBLISHED(), seriesId: series._id };
+  const where = { ...PUBLISHED(), $and: [RELEASED()], seriesId: series._id };
   const [maps, total, docs] = await Promise.all([
     categoryMaps(),
     collections.articles.countDocuments(where),

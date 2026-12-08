@@ -18,6 +18,7 @@
 
 import { collections, connect } from "./db";
 import { sections, subsections } from "./data";
+import { RELEASED } from "./queries";
 import {
   DEFAULT_ARTICLE_COUNT,
   MAX_ARTICLE_COUNT,
@@ -46,6 +47,10 @@ export type ArticlePicks = {
   slug: string;
   section?: string;
   subsection?: string;
+  // Related classifications let a desk's newsletter pick up cross-filed
+  // stories — one record, eligible on every desk it belongs to.
+  relatedSections?: string[];
+  relatedSubsections?: { section: string; slug: string }[];
   publishedAt: Date;
   reads?: number;
   featured?: boolean;
@@ -102,7 +107,16 @@ function scopeSlugs(template: Pick<LetterTemplate, "topics" | "deskSlug">): {
 
 function inScope(article: ArticlePicks, scope: { sections: Set<string>; subs: Set<string> }) {
   if (!scope.sections.size && !scope.subs.size) return true; // unscoped template → all desks
-  return scope.sections.has(article.section ?? "") || scope.subs.has(article.subsection ?? "");
+  if (
+    scope.sections.has(article.section ?? "") ||
+    scope.subs.has(article.subsection ?? "")
+  ) {
+    return true;
+  }
+  // Cross-filed desks count too — a story related to World belongs in the
+  // World letter even when its primary desk is India.
+  if (article.relatedSections?.some((slug) => scope.sections.has(slug))) return true;
+  return Boolean(article.relatedSubsections?.some((pick) => scope.subs.has(pick.slug)));
 }
 
 // Editor-selected first (featured, then breaking), then recency, then reads
@@ -166,6 +180,8 @@ const PROJECTION = {
   slug: 1,
   section: 1,
   subsection: 1,
+  relatedSections: 1,
+  relatedSubsections: 1,
   publishedAt: 1,
   reads: 1,
   featured: 1,
@@ -196,7 +212,15 @@ export async function selectEditionArticles(
   for (const hours of windows) {
     const since = new Date(now.getTime() - hours * HOUR_MS);
     const docs = (await collections.articles
-      .find({ publishedAt: { $lte: now, $gte: since } }, { projection: PROJECTION })
+      .find(
+        {
+          publishedAt: { $lte: now, $gte: since },
+          // Members-first embargo — an early-access story is never mailed
+          // before its public release instant.
+          $and: [RELEASED()],
+        },
+        { projection: PROJECTION },
+      )
       .sort({ publishedAt: -1 })
       .limit(400)
       .toArray()) as unknown as ArticlePicks[];
@@ -221,7 +245,10 @@ export async function selectEditionArticles(
     const since = new Date(now.getTime() - lastWindow * HOUR_MS);
     const have = new Set(picked.map((doc) => doc.slug));
     const docs = (await collections.articles
-      .find({ publishedAt: { $lte: now, $gte: since }, slug: { $nin: [...have] } }, { projection: PROJECTION })
+      .find(
+        { publishedAt: { $lte: now, $gte: since }, slug: { $nin: [...have] }, $and: [RELEASED()] },
+        { projection: PROJECTION },
+      )
       .sort({ publishedAt: -1 })
       .limit(400)
       .toArray()) as unknown as ArticlePicks[];

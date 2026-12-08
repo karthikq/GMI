@@ -45,10 +45,30 @@ const slugify = (title) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
+// Default mega-menu membership — mirrors NAV_GROUPS in
+// ../news/src/lib/taxonomy.ts. Admin edits through the dashboard win: these
+// are insert-only defaults.
+const NAV_GROUP_DEFAULTS = new Map([
+  ["india", "news-money"], ["world", "news-money"], ["politics", "news-money"],
+  ["economy", "news-money"], ["environment", "news-money"],
+  ["business", "news-money"], ["markets", "news-money"],
+  ["technology", "tech-science"], ["science", "tech-science"],
+  ["automobile", "tech-science"], ["gaming", "tech-science"],
+  ["entertainment", "life-culture"], ["culture", "life-culture"],
+  ["lifestyle", "life-culture"], ["travel", "life-culture"],
+  ["education", "society"], ["health", "society"], ["sports", "society"],
+  ["opinion", "perspectives"], ["longform", "perspectives"], ["in-pictures", "perspectives"],
+]);
+
+const PRIMARY_NAV_SLUGS = new Set([
+  "india", "world", "politics", "business", "markets", "technology",
+  "sports", "entertainment", "opinion",
+]);
+
 // Upserts the canonical sections/subsections tree without touching existing
 // categories or their articles: order is refreshed on every run while names,
-// blurbs, flags and SEO fields are only written on insert, so admin edits
-// survive. Safe to run repeatedly.
+// blurbs, flags, groups and SEO fields are only written on insert, so admin
+// edits survive. Safe to run repeatedly.
 export async function seedCategories() {
   const now = new Date();
   await Promise.all(
@@ -61,8 +81,14 @@ export async function seedCategories() {
             name: section.name,
             blurb: section.blurb,
             parent: null,
+            navOrder: PRIMARY_NAV_SLUGS.has(section.slug) ? order + 1 : 99 + order,
+            navGroup: NAV_GROUP_DEFAULTS.get(section.slug),
             active: true,
             showInNav: true,
+            showInMegaMenu: true,
+            showOnHomepage: true,
+            showInFooter: true,
+            newsletter: true,
             featured: false,
             createdAt: now,
           },
@@ -90,6 +116,7 @@ export async function seedCategories() {
             name: sub.name,
             blurb: `Latest ${sub.name} news, analysis and updates.`,
             parent: parentId,
+            group: sub.group ?? "topics",
             active: true,
             showInNav: true,
             featured: order < 8,
@@ -101,6 +128,27 @@ export async function seedCategories() {
     );
   });
   await Promise.all(writes);
+
+  // Second pass: resolve parentSub slugs into ids — only where the doc
+  // doesn't already carry a link, so re-runs stay no-ops.
+  const linkJobs = canonicalSections.flatMap((section) => {
+    const parentId = parentIds.get(section.slug);
+    if (!parentId) return [];
+    return (subsections[section.slug] ?? [])
+      .filter((sub) => sub.parentSub)
+      .map(async (sub) => {
+        const parentSub = await collections.sections.findOne(
+          { parent: parentId, slug: sub.parentSub },
+          { projection: { _id: 1 } },
+        );
+        if (!parentSub) return;
+        await collections.sections.updateOne(
+          { parent: parentId, slug: sub.slug ?? slugify(sub.name), parentSub: { $exists: false } },
+          { $set: { parentSub: parentSub._id, updatedAt: now } },
+        );
+      });
+  });
+  await Promise.all(linkJobs);
   return { sections: canonicalSections.length, subsections: writes.length };
 }
 

@@ -256,7 +256,7 @@ export async function duplicateCampaign(
 // ── Durable jobs ───────────────────────────────────────────────────────────
 
 export async function enqueueJob(job: {
-  kind: "deliver-campaign" | "run-rule" | "article-notify";
+  kind: "deliver-campaign" | "run-rule" | "article-notify" | "article-audio";
   idempotencyKey: string;
   runAt: Date;
   payload: { campaignId?: ObjectId; ruleId?: string; slug?: string };

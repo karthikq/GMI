@@ -131,8 +131,12 @@ export default function QuoteChart({
     setHover(Math.min(points.length - 1, Math.max(0, i)));
   };
   const hp = hover == null ? null : points[hover];
-  const hpDelta = hp ? hp.c - previousClose : 0;
-  const hpPct = hp && previousClose ? (hpDelta / previousClose) * 100 : null;
+  // Intraday ranges compare against the previous close; longer ranges against
+  // the first close in the window.
+  const baseline = showPrev ? previousClose : values[0];
+  const baseLabel = showPrev ? "prev close" : "range start";
+  const hpDelta = hp ? hp.c - baseline : 0;
+  const hpPct = hp && baseline ? (hpDelta / baseline) * 100 : null;
 
   const xLabels = [0, Math.floor((points.length - 1) / 2), points.length - 1];
 
@@ -286,7 +290,7 @@ export default function QuoteChart({
           )}
           {hpPct != null && (
             <span className={hpDelta >= 0 ? "up" : "down"}>
-              {formatSigned(hpDelta)} ({formatPercent(hpPct)}) vs prev close
+              {formatSigned(hpDelta)} ({formatPercent(hpPct)}) vs {baseLabel}
             </span>
           )}
           {hp.v ? <span>Vol {formatVolume(hp.v)}</span> : null}

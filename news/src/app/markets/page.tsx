@@ -36,11 +36,29 @@ async function MarketsContent({ searchParams }: Props) {
     : [];
   const saved = user && slugs.length ? await getSavedSlugs(user.id, slugs) : null;
 
+  // Transparency: show where the numbers come from and how fresh the newest
+  // quote is — readers should never have to guess.
+  const latest = markets.reduce((max, m) => Math.max(max, m.updated ?? 0), 0);
+  const stamp = latest
+    ? new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Kolkata",
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZoneName: "short",
+      }).format(latest)
+    : null;
+
   return (
     <>
       <header className="page-head">
         <h1>Markets</h1>
         <p>Indices, commodities and currencies · daily closes, last three months</p>
+        <p className="market-source">
+          Source: Yahoo Finance · figures may be delayed
+          {stamp ? ` · last update ${stamp}` : ""}
+        </p>
         {section?.children?.length ? (
           <SubsectionNav section={section} items={section.children} />
         ) : null}

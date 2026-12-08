@@ -126,6 +126,12 @@ export type Article = {
   // absent falls back to an automatic pick from the story.
   pullQuote?: string | false;
   photoCount?: number;
+  // Access tier + early-release window — see lib/entitlements.ts.
+  accessLevel?: import("./entitlements").AccessLevel;
+  earlyAccess?: { releaseAt: string };
+  executiveSummary?: string;
+  keyTakeaways?: string[];
+  previewBlocks?: number;
 };
 
 export type Weather = {
@@ -178,6 +184,18 @@ export type EditableArticle = {
   seo: { title?: string; description?: string };
   breaking: boolean;
   premium: boolean;
+  // Access tier, members-first window and deep-dive extras — the form edits
+  // these as strings and the server re-validates on save.
+  accessLevel?: string;
+  earlyAccess?: {
+    enabled: boolean;
+    startAt?: string;
+    releaseAt?: string;
+    finalAccess?: string;
+  };
+  executiveSummary?: string;
+  keyTakeaways?: string[];
+  previewBlocks?: number;
   pullQuote?: string | false;
   image: string | null;
   imageAlt?: string;
@@ -280,7 +298,13 @@ export const getSavedSlugs = (userId: string, slugs: string[]) =>
 // error state (retryable), while a genuinely missing slug still returns null.
 export async function getArticle(
   slug: string,
-  viewer?: { id?: string; role?: string; desks?: string[] },
+  viewer?: {
+    id?: string;
+    role?: string;
+    desks?: string[];
+    plan?: string;
+    flags?: Partial<import("./featureFlags").PremiumPlusFlags>;
+  },
 ) {
   await connection();
   return fetchArticle(slug, viewer);
@@ -301,6 +325,11 @@ export function getArticles(params: {
   offset?: number;
   olderThanDays?: number;
   newerThanDays?: number;
+  from?: string;
+  to?: string;
+  author?: string;
+  articleType?: string;
+  sort?: "newest" | "oldest" | "most-read";
 }) {
   return get(() => fetchArticles(params));
 }

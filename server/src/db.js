@@ -12,6 +12,10 @@ export const collections = {
   pushEvents: db.collection("pushEvents"),
   notificationDeliveryLogs: db.collection("notificationDeliveryLogs"),
   approvalEvents: db.collection("approvalEvents"),
+  // Editorial taxonomy additions: series records and admin-managed locations.
+  series: db.collection("series"),
+  locations: db.collection("locations"),
+  auditLog: db.collection("auditLog"),
 };
 
 // Init runs once per process: concurrent callers share the same in-flight
@@ -35,10 +39,21 @@ async function initialise() {
   await Promise.all([
     sections.createIndex({ parent: 1, slug: 1 }, { unique: true }),
     sections.createIndex({ parent: 1, order: 1 }),
+    sections.createIndex({ parentSub: 1 }, { sparse: true }),
     articles.createIndex({ slug: 1 }, { unique: true }),
     articles.createIndex({ section: 1, publishedAt: -1 }),
     articles.createIndex({ sectionId: 1, publishedAt: -1 }),
     articles.createIndex({ subsectionId: 1, publishedAt: -1 }),
+    // Classification + discovery feeds: related sections/subsections,
+    // geography, article types, topics, series and publish ordering.
+    articles.createIndex({ relatedSectionIds: 1, publishedAt: -1 }),
+    articles.createIndex({ relatedSubsectionIds: 1, publishedAt: -1 }),
+    articles.createIndex({ "locations.countryId": 1, publishedAt: -1 }),
+    articles.createIndex({ "locations.stateId": 1, publishedAt: -1 }),
+    articles.createIndex({ "locations.id": 1, publishedAt: -1 }),
+    articles.createIndex({ articleType: 1, publishedAt: -1 }),
+    articles.createIndex({ topics: 1, publishedAt: -1 }),
+    articles.createIndex({ seriesId: 1, publishedAt: -1 }),
     articles.createIndex({ publishedAt: -1 }),
     articles.createIndex({ reads: -1 }),
     subscribers.createIndex({ email: 1 }, { unique: true }),
@@ -50,6 +65,9 @@ async function initialise() {
     pushSubscriptions.createIndex({ status: 1, lastSeenAt: -1 }),
     pushEvents.createIndex({ notificationId: 1, event: 1 }),
     pushEvents.createIndex({ at: -1 }),
+    collections.series.createIndex({ slug: 1 }, { unique: true }),
+    collections.locations.createIndex({ locId: 1 }, { unique: true }),
+    collections.auditLog.createIndex({ at: -1 }),
   ]);
   console.log("[mongo] indexes verified");
 }

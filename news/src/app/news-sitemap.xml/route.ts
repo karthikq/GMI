@@ -1,4 +1,5 @@
 import { collections, connect } from "@/lib/db";
+import { RELEASED } from "@/lib/queries";
 import { SITE_NAME, canonical } from "@/lib/seo";
 
 // Google News sitemap: only articles published in the last 48 hours are
@@ -19,7 +20,9 @@ export async function GET() {
     await connect();
     articles = (await collections.articles
       .find(
-        { publishedAt: { $gte: since, $lte: new Date() } },
+        // Members-first embargo — an early-access story enters the news
+        // sitemap only at its public release instant.
+        { publishedAt: { $gte: since, $lte: new Date() }, $and: [RELEASED()] },
         { projection: { slug: 1, title: 1, publishedAt: 1 } },
       )
       .sort({ publishedAt: -1 })

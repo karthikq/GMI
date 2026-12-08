@@ -2,15 +2,23 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import ArticleForm from "@/components/ArticleForm";
-import { getSectionTree } from "@/lib/api";
+import { getLocationOptions, getSectionTree, getSeries } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { canNotify } from "@/lib/notifications/permissions";
 import { isEditorial } from "@/lib/roles";
 
-export const metadata: Metadata = { title: "Write a story" };
+export const metadata: Metadata = {
+  title: "Write a story",
+  robots: { index: false },
+};
 
 async function Form() {
-  const [sections, user] = await Promise.all([getSectionTree(), getSessionUser()]);
+  const [sections, user, seriesList, locationOptions] = await Promise.all([
+    getSectionTree(),
+    getSessionUser(),
+    getSeries(),
+    getLocationOptions(),
+  ]);
 
   if (!isEditorial(user?.role)) {
     return (
@@ -46,6 +54,8 @@ async function Form() {
   return (
     <ArticleForm
       sections={sections}
+      seriesList={seriesList ?? []}
+      locationOptions={locationOptions ?? undefined}
       notifyPerms={{
         desk: canNotify(user?.role, "sendDesk"),
         global: canNotify(user?.role, "sendGlobal"),
