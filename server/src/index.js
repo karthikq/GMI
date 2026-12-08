@@ -620,8 +620,8 @@ app.use((req, res) => res.status(404).json({ error: "Not found" }));
 
 await connect();
 if ((await collections.articles.estimatedDocumentCount()) === 0) {
-  const counts = await seed();
-  console.log(`Empty database: seeded ${counts.articles} sample articles.`);
+  await seed();
+  console.log("Empty database: seeded sample sections.");
 }
 // Older databases only carry the original desks; upsert the canonical
 // section/subsection tree so new categories appear without touching

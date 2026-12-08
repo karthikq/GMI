@@ -37,6 +37,8 @@ import {
   fetchSectionTree,
   insertArticle,
   insertCategory,
+  insertLocation,
+  insertSeries,
   insertSubscriber,
   moveCategory,
   resetLayoutConfig,
@@ -48,8 +50,12 @@ import {
   setSubscriberLetterTime,
   setSubscriberSendTime,
   setCategoryStatus,
+  setLocationStatus,
+  setSeriesStatus,
   updateArticle,
   updateCategory,
+  updateLocation,
+  updateSeries,
   type CategoryInput,
 } from "@/lib/queries";
 import type { ArticleInput } from "@/lib/queries";
@@ -607,14 +613,15 @@ export async function deleteStory(slug: string): Promise<{ message: string } | v
 }
 
 // Category management — the /admin/categories dashboard. Admins only, same
-// gate as the subscriber dashboard.
+// gate as the subscriber dashboard. Every write passes the actor through for
+// the taxonomy audit log.
 export async function createCategory(
   input: CategoryInput,
 ): Promise<{ ok: true; id: string } | { error: string }> {
   const user = await getSessionUser();
   if (user?.role !== "admin") return { error: "Only admins can manage categories." };
   try {
-    const result = await insertCategory(input);
+    const result = await insertCategory(input, { id: user.id, email: user.email });
     if ("error" in result) return result;
     revalidatePath("/", "layout");
     return { ok: true, id: result.id };
@@ -630,7 +637,7 @@ export async function editCategory(
   const user = await getSessionUser();
   if (user?.role !== "admin") return { error: "Only admins can manage categories." };
   try {
-    const result = await updateCategory(id, input);
+    const result = await updateCategory(id, input, { id: user.id, email: user.email });
     if ("ok" in result) revalidatePath("/", "layout");
     return result;
   } catch {
@@ -645,7 +652,7 @@ export async function reorderCategory(
   const user = await getSessionUser();
   if (user?.role !== "admin") return { error: "Only admins can manage categories." };
   try {
-    const result = await moveCategory(id, direction);
+    const result = await moveCategory(id, direction, { id: user.id, email: user.email });
     if ("ok" in result) revalidatePath("/", "layout");
     return result;
   } catch {
@@ -655,12 +662,21 @@ export async function reorderCategory(
 
 export async function setCategoryFlags(
   id: string,
-  flags: { active?: boolean; showInNav?: boolean; featured?: boolean },
+  flags: {
+    active?: boolean;
+    showInNav?: boolean;
+    showInMegaMenu?: boolean;
+    showOnHomepage?: boolean;
+    showInFooter?: boolean;
+    newsletter?: boolean;
+    featured?: boolean;
+    archived?: boolean;
+  },
 ): Promise<{ ok: true } | { error: string }> {
   const user = await getSessionUser();
   if (user?.role !== "admin") return { error: "Only admins can manage categories." };
   try {
-    const result = await setCategoryStatus(id, flags);
+    const result = await setCategoryStatus(id, flags, { id: user.id, email: user.email });
     if ("ok" in result) revalidatePath("/", "layout");
     return result;
   } catch {
@@ -672,11 +688,103 @@ export async function removeCategory(id: string): Promise<{ ok: true } | { error
   const user = await getSessionUser();
   if (user?.role !== "admin") return { error: "Only admins can manage categories." };
   try {
-    const result = await deleteCategory(id);
+    const result = await deleteCategory(id, { id: user.id, email: user.email });
     if ("ok" in result) revalidatePath("/", "layout");
     return result;
   } catch {
     return { error: "Couldn't delete the category. Try again." };
+  }
+}
+
+// Series management — editorial collections a story can be filed under.
+export async function createSeries(
+  input: import("@/lib/queries").SeriesInput,
+): Promise<{ ok: true; id: string } | { error: string }> {
+  const user = await getSessionUser();
+  if (user?.role !== "admin") return { error: "Only admins can manage series." };
+  try {
+    const result = await insertSeries(input, { id: user.id, email: user.email });
+    if ("error" in result) return result;
+    revalidatePath("/", "layout");
+    return { ok: true, id: result.id };
+  } catch {
+    return { error: "Couldn't save the series. Try again." };
+  }
+}
+
+export async function editSeries(
+  id: string,
+  input: import("@/lib/queries").SeriesInput,
+): Promise<{ ok: true } | { error: string }> {
+  const user = await getSessionUser();
+  if (user?.role !== "admin") return { error: "Only admins can manage series." };
+  try {
+    const result = await updateSeries(id, input, { id: user.id, email: user.email });
+    if ("ok" in result) revalidatePath("/", "layout");
+    return result;
+  } catch {
+    return { error: "Couldn't update the series. Try again." };
+  }
+}
+
+export async function setSeriesActive(
+  id: string,
+  active: boolean,
+): Promise<{ ok: true } | { error: string }> {
+  const user = await getSessionUser();
+  if (user?.role !== "admin") return { error: "Only admins can manage series." };
+  try {
+    const result = await setSeriesStatus(id, active, { id: user.id, email: user.email });
+    if ("ok" in result) revalidatePath("/", "layout");
+    return result;
+  } catch {
+    return { error: "Couldn't update the series. Try again." };
+  }
+}
+
+// Managed locations — extra cities/districts admins add to the catalogue.
+export async function createLocation(
+  input: import("@/lib/queries").LocationInput,
+): Promise<{ ok: true; id: string } | { error: string }> {
+  const user = await getSessionUser();
+  if (user?.role !== "admin") return { error: "Only admins can manage locations." };
+  try {
+    const result = await insertLocation(input, { id: user.id, email: user.email });
+    if ("error" in result) return result;
+    revalidatePath("/", "layout");
+    return { ok: true, id: result.id };
+  } catch {
+    return { error: "Couldn't save the location. Try again." };
+  }
+}
+
+export async function editLocation(
+  id: string,
+  input: import("@/lib/queries").LocationInput,
+): Promise<{ ok: true } | { error: string }> {
+  const user = await getSessionUser();
+  if (user?.role !== "admin") return { error: "Only admins can manage locations." };
+  try {
+    const result = await updateLocation(id, input, { id: user.id, email: user.email });
+    if ("ok" in result) revalidatePath("/", "layout");
+    return result;
+  } catch {
+    return { error: "Couldn't update the location. Try again." };
+  }
+}
+
+export async function setLocationActive(
+  id: string,
+  active: boolean,
+): Promise<{ ok: true } | { error: string }> {
+  const user = await getSessionUser();
+  if (user?.role !== "admin") return { error: "Only admins can manage locations." };
+  try {
+    const result = await setLocationStatus(id, active, { id: user.id, email: user.email });
+    if ("ok" in result) revalidatePath("/", "layout");
+    return result;
+  } catch {
+    return { error: "Couldn't update the location. Try again." };
   }
 }
 

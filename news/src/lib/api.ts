@@ -1,16 +1,30 @@
 import { connection } from "next/server";
-import type { MarketRange } from "./markets";
+import { instrumentBySlug, type MarketRange } from "./markets";
+import {
+  isWatching,
+  listAlerts,
+  marketConstituents,
+  marketDaily,
+  performanceFromDaily,
+  type InstrumentDetail,
+} from "./marketData";
 import {
   fetchAdminCategories,
+  fetchAdminLocations,
   fetchArticle,
   fetchArticles,
   fetchCategoryArticles,
   fetchCategoryPath,
+  fetchDiscovery,
   fetchEditableArticle,
   fetchEditorsPicks,
   fetchEdition,
   fetchHome,
+  fetchLocationOptions,
+  fetchMarketAnalysis,
   fetchMarketDetail,
+  fetchMarketNews,
+  fetchMarketTrending,
   fetchMarketViews,
   fetchMarkets,
   fetchNavSections,
@@ -18,6 +32,8 @@ import {
   fetchSectionBundle,
   fetchSections,
   fetchSectionTree,
+  fetchSeries,
+  fetchSeriesPage,
   fetchTicker,
 } from "./queries";
 
@@ -30,20 +46,50 @@ export type Section = {
   parentId?: string | null;
   parentSlug?: string;
   order?: number;
+  // Header ordering — falls back to `order` when unset.
+  navOrder?: number;
+  // Mega-menu group ("news" | "money" | "tech-innovation" | "life-culture" |
+  // "knowledge" | "explore") — unset sections land in an overflow group.
+  navGroup?: string;
+  // Subsection landing-page grouping — "topics" | "states" | "countries" |
+  // "regions" | "cinema".
+  group?: string;
+  // Aggregating sibling subsection's id (South Cinema → kannada-cinema etc.).
+  parentSubId?: string;
   active?: boolean;
   showInNav?: boolean;
+  showInMegaMenu?: boolean;
+  showOnHomepage?: boolean;
+  showInFooter?: boolean;
+  newsletter?: boolean;
+  icon?: string;
   featured?: boolean;
+  // Soft-deleted: hidden from every list but kept for stored references.
+  archived?: boolean;
   seoTitle?: string;
   seoDescription?: string;
   children?: Section[];
   // Admin dashboard only: stories filed under this category.
   articleCount?: number;
+  publishedCount?: number;
+  draftCount?: number;
+  subsectionCount?: number;
+  newsletterSubs?: number;
 };
 
 export type Article = {
   slug: string;
   section: string;
   sectionName: string;
+  // Editorial form ("news" default) + display label.
+  articleType?: string;
+  typeName?: string;
+  sponsored?: boolean;
+  topics?: string[];
+  // Location names only — the full tagged set lives on the stored doc.
+  locations?: string[];
+  seriesSlug?: string;
+  seriesName?: string;
   // Set when the story is filed under a subsection.
   subsection?: string;
   subsectionName?: string;
@@ -109,6 +155,21 @@ export type EditableArticle = {
   body: string[];
   section: string;
   subsection?: string;
+  // Classification fields as the editor picks them — sections by slug,
+  // subsections as {section, slug} pairs, locations as id picks.
+  relatedSections?: string[];
+  relatedSubsections?: { section: string; slug: string }[];
+  articleType?: string;
+  locations?: {
+    countryId?: string;
+    stateId?: string;
+    cityId?: string;
+    regionId?: string;
+    district?: string;
+  }[];
+  topics?: string[];
+  series?: string;
+  sponsored?: boolean;
   author: string;
   city: string;
   tags: string[];
@@ -133,34 +194,15 @@ export type CategoryPage = {
 
 export type Market = { name: string; value: string; change: number };
 
-export type MarketView = Market & {
-  slug: string;
-  commodity: boolean;
-  currency: string;
-  points: { t: number; c: number }[];
-};
-
-export type MarketDetail = {
-  name: string;
-  slug: string;
-  symbol: string;
-  commodity: boolean;
-  currency: string;
-  price: number;
-  delta: number;
-  change: number;
-  previousClose: number;
-  open: number | null;
-  high: number | null;
-  low: number | null;
-  volume: number | null;
-  week52High: number | null;
-  week52Low: number | null;
-  updated: number;
-  range: MarketRange;
-  points: { t: number; c: number; v: number | null }[];
-  inrRate: number | null;
-};
+// The market shapes live beside the data service that produces them.
+export type { MarketView } from "./marketData";
+export type MarketDetail = InstrumentDetail;
+export type {
+  ConstituentBlock,
+  ConstituentQuote,
+  MarketAlertRow,
+  PerformanceRow,
+} from "./marketData";
 
 export type HomeData = {
   lead: Article | undefined;
@@ -204,6 +246,24 @@ export const getTicker = () => get(fetchTicker);
 export const getMarkets = () => get(fetchMarkets);
 export const getMarketViews = () => get(fetchMarketViews);
 export const getMarketDetail = (slug: string, range: MarketRange) => get(() => fetchMarketDetail(slug, range));
+export const getMarketDaily = (slug: string) =>
+  get(async () => {
+    const inst = instrumentBySlug(slug);
+    if (!inst) return null;
+    const { points, stale } = await marketDaily(inst);
+    return { points, rows: performanceFromDaily(points), stale };
+  });
+export const getMarketConstituents = (slug: string) =>
+  get(async () => {
+    const inst = instrumentBySlug(slug);
+    if (!inst) return null;
+    return marketConstituents(inst);
+  });
+export const getMarketNews = (slug: string, limit = 6) => get(() => fetchMarketNews(slug, limit));
+export const getMarketAnalysis = (slug: string, limit = 4) => get(() => fetchMarketAnalysis(slug, limit));
+export const getMarketTrending = (limit = 5) => get(() => fetchMarketTrending(limit));
+export const getMarketWatching = (userId: string, slug: string) => get(() => isWatching(userId, slug));
+export const getMarketAlerts = (userId: string, slug?: string) => get(() => listAlerts(userId, slug));
 export const getHome = () => get(fetchHome);
 export const getSectionBundle = (params: {
   sectionSlug: string;
@@ -226,6 +286,12 @@ export async function getArticle(
   return fetchArticle(slug, viewer);
 }
 export const getEditableArticle = (slug: string, userId: string) => get(() => fetchEditableArticle(slug, userId));
+export const getDiscovery = (kind: import("./taxonomy").DiscoveryKind, page = 1) =>
+  get(() => fetchDiscovery(kind, page));
+export const getSeriesPage = (slug: string, page = 1) => get(() => fetchSeriesPage(slug, page));
+export const getSeries = (includeInactive = false) => get(() => fetchSeries(includeInactive));
+export const getLocationOptions = () => get(fetchLocationOptions);
+export const getAdminLocations = () => get(fetchAdminLocations);
 
 export function getArticles(params: {
   section?: string;

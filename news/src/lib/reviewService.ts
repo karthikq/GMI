@@ -23,6 +23,7 @@ import {
   type ReviewStatus,
 } from "./review";
 import { isEditorial } from "./roles";
+import { DEFAULT_ARTICLE_TYPE, isArticleType } from "./taxonomy";
 
 export type SessionActor = Actor & { name?: string; email?: string };
 
@@ -121,6 +122,18 @@ function snapshotContent(fields: ArticleFields) {
     section: fields.section,
     ...(fields.sectionId ? { sectionId: fields.sectionId } : {}),
     ...(fields.subsection ? { subsection: fields.subsection, subsectionId: fields.subsectionId } : {}),
+    // Extended classification — the whole filing, snapshotted for review.
+    articleType: fields.articleType,
+    ...(fields.relatedSections?.length
+      ? { relatedSections: fields.relatedSections, relatedSectionIds: fields.relatedSectionIds }
+      : {}),
+    ...(fields.relatedSubsections?.length
+      ? { relatedSubsections: fields.relatedSubsections, relatedSubsectionIds: fields.relatedSubsectionIds }
+      : {}),
+    ...(fields.locations?.length ? { locations: fields.locations } : {}),
+    ...(fields.topics?.length ? { topics: fields.topics } : {}),
+    ...(fields.seriesId ? { seriesId: fields.seriesId, seriesSlug: fields.seriesSlug, seriesName: fields.seriesName } : {}),
+    ...(fields.sponsored ? { sponsored: true } : {}),
     image: fields.image === undefined ? undefined : fields.image,
     ...(fields.imageAlt ? { imageAlt: fields.imageAlt } : {}),
     tags: fields.tags,
@@ -166,6 +179,38 @@ function contentToArticleFields(content: RevisionContent) {
     unset.subsection = "";
     unset.subsectionId = "";
   }
+  // Extended classification lands as a unit — cleared fields are removed so
+  // a revision can unfile a story from a desk cleanly.
+  set.articleType = content.articleType;
+  if (content.relatedSections?.length) {
+    set.relatedSections = content.relatedSections;
+    set.relatedSectionIds = content.relatedSectionIds;
+  } else {
+    unset.relatedSections = "";
+    unset.relatedSectionIds = "";
+  }
+  if (content.relatedSubsections?.length) {
+    set.relatedSubsections = content.relatedSubsections;
+    set.relatedSubsectionIds = content.relatedSubsectionIds;
+  } else {
+    unset.relatedSubsections = "";
+    unset.relatedSubsectionIds = "";
+  }
+  if (content.locations?.length) set.locations = content.locations;
+  else unset.locations = "";
+  if (content.topics?.length) set.topics = content.topics;
+  else unset.topics = "";
+  if (content.seriesId) {
+    set.seriesId = content.seriesId;
+    if (content.seriesSlug) set.seriesSlug = content.seriesSlug;
+    if (content.seriesName) set.seriesName = content.seriesName;
+  } else {
+    unset.seriesId = "";
+    unset.seriesSlug = "";
+    unset.seriesName = "";
+  }
+  if (content.sponsored) set.sponsored = true;
+  else unset.sponsored = "";
   if (content.authors?.length) set.authors = content.authors;
   else unset.authors = "";
   if (typeof content.image === "string") set.image = content.image;
@@ -196,6 +241,24 @@ async function applyDraftEdits(
     unset.subsection = "";
     unset.subsectionId = "";
   }
+  if (!fields.relatedSectionIds?.length) {
+    unset.relatedSections = "";
+    unset.relatedSectionIds = "";
+  }
+  if (!fields.relatedSubsectionIds?.length) {
+    unset.relatedSubsections = "";
+    unset.relatedSubsectionIds = "";
+  }
+  if (!fields.locations?.length) unset.locations = "";
+  if (!fields.topics?.length) unset.topics = "";
+  // Drafts carry a raw seriesSlug pick; resolved articles carry the id trio.
+  // Only clear the whole set when neither is present.
+  if (!fields.seriesId && !fields.seriesSlug) {
+    unset.seriesId = "";
+    unset.seriesSlug = "";
+    unset.seriesName = "";
+  }
+  if (!fields.sponsored) unset.sponsored = "";
   if (!notifyOnPublish) unset.notifyOnPublish = "";
   if (!publishedAt) unset["review.scheduledFor"] = "";
   const result = await collections.articles.updateOne(
@@ -242,6 +305,32 @@ function draftFields(input: ArticleInput) {
       city: str(input.city, 80),
       lead: str(input.lead, 600),
       body,
+      // Drafts keep the classification picks raw — they're validated for
+      // real on submit through prepareArticle. Pick shapes are stored under
+      // the field names the resolved article uses (relatedSubsections stays
+      // {section, slug} pairs until submit resolves them into slug+id sets).
+      articleType: isArticleType(input.articleType) ? input.articleType : "news",
+      relatedSections: (input.relatedSections ?? [])
+        .map((s) => str(s, 80))
+        .filter(Boolean)
+        .slice(0, 6),
+      relatedSubsections: (input.relatedSubsections ?? [])
+        .map((s) => ({ section: str(s?.section, 80), slug: str(s?.slug, 80) }))
+        .filter((s) => s.section && s.slug)
+        .slice(0, 10),
+      locations: (input.locations ?? [])
+        .map((l) => ({
+          ...(l?.countryId ? { countryId: str(l.countryId, 80) } : {}),
+          ...(l?.stateId ? { stateId: str(l.stateId, 80) } : {}),
+          ...(l?.cityId ? { cityId: str(l.cityId, 80) } : {}),
+          ...(l?.regionId ? { regionId: str(l.regionId, 80) } : {}),
+          ...(l?.district ? { district: str(l.district, 80) } : {}),
+        }))
+        .filter((l) => l.countryId || l.regionId)
+        .slice(0, 8),
+      topics: (input.topics ?? []).map((t) => str(t, 40)).filter(Boolean).slice(0, 10),
+      seriesSlug: str(input.series, 80) || undefined,
+      sponsored: Boolean(input.sponsored),
       tags: (input.tags ?? []).map((t) => str(t, 40)).filter(Boolean).slice(0, 8),
       sources: (input.sources ?? [])
         .map((s) => ({ label: str(s?.label, 120), url: str(s?.url, 500) }))
@@ -268,7 +357,21 @@ function draftFields(input: ArticleInput) {
         : input.image?.data && /^data:image\//.test(input.image.data)
           ? input.image.data
           : undefined,
-    } as Partial<ArticleFields> & { title: string; publishedAt?: Date },
+    } as Partial<ArticleFields> & {
+      title: string;
+      publishedAt?: Date;
+      // Drafts store unresolved picks — submit resolves them into the
+      // canonical slug/id sets.
+      relatedSubsections?: { section: string; slug: string }[];
+      locations?: {
+        countryId?: string;
+        stateId?: string;
+        cityId?: string;
+        regionId?: string;
+        district?: string;
+      }[];
+      seriesSlug?: string;
+    },
   } as const;
 }
 
@@ -1471,6 +1574,19 @@ export async function approvalDetail(
     sectionId: doc.sectionId,
     subsection: doc.subsection,
     subsectionId: doc.subsectionId,
+    // Legacy docs may predate the classification fields — keep the snapshot
+    // honest with the same defaults prepareArticle would produce.
+    articleType: isArticleType(doc.articleType) ? doc.articleType : DEFAULT_ARTICLE_TYPE,
+    relatedSections: doc.relatedSections ?? [],
+    relatedSectionIds: doc.relatedSectionIds,
+    relatedSubsections: doc.relatedSubsections,
+    relatedSubsectionIds: doc.relatedSubsectionIds,
+    locations: doc.locations,
+    topics: doc.topics,
+    seriesId: doc.seriesId,
+    seriesSlug: doc.seriesSlug,
+    seriesName: doc.seriesName,
+    sponsored: Boolean(doc.sponsored),
     image: doc.image,
     tags: doc.tags ?? [],
     sources: doc.sources ?? [],

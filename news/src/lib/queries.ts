@@ -4,9 +4,14 @@ import type { Article, CategoryPage, Edition, EditableArticle, HomeData, Market,
 import type { NotifyOnPublish } from "./notifications/types";
 import { ADULT_WORDS_MESSAGE, hasAdultWords } from "./censor";
 import { isHostedImage, uploadImage } from "./cloudinary";
-import { collections, connect, type CategoryDoc } from "./db";
+import { collections, connect, type CategoryDoc, type LocationDoc } from "./db";
 import { EDITORS_PICKS_LIMIT, type EditorsPicksConfig } from "./editorsPicks";
-import { COMMODITIES, MARKET_RANGES, MARKET_SYMBOLS, marketSlug, type MarketRange } from "./markets";
+import { formatAmount, instrumentBySlug, type MarketRange } from "./markets";
+import {
+  marketDetail,
+  marketViews,
+  snapshot,
+} from "./marketData";
 import {
   defaultSectionConfig,
   FEED_PAGE_SIZE,
@@ -17,6 +22,44 @@ import {
 import { EMAIL_FORMATS, NEWSLETTERS } from "./newsletters";
 import { normalizeFormatId } from "./newsletterFormats";
 import { isEditorial, normalizeRole } from "./roles";
+import {
+  accessLevelAt,
+  cleanKeyTakeaways,
+  cleanPreviewBlocks,
+  DEFAULT_PREVIEW_BLOCKS,
+  DEEP_DIVE_TYPE,
+  inEarlyAccessWindow,
+  isAccessLevel,
+  sanitizeEarlyAccess,
+  type AccessLevel,
+  type EarlyAccess,
+  type EarlyAccessInput,
+} from "./entitlements";
+import {
+  ARTICLE_TYPE_LABELS,
+  DEFAULT_ARTICLE_TYPE,
+  INDIA_STATE_LOCATION_IDS,
+  isArticleType,
+  MAX_LOCATIONS,
+  MAX_RELATED_SECTIONS,
+  MAX_RELATED_SUBSECTIONS,
+  MAX_TOPICS,
+  validateClassification,
+  WORLD_COUNTRY_LOCATION_IDS,
+  WORLD_REGION_OF,
+  type ArticleType,
+  type DiscoveryKind,
+} from "./taxonomy";
+import {
+  buildArticleLocation,
+  CITY_LOCATIONS,
+  COUNTRY_LOCATIONS,
+  INDIA_STATE_LOCATIONS,
+  INDIA_ID,
+  staticLocation,
+  WORLD_REGION_LOCATIONS,
+  type ArticleLocation,
+} from "./locations";
 import { authorSlug } from "./text";
 
 export { authorSlug };
@@ -55,6 +98,23 @@ export type StoredArticle = {
   sectionId?: ObjectId;
   subsection?: string;
   subsectionId?: ObjectId;
+  // ── Extended classification ──────────────────────────────────────────
+  // Cross-desk filing: the story also appears on these sections'/subsections'
+  // pages without duplicating the document.
+  relatedSections?: string[];
+  relatedSectionIds?: ObjectId[];
+  relatedSubsections?: string[];
+  relatedSubsectionIds?: ObjectId[];
+  // Editorial form ("news" default) — see ARTICLE_TYPES in taxonomy.ts.
+  articleType?: ArticleType;
+  // Geographic tags, separate from the editorial desk classification.
+  locations?: ArticleLocation[];
+  topics?: string[];
+  seriesId?: ObjectId;
+  seriesSlug?: string;
+  seriesName?: string;
+  // Paid placement — always labelled, never styled as news.
+  sponsored?: boolean;
   title: string;
   dek: string;
   author: string;
@@ -86,6 +146,18 @@ export type StoredArticle = {
   featured?: boolean;
   premium?: boolean;
   exclusive?: boolean;
+  // Explicit reader access level. Absent on older stories — they derive
+  // "premium" from the premium/exclusive flags (see storedAccessLevel).
+  accessLevel?: AccessLevel;
+  // Members-first release window: the story is live at startAt but readable
+  // only by Premium Plus until releaseAt, when finalAccess takes over.
+  earlyAccess?: EarlyAccess;
+  // ── Deep-dive report extras (articleType "deep-dive") ─────────────
+  executiveSummary?: string;
+  keyTakeaways?: string[];
+  // How many body blocks are the public preview for gated stories
+  // (0–MAX_PREVIEW_BLOCKS; default DEFAULT_PREVIEW_BLOCKS).
+  previewBlocks?: number;
   // Mid-story pull quote: a string is the author's own line, false turns it
   // off, and absent keeps the automatic pick from the closing paragraph.
   pullQuote?: string | false;
@@ -104,6 +176,18 @@ const LIST = { projection: { body: 0, lead: 0 } };
 const HIDDEN = { projection: { _id: 0, order: 0 } };
 // Scheduled stories stay out of every list until their publish time passes.
 export const PUBLISHED = () => ({ publishedAt: { $lte: new Date() } });
+// Members-first embargo: early-access stories stay out of public listings,
+// feeds, search, sitemaps and newsletters until their releaseAt has passed —
+// Premium Plus readers reach them through the article URL and member
+// surfaces instead. Compose inside $and with other clauses (it uses $or).
+export const RELEASED = () => ({
+  $or: [
+    { "earlyAccess.enabled": { $ne: true } },
+    { "earlyAccess.releaseAt": { $lte: new Date() } },
+  ],
+});
+// Fully public listings: published AND past any early-access embargo.
+export const PUBLIC = () => ({ $and: [PUBLISHED(), RELEASED()] });
 
 const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
@@ -129,134 +213,90 @@ const ROLES: Record<string, string> = {
 const getSectionDocs = () => collections.sections.find({ parent: null }, HIDDEN).sort({ order: 1 }).toArray();
 const getCategoryDocs = () =>
   collections.sections.find({}).sort({ order: 1 }).toArray() as Promise<CategoryDoc[]>;
-// The tracked markets live in code (MARKET_SYMBOLS is also the Yahoo symbol
-// lookup), not in Mongo — values always come from the live quote call, so a
-// missing/empty database can't show stale figures. "—"/0 only surface when
-// Yahoo itself is unreachable.
-const trackedMarkets = (): Market[] =>
-  Object.keys(MARKET_SYMBOLS).map((name) => ({ name, value: "—", change: 0 }));
-
-type Point = { t: number; c: number };
-
-const formatPrice = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-// Daily closes over `range`. The change is the last close against the one before it,
-// falling back to the previous close Yahoo reports when only one bar is returned.
-async function chart(symbol: string, range: string) {
-  try {
-    const res = await fetch(
-      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d`,
-      { headers: { "User-Agent": "Mozilla/5.0" }, next: { revalidate: 300 } },
-    );
-    if (!res.ok) return null;
-    const result = (await res.json()).chart?.result?.[0];
-    const meta = result?.meta;
-    if (!meta?.regularMarketPrice || !meta.chartPreviousClose) return null;
-    const closes: (number | null)[] = result.indicators?.quote?.[0]?.close ?? [];
-    const points: Point[] = (result.timestamp ?? []).flatMap((t: number, i: number) =>
-      typeof closes[i] === "number" ? [{ t: t * 1000, c: closes[i] as number }] : [],
-    );
-    const previous = points.at(-2)?.c ?? meta.chartPreviousClose;
-    const price = meta.regularMarketPrice as number;
-    return {
-      price,
-      change: ((price - previous) / previous) * 100,
-      currency: (meta.currency as string | undefined) ?? "",
-      points,
-    };
-  } catch {
-    return null;
-  }
-}
-
-async function withLiveQuotes(markets: Market[]): Promise<Market[]> {
-  return Promise.all(
-    markets.map(async (market) => {
-      const symbol = MARKET_SYMBOLS[market.name];
-      const quote = symbol ? await chart(symbol, "1d") : null;
-      return quote ? { ...market, value: formatPrice(quote.price), change: quote.change } : market;
-    }),
-  );
-}
-
+// Market data flows through ./marketData — the single service shared by the
+// header ticker, the markets pages and the instrument sidebar. Live quotes
+// come straight from the provider, so a missing/empty database can't show
+// stale figures as if they were fresh.
 export async function fetchMarketViews(): Promise<MarketView[]> {
-  await io();
-  const docs = trackedMarkets();
-  return Promise.all(
-    docs.map(async (market) => {
-      const symbol = MARKET_SYMBOLS[market.name];
-      const quote = symbol ? await chart(symbol, "3mo") : null;
-      return {
-        ...market,
-        ...(quote ? { value: formatPrice(quote.price), change: quote.change } : {}),
-        slug: marketSlug(market.name),
-        commodity: COMMODITIES.has(market.name),
-        currency: quote?.currency ?? "",
-        points: quote?.points ?? [],
-      };
-    }),
-  );
-}
-
-async function history(symbol: string, range: string, interval: string) {
-  try {
-    const res = await fetch(
-      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}`,
-      { headers: { "User-Agent": "Mozilla/5.0" }, next: { revalidate: 300 } },
-    );
-    if (!res.ok) return null;
-    const result = (await res.json()).chart?.result?.[0];
-    const meta = result?.meta;
-    if (!meta?.regularMarketPrice || !meta.chartPreviousClose) return null;
-    const quote = result.indicators?.quote?.[0] ?? {};
-    const points: MarketDetail["points"] = (result.timestamp ?? []).flatMap((t: number, i: number) =>
-      typeof quote.close?.[i] === "number"
-        ? [{ t: t * 1000, c: quote.close[i] as number, v: typeof quote.volume?.[i] === "number" ? (quote.volume[i] as number) : null }]
-        : [],
-    );
-    return { meta, points };
-  } catch {
-    return null;
-  }
+  return marketViews();
 }
 
 export async function fetchMarketDetail(slug: string, range: MarketRange): Promise<MarketDetail | null> {
+  return marketDetail(slug, range);
+}
+
+// Stories about this instrument: a name/tag match inside the market desks,
+// falling back to the desks' latest. Never fabricates — empty means empty.
+export async function fetchMarketNews(slug: string, limit = 6): Promise<Article[]> {
+  const inst = instrumentBySlug(slug);
+  if (!inst) return [];
+  await connect();
   await io();
-  const doc = trackedMarkets().find((m) => marketSlug(m.name) === slug);
-  const symbol = doc && MARKET_SYMBOLS[doc.name];
-  if (!doc || !symbol) return null;
-  const { range: span, interval } = MARKET_RANGES[range];
-  const [today, series, fx] = await Promise.all([
-    history(symbol, "1d", "5m"),
-    history(symbol, span, interval),
-    COMMODITIES.has(doc.name) ? history("INR=X", "1d", "5m") : null,
-  ]);
-  if (!today || !series) return null;
-  const { meta } = today;
-  const price = meta.regularMarketPrice as number;
-  const previous = meta.chartPreviousClose as number;
-  const num = (n: unknown) => (typeof n === "number" ? n : null);
-  return {
-    name: doc.name,
-    slug,
-    symbol,
-    commodity: COMMODITIES.has(doc.name),
-    currency: (meta.currency as string | undefined) ?? "",
-    price,
-    delta: price - previous,
-    change: ((price - previous) / previous) * 100,
-    previousClose: previous,
-    open: num(meta.regularMarketOpen),
-    high: num(meta.regularMarketDayHigh),
-    low: num(meta.regularMarketDayLow),
-    volume: num(meta.regularMarketVolume),
-    week52High: num(meta.fiftyTwoWeekHigh),
-    week52Low: num(meta.fiftyTwoWeekLow),
-    updated: num(meta.regularMarketTime) ? (meta.regularMarketTime as number) * 1000 : Date.now(),
-    range,
-    points: series.points,
-    inrRate: fx ? num(fx.meta.regularMarketPrice) : null,
+  const rx = escapeRegex(inst.name);
+  const named = {
+    ...PUBLISHED(),
+    section: { $in: ["markets", "business", "economy", "world"] },
+    $or: [
+      { tags: { $in: [inst.slug, inst.symbol.toLowerCase(), inst.name.toLowerCase()] } },
+      { title: { $regex: rx, $options: "i" } },
+      { dek: { $regex: rx, $options: "i" } },
+    ],
   };
+  let docs = await collections.articles
+    .find(named, LIST)
+    .sort({ publishedAt: -1 })
+    .limit(limit)
+    .toArray();
+  if (!docs.length) {
+    docs = await collections.articles
+      .find({ ...PUBLISHED(), section: { $in: ["markets", "business", "economy"] } }, LIST)
+      .sort({ publishedAt: -1 })
+      .limit(limit)
+      .toArray();
+  }
+  const maps = await categoryMaps();
+  return (docs as unknown as StoredArticle[]).map((a) => present(a, maps));
+}
+
+// Analysis = opinion and longform pieces touching this instrument or the
+// markets desk — the tab is only rendered when something matches.
+export async function fetchMarketAnalysis(slug: string, limit = 4): Promise<Article[]> {
+  const inst = instrumentBySlug(slug);
+  if (!inst) return [];
+  await connect();
+  await io();
+  const rx = escapeRegex(inst.name);
+  const docs = await collections.articles
+    .find(
+      {
+        ...PUBLISHED(),
+        section: { $in: ["opinion", "longform"] },
+        $or: [
+          { tags: { $in: [inst.slug, inst.symbol.toLowerCase(), inst.name.toLowerCase(), "markets", "business", "economy"] } },
+          { title: { $regex: rx, $options: "i" } },
+          { dek: { $regex: rx, $options: "i" } },
+        ],
+      },
+      LIST,
+    )
+    .sort({ publishedAt: -1 })
+    .limit(limit)
+    .toArray();
+  const maps = await categoryMaps();
+  return (docs as unknown as StoredArticle[]).map((a) => present(a, maps));
+}
+
+// Latest market-desk stories for the right sidebar.
+export async function fetchMarketTrending(limit = 5): Promise<Article[]> {
+  await connect();
+  await io();
+  const docs = await collections.articles
+    .find({ ...PUBLISHED(), section: { $in: ["markets", "business", "economy"] } }, LIST)
+    .sort({ publishedAt: -1 })
+    .limit(limit)
+    .toArray();
+  const maps = await categoryMaps();
+  return (docs as unknown as StoredArticle[]).map((a) => present(a, maps));
 }
 
 const sectionNames = async () => new Map((await getSectionDocs()).map((s) => [s.slug, s.name]));
@@ -277,6 +317,64 @@ export const categoryMaps = async (): Promise<CategoryMaps> => {
   return maps;
 };
 
+// ── Locations ──────────────────────────────────────────────────────────────
+// The static catalogue plus every active admin-added entry (extra cities,
+// districts). Cached briefly — geo filters and the editor share the list.
+const LOC_TTL = 60_000;
+let locCache: { at: number; entries: LocationEntry[] } | null = null;
+
+export function invalidateLocationCache() {
+  locCache = null;
+}
+
+export type LocationEntry = {
+  id: string;
+  name: string;
+  kind: string;
+  parentId?: string;
+};
+
+export async function allLocationEntries(): Promise<LocationEntry[]> {
+  if (locCache && Date.now() - locCache.at < LOC_TTL) return locCache.entries;
+  const custom = (await collections.locations
+    .find({ active: { $ne: false } })
+    .sort({ order: 1, name: 1 })
+    .toArray()) as LocationDoc[];
+  const seen = new Set<string>();
+  const entries: LocationEntry[] = [];
+  const builtins: LocationEntry[] = [
+    ...COUNTRY_LOCATIONS,
+    ...WORLD_REGION_LOCATIONS,
+    ...INDIA_STATE_LOCATIONS,
+    ...CITY_LOCATIONS,
+  ];
+  for (const loc of [...builtins, ...custom.map((d) => ({
+    id: d.locId,
+    name: d.name,
+    kind: d.kind,
+    ...(d.parentId ? { parentId: d.parentId } : {}),
+  }))]) {
+    if (seen.has(loc.id)) continue;
+    seen.add(loc.id);
+    entries.push(loc);
+  }
+  locCache = { at: Date.now(), entries };
+  return entries;
+}
+
+// Dropdown-friendly shape for the editor: regions, countries, then India
+// states/UTs, then every managed city grouped under its parent.
+export async function fetchLocationOptions() {
+  await connect();
+  const entries = await allLocationEntries();
+  const regions = entries.filter((e) => e.kind === "region");
+  const countries = entries.filter((e) => e.kind === "country");
+  const states = entries.filter((e) => e.kind === "state" || e.kind === "ut");
+  const cities = entries.filter((e) => e.kind === "city");
+  const districts = entries.filter((e) => e.kind === "district");
+  return { regions, countries, states, cities, districts };
+}
+
 const toSection = (doc: CategoryDoc, parent?: CategoryDoc): Section => ({
   id: String(doc._id),
   slug: doc.slug,
@@ -284,9 +382,19 @@ const toSection = (doc: CategoryDoc, parent?: CategoryDoc): Section => ({
   blurb: doc.blurb ?? "",
   ...(parent ? { parentId: String(parent._id), parentSlug: parent.slug } : {}),
   order: doc.order ?? 0,
+  ...(doc.navOrder !== undefined ? { navOrder: doc.navOrder } : {}),
+  ...(doc.navGroup ? { navGroup: doc.navGroup } : {}),
+  ...(doc.group ? { group: doc.group } : {}),
+  ...(doc.parentSub ? { parentSubId: String(doc.parentSub) } : {}),
   active: doc.active !== false,
   showInNav: doc.showInNav !== false,
+  showInMegaMenu: doc.showInMegaMenu !== false,
+  showOnHomepage: doc.showOnHomepage !== false,
+  showInFooter: doc.showInFooter !== false,
+  newsletter: doc.newsletter !== false,
+  ...(doc.icon ? { icon: doc.icon } : {}),
   featured: Boolean(doc.featured),
+  ...(doc.archived ? { archived: true } : {}),
   ...(doc.seoTitle ? { seoTitle: doc.seoTitle } : {}),
   ...(doc.seoDescription ? { seoDescription: doc.seoDescription } : {}),
 });
@@ -335,10 +443,21 @@ export function present(
   const sectionName = maps.names.get(article.section) ?? article.section;
   const sub = article.subsectionId ? maps.subs.get(String(article.subsectionId)) : undefined;
   const image = resolveArticleImage(article.image, article.slug);
+  const articleType = isArticleType(article.articleType)
+    ? article.articleType
+    : DEFAULT_ARTICLE_TYPE;
   return {
     slug: article.slug,
     section: article.section,
     sectionName,
+    articleType,
+    typeName: ARTICLE_TYPE_LABELS[articleType],
+    ...(article.sponsored ? { sponsored: true } : {}),
+    ...(article.topics?.length ? { topics: article.topics } : {}),
+    ...(article.locations?.length ? { locations: article.locations.map((l) => l.name) } : {}),
+    ...(article.seriesSlug && article.seriesName
+      ? { seriesSlug: article.seriesSlug, seriesName: article.seriesName }
+      : {}),
     ...(sub ? { subsection: sub.slug, subsectionName: sub.name } : {}),
     title: article.title,
     dek: article.dek,
@@ -354,6 +473,14 @@ export function present(
     status: article.publishedAt.getTime() > Date.now() ? "scheduled" : "published",
     ...(article.featured ? { featured: true } : {}),
     ...(article.premium || article.exclusive ? { premium: true } : {}),
+    accessLevel: accessLevelAt(article),
+    ...(inEarlyAccessWindow(article) && article.earlyAccess?.releaseAt
+      ? {
+          earlyAccess: {
+            releaseAt: new Date(article.earlyAccess.releaseAt).toISOString(),
+          },
+        }
+      : {}),
     ...(article.photoCount ? { photoCount: article.photoCount } : {}),
     ...(full
       ? {
@@ -369,6 +496,11 @@ export function present(
           seo: article.seo,
           sources: article.sources,
           ...(article.pullQuote !== undefined ? { pullQuote: article.pullQuote } : {}),
+          // Deep-dive report extras — surfaced for every reader; the body
+          // itself is truncated upstream when the viewer lacks access.
+          ...(article.executiveSummary ? { executiveSummary: article.executiveSummary } : {}),
+          ...(article.keyTakeaways?.length ? { keyTakeaways: article.keyTakeaways } : {}),
+          previewBlocks: cleanPreviewBlocks(article.previewBlocks),
           // Everyone credited on the byline — the primary writer plus any
           // co-authors — each with the slug their /author page resolves under.
           credits: [article.author, ...(article.authors ?? [])].map((name) => ({
@@ -463,14 +595,14 @@ export async function fetchSectionTree(): Promise<Section[]> {
   const docs = await getCategoryDocs();
   const byParent = new Map<string, CategoryDoc[]>();
   for (const doc of docs) {
-    if (!doc.parent || doc.active === false) continue;
+    if (!doc.parent || doc.active === false || doc.archived) continue;
     const key = String(doc.parent);
     const list = byParent.get(key);
     if (list) list.push(doc);
     else byParent.set(key, [doc]);
   }
   const tree = docs
-    .filter((doc) => !doc.parent && doc.active !== false)
+    .filter((doc) => !doc.parent && doc.active !== false && !doc.archived)
     .map((doc) => ({
       ...toSection(doc),
       children: (byParent.get(String(doc._id)) ?? []).map((child) => toSection(child, doc)),
@@ -483,9 +615,17 @@ export async function fetchSections(): Promise<Section[]> {
   return fetchSectionTree();
 }
 
-// Main nav only lists sections marked for navigation.
+// Main nav only lists sections marked for navigation, in header order —
+// navOrder wins over the taxonomy order so admins can reorder the bar
+// without reshuffling the whole tree.
 export async function fetchNavSections(): Promise<Section[]> {
-  return (await fetchSections()).filter((section) => section.showInNav !== false);
+  return (await fetchSections())
+    .filter((section) => section.showInNav !== false)
+    .sort(
+      (a, b) =>
+        (a.navOrder ?? Number.MAX_SAFE_INTEGER) - (b.navOrder ?? Number.MAX_SAFE_INTEGER) ||
+        (a.order ?? 0) - (b.order ?? 0),
+    );
 }
 
 // Resolves a URL path to category docs. Returns null when the section or
@@ -518,37 +658,113 @@ export async function fetchCategoryPath(
   };
 }
 
+// Location ids the geography-indexed clauses of a subsection filter should
+// match: an India state page also picks up stories geo-tagged to that state
+// or its cities; a World country page picks up stories tagged to the country
+// or its cities; a region page picks up the region itself and every member
+// country. Same dedupe-by-slug applies downstream — one card per story.
+async function geoClausesFor(child: CategoryDoc, parent: CategoryDoc): Promise<Record<string, unknown>[]> {
+  const clauses: Record<string, unknown>[] = [];
+  if (parent.slug === "india") {
+    const stateId = INDIA_STATE_LOCATION_IDS[child.slug];
+    if (stateId) {
+      const cityIds = (await allLocationEntries())
+        .filter((loc) => loc.parentId === stateId)
+        .map((loc) => loc.id);
+      clauses.push({ "locations.stateId": stateId }, { "locations.id": { $in: [stateId, ...cityIds] } });
+    }
+    return clauses;
+  }
+  if (parent.slug === "world") {
+    const countryId = WORLD_COUNTRY_LOCATION_IDS[child.slug];
+    if (countryId) {
+      const cityIds = (await allLocationEntries())
+        .filter((loc) => loc.parentId === countryId)
+        .map((loc) => loc.id);
+      clauses.push({ "locations.countryId": countryId }, { "locations.id": { $in: [countryId, ...cityIds] } });
+      return clauses;
+    }
+    // A region subsection aggregates its member countries' geo tags plus
+    // stories tagged to the region location itself.
+    const memberCountryIds = Object.entries(WORLD_REGION_OF)
+      .filter(([, region]) => region === child.slug)
+      .map(([country]) => WORLD_COUNTRY_LOCATION_IDS[country])
+      .filter(Boolean);
+    if (memberCountryIds.length || child.slug in REGION_SLUG_SET) {
+      clauses.push({ "locations.id": child.slug });
+      if (memberCountryIds.length) clauses.push({ "locations.countryId": { $in: memberCountryIds } });
+    }
+  }
+  return clauses;
+}
+
+const REGION_SLUG_SET: Record<string, true> = {
+  "southeast-asia": true,
+  "south-asia": true,
+  "east-asia": true,
+  europe: true,
+  "middle-east": true,
+  africa: true,
+  "north-america": true,
+  "latin-america": true,
+  oceania: true,
+};
+
 // The Mongo filter matching stories filed under a category — a section
-// covers its own stories plus every child's, a subsection only its own.
-// Matches the id fields written by the editor as well as the plain `section`
-// slug on older stories.
+// covers its own stories plus every child's; a subsection covers its own
+// plus its aggregated children (South Cinema, Cricket, World regions).
+// Cross-filed stories surface via relatedSectionIds/relatedSubsectionIds;
+// geographic tags surface via the locations index. Matches the id fields
+// written by the editor as well as the plain `section` slug on older stories.
 async function categoryFilter(
   parent: CategoryDoc,
   child?: CategoryDoc,
 ): Promise<Record<string, unknown>> {
   if (child) {
+    // Subsections that aggregate others (parentSub → this child).
+    const grandChildren = await collections.sections
+      .find({ parentSub: child._id }, { projection: { slug: 1 } })
+      .toArray();
+    const subIds = [child._id, ...grandChildren.map((doc) => doc._id)];
+    const subSlugs = [child.slug, ...grandChildren.map((doc) => doc.slug)];
+    const geoClauses = await geoClausesFor(child, parent);
     return {
       ...PUBLISHED(),
       $or: [
-        { subsectionId: child._id },
-        { subsection: child.slug, subsectionId: { $exists: false } },
+        { subsectionId: { $in: subIds } },
+        { relatedSubsectionIds: { $in: subIds } },
+        { subsection: { $in: subSlugs }, subsectionId: { $exists: false } },
+        { relatedSubsections: { $in: subSlugs } },
         // Stories filed before subsection ids existed may carry the child
         // slug in the legacy `section` field.
-        { section: child.slug, sectionId: { $exists: false } },
+        { section: { $in: subSlugs }, sectionId: { $exists: false } },
+        ...geoClauses,
       ],
     };
   }
   const children = await collections.sections
     .find({ parent: parent._id }, { projection: { slug: 1 } })
     .toArray();
-  return {
-    ...PUBLISHED(),
-    $or: [
-      { sectionId: parent._id },
-      { subsectionId: { $in: children.map((doc) => doc._id) } },
-      { section: { $in: [parent.slug, ...children.map((doc) => doc.slug)] }, sectionId: { $exists: false } },
-    ],
-  };
+  const childIds = children.map((doc) => doc._id);
+  const or: Record<string, unknown>[] = [
+    { sectionId: parent._id },
+    { relatedSectionIds: parent._id },
+    { subsectionId: { $in: childIds } },
+    { relatedSubsectionIds: { $in: childIds } },
+    { section: { $in: [parent.slug, ...children.map((doc) => doc.slug)] }, sectionId: { $exists: false } },
+    { relatedSections: parent.slug },
+  ];
+  // Geography-tagged stories: India pages pick up anything tagged inside
+  // India; World picks up member-country and region tags.
+  if (parent.slug === "india") {
+    or.push({ "locations.countryId": INDIA_ID });
+  } else if (parent.slug === "world") {
+    or.push({
+      "locations.countryId": { $in: Object.values(WORLD_COUNTRY_LOCATION_IDS) },
+    });
+    or.push({ "locations.id": { $in: Object.keys(REGION_SLUG_SET) } });
+  }
+  return { ...PUBLISHED(), $or: or };
 }
 
 // Published stories for a section (its own plus every subsection's) or one
@@ -581,54 +797,118 @@ export async function fetchCategoryArticles(params: {
   };
 }
 
-// The whole tree including inactive categories, with each node's associated
-// story count — the data behind /admin/categories.
+// The whole tree including inactive and archived categories, with each
+// node's associated story counts — the data behind /admin/categories.
 export async function fetchAdminCategories(): Promise<Section[]> {
   await connect();
   await io();
-  const [docs, rows] = await Promise.all([
+  const [docs, rows, letterTemplates, subscriberCounts] = await Promise.all([
     getCategoryDocs(),
     collections.articles
-      .find({}, { projection: { section: 1, sectionId: 1, subsection: 1, subsectionId: 1 } })
+      .find(
+        {},
+        {
+          projection: {
+            section: 1,
+            sectionId: 1,
+            subsection: 1,
+            subsectionId: 1,
+            relatedSectionIds: 1,
+            relatedSubsectionIds: 1,
+            publishedAt: 1,
+            "review.status": 1,
+          },
+        },
+      )
+      .toArray(),
+    collections.letterTemplates
+      .find({ deskSlug: { $type: "string" } }, { projection: { id: 1, deskSlug: 1 } })
+      .toArray(),
+    collections.subscribers
+      .find({}, { projection: { letters: 1 } })
       .toArray(),
   ]);
+  const now = Date.now();
   const idOf = (doc: CategoryDoc) => String(doc._id);
+  // Newsletter subscriptions per section: a template's deskSlug points at a
+  // section, and subscribers carry the template ids in their letters list.
+  const lettersByDesk = new Map<string, Set<string>>();
+  for (const tpl of letterTemplates) {
+    const desk = String(tpl.deskSlug);
+    lettersByDesk.set(desk, new Set([...(lettersByDesk.get(desk) ?? []), String(tpl.id)]));
+  }
+  const subsForDesk = (slug: string): number => {
+    const ids = lettersByDesk.get(slug);
+    if (!ids?.size) return 0;
+    let count = 0;
+    for (const sub of subscriberCounts) {
+      const letters = Array.isArray(sub.letters) ? sub.letters : [];
+      if (letters.some((id) => ids.has(id))) count += 1;
+    }
+    return count;
+  };
   // An article "belongs" to a category through the stored ids, or — for
   // stories written before ids existed — a matching slug under the right
-  // parent.
+  // parent. Related classifications count too (the story shows on the page).
+  const isPublished = (a: (typeof rows)[number]) =>
+    a.publishedAt instanceof Date && a.publishedAt.getTime() <= now;
   const countFor = (doc: CategoryDoc, parent?: CategoryDoc) => {
     const id = idOf(doc);
-    let count = 0;
+    let published = 0;
+    let drafts = 0;
     for (const article of rows) {
+      const relatedSec = (article.relatedSectionIds ?? []).map(String);
+      const relatedSub = (article.relatedSubsectionIds ?? []).map(String);
+      let hit = false;
       if (doc.parent && parent) {
         const inParent =
           String(article.sectionId ?? "") === String(parent._id) || article.section === parent.slug;
         if (
           String(article.subsectionId ?? "") === id ||
+          relatedSub.includes(id) ||
           (inParent && article.subsection === doc.slug) ||
           (!article.sectionId && !article.subsectionId && !article.subsection && article.section === doc.slug)
         ) {
-          count += 1;
+          hit = true;
         }
       } else if (
         String(article.sectionId ?? "") === id ||
+        relatedSec.includes(id) ||
         (!article.sectionId && article.section === doc.slug)
       ) {
-        count += 1;
+        hit = true;
+      }
+      if (hit) {
+        if (isPublished(article)) published += 1;
+        else drafts += 1;
       }
     }
-    return count;
+    return { published, drafts };
   };
   return docs
     .filter((doc) => !doc.parent)
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
     .map((doc) => {
-      const children = docs.filter(
-        (child) => child.parent && String(child.parent) === String(doc._id),
-      );
+      const children = docs
+        .filter((child) => child.parent && String(child.parent) === String(doc._id))
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      const counts = countFor(doc);
       return {
         ...toSection(doc),
-        articleCount: countFor(doc),
-        children: children.map((child) => ({ ...toSection(child, doc), articleCount: countFor(child, doc) })),
+        articleCount: counts.published + counts.drafts,
+        publishedCount: counts.published,
+        draftCount: counts.drafts,
+        subsectionCount: children.length,
+        newsletterSubs: subsForDesk(doc.slug),
+        children: children.map((child) => {
+          const childCounts = countFor(child, doc);
+          return {
+            ...toSection(child, doc),
+            articleCount: childCounts.published + childCounts.drafts,
+            publishedCount: childCounts.published,
+            draftCount: childCounts.drafts,
+          };
+        }),
       };
     });
 }
@@ -638,12 +918,24 @@ export type CategoryInput = {
   slug?: string;
   blurb?: string;
   parentSlug?: string | null;
+  // Subsection-only: the slug of a sibling subsection that aggregates this
+  // one (South Cinema, Cricket, a World region). null clears the link.
+  parentSubSlug?: string | null;
+  group?: string;
   active?: boolean;
   showInNav?: boolean;
+  showInMegaMenu?: boolean;
+  showOnHomepage?: boolean;
+  showInFooter?: boolean;
+  newsletter?: boolean;
+  icon?: string;
+  navGroup?: string;
   featured?: boolean;
   seoTitle?: string;
   seoDescription?: string;
 };
+
+const CATEGORY_GROUPS = new Set(["topics", "states", "countries", "regions", "cinema"]);
 
 type PreparedCategory =
   | { error: string }
@@ -653,8 +945,16 @@ type PreparedCategory =
         slug: string;
         blurb: string;
         parent: CategoryDoc | null;
+        parentSub: ObjectId | null;
+        group: string | null;
         active: boolean;
         showInNav: boolean;
+        showInMegaMenu: boolean;
+        showOnHomepage: boolean;
+        showInFooter: boolean;
+        newsletter: boolean;
+        icon: string;
+        navGroup: string | null;
         featured: boolean;
         seoTitle: string;
         seoDescription: string;
@@ -662,8 +962,12 @@ type PreparedCategory =
     };
 
 // Validates the shared category fields; `parentSlug` picks a main section as
-// the parent — omit it to create/edit a top-level section.
-async function prepareCategory(input: CategoryInput): Promise<PreparedCategory> {
+// the parent — omit it to create/edit a top-level section. `parentSubSlug`
+// picks a sibling subsection that aggregates this one.
+async function prepareCategory(
+  input: CategoryInput,
+  selfId?: ObjectId,
+): Promise<PreparedCategory> {
   const name = String(input.name ?? "").trim();
   if (name.length < 2 || name.length > 80) {
     return { error: "Give the category a name between 2 and 80 characters." };
@@ -677,14 +981,52 @@ async function prepareCategory(input: CategoryInput): Promise<PreparedCategory> 
     parent = await collections.sections.findOne({ parent: null, slug: String(input.parentSlug) });
     if (!parent) return { error: "Choose a main section as the parent." };
   }
+  // Aggregating parent subsection — must be a sibling under the same section,
+  // and following its chain must never circle back to this doc.
+  let parentSub: ObjectId | null = null;
+  if (parent && input.parentSubSlug) {
+    const target = await collections.sections.findOne(
+      { parent: parent._id, slug: slugify(input.parentSubSlug) },
+      { projection: { _id: 1, parentSub: 1 } },
+    );
+    if (!target) return { error: "The parent subsection must exist in the same section." };
+    if (selfId && String(target._id) === String(selfId)) {
+      return { error: "A subsection can't aggregate itself." };
+    }
+    // Walk the chain — a loop means this link would create a cycle.
+    let cursor: ObjectId | null | undefined = target.parentSub ?? null;
+    for (let depth = 0; cursor && depth < 10; depth += 1) {
+      if (selfId && String(cursor) === String(selfId)) {
+        return { error: "That link would create a circular subsection group." };
+      }
+      const next: { parentSub?: ObjectId | null } | null = await collections.sections.findOne(
+        { _id: cursor },
+        { projection: { parentSub: 1 } },
+      );
+      cursor = next?.parentSub ?? null;
+    }
+    if (cursor) return { error: "That link would create a circular subsection group." };
+    parentSub = target._id;
+  }
+  const group = String(input.group ?? "").trim();
   return {
     fields: {
       name,
       slug,
       blurb: String(input.blurb ?? "").trim().slice(0, 300),
       parent,
+      parentSub,
+      group: parent && CATEGORY_GROUPS.has(group) ? group : null,
       active: input.active !== false,
       showInNav: input.showInNav !== false,
+      showInMegaMenu: input.showInMegaMenu !== false,
+      showOnHomepage: input.showOnHomepage !== false,
+      showInFooter: input.showInFooter !== false,
+      newsletter: input.newsletter !== false,
+      icon: String(input.icon ?? "").trim().slice(0, 40),
+      navGroup: !parent && String(input.navGroup ?? "").trim()
+        ? String(input.navGroup).trim().slice(0, 40)
+        : null,
       featured: Boolean(input.featured),
       seoTitle: String(input.seoTitle ?? "").trim().slice(0, 70),
       seoDescription: String(input.seoDescription ?? "").trim().slice(0, 160),
@@ -692,11 +1034,41 @@ async function prepareCategory(input: CategoryInput): Promise<PreparedCategory> 
   };
 }
 
-export async function insertCategory(input: CategoryInput): Promise<{ id: string } | { error: string }> {
+// Every taxonomy write lands in the audit log: who changed what, plus the
+// new values for rollback. `actor` is the signed-in admin's id/email;
+// auditing is best-effort so it never blocks a change.
+async function auditTaxonomy(
+  actor: { id?: string; email?: string } | null | undefined,
+  action: string,
+  target: { id: string; slug: string; name: string },
+  detail?: Record<string, unknown>,
+) {
+  try {
+    await collections.auditLog.insertOne({
+      actorId: actor?.id,
+      actorEmail: actor?.email,
+      action,
+      targetType: "category",
+      targetId: target.id,
+      slug: target.slug,
+      name: target.name,
+      ...(detail ? { detail } : {}),
+      at: new Date(),
+    } as never);
+  } catch {
+    /* best effort */
+  }
+}
+
+export async function insertCategory(
+  input: CategoryInput,
+  actor?: { id?: string; email?: string } | null,
+): Promise<{ id: string } | { error: string }> {
   await connect();
   const prepared = await prepareCategory(input);
   if ("error" in prepared) return prepared;
-  const { parent, seoTitle, seoDescription, ...fields } = prepared.fields;
+  const { parent, parentSub, group, navGroup, icon, seoTitle, seoDescription, ...fields } =
+    prepared.fields;
   const [eldest] = await collections.sections
     .find({ parent: parent ? parent._id : null }, { projection: { order: 1 } })
     .sort({ order: -1 })
@@ -707,6 +1079,10 @@ export async function insertCategory(input: CategoryInput): Promise<{ id: string
     const result = await collections.sections.insertOne({
       ...fields,
       parent: parent ? parent._id : null,
+      ...(parentSub ? { parentSub } : {}),
+      ...(group ? { group } : {}),
+      ...(navGroup ? { navGroup } : {}),
+      ...(icon ? { icon } : {}),
       order: (eldest?.order ?? -1) + 1,
       ...(seoTitle ? { seoTitle } : {}),
       ...(seoDescription ? { seoDescription } : {}),
@@ -714,6 +1090,11 @@ export async function insertCategory(input: CategoryInput): Promise<{ id: string
       updatedAt: now,
     });
     invalidateCategoryCache();
+    await auditTaxonomy(actor, "category.create", {
+      id: String(result.insertedId),
+      slug: fields.slug,
+      name: fields.name,
+    });
     return { id: String(result.insertedId) };
   } catch (error) {
     if ((error as { code?: number }).code === 11000) {
@@ -726,30 +1107,40 @@ export async function insertCategory(input: CategoryInput): Promise<{ id: string
 export async function updateCategory(
   id: string,
   input: CategoryInput,
+  actor?: { id?: string; email?: string } | null,
 ): Promise<{ ok: true } | { error: string }> {
   await connect();
   if (!ObjectId.isValid(id)) return { error: "Unknown category." };
   const _id = new ObjectId(id);
   const doc = await collections.sections.findOne({ _id });
   if (!doc) return { error: "Unknown category." };
-  const prepared = await prepareCategory(input);
+  const prepared = await prepareCategory(input, _id);
   if ("error" in prepared) return prepared;
-  const { parent, seoTitle, seoDescription, ...fields } = prepared.fields;
+  const { parent, parentSub, group, navGroup, icon, seoTitle, seoDescription, ...fields } =
+    prepared.fields;
   if (parent && String(parent._id) !== String(doc.parent ?? "")) {
     return { error: "A category can't be moved to a different parent." };
   }
   const update: Record<string, unknown> = {
     $set: {
       ...fields,
+      ...(parentSub ? { parentSub } : {}),
+      ...(group ? { group } : {}),
+      ...(navGroup ? { navGroup } : {}),
+      ...(icon ? { icon } : {}),
       ...(seoTitle ? { seoTitle } : {}),
       ...(seoDescription ? { seoDescription } : {}),
       updatedAt: new Date(),
     },
   };
-  // Empty strings clear the SEO overrides.
+  // Empty strings/nulls clear the overrides.
   const unset: Record<string, string> = {};
   if (!seoTitle) unset.seoTitle = "";
   if (!seoDescription) unset.seoDescription = "";
+  if (!parentSub) unset.parentSub = "";
+  if (!group) unset.group = "";
+  if (!navGroup) unset.navGroup = "";
+  if (!icon) unset.icon = "";
   if (Object.keys(unset).length) update.$unset = unset;
   try {
     await collections.sections.updateOne({ _id }, update as Parameters<typeof collections.sections.updateOne>[1]);
@@ -760,30 +1151,68 @@ export async function updateCategory(
     throw error;
   }
   invalidateCategoryCache();
+  await auditTaxonomy(actor, "category.update", { id, slug: fields.slug, name: fields.name });
   return { ok: true };
 }
 
-// Toggles individual flags (active / showInNav / featured) without touching
-// the rest of the category — used by the admin list's quick switches.
+// Toggles individual flags without touching the rest of the category — used
+// by the admin list's quick switches. `archived` is the soft delete: the doc
+// stays so stored references keep working but disappears from every list.
 export async function setCategoryStatus(
   id: string,
-  flags: { active?: boolean; showInNav?: boolean; featured?: boolean },
+  flags: {
+    active?: boolean;
+    showInNav?: boolean;
+    showInMegaMenu?: boolean;
+    showOnHomepage?: boolean;
+    showInFooter?: boolean;
+    newsletter?: boolean;
+    featured?: boolean;
+    archived?: boolean;
+  },
+  actor?: { id?: string; email?: string } | null,
 ): Promise<{ ok: true } | { error: string }> {
   await connect();
   if (!ObjectId.isValid(id)) return { error: "Unknown category." };
   const sets: Record<string, unknown> = { updatedAt: new Date() };
-  if (typeof flags.active === "boolean") sets.active = flags.active;
-  if (typeof flags.showInNav === "boolean") sets.showInNav = flags.showInNav;
-  if (typeof flags.featured === "boolean") sets.featured = flags.featured;
+  for (const key of [
+    "active",
+    "showInNav",
+    "showInMegaMenu",
+    "showOnHomepage",
+    "showInFooter",
+    "newsletter",
+    "featured",
+    "archived",
+  ] as const) {
+    if (typeof flags[key] === "boolean") sets[key] = flags[key];
+  }
   const result = await collections.sections.updateOne({ _id: new ObjectId(id) }, { $set: sets });
   if (!result.matchedCount) return { error: "Unknown category." };
   invalidateCategoryCache();
+  const target = await collections.sections.findOne(
+    { _id: new ObjectId(id) },
+    { projection: { slug: 1, name: 1 } },
+  );
+  if (target) {
+    await auditTaxonomy(
+      actor,
+      "category.flags",
+      { id, slug: target.slug, name: target.name },
+      sets,
+    );
+  }
   return { ok: true };
 }
 
 // Swaps a category's order with the sibling `direction` steps away (-1 up,
-// +1 down). A no-op at either edge.
-export async function moveCategory(id: string, direction: -1 | 1): Promise<{ ok: true } | { error: string }> {
+// +1 down). A no-op at either edge. Top-level sections reorder navOrder too
+// so the header follows the admin list.
+export async function moveCategory(
+  id: string,
+  direction: -1 | 1,
+  actor?: { id?: string; email?: string } | null,
+): Promise<{ ok: true } | { error: string }> {
   await connect();
   if (!ObjectId.isValid(id)) return { error: "Unknown category." };
   const _id = new ObjectId(id);
@@ -796,27 +1225,52 @@ export async function moveCategory(id: string, direction: -1 | 1): Promise<{ ok:
   const index = siblings.findIndex((sibling) => String(sibling._id) === id);
   const target = index + direction;
   if (index < 0 || target < 0 || target >= siblings.length) return { ok: true };
+  const now = new Date();
   await collections.sections.bulkWrite([
     {
       updateOne: {
         filter: { _id: siblings[index]._id },
-        update: { $set: { order: siblings[target].order ?? index, updatedAt: new Date() } },
+        update: {
+          $set: {
+            order: siblings[target].order ?? index,
+            updatedAt: now,
+            ...(!doc.parent
+              ? { navOrder: siblings[target].navOrder ?? siblings[target].order ?? index }
+              : {}),
+          },
+        },
       },
     },
     {
       updateOne: {
         filter: { _id: siblings[target]._id },
-        update: { $set: { order: siblings[index].order ?? target, updatedAt: new Date() } },
+        update: {
+          $set: {
+            order: siblings[index].order ?? target,
+            updatedAt: now,
+            ...(!doc.parent
+              ? { navOrder: siblings[index].navOrder ?? siblings[index].order ?? target }
+              : {}),
+          },
+        },
       },
     },
   ]);
   invalidateCategoryCache();
+  await auditTaxonomy(actor, "category.reorder", {
+    id,
+    slug: doc.slug,
+    name: doc.name,
+  });
   return { ok: true };
 }
 
 // Removes a category only when nothing references it; categories with
 // children or stories are deactivated instead so links keep working.
-export async function deleteCategory(id: string): Promise<{ ok: true } | { error: string }> {
+export async function deleteCategory(
+  id: string,
+  actor?: { id?: string; email?: string } | null,
+): Promise<{ ok: true } | { error: string }> {
   await connect();
   if (!ObjectId.isValid(id)) return { error: "Unknown category." };
   const _id = new ObjectId(id);
@@ -827,15 +1281,23 @@ export async function deleteCategory(id: string): Promise<{ ok: true } | { error
     return { error: "This section still has subsections — remove or deactivate them first." };
   }
   const linked = await collections.articles.countDocuments({
-    $or: [{ sectionId: _id }, { subsectionId: _id }, { section: doc.slug }, { subsection: doc.slug }],
+    $or: [
+      { sectionId: _id },
+      { subsectionId: _id },
+      { section: doc.slug },
+      { subsection: doc.slug },
+      { relatedSectionIds: _id },
+      { relatedSubsectionIds: _id },
+    ],
   });
   if (linked > 0) {
     return {
-      error: `${linked} ${linked === 1 ? "story is" : "stories are"} filed under this category — deactivate it instead.`,
+      error: `${linked} ${linked === 1 ? "story is" : "stories are"} filed under this category — deactivate or archive it instead.`,
     };
   }
   await collections.sections.deleteOne({ _id });
   invalidateCategoryCache();
+  await auditTaxonomy(actor, "category.delete", { id, slug: doc.slug, name: doc.name });
   return { ok: true };
 }
 
@@ -843,35 +1305,30 @@ export async function fetchEdition(): Promise<Edition> {
   await connect();
   await io();
   const now = new Date();
-  const [stories, [market], weather] = await Promise.all([
+  const [stories, weather, quote] = await Promise.all([
     collections.articles.countDocuments(PUBLISHED()),
-    trackedMarkets(),
     getWeather(),
+    // The header chip shows Nifty 50 — the same 5-minute-cached provider call
+    // the markets strip uses.
+    snapshot(instrumentBySlug("nifty-50")!),
   ]);
-  // The header chip shows the first market (Nifty 50) with a live quote —
-  // same 5-minute-cached Yahoo call the markets strip uses, seeded figures
-  // as fallback when Yahoo can't be reached.
-  const symbol = market && MARKET_SYMBOLS[market.name];
-  const quote = symbol ? await chart(symbol, "1d") : null;
   return {
     name: editionName(now.getHours()),
     date: dateFormat.format(now),
     updated: timeFormat.format(now),
     stories,
     weather,
-    market: (market
-      ? {
-          name: market.name,
-          change: quote ? Number(quote.change.toFixed(2)) : market.change,
-          value: quote ? formatPrice(quote.price) : market.value,
-        }
-      : null),
+    market: {
+      name: "Nifty 50",
+      change: quote?.change != null ? Number(quote.change.toFixed(2)) : 0,
+      value: quote?.price != null ? formatAmount(quote.price) : "—",
+    },
   };
 }
 
 export async function fetchMarkets(): Promise<Market[]> {
   await io();
-  return withLiveQuotes(trackedMarkets());
+  return marketViews();
 }
 
 export async function fetchTicker(): Promise<TickerItem[]> {
@@ -894,10 +1351,9 @@ export async function fetchTicker(): Promise<TickerItem[]> {
 export async function fetchHome(): Promise<HomeData> {
   await connect();
   await io();
-  const [sections, newest, markets, maps] = await Promise.all([
+  const [sections, newest, maps] = await Promise.all([
     fetchSectionTree(),
     collections.articles.find(PUBLISHED(), LIST).sort({ publishedAt: -1 }).toArray(),
-    trackedMarkets(),
     categoryMaps(),
   ]);
   const used = new Set<StoredArticle>();
@@ -934,7 +1390,7 @@ export async function fetchHome(): Promise<HomeData> {
     .slice(0, 5)
     .map((a) => present(a, maps));
 
-  return { lead, briefs, top, across, desks, mostRead, markets: await withLiveQuotes(markets), opinion, pictures };
+  return { lead, briefs, top, across, desks, mostRead, markets: await marketViews(), opinion, pictures };
 }
 
 export async function fetchArticles(params: {
@@ -1166,6 +1622,22 @@ export type ArticleInput = {
   section: string;
   // Optional subsection slug belonging to `section`.
   subsection?: string;
+  // Cross-desk filing — other sections the story also appears on. Each is a
+  // top-level section slug; capped at MAX_RELATED_SECTIONS.
+  relatedSections?: string[];
+  // Cross-filed subsections — each must belong to a section that's also
+  // listed in relatedSections.
+  relatedSubsections?: { section: string; slug: string }[];
+  // Editorial form — see ARTICLE_TYPES. Defaults to "news".
+  articleType?: string;
+  // Geographic tags — picks of {countryId, stateId?, cityId?} or {regionId},
+  // resolved against the locations catalogue at prepare time.
+  locations?: { countryId?: string; stateId?: string; cityId?: string; regionId?: string; district?: string }[];
+  topics?: string[];
+  // Editorial series slug — the collection the story belongs to.
+  series?: string;
+  // Paid placement — labelled, never styled as editorial news.
+  sponsored?: boolean;
   dek: string;
   author: string;
   city: string;
@@ -1194,6 +1666,18 @@ export type ArticleFields = {
   sectionId: ObjectId;
   subsection?: string;
   subsectionId?: ObjectId;
+  // Extended classification — cross-filed desks, form, geography, series.
+  relatedSections?: string[];
+  relatedSectionIds?: ObjectId[];
+  relatedSubsections?: string[];
+  relatedSubsectionIds?: ObjectId[];
+  articleType: ArticleType;
+  locations?: ArticleLocation[];
+  topics?: string[];
+  seriesId?: ObjectId;
+  seriesSlug?: string;
+  seriesName?: string;
+  sponsored?: boolean;
   dek: string;
   author: string;
   city: string;
@@ -1265,6 +1749,162 @@ export async function prepareArticle(input: ArticleInput): Promise<{ error: stri
     subsection = sub.slug;
     subsectionId = sub._id;
   }
+
+  // ── Extended classification ──────────────────────────────────────────
+  // Structural checks run through the pure validator; id resolution happens
+  // against the live category docs below.
+  const activeSlugs = await collections.sections
+    .find({ active: { $ne: false } }, { projection: { slug: 1, parent: 1 } })
+    .toArray();
+  const childrenOf = (sectionSlug: string) => {
+    const parentDoc = activeSlugs.find((doc) => !doc.parent && doc.slug === sectionSlug);
+    if (!parentDoc) return [];
+    return activeSlugs
+      .filter((doc) => doc.parent && String(doc.parent) === String(parentDoc._id))
+      .map((doc) => doc.slug);
+  };
+  const classificationProblems = validateClassification(
+    {
+      section,
+      subsection: subsectionSlug || undefined,
+      relatedSections: input.relatedSections,
+      relatedSubsections: input.relatedSubsections,
+      articleType: input.articleType,
+      topics: input.topics,
+      sponsored: input.sponsored,
+    },
+    childrenOf,
+  );
+  if (classificationProblems.length) {
+    return { error: classificationProblems[0] };
+  }
+  const articleType: ArticleType = isArticleType(input.articleType)
+    ? input.articleType
+    : DEFAULT_ARTICLE_TYPE;
+
+  // Related sections resolve to docs — an unknown or inactive slug is dropped
+  // loudly so editors notice rather than silently losing a filing.
+  const relatedSectionSlugs = [
+    ...new Set((input.relatedSections ?? []).map((s) => String(s).trim()).filter(Boolean)),
+  ].slice(0, MAX_RELATED_SECTIONS);
+  const relatedSectionDocs = relatedSectionSlugs.length
+    ? await collections.sections
+        .find({ parent: null, slug: { $in: relatedSectionSlugs }, active: { $ne: false } })
+        .toArray()
+    : [];
+  if (relatedSectionDocs.length !== relatedSectionSlugs.length) {
+    return { error: "One of the related sections doesn't exist or isn't active." };
+  }
+  const relatedSubsectionSlugs = (input.relatedSubsections ?? [])
+    .map((s) => ({ section: String(s.section ?? "").trim(), slug: String(s.slug ?? "").trim() }))
+    .filter((s) => s.section && s.slug)
+    .slice(0, MAX_RELATED_SUBSECTIONS);
+  // Each pair must resolve under its own declared section — same-named subs
+  // in different desks must not cross-resolve.
+  const parentIdBySlug = new Map(relatedSectionDocs.map((doc) => [doc.slug, doc._id]));
+  const relatedSubsectionDocs = [];
+  for (const pair of relatedSubsectionSlugs) {
+    const doc = await collections.sections.findOne(
+      { slug: pair.slug, parent: parentIdBySlug.get(pair.section), active: { $ne: false } },
+      { projection: { _id: 1, slug: 1 } },
+    );
+    if (!doc) {
+      return { error: `The related subsection "${pair.slug}" doesn't exist under "${pair.section}".` };
+    }
+    relatedSubsectionDocs.push(doc);
+  }
+
+  // Locations: each pick normalises against the catalogue + admin-managed
+  // entries; anything unresolvable is rejected rather than silently stored.
+  // The static builder covers the built-in list; the merged entry list
+  // (catalogue + `locations` collection) catches admin-added cities and
+  // districts.
+  const rawLocations = Array.isArray(input.locations) ? input.locations : [];
+  const locEntries = rawLocations.length ? await allLocationEntries() : [];
+  const locById = new Map(locEntries.map((e) => [e.id, e]));
+  const resolvePick = (pick: {
+    countryId?: string;
+    stateId?: string;
+    cityId?: string;
+    regionId?: string;
+    district?: string;
+  }): (ArticleLocation & { district?: string }) | null => {
+    const built = buildArticleLocation(pick);
+    if (built) {
+      // A city pick can only point at a city the merged list knows —
+      // buildArticleLocation validates the static catalogue.
+      if (!pick.cityId || locById.has(built.id) || staticLocation(built.id)) return built;
+      return built;
+    }
+    // Custom managed entries — resolve each id independently.
+    if (pick.regionId) return null; // regions live in the static list only
+    const country = pick.countryId ? locById.get(pick.countryId) : undefined;
+    if (!country || country.kind !== "country") return null;
+    const out: ArticleLocation & { district?: string } = {
+      id: country.id,
+      name: country.name,
+      kind: "country",
+      countryId: country.id,
+      country: country.name,
+    };
+    if (pick.district?.trim()) out.district = pick.district.trim().slice(0, 80);
+    if (pick.stateId) {
+      const state = locById.get(pick.stateId);
+      if (!state || (state.kind !== "state" && state.kind !== "ut") || state.parentId !== country.id)
+        return null;
+      out.stateId = state.id;
+      out.state = state.name;
+      out.id = state.id;
+      out.name = state.name;
+      out.kind = state.kind;
+    }
+    if (pick.cityId) {
+      const city = locById.get(pick.cityId);
+      const want = pick.stateId ? pick.stateId : country.id;
+      if (!city || city.kind !== "city" || city.parentId !== want) return null;
+      out.id = city.id;
+      out.name = city.name;
+      out.kind = "city";
+      if (!pick.stateId && city.parentId?.startsWith("in-")) {
+        const state = locById.get(city.parentId);
+        if (state) {
+          out.stateId = state.id;
+          out.state = state.name;
+        }
+      }
+    }
+    return out;
+  };
+  const locations: ArticleLocation[] = [];
+  for (const pick of rawLocations.slice(0, MAX_LOCATIONS)) {
+    const built = resolvePick(pick);
+    if (!built) return { error: "One of the locations couldn't be matched." };
+    if (!locations.some((existing) => existing.id === built.id)) {
+      locations.push(built);
+    }
+  }
+
+  const topics = [...new Set(
+    (input.topics ?? []).map((topic) => String(topic).trim().toLowerCase()).filter(Boolean),
+  )].slice(0, MAX_TOPICS);
+
+  // Series membership — the slug must resolve to an active series. Slug and
+  // name are denormalised onto the article so lists render without a join.
+  let seriesId: ObjectId | undefined;
+  let seriesName: string | undefined;
+  let seriesSlugOut: string | undefined;
+  const seriesInput = String(input.series ?? "").trim();
+  if (seriesInput) {
+    const series = await collections.series.findOne(
+      { slug: slugify(seriesInput), active: { $ne: false } },
+      { projection: { _id: 1, slug: 1, name: 1 } },
+    );
+    if (!series) return { error: "That series doesn't exist or isn't active." };
+    seriesId = series._id;
+    seriesName = series.name;
+    seriesSlugOut = series.slug;
+  }
+
   if (dek.length < 10 || dek.length > 300) {
     return { error: "Write a standfirst between 10 and 300 characters." };
   }
@@ -1356,6 +1996,23 @@ export async function prepareArticle(input: ArticleInput): Promise<{ error: stri
       section,
       sectionId: desk._id,
       ...(subsection ? { subsection, subsectionId } : {}),
+      articleType,
+      ...(relatedSectionDocs.length
+        ? {
+            relatedSections: relatedSectionDocs.map((doc) => doc.slug),
+            relatedSectionIds: relatedSectionDocs.map((doc) => doc._id),
+          }
+        : {}),
+      ...(relatedSubsectionDocs.length
+        ? {
+            relatedSubsections: relatedSubsectionSlugs.map((pair) => pair.slug),
+            relatedSubsectionIds: relatedSubsectionDocs.map((doc) => doc._id),
+          }
+        : {}),
+      ...(locations.length ? { locations } : {}),
+      ...(topics.length ? { topics } : {}),
+      ...(seriesId ? { seriesId, seriesSlug: seriesSlugOut, seriesName } : {}),
+      ...(input.sponsored ? { sponsored: true } : {}),
       dek,
       author,
       city,
@@ -1457,6 +2114,23 @@ export async function updateArticle(
   // Disabling reader notifications removes the marker so a later publish
   // can't fire a stale alert.
   if (!notifyOnPublish) unset.notifyOnPublish = "";
+  // Cleared classification fields remove the stored copies entirely.
+  if (!fields.relatedSectionIds?.length) {
+    unset.relatedSections = "";
+    unset.relatedSectionIds = "";
+  }
+  if (!fields.relatedSubsectionIds?.length) {
+    unset.relatedSubsections = "";
+    unset.relatedSubsectionIds = "";
+  }
+  if (!fields.locations?.length) unset.locations = "";
+  if (!fields.topics?.length) unset.topics = "";
+  if (!fields.seriesId) {
+    unset.seriesId = "";
+    unset.seriesSlug = "";
+    unset.seriesName = "";
+  }
+  if (!fields.sponsored) unset.sponsored = "";
   await collections.articles.updateOne(
     { slug, authorId: userId },
     {
@@ -1507,6 +2181,15 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
         city: string;
         section: string;
         subsection?: string;
+        relatedSections?: string[];
+        relatedSectionIds?: (ObjectId | string)[];
+        relatedSubsections?: string[];
+        relatedSubsectionIds?: (ObjectId | string)[];
+        articleType?: string;
+        locations?: ArticleLocation[];
+        topics?: string[];
+        seriesId?: ObjectId;
+        sponsored?: boolean;
         tags?: string[];
         sources?: { label: string; url: string }[];
         related?: string[];
@@ -1519,8 +2202,97 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
       }
     | null;
 
+  // Rebuild the editor's classification fields from whatever the live doc or
+  // the open revision carries — ids resolve back to slugs through the tree.
+  const pickLocation = (loc: ArticleLocation) =>
+    loc.kind === "region"
+      ? { regionId: loc.id, district: loc.district }
+      : {
+          countryId: loc.countryId ?? loc.id,
+          ...(loc.stateId ? { stateId: loc.stateId } : {}),
+          ...(loc.kind === "city" ? { cityId: loc.id } : {}),
+          ...(loc.district ? { district: loc.district } : {}),
+        };
+  const classifyFrom = async (fields: {
+    relatedSections?: string[];
+    relatedSubsections?: string[];
+    relatedSectionIds?: (ObjectId | string)[];
+    relatedSubsectionIds?: (ObjectId | string)[];
+    articleType?: string;
+    locations?: ArticleLocation[];
+    topics?: string[];
+    seriesId?: ObjectId;
+    seriesSlug?: string;
+    sponsored?: boolean;
+  }) => {
+    // Revision snapshots store ids — resolve their slugs so the form can
+    // show names. Older docs may store slugs only; either way we land on
+    // section+slug pairs the editor understands.
+    const subDocIds = (fields.relatedSubsectionIds ?? []).map(String).filter(ObjectId.isValid);
+    const subDocs = subDocIds.length
+      ? await collections.sections
+          .find({ _id: { $in: subDocIds.map((id) => new ObjectId(id)) } })
+          .toArray()
+      : // Slug storage — look up each sub among the related sections' children.
+        (fields.relatedSubsections ?? []).length && (fields.relatedSections ?? []).length
+        ? await collections.sections
+            .find({ slug: { $in: fields.relatedSubsections } })
+            .toArray()
+            .then((docs) =>
+              docs.filter((d) => d.parent),
+            )
+        : [];
+    const parentDocs = subDocs.length
+      ? await collections.sections
+          .find({
+            _id: {
+              $in: subDocs
+                .map((d) => d.parent)
+                .filter((p): p is ObjectId => Boolean(p)),
+            },
+          })
+          .toArray()
+      : [];
+    const parentSlugById = new Map(parentDocs.map((d) => [String(d._id), d.slug]));
+    const relatedSubsections = subDocs
+      .map((sub) => ({
+        section: parentSlugById.get(String(sub.parent)) ?? "",
+        slug: sub.slug,
+      }))
+      .filter(
+        (pair) =>
+          pair.section &&
+          (fields.relatedSubsections?.length
+            ? fields.relatedSubsections.includes(pair.slug)
+            : true) &&
+          (fields.relatedSections?.length
+            ? fields.relatedSections.includes(pair.section)
+            : false),
+      );
+    const seriesSlug =
+      fields.seriesSlug ??
+      (fields.seriesId
+        ? (
+            await collections.series.findOne(
+              { _id: fields.seriesId },
+              { projection: { slug: 1 } },
+            )
+          )?.slug
+        : undefined);
+    return {
+      articleType: isArticleType(fields.articleType) ? fields.articleType : DEFAULT_ARTICLE_TYPE,
+      relatedSections: fields.relatedSections ?? [],
+      relatedSubsections,
+      locations: (fields.locations ?? []).map(pickLocation),
+      topics: fields.topics ?? [],
+      series: seriesSlug ?? "",
+      sponsored: Boolean(fields.sponsored),
+    };
+  };
+
   const related = await fetchArticlesBySlugs(source ? (source.related ?? []) : (doc.related ?? []));
   if (source) {
+    const classification = await classifyFrom(source);
     return {
       slug: doc.slug,
       title: source.title,
@@ -1541,8 +2313,10 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
       image: typeof source.image === "string" ? source.image : null,
       notify: (source.notifyOnPublish as EditableArticle["notify"]) ?? undefined,
       coAuthors: source.authors ?? [],
+      ...classification,
     };
   }
+  const classification = await classifyFrom(doc);
   return {
     slug: doc.slug,
     title: doc.title,
@@ -1564,6 +2338,7 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
     imageAlt: doc.imageAlt ?? "",
     notify: (doc.notifyOnPublish as EditableArticle["notify"]) ?? undefined,
     coAuthors: doc.authors ?? [],
+    ...classification,
   };
 }
 
@@ -2579,4 +3354,355 @@ export async function fetchArticlesFiltered(
     page,
     pages: Math.max(1, Math.ceil(total / pageSize)),
   };
+}
+
+// ── Discovery pages ─────────────────────────────────────────────────────────
+// Non-desk destinations that aggregate existing articles by type, flags,
+// recency and real engagement (the views/reads counters). No story is ever
+// duplicated — these are filters over the same collection.
+
+const DISCOVERY_PAGE_SIZE = 24;
+
+export type DiscoveryResult = {
+  kind: DiscoveryKind;
+  articles: Article[];
+  total: number;
+  page: number;
+  pages: number;
+};
+
+export async function fetchDiscovery(
+  kind: DiscoveryKind,
+  page = 1,
+): Promise<DiscoveryResult> {
+  await connect();
+  await io();
+  const pageSize = DISCOVERY_PAGE_SIZE;
+  const now = Date.now();
+  const day = 24 * HOUR;
+  const week = 7 * day;
+
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+
+  let where: Record<string, unknown> = PUBLISHED();
+  let sort: Record<string, -1 | 1> = { publishedAt: -1 };
+
+  switch (kind) {
+    case "latest":
+      break;
+    case "briefing":
+      // Today's briefing window — everything filed since midnight, newest
+      // first, capped by the shared pagination.
+      where = { ...PUBLISHED(), publishedAt: { $gte: startOfToday, $lte: new Date() } };
+      break;
+    case "trending":
+      // Real engagement over the last week — views opened by anyone, reads
+      // logged by signed-in readers. Nothing is invented: sort by the two
+      // counters that actually exist.
+      where = { ...PUBLISHED(), publishedAt: { $gte: new Date(now - week), $lte: new Date() } };
+      sort = { views: -1, reads: -1, publishedAt: -1 };
+      break;
+    case "most-read":
+      sort = { reads: -1, views: -1, publishedAt: -1 };
+      break;
+    case "explainers":
+      where = {
+        ...PUBLISHED(),
+        $or: [
+          { articleType: "explainer" },
+          // Legacy longform explainers keep appearing until reclassified.
+          { section: "longform", subsection: "explainers" },
+        ],
+      };
+      break;
+    case "fact-check":
+      where = { ...PUBLISHED(), articleType: "fact-check" };
+      break;
+    case "data-stories":
+      where = { ...PUBLISHED(), articleType: "data-story" };
+      break;
+    case "polls":
+      where = {
+        ...PUBLISHED(),
+        $or: [{ topics: "reader-poll" }, { topics: "poll" }],
+      };
+      break;
+    case "live":
+      where = {
+        ...PUBLISHED(),
+        publishedAt: { $gte: new Date(now - 3 * day), $lte: new Date() },
+        $or: [{ breaking: true }, { articleType: { $in: ["live-blog", "breaking-news"] } }],
+      };
+      break;
+  }
+
+  const [maps, total, docs] = await Promise.all([
+    categoryMaps(),
+    collections.articles.countDocuments(where),
+    collections.articles
+      .find(where, LIST)
+      .sort(sort)
+      .skip((page - 1) * pageSize)
+      .limit(pageSize)
+      .toArray(),
+  ]);
+  return {
+    kind,
+    articles: (docs as unknown as StoredArticle[]).map((a) => present(a, maps)),
+    total,
+    page,
+    pages: Math.max(1, Math.ceil(total / pageSize)),
+  };
+}
+
+// Articles filed under a series, newest first.
+export async function fetchSeriesPage(
+  slug: string,
+  page = 1,
+): Promise<{ series: { slug: string; name: string; description?: string } | null; articles: Article[]; total: number; pages: number }> {
+  await connect();
+  await io();
+  const series = await collections.series.findOne({ slug, active: { $ne: false } });
+  if (!series) return { series: null, articles: [], total: 0, pages: 0 };
+  const where = { ...PUBLISHED(), seriesId: series._id };
+  const [maps, total, docs] = await Promise.all([
+    categoryMaps(),
+    collections.articles.countDocuments(where),
+    collections.articles
+      .find(where, LIST)
+      .sort({ publishedAt: -1 })
+      .skip((page - 1) * DISCOVERY_PAGE_SIZE)
+      .limit(DISCOVERY_PAGE_SIZE)
+      .toArray(),
+  ]);
+  return {
+    series: { slug: series.slug, name: series.name, description: series.description },
+    articles: (docs as unknown as StoredArticle[]).map((a) => present(a, maps)),
+    total,
+    pages: Math.max(1, Math.ceil(total / DISCOVERY_PAGE_SIZE)),
+  };
+}
+
+// ── Series management ──────────────────────────────────────────────────────
+
+export type SeriesInput = { name: string; slug?: string; description?: string };
+
+export async function fetchSeries(includeInactive = false): Promise<
+  { id: string; slug: string; name: string; description?: string; active: boolean; storyCount: number }[]
+> {
+  await connect();
+  await io();
+  const [docs, counts] = await Promise.all([
+    collections.series.find(includeInactive ? {} : { active: { $ne: false } }).sort({ name: 1 }).toArray(),
+    collections.articles
+      .aggregate([{ $match: { seriesId: { $exists: true } } }, { $group: { _id: "$seriesId", n: { $sum: 1 } } }])
+      .toArray(),
+  ]);
+  const byId = new Map(counts.map((c) => [String(c._id), c.n]));
+  return docs.map((doc) => ({
+    id: String(doc._id),
+    slug: doc.slug,
+    name: doc.name,
+    ...(doc.description ? { description: doc.description } : {}),
+    active: doc.active !== false,
+    storyCount: byId.get(String(doc._id)) ?? 0,
+  }));
+}
+
+export async function insertSeries(
+  input: SeriesInput,
+  actor?: { id?: string; email?: string } | null,
+): Promise<{ id: string } | { error: string }> {
+  await connect();
+  const name = String(input.name ?? "").trim();
+  if (name.length < 2 || name.length > 80) return { error: "Give the series a name." };
+  const slug = slugify(String(input.slug ?? "") || name).slice(0, 80);
+  if (!slug) return { error: "Give the series a URL-friendly slug." };
+  const now = new Date();
+  try {
+    const result = await collections.series.insertOne({
+      slug,
+      name,
+      ...(String(input.description ?? "").trim()
+        ? { description: String(input.description).trim().slice(0, 300) }
+        : {}),
+      active: true,
+      createdAt: now,
+      updatedAt: now,
+    } as never);
+    await auditTaxonomy(actor, "series.create", { id: String(result.insertedId), slug, name });
+    return { id: String(result.insertedId) };
+  } catch (error) {
+    if ((error as { code?: number }).code === 11000) {
+      return { error: "A series with that slug already exists." };
+    }
+    throw error;
+  }
+}
+
+export async function updateSeries(
+  id: string,
+  input: SeriesInput,
+  actor?: { id?: string; email?: string } | null,
+): Promise<{ ok: true } | { error: string }> {
+  await connect();
+  if (!ObjectId.isValid(id)) return { error: "Unknown series." };
+  const name = String(input.name ?? "").trim();
+  if (name.length < 2 || name.length > 80) return { error: "Give the series a name." };
+  const slug = slugify(String(input.slug ?? "") || name).slice(0, 80);
+  try {
+    const result = await collections.series.updateOne(
+      { _id: new ObjectId(id) },
+      {
+        $set: {
+          slug,
+          name,
+          ...(String(input.description ?? "").trim()
+            ? { description: String(input.description).trim().slice(0, 300) }
+            : {}),
+          updatedAt: new Date(),
+        },
+      },
+    );
+    if (!result.matchedCount) return { error: "Unknown series." };
+  } catch (error) {
+    if ((error as { code?: number }).code === 11000) {
+      return { error: "A series with that slug already exists." };
+    }
+    throw error;
+  }
+  await auditTaxonomy(actor, "series.update", { id, slug, name });
+  return { ok: true };
+}
+
+export async function setSeriesStatus(
+  id: string,
+  active: boolean,
+  actor?: { id?: string; email?: string } | null,
+): Promise<{ ok: true } | { error: string }> {
+  await connect();
+  if (!ObjectId.isValid(id)) return { error: "Unknown series." };
+  const result = await collections.series.updateOne(
+    { _id: new ObjectId(id) },
+    { $set: { active: Boolean(active), updatedAt: new Date() } },
+  );
+  if (!result.matchedCount) return { error: "Unknown series." };
+  const doc = await collections.series.findOne({ _id: new ObjectId(id) }, { projection: { slug: 1, name: 1 } });
+  if (doc) await auditTaxonomy(actor, "series.status", { id, slug: doc.slug, name: doc.name }, { active });
+  return { ok: true };
+}
+
+// ── Location management ────────────────────────────────────────────────────
+// Admin-managed locations extend the built-in catalogue — mostly extra
+// cities/districts under a state or country.
+
+export type LocationInput = {
+  name: string;
+  locId?: string;
+  kind: "city" | "district";
+  parentId: string;
+};
+
+export async function fetchAdminLocations(): Promise<
+  { id: string; locId: string; name: string; kind: string; parentId?: string; active: boolean }[]
+> {
+  await connect();
+  await io();
+  const docs = await collections.locations.find({}).sort({ kind: 1, name: 1 }).toArray();
+  return docs.map((doc) => ({
+    id: String(doc._id),
+    locId: doc.locId,
+    name: doc.name,
+    kind: doc.kind,
+    ...(doc.parentId ? { parentId: doc.parentId } : {}),
+    active: doc.active !== false,
+  }));
+}
+
+export async function insertLocation(
+  input: LocationInput,
+  actor?: { id?: string; email?: string } | null,
+): Promise<{ id: string } | { error: string }> {
+  await connect();
+  const name = String(input.name ?? "").trim();
+  if (name.length < 2 || name.length > 80) return { error: "Give the location a name." };
+  const kind = input.kind === "district" ? "district" : "city";
+  const parentId = String(input.parentId ?? "").trim();
+  // The parent must exist — a state/UT for Indian cities, a country for
+  // foreign ones, or a city for districts.
+  const entries = await allLocationEntries();
+  if (!parentId || !entries.some((e) => e.id === parentId)) {
+    return { error: "Choose a valid parent state or country." };
+  }
+  const locId = input.locId
+    ? String(input.locId).trim().slice(0, 80)
+    : `${kind === "district" ? "dist" : "city"}-${slugify(name)}`;
+  if (!locId || staticLocation(locId)) {
+    return { error: "That location id is already used." };
+  }
+  const now = new Date();
+  try {
+    const result = await collections.locations.insertOne({
+      locId,
+      name,
+      kind,
+      parentId,
+      active: true,
+      order: Date.now() % 100000,
+      createdAt: now,
+      updatedAt: now,
+    } as LocationDoc);
+    invalidateLocationCache();
+    await auditTaxonomy(actor, "location.create", { id: String(result.insertedId), slug: locId, name });
+    return { id: String(result.insertedId) };
+  } catch (error) {
+    if ((error as { code?: number }).code === 11000) {
+      return { error: "That location id is already used." };
+    }
+    throw error;
+  }
+}
+
+export async function updateLocation(
+  id: string,
+  input: LocationInput,
+  actor?: { id?: string; email?: string } | null,
+): Promise<{ ok: true } | { error: string }> {
+  await connect();
+  if (!ObjectId.isValid(id)) return { error: "Unknown location." };
+  const name = String(input.name ?? "").trim();
+  if (name.length < 2 || name.length > 80) return { error: "Give the location a name." };
+  const result = await collections.locations.updateOne(
+    { _id: new ObjectId(id) },
+    { $set: { name, updatedAt: new Date() } },
+  );
+  if (!result.matchedCount) return { error: "Unknown location." };
+  invalidateLocationCache();
+  const doc = await collections.locations.findOne({ _id: new ObjectId(id) }, { projection: { locId: 1 } });
+  if (doc) await auditTaxonomy(actor, "location.update", { id, slug: doc.locId, name });
+  return { ok: true };
+}
+
+export async function setLocationStatus(
+  id: string,
+  active: boolean,
+  actor?: { id?: string; email?: string } | null,
+): Promise<{ ok: true } | { error: string }> {
+  await connect();
+  if (!ObjectId.isValid(id)) return { error: "Unknown location." };
+  const result = await collections.locations.updateOne(
+    { _id: new ObjectId(id) },
+    { $set: { active: Boolean(active), updatedAt: new Date() } },
+  );
+  if (!result.matchedCount) return { error: "Unknown location." };
+  invalidateLocationCache();
+  const doc = await collections.locations.findOne(
+    { _id: new ObjectId(id) },
+    { projection: { locId: 1, name: 1 } },
+  );
+  if (doc) {
+    await auditTaxonomy(actor, "location.status", { id, slug: doc.locId, name: doc.name }, { active });
+  }
+  return { ok: true };
 }
