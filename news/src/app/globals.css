@@ -13,8 +13,6 @@
   --band: #eceae4;
   --panel: #14171c;
   --width: 1240px;
-  /* Inter is gone — the sans slot points at JetBrains Mono everywhere. */
-  --font-sans: var(--font-mono);
 }
 
 [data-theme="dark"] {

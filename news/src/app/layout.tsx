@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, JetBrains_Mono, Montserrat, Newsreader } from "next/font/google";
+import { Archivo, Inter, JetBrains_Mono, Montserrat, Newsreader } from "next/font/google";
 import { Suspense } from "react";
 import AdsenseScript from "@/components/AdsenseScript";
 import Analytics from "@/components/Analytics";
@@ -16,6 +16,7 @@ import "./globals.css";
 
 const display2 = Newsreader({ variable: "--font-display", subsets: ["latin"] });
 const heading = Archivo({ variable: "--font-heading", subsets: ["latin"] });
+const sans = Inter({ variable: "--font-sans", subsets: ["latin"] });
 const mono = JetBrains_Mono({ variable: "--font-mono", subsets: ["latin"] });
 // Geometric sans for the Corporate Report / Skyline Dispatch email formats.
 const geometric = Montserrat({ variable: "--font-geometric", subsets: ["latin"] });
@@ -67,7 +68,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${display2.variable} ${heading.variable} ${mono.variable} ${geometric.variable}`}
+      className={`${display2.variable} ${heading.variable} ${sans.variable} ${mono.variable} ${geometric.variable}`}
       suppressHydrationWarning
     >
       <body id="top" suppressHydrationWarning>
