@@ -1,4 +1,5 @@
 import { collections, connect } from "./db";
+import { RELEASED } from "./queries";
 
 // Loads the articles a frozen edition renders — the slugs stored at
 // generation time, in pick order, so retries resend exactly this content.
@@ -49,7 +50,9 @@ export async function articlesBySlugs(slugs: string[]): Promise<EditionArticleDo
   if (!slugs.length) return [];
   await connect();
   const docs = await collections.articles
-    .find<EditionArticleDoc>({ slug: { $in: slugs } }, { projection: PROJECTION })
+    // Members-first embargo — a frozen edition can't carry an early-access
+    // story before its public release instant.
+    .find<EditionArticleDoc>({ slug: { $in: slugs }, $and: [RELEASED()] }, { projection: PROJECTION })
     .toArray();
   const bySlug = new Map(docs.map((doc) => [doc.slug, doc]));
   return slugs.map((slug) => bySlug.get(slug)).filter((doc): doc is EditionArticleDoc => Boolean(doc));

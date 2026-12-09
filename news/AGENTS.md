@@ -28,3 +28,19 @@ Retain qualifying friction even if it is later fixed or worked around; record th
 Before the final response, run one reporting pass. If candidates remain, from this file's directory run `npx --no-install next internal agent-feedback-instructions` once without piping or truncating its output. Follow its output or error guidance. If a network sandbox blocks it, retry with network access; if it still returns no output, continue normally.
 
 <!-- END:nextjs-agent-feedback -->
+
+## Project notes
+
+- `npm test` runs `node --test tests/` — test files import `src/lib/*.ts`
+  directly (type stripping), which requires Node ≥ 22.6. On Node 20 they fail
+  with `ERR_UNKNOWN_FILE_EXTENSION`; to verify on this machine, transpile the
+  lib under test (`npx tsc <file> --outDir /tmp/x --module es2020`) and point a
+  copied test at the `.js`/`.mjs` output.
+- Article `body` is `string[]` of sanitized HTML blocks (see `toBlocks` in
+  ArticleEditor.tsx). Structured blocks (embeds, data visualizations) carry
+  base64 JSON in a `data-*-config` attribute; `src/lib/dataviz.ts` and
+  `src/lib/embed.ts` own the codecs. Never store executable markup — the
+  public page re-renders blocks via `ArticleBodyBlock`, not scripts.
+- Server-side validation for article saves lives in `prepareArticle`
+  (`src/lib/queries.ts`) — every submit/publish/edit path funnels through it;
+  raw drafts use the lenient `draftFields` in `reviewService.ts`.

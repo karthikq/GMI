@@ -13,6 +13,7 @@ import { io } from "next/cache";
 import type { Article } from "./api";
 import { collections, connect } from "./db";
 import {
+  RELEASED,
   authorSlug,
   fetchArticlesFiltered,
   resolveEditorialAuthor,
@@ -551,7 +552,7 @@ export async function authorsDirectory(params: {
         last: Date;
         sections: string[];
       }>([
-        { $match: { publishedAt: { $lte: new Date() } } },
+        { $match: { publishedAt: { $lte: new Date() }, $and: [RELEASED()] } },
         {
           $group: {
             _id: "$authorId",
@@ -569,7 +570,7 @@ export async function authorsDirectory(params: {
   // Byline-based stats for writers whose stories don't carry an authorId.
   const byName = await collections.articles
     .aggregate<{ _id: string; n: number; last: Date; sections: string[] }>([
-      { $match: { publishedAt: { $lte: new Date() } } },
+      { $match: { publishedAt: { $lte: new Date() }, $and: [RELEASED()] } },
       {
         $group: {
           _id: "$author",
@@ -710,6 +711,7 @@ export async function authorAudience(userId: string): Promise<{
       .toArray(),
     collections.articles.countDocuments({
       publishedAt: { $lte: new Date() },
+      $and: [RELEASED()],
       $or: [{ authorId: userId }, { authorIds: userId }, { author: user.name }, { authors: user.name }],
     }),
     collections.notifications

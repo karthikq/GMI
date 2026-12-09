@@ -223,6 +223,11 @@ export async function runNotificationTick(
           outcome = await executeRule(job.payload.ruleId);
         } else if (job.kind === "article-notify") {
           outcome = await executeArticleNotify(job, now);
+        } else if (job.kind === "article-audio" && job.payload.slug) {
+          // Dynamic import keeps the TTS/storage clients out of the tick's
+          // steady-state module graph.
+          const { runAudioJob } = await import("../audio/service");
+          outcome = await runAudioJob(String(job.payload.slug));
         }
         if (outcome.reschedule) {
           await collections.notificationJobs.updateOne(

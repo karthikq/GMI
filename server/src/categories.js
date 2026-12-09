@@ -10,7 +10,7 @@ export const sections = [
   {
     "slug": "world",
     "name": "World",
-    "blurb": "Reporting from our correspondents in forty countries."
+    "blurb": "Reporting from our correspondents and partner wires around the world."
   },
   {
     "slug": "politics",
@@ -64,8 +64,8 @@ export const sections = [
   },
   {
     "slug": "education",
-    "name": "Education",
-    "blurb": "Schools, universities and the business of learning."
+    "name": "Education & Careers",
+    "blurb": "Schools, universities, exams and the working world."
   },
   {
     "slug": "environment",
@@ -79,7 +79,7 @@ export const sections = [
   },
   {
     "slug": "automobile",
-    "name": "Automobile",
+    "name": "Auto",
     "blurb": "Cars, bikes, EVs and the roads they run on."
   },
   {
@@ -115,118 +115,8 @@ export const subsections = {
       "name": "National News"
     },
     {
-      "name": "Andhra Pradesh"
-    },
-    {
-      "name": "Arunachal Pradesh"
-    },
-    {
-      "name": "Assam"
-    },
-    {
-      "name": "Bihar"
-    },
-    {
-      "name": "Chhattisgarh"
-    },
-    {
-      "name": "Goa"
-    },
-    {
-      "name": "Gujarat"
-    },
-    {
-      "name": "Haryana"
-    },
-    {
-      "name": "Himachal Pradesh"
-    },
-    {
-      "name": "Jharkhand"
-    },
-    {
-      "name": "Karnataka"
-    },
-    {
-      "name": "Kerala"
-    },
-    {
-      "name": "Madhya Pradesh"
-    },
-    {
-      "name": "Maharashtra"
-    },
-    {
-      "name": "Manipur"
-    },
-    {
-      "name": "Meghalaya"
-    },
-    {
-      "name": "Mizoram"
-    },
-    {
-      "name": "Nagaland"
-    },
-    {
-      "name": "Odisha"
-    },
-    {
-      "name": "Punjab"
-    },
-    {
-      "name": "Rajasthan"
-    },
-    {
-      "name": "Sikkim"
-    },
-    {
-      "name": "Tamil Nadu"
-    },
-    {
-      "name": "Telangana"
-    },
-    {
-      "name": "Tripura"
-    },
-    {
-      "name": "Uttar Pradesh"
-    },
-    {
-      "name": "Uttarakhand"
-    },
-    {
-      "name": "West Bengal"
-    },
-    {
-      "name": "Delhi"
-    },
-    {
-      "name": "Jammu & Kashmir",
-      "slug": "jammu-kashmir"
-    },
-    {
-      "name": "Ladakh"
-    },
-    {
-      "name": "Chandigarh"
-    },
-    {
-      "name": "Puducherry"
-    },
-    {
-      "name": "Lakshadweep"
-    },
-    {
-      "name": "Andaman & Nicobar Islands",
-      "slug": "andaman-nicobar-islands"
-    },
-    {
-      "name": "Dadra & Nagar Haveli and Daman & Diu",
-      "slug": "dadra-nagar-haveli-daman-diu"
-    },
-    {
-      "name": "Defence"
+      "name": "Defence & Security",
+      "slug": "defence"
     },
     {
       "name": "Crime"
@@ -239,79 +129,350 @@ export const subsections = {
       "name": "Infrastructure"
     },
     {
+      "name": "Agriculture"
+    },
+    {
       "name": "Social Issues"
+    },
+    {
+      "name": "Civic Issues"
+    },
+    {
+      "name": "Governance"
+    },
+    {
+      "name": "Transport"
+    },
+    {
+      "name": "Rural India"
+    },
+    {
+      "name": "Andhra Pradesh",
+      "group": "states"
+    },
+    {
+      "name": "Arunachal Pradesh",
+      "group": "states"
+    },
+    {
+      "name": "Assam",
+      "group": "states"
+    },
+    {
+      "name": "Bihar",
+      "group": "states"
+    },
+    {
+      "name": "Chhattisgarh",
+      "group": "states"
+    },
+    {
+      "name": "Goa",
+      "group": "states"
+    },
+    {
+      "name": "Gujarat",
+      "group": "states"
+    },
+    {
+      "name": "Haryana",
+      "group": "states"
+    },
+    {
+      "name": "Himachal Pradesh",
+      "group": "states"
+    },
+    {
+      "name": "Jharkhand",
+      "group": "states"
+    },
+    {
+      "name": "Karnataka",
+      "group": "states"
+    },
+    {
+      "name": "Kerala",
+      "group": "states"
+    },
+    {
+      "name": "Madhya Pradesh",
+      "group": "states"
+    },
+    {
+      "name": "Maharashtra",
+      "group": "states"
+    },
+    {
+      "name": "Manipur",
+      "group": "states"
+    },
+    {
+      "name": "Meghalaya",
+      "group": "states"
+    },
+    {
+      "name": "Mizoram",
+      "group": "states"
+    },
+    {
+      "name": "Nagaland",
+      "group": "states"
+    },
+    {
+      "name": "Odisha",
+      "group": "states"
+    },
+    {
+      "name": "Punjab",
+      "group": "states"
+    },
+    {
+      "name": "Rajasthan",
+      "group": "states"
+    },
+    {
+      "name": "Sikkim",
+      "group": "states"
+    },
+    {
+      "name": "Tamil Nadu",
+      "group": "states"
+    },
+    {
+      "name": "Telangana",
+      "group": "states"
+    },
+    {
+      "name": "Tripura",
+      "group": "states"
+    },
+    {
+      "name": "Uttar Pradesh",
+      "group": "states"
+    },
+    {
+      "name": "Uttarakhand",
+      "group": "states"
+    },
+    {
+      "name": "West Bengal",
+      "group": "states"
+    },
+    {
+      "name": "Delhi",
+      "group": "states"
+    },
+    {
+      "name": "Jammu & Kashmir",
+      "slug": "jammu-kashmir",
+      "group": "states"
+    },
+    {
+      "name": "Ladakh",
+      "group": "states"
+    },
+    {
+      "name": "Chandigarh",
+      "group": "states"
+    },
+    {
+      "name": "Puducherry",
+      "group": "states"
+    },
+    {
+      "name": "Lakshadweep",
+      "group": "states"
+    },
+    {
+      "name": "Andaman & Nicobar Islands",
+      "slug": "andaman-nicobar-islands",
+      "group": "states"
+    },
+    {
+      "name": "Dadra & Nagar Haveli and Daman & Diu",
+      "slug": "dadra-nagar-haveli-daman-diu",
+      "group": "states"
     }
   ],
   "world": [
     {
-      "name": "United States"
+      "name": "United States",
+      "group": "countries",
+      "parentSub": "north-america"
     },
     {
-      "name": "United Kingdom"
+      "name": "United Kingdom",
+      "group": "countries",
+      "parentSub": "europe"
     },
     {
-      "name": "Canada"
+      "name": "Canada",
+      "group": "countries",
+      "parentSub": "north-america"
     },
     {
-      "name": "Australia"
+      "name": "Australia",
+      "group": "countries",
+      "parentSub": "oceania"
     },
     {
-      "name": "China"
+      "name": "China",
+      "group": "countries",
+      "parentSub": "east-asia"
     },
     {
-      "name": "Russia"
+      "name": "Russia",
+      "group": "countries",
+      "parentSub": "europe"
     },
     {
-      "name": "Japan"
+      "name": "Japan",
+      "group": "countries",
+      "parentSub": "east-asia"
     },
     {
-      "name": "Pakistan"
+      "name": "Pakistan",
+      "group": "countries",
+      "parentSub": "south-asia"
     },
     {
-      "name": "Bangladesh"
+      "name": "Bangladesh",
+      "group": "countries",
+      "parentSub": "south-asia"
     },
     {
-      "name": "Sri Lanka"
+      "name": "Sri Lanka",
+      "group": "countries",
+      "parentSub": "south-asia"
     },
     {
-      "name": "Nepal"
+      "name": "Nepal",
+      "group": "countries",
+      "parentSub": "south-asia"
     },
     {
-      "name": "Afghanistan"
+      "name": "Bhutan",
+      "group": "countries",
+      "parentSub": "south-asia"
     },
     {
-      "name": "Israel"
+      "name": "Maldives",
+      "group": "countries",
+      "parentSub": "south-asia"
     },
     {
-      "name": "Iran"
+      "name": "Afghanistan",
+      "group": "countries",
+      "parentSub": "south-asia"
+    },
+    {
+      "name": "Israel",
+      "group": "countries",
+      "parentSub": "middle-east"
+    },
+    {
+      "name": "Palestine",
+      "group": "countries",
+      "parentSub": "middle-east"
+    },
+    {
+      "name": "Iran",
+      "group": "countries",
+      "parentSub": "middle-east"
     },
     {
       "name": "UAE",
-      "slug": "uae"
+      "slug": "uae",
+      "group": "countries",
+      "parentSub": "middle-east"
     },
     {
-      "name": "Saudi Arabia"
+      "name": "Saudi Arabia",
+      "group": "countries",
+      "parentSub": "middle-east"
     },
     {
-      "name": "France"
+      "name": "France",
+      "group": "countries",
+      "parentSub": "europe"
     },
     {
-      "name": "Germany"
+      "name": "Germany",
+      "group": "countries",
+      "parentSub": "europe"
     },
     {
-      "name": "Europe"
+      "name": "Ukraine",
+      "group": "countries",
+      "parentSub": "europe"
     },
     {
-      "name": "Middle East"
+      "name": "South Korea",
+      "group": "countries",
+      "parentSub": "east-asia"
     },
     {
-      "name": "Africa"
+      "name": "North Korea",
+      "group": "countries",
+      "parentSub": "east-asia"
     },
     {
-      "name": "Asia Pacific"
+      "name": "Singapore",
+      "group": "countries",
+      "parentSub": "southeast-asia"
     },
     {
-      "name": "Latin America"
+      "name": "Southeast Asia",
+      "group": "regions"
+    },
+    {
+      "name": "South Asia",
+      "group": "regions"
+    },
+    {
+      "name": "East Asia",
+      "group": "regions"
+    },
+    {
+      "name": "Europe",
+      "group": "regions"
+    },
+    {
+      "name": "Middle East",
+      "group": "regions"
+    },
+    {
+      "name": "Africa",
+      "group": "regions"
+    },
+    {
+      "name": "North America",
+      "group": "regions"
+    },
+    {
+      "name": "Latin America",
+      "group": "regions"
+    },
+    {
+      "name": "Oceania",
+      "group": "regions"
+    },
+    {
+      "name": "Asia Pacific",
+      "slug": "asia-pacific",
+      "group": "regions"
+    },
+    {
+      "name": "Geopolitics"
+    },
+    {
+      "name": "Diplomacy"
+    },
+    {
+      "name": "International Conflicts"
+    },
+    {
+      "name": "International Organizations"
     },
     {
       "name": "Global Affairs"
@@ -331,19 +492,25 @@ export const subsections = {
       "name": "Parliament"
     },
     {
+      "name": "State Assemblies"
+    },
+    {
       "name": "Political Parties"
     },
     {
       "name": "Government Policies"
     },
     {
+      "name": "Governance"
+    },
+    {
       "name": "Political Analysis"
     },
     {
-      "name": "Diplomacy"
+      "name": "Political Interviews"
     },
     {
-      "name": "Political Interviews"
+      "name": "Diplomacy"
     }
   ],
   "business": [
@@ -383,6 +550,16 @@ export const subsections = {
     },
     {
       "name": "Taxation"
+    },
+    {
+      "name": "Aviation"
+    },
+    {
+      "name": "Energy"
+    },
+    {
+      "name": "MSMEs",
+      "slug": "msmes"
     }
   ],
   "markets": [
@@ -403,14 +580,20 @@ export const subsections = {
       "name": "Mutual Funds"
     },
     {
+      "name": "ETFs",
+      "slug": "etfs"
+    },
+    {
       "name": "Commodities"
     },
     {
       "name": "Gold & Silver",
-      "slug": "gold-silver"
+      "slug": "gold-silver",
+      "parentSub": "commodities"
     },
     {
-      "name": "Crude Oil"
+      "name": "Crude Oil",
+      "parentSub": "commodities"
     },
     {
       "name": "Cryptocurrency"
@@ -420,6 +603,9 @@ export const subsections = {
     },
     {
       "name": "Bonds"
+    },
+    {
+      "name": "Derivatives"
     },
     {
       "name": "Market Analysis"
@@ -460,6 +646,18 @@ export const subsections = {
       "name": "Robotics"
     },
     {
+      "name": "Semiconductors"
+    },
+    {
+      "name": "Telecom"
+    },
+    {
+      "name": "Data Privacy"
+    },
+    {
+      "name": "Apps"
+    },
+    {
       "name": "Emerging Technology"
     },
     {
@@ -479,11 +677,17 @@ export const subsections = {
     },
     {
       "name": "ISRO",
-      "slug": "isro"
+      "slug": "isro",
+      "parentSub": "space"
     },
     {
       "name": "NASA",
-      "slug": "nasa"
+      "slug": "nasa",
+      "parentSub": "space"
+    },
+    {
+      "name": "Space Missions",
+      "parentSub": "space"
     },
     {
       "name": "Physics"
@@ -505,6 +709,9 @@ export const subsections = {
     },
     {
       "name": "Earth Science"
+    },
+    {
+      "name": "Archaeology"
     }
   ],
   "sports": [
@@ -512,8 +719,18 @@ export const subsections = {
       "name": "Cricket"
     },
     {
+      "name": "International Cricket",
+      "parentSub": "cricket"
+    },
+    {
       "name": "IPL",
-      "slug": "ipl"
+      "slug": "ipl",
+      "parentSub": "cricket"
+    },
+    {
+      "name": "WPL",
+      "slug": "wpl",
+      "parentSub": "cricket"
     },
     {
       "name": "Football"
@@ -530,6 +747,9 @@ export const subsections = {
     {
       "name": "Formula 1",
       "slug": "formula-1"
+    },
+    {
+      "name": "Motorsports"
     },
     {
       "name": "Basketball"
@@ -567,28 +787,43 @@ export const subsections = {
       "name": "Hollywood"
     },
     {
-      "name": "South Cinema"
+      "name": "South Cinema",
+      "group": "cinema"
     },
     {
-      "name": "Kannada Cinema"
+      "name": "Kannada Cinema",
+      "group": "cinema",
+      "parentSub": "south-cinema"
     },
     {
-      "name": "Tamil Cinema"
+      "name": "Tamil Cinema",
+      "group": "cinema",
+      "parentSub": "south-cinema"
     },
     {
-      "name": "Telugu Cinema"
+      "name": "Telugu Cinema",
+      "group": "cinema",
+      "parentSub": "south-cinema"
     },
     {
-      "name": "Malayalam Cinema"
+      "name": "Malayalam Cinema",
+      "group": "cinema",
+      "parentSub": "south-cinema"
     },
     {
-      "name": "Marathi Cinema"
+      "name": "Marathi Cinema",
+      "group": "cinema"
     },
     {
-      "name": "Bengali Cinema"
+      "name": "Bengali Cinema",
+      "group": "cinema"
     },
     {
-      "name": "OTT",
+      "name": "Regional Cinema",
+      "group": "cinema"
+    },
+    {
+      "name": "OTT & Streaming",
       "slug": "ott"
     },
     {
@@ -611,6 +846,12 @@ export const subsections = {
     },
     {
       "name": "Upcoming Releases"
+    },
+    {
+      "name": "Awards"
+    },
+    {
+      "name": "Film Festivals"
     }
   ],
   "culture": [
@@ -618,10 +859,11 @@ export const subsections = {
       "name": "Art"
     },
     {
-      "name": "Literature"
+      "name": "Books & Literature",
+      "slug": "books"
     },
     {
-      "name": "Books"
+      "name": "Literature"
     },
     {
       "name": "History"
@@ -647,6 +889,12 @@ export const subsections = {
     },
     {
       "name": "Photography"
+    },
+    {
+      "name": "Museums"
+    },
+    {
+      "name": "Food Heritage"
     }
   ],
   "lifestyle": [
@@ -657,7 +905,8 @@ export const subsections = {
       "name": "Beauty"
     },
     {
-      "name": "Food"
+      "name": "Food & Recipes",
+      "slug": "food"
     },
     {
       "name": "Relationships"
@@ -717,6 +966,12 @@ export const subsections = {
     },
     {
       "name": "Healthy Living"
+    },
+    {
+      "name": "Medical Breakthroughs"
+    },
+    {
+      "name": "Health Policy"
     }
   ],
   "education": [
@@ -752,6 +1007,21 @@ export const subsections = {
     },
     {
       "name": "Skill Development"
+    },
+    {
+      "name": "UPSC",
+      "slug": "upsc"
+    },
+    {
+      "name": "NEET",
+      "slug": "neet"
+    },
+    {
+      "name": "JEE",
+      "slug": "jee"
+    },
+    {
+      "name": "Recruitment"
     }
   ],
   "environment": [
@@ -760,6 +1030,9 @@ export const subsections = {
     },
     {
       "name": "Pollution"
+    },
+    {
+      "name": "Air Quality"
     },
     {
       "name": "Wildlife"
@@ -781,6 +1054,12 @@ export const subsections = {
     },
     {
       "name": "Oceans"
+    },
+    {
+      "name": "Weather"
+    },
+    {
+      "name": "Water Resources"
     },
     {
       "name": "Environmental Policies"
@@ -825,6 +1104,15 @@ export const subsections = {
     },
     {
       "name": "Visa & Immigration"
+    },
+    {
+      "name": "Railways"
+    },
+    {
+      "name": "Aviation"
+    },
+    {
+      "name": "Pilgrimage"
     }
   ],
   "automobile": [
@@ -839,6 +1127,9 @@ export const subsections = {
     },
     {
       "name": "Electric Vehicles"
+    },
+    {
+      "name": "Electric Motorcycles"
     },
     {
       "name": "New Launches"
@@ -863,6 +1154,9 @@ export const subsections = {
     },
     {
       "name": "Buying Guides"
+    },
+    {
+      "name": "Road Safety"
     }
   ],
   "gaming": [
@@ -895,6 +1189,12 @@ export const subsections = {
     },
     {
       "name": "Gaming Hardware"
+    },
+    {
+      "name": "Game Updates"
+    },
+    {
+      "name": "Gaming Industry"
     },
     {
       "name": "Guides & Walkthroughs",
@@ -1030,6 +1330,12 @@ export const subsections = {
     },
     {
       "name": "Economic Reforms"
+    },
+    {
+      "name": "Economic Indicators"
+    },
+    {
+      "name": "Infrastructure Spending"
     },
     {
       "name": "Economic Analysis"

@@ -23,6 +23,13 @@ import {
   type ReviewStatus,
 } from "./review";
 import { isEditorial } from "./roles";
+import { DEFAULT_ARTICLE_TYPE, isArticleType } from "./taxonomy";
+import {
+  cleanKeyTakeaways,
+  cleanPreviewBlocks,
+  isAccessLevel,
+  type EarlyAccessInput,
+} from "./entitlements";
 
 export type SessionActor = Actor & { name?: string; email?: string };
 
@@ -95,6 +102,21 @@ async function queuePublishJob(slug: string) {
   }).catch(() => {});
 }
 
+// Auto-narration: when the audio config enables it, an approved story queues
+// a synthesis job. Fire-and-forget — audio must never block approval.
+async function queueAudioIfAuto(slug: string) {
+  try {
+    const { getAudioConfig } = await import("./audio/config");
+    const { getPremiumPlusFlags } = await import("./featureFlags");
+    const { requestAudio } = await import("./audio/service");
+    const [cfg, flags] = await Promise.all([getAudioConfig(), getPremiumPlusFlags()]);
+    if (!cfg.enabled || !cfg.autoGenerate || !flags["article-audio"]) return;
+    await requestAudio(slug, { cfg });
+  } catch {
+    // Audio is best-effort — an enqueue failure is invisible to approval.
+  }
+}
+
 async function uniqueSlug(title: string, preferred?: string): Promise<string> {
   const base = slugify(preferred?.trim() || title) || "story";
   let slug = base;
@@ -121,6 +143,18 @@ function snapshotContent(fields: ArticleFields) {
     section: fields.section,
     ...(fields.sectionId ? { sectionId: fields.sectionId } : {}),
     ...(fields.subsection ? { subsection: fields.subsection, subsectionId: fields.subsectionId } : {}),
+    // Extended classification — the whole filing, snapshotted for review.
+    articleType: fields.articleType,
+    ...(fields.relatedSections?.length
+      ? { relatedSections: fields.relatedSections, relatedSectionIds: fields.relatedSectionIds }
+      : {}),
+    ...(fields.relatedSubsections?.length
+      ? { relatedSubsections: fields.relatedSubsections, relatedSubsectionIds: fields.relatedSubsectionIds }
+      : {}),
+    ...(fields.locations?.length ? { locations: fields.locations } : {}),
+    ...(fields.topics?.length ? { topics: fields.topics } : {}),
+    ...(fields.seriesId ? { seriesId: fields.seriesId, seriesSlug: fields.seriesSlug, seriesName: fields.seriesName } : {}),
+    ...(fields.sponsored ? { sponsored: true } : {}),
     image: fields.image === undefined ? undefined : fields.image,
     ...(fields.imageAlt ? { imageAlt: fields.imageAlt } : {}),
     tags: fields.tags,
@@ -129,6 +163,13 @@ function snapshotContent(fields: ArticleFields) {
     seo: fields.seo,
     breaking: fields.breaking,
     premium: fields.premium,
+    // Access tier + members-first window — reviewers approve the whole
+    // release plan, not just the text.
+    accessLevel: fields.accessLevel,
+    ...(fields.earlyAccess ? { earlyAccess: fields.earlyAccess } : {}),
+    ...(fields.executiveSummary ? { executiveSummary: fields.executiveSummary } : {}),
+    ...(fields.keyTakeaways?.length ? { keyTakeaways: fields.keyTakeaways } : {}),
+    ...(fields.previewBlocks !== undefined ? { previewBlocks: fields.previewBlocks } : {}),
     pullQuote: fields.pullQuote,
     readMinutes: fields.readMinutes,
     wordCount,
@@ -158,6 +199,23 @@ function contentToArticleFields(content: RevisionContent) {
     readMinutes: content.readMinutes,
   };
   const unset: Record<string, string> = {};
+  // Access + release plan lands as a unit; deep-dive extras clear when the
+  // revision stops being a report or the fields were emptied.
+  if (content.accessLevel) set.accessLevel = content.accessLevel;
+  else unset.accessLevel = "";
+  if (content.earlyAccess) set.earlyAccess = content.earlyAccess;
+  else unset.earlyAccess = "";
+  if (content.articleType === "deep-dive") {
+    if (content.executiveSummary) set.executiveSummary = content.executiveSummary;
+    else unset.executiveSummary = "";
+    if (content.keyTakeaways?.length) set.keyTakeaways = content.keyTakeaways;
+    else unset.keyTakeaways = "";
+    set.previewBlocks = content.previewBlocks;
+  } else {
+    unset.executiveSummary = "";
+    unset.keyTakeaways = "";
+    unset.previewBlocks = "";
+  }
   if (content.sectionId) set.sectionId = content.sectionId;
   if (content.subsection && content.subsectionId) {
     set.subsection = content.subsection;
@@ -166,6 +224,38 @@ function contentToArticleFields(content: RevisionContent) {
     unset.subsection = "";
     unset.subsectionId = "";
   }
+  // Extended classification lands as a unit — cleared fields are removed so
+  // a revision can unfile a story from a desk cleanly.
+  set.articleType = content.articleType;
+  if (content.relatedSections?.length) {
+    set.relatedSections = content.relatedSections;
+    set.relatedSectionIds = content.relatedSectionIds;
+  } else {
+    unset.relatedSections = "";
+    unset.relatedSectionIds = "";
+  }
+  if (content.relatedSubsections?.length) {
+    set.relatedSubsections = content.relatedSubsections;
+    set.relatedSubsectionIds = content.relatedSubsectionIds;
+  } else {
+    unset.relatedSubsections = "";
+    unset.relatedSubsectionIds = "";
+  }
+  if (content.locations?.length) set.locations = content.locations;
+  else unset.locations = "";
+  if (content.topics?.length) set.topics = content.topics;
+  else unset.topics = "";
+  if (content.seriesId) {
+    set.seriesId = content.seriesId;
+    if (content.seriesSlug) set.seriesSlug = content.seriesSlug;
+    if (content.seriesName) set.seriesName = content.seriesName;
+  } else {
+    unset.seriesId = "";
+    unset.seriesSlug = "";
+    unset.seriesName = "";
+  }
+  if (content.sponsored) set.sponsored = true;
+  else unset.sponsored = "";
   if (content.authors?.length) set.authors = content.authors;
   else unset.authors = "";
   if (typeof content.image === "string") set.image = content.image;
@@ -196,7 +286,35 @@ async function applyDraftEdits(
     unset.subsection = "";
     unset.subsectionId = "";
   }
+  if (!fields.relatedSectionIds?.length) {
+    unset.relatedSections = "";
+    unset.relatedSectionIds = "";
+  }
+  if (!fields.relatedSubsectionIds?.length) {
+    unset.relatedSubsections = "";
+    unset.relatedSubsectionIds = "";
+  }
+  if (!fields.locations?.length) unset.locations = "";
+  if (!fields.topics?.length) unset.topics = "";
+  // Drafts carry a raw seriesSlug pick; resolved articles carry the id trio.
+  // Only clear the whole set when neither is present.
+  if (!fields.seriesId && !fields.seriesSlug) {
+    unset.seriesId = "";
+    unset.seriesSlug = "";
+    unset.seriesName = "";
+  }
+  if (!fields.sponsored) unset.sponsored = "";
   if (!notifyOnPublish) unset.notifyOnPublish = "";
+  // Access plan fields clear the same way the published edit path handles
+  // them — drafts keep them editable end to end.
+  if (!fields.earlyAccess) unset.earlyAccess = "";
+  if (fields.articleType !== "deep-dive" || !fields.executiveSummary) {
+    unset.executiveSummary = "";
+  }
+  if (fields.articleType !== "deep-dive" || !fields.keyTakeaways?.length) {
+    unset.keyTakeaways = "";
+  }
+  if (fields.articleType !== "deep-dive") unset.previewBlocks = "";
   if (!publishedAt) unset["review.scheduledFor"] = "";
   const result = await collections.articles.updateOne(
     { _id: doc._id, authorId: doc.authorId },
@@ -220,6 +338,28 @@ async function applyDraftEdits(
 
 // ── Author operations ──────────────────────────────────────────────────────
 
+// Drafts store the raw early-access spec; the strict UTC validation runs
+// through sanitizeEarlyAccess on submit/publish like every other field.
+function draftEarlyAccess(input: EarlyAccessInput | undefined) {
+  if (!input?.enabled) return undefined;
+  const startAt = input.startAt ? new Date(input.startAt) : undefined;
+  const releaseAt = input.releaseAt ? new Date(input.releaseAt) : undefined;
+  const hours = Number(input.hours);
+  const base = startAt && !Number.isNaN(startAt.getTime()) ? startAt : undefined;
+  const release =
+    releaseAt && !Number.isNaN(releaseAt.getTime())
+      ? releaseAt
+      : base && Number.isFinite(hours) && hours > 0
+        ? new Date(base.getTime() + hours * 3_600_000)
+        : undefined;
+  return {
+    enabled: true,
+    ...(base ? { startAt: base } : {}),
+    ...(release ? { releaseAt: release } : {}),
+    finalAccess: isAccessLevel(input.finalAccess) ? input.finalAccess : "public",
+  };
+}
+
 // Creates a brand-new story as a draft, or straight into the review queue
 // when submit=true. Never assigns publishedAt — only approval can do that.
 // Drafts only need a headline to exist — everything else is validated when
@@ -242,6 +382,32 @@ function draftFields(input: ArticleInput) {
       city: str(input.city, 80),
       lead: str(input.lead, 600),
       body,
+      // Drafts keep the classification picks raw — they're validated for
+      // real on submit through prepareArticle. Pick shapes are stored under
+      // the field names the resolved article uses (relatedSubsections stays
+      // {section, slug} pairs until submit resolves them into slug+id sets).
+      articleType: isArticleType(input.articleType) ? input.articleType : "news",
+      relatedSections: (input.relatedSections ?? [])
+        .map((s) => str(s, 80))
+        .filter(Boolean)
+        .slice(0, 6),
+      relatedSubsections: (input.relatedSubsections ?? [])
+        .map((s) => ({ section: str(s?.section, 80), slug: str(s?.slug, 80) }))
+        .filter((s) => s.section && s.slug)
+        .slice(0, 10),
+      locations: (input.locations ?? [])
+        .map((l) => ({
+          ...(l?.countryId ? { countryId: str(l.countryId, 80) } : {}),
+          ...(l?.stateId ? { stateId: str(l.stateId, 80) } : {}),
+          ...(l?.cityId ? { cityId: str(l.cityId, 80) } : {}),
+          ...(l?.regionId ? { regionId: str(l.regionId, 80) } : {}),
+          ...(l?.district ? { district: str(l.district, 80) } : {}),
+        }))
+        .filter((l) => l.countryId || l.regionId)
+        .slice(0, 8),
+      topics: (input.topics ?? []).map((t) => str(t, 40)).filter(Boolean).slice(0, 10),
+      seriesSlug: str(input.series, 80) || undefined,
+      sponsored: Boolean(input.sponsored),
       tags: (input.tags ?? []).map((t) => str(t, 40)).filter(Boolean).slice(0, 8),
       sources: (input.sources ?? [])
         .map((s) => ({ label: str(s?.label, 120), url: str(s?.url, 500) }))
@@ -254,6 +420,13 @@ function draftFields(input: ArticleInput) {
       },
       breaking: Boolean(input.breaking),
       premium: Boolean(input.premium),
+      // Access plan + report extras stay raw on drafts; submit validates.
+      accessLevel: isAccessLevel(input.accessLevel) ? input.accessLevel : undefined,
+      earlyAccess: draftEarlyAccess(input.earlyAccess),
+      executiveSummary: str(input.executiveSummary, 1200) || undefined,
+      keyTakeaways: cleanKeyTakeaways(input.keyTakeaways),
+      previewBlocks:
+        input.previewBlocks === undefined ? undefined : cleanPreviewBlocks(input.previewBlocks),
       pullQuote:
         input.pullQuote === false || typeof input.pullQuote === "string" ? input.pullQuote : undefined,
       authors: (input.coAuthors ?? []).map((n) => str(n, 80)).filter(Boolean).slice(0, 4),
@@ -268,7 +441,21 @@ function draftFields(input: ArticleInput) {
         : input.image?.data && /^data:image\//.test(input.image.data)
           ? input.image.data
           : undefined,
-    } as Partial<ArticleFields> & { title: string; publishedAt?: Date },
+    } as Partial<ArticleFields> & {
+      title: string;
+      publishedAt?: Date;
+      // Drafts store unresolved picks — submit resolves them into the
+      // canonical slug/id sets.
+      relatedSubsections?: { section: string; slug: string }[];
+      locations?: {
+        countryId?: string;
+        stateId?: string;
+        cityId?: string;
+        regionId?: string;
+        district?: string;
+      }[];
+      seriesSlug?: string;
+    },
   } as const;
 }
 
@@ -752,11 +939,23 @@ export async function approveSubmission(
   // A future date only schedules a FIRST publish; edits to a live story go
   // live on approval so the public version can't be silently unpublished.
   const requested = opts.publishAt ? new Date(opts.publishAt) : null;
+  // An early-access start instant is itself a scheduled first publish — the
+  // story goes live into its members-only window at startAt.
+  const eaStartRaw = (revision.content as RevisionContent).earlyAccess?.startAt;
+  const eaStart =
+    eaStartRaw && !requested
+      ? new Date(eaStartRaw as unknown as Date)
+      : null;
   const firstPublish = !doc.publishedAt;
   const scheduledFor =
-    firstPublish && requested && !Number.isNaN(requested.getTime()) && requested.getTime() > Date.now()
+    firstPublish &&
+    requested &&
+    !Number.isNaN(requested.getTime()) &&
+    requested.getTime() > Date.now()
       ? requested
-      : null;
+      : firstPublish && eaStart && !Number.isNaN(eaStart.getTime()) && eaStart.getTime() > Date.now()
+        ? eaStart
+        : null;
   const nextStatus: ReviewStatus = scheduledFor ? "scheduled" : "published";
   const at = now();
 
@@ -814,6 +1013,7 @@ export async function approveSubmission(
     `/profile/submissions/${String(doc._id)}`,
   );
   await queuePublishJob(doc.slug);
+  void queueAudioIfAuto(doc.slug);
   return {
     slug: doc.slug,
     published: !scheduledFor,
@@ -1053,6 +1253,7 @@ export async function publishNow(
     `/profile/submissions/${String(doc._id)}`,
   );
   await queuePublishJob(doc.slug);
+  void queueAudioIfAuto(doc.slug);
   return { slug: doc.slug };
 }
 
@@ -1471,6 +1672,26 @@ export async function approvalDetail(
     sectionId: doc.sectionId,
     subsection: doc.subsection,
     subsectionId: doc.subsectionId,
+    // Legacy docs may predate the classification fields — keep the snapshot
+    // honest with the same defaults prepareArticle would produce.
+    articleType: isArticleType(doc.articleType) ? doc.articleType : DEFAULT_ARTICLE_TYPE,
+    relatedSections: doc.relatedSections ?? [],
+    relatedSectionIds: doc.relatedSectionIds,
+    relatedSubsections: doc.relatedSubsections,
+    relatedSubsectionIds: doc.relatedSubsectionIds,
+    locations: doc.locations,
+    topics: doc.topics,
+    seriesId: doc.seriesId,
+    seriesSlug: doc.seriesSlug,
+    seriesName: doc.seriesName,
+    sponsored: Boolean(doc.sponsored),
+    // Access + deep-dive fields — legacy docs predating them fall back to
+    // the same defaults prepareArticle stamps.
+    accessLevel: isAccessLevel(doc.accessLevel) ? doc.accessLevel : "public",
+    earlyAccess: doc.earlyAccess,
+    executiveSummary: doc.executiveSummary,
+    keyTakeaways: doc.keyTakeaways,
+    previewBlocks: doc.previewBlocks,
     image: doc.image,
     tags: doc.tags ?? [],
     sources: doc.sources ?? [],

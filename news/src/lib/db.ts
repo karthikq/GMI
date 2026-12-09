@@ -2,6 +2,7 @@ import type { Document, ObjectId } from "mongodb";
 import { io } from "next/cache";
 import { client, connectMongo, db } from "./mongodb";
 import { sections, subsections } from "./data";
+import { defaultSubsectionGroup, NAV_GROUPS, PRIMARY_NAV_SLUGS } from "./taxonomy";
 import { defaultSectionConfig, type CollectionsConfig, type LayoutBlock } from "./layouts";
 import type {
   NotificationCampaignDoc,
@@ -50,19 +51,62 @@ export type DeliveryDoc = {
 
 // Categories are stored in the `sections` collection: a document with no
 // `parent` is a main section, one with `parent` set to a section's _id is a
-// subsection. The shape allows deeper nesting later, though the public
-// routes only render two levels today.
+// subsection. A subsection may also carry `parentSub` — the _id of a sibling
+// subsection that aggregates it (South Cinema → the four southern cinemas,
+// a World region → its member countries).
 export type CategoryDoc = Document & {
   name: string;
   slug: string;
   blurb: string;
   parent?: ObjectId | null;
+  // Aggregating subsection this child rolls up to (subsection docs only).
+  parentSub?: ObjectId | null;
+  // Landing-page grouping: "topics" | "states" | "countries" | "regions" |
+  // "cinema" — absent means topics.
+  group?: string;
   order: number;
+  // Header nav ordering — falls back to `order` when unset so pre-upgrade
+  // docs keep working.
+  navOrder?: number;
   active?: boolean;
   showInNav?: boolean;
+  showInMegaMenu?: boolean;
+  showOnHomepage?: boolean;
+  showInFooter?: boolean;
+  // Eligible for newsletter subscription surfaces.
+  newsletter?: boolean;
+  icon?: string;
   featured?: boolean;
+  // Soft-deleted: hidden from every public and admin list but kept so stored
+  // references (articles, newsletters, URLs) never dangle.
+  archived?: boolean;
   seoTitle?: string;
   seoDescription?: string;
+  createdAt?: Date;
+  updatedAt?: Date;
+};
+
+// An editorial series a story can be filed under ("The 2026 Vote", "Monsoon
+// Audit") — referenced by articles.seriesId, surfaced on the article page.
+export type SeriesDoc = Document & {
+  slug: string;
+  name: string;
+  description?: string;
+  active?: boolean;
+  createdAt?: Date;
+  updatedAt?: Date;
+};
+
+// Admin-managed locations extend the built-in catalogue in lib/locations.ts.
+// Ids are stable slugs ("city-hubballi"); `parentId` is a state/UT or country
+// id from the same id space.
+export type LocationDoc = Document & {
+  locId: string;
+  name: string;
+  kind: "country" | "region" | "state" | "ut" | "city" | "district";
+  parentId?: string;
+  active?: boolean;
+  order?: number;
   createdAt?: Date;
   updatedAt?: Date;
 };
@@ -255,6 +299,65 @@ export type AuditDoc = Document & {
   at: Date;
 };
 
+// ── Premium Plus ───────────────────────────────────────────────────────────
+// Generated article audio. One row per article — regenerated in place.
+export type ArticleAudioDoc = Document & {
+  slug: string;
+  status: "pending" | "processing" | "ready" | "failed";
+  // sha256 of the extracted narration text — regenerating only happens when
+  // the article text actually changed.
+  textHash: string;
+  // True when the stored audio was made from an older version of the story.
+  stale?: boolean;
+  storage: "cloudinary" | "mongo" | "external";
+  // Cloudinary delivery details when storage is "cloudinary".
+  publicId?: string;
+  url?: string;
+  // Raw bytes when storage is "mongo" (dev/small installs).
+  bytes?: unknown;
+  format?: string;
+  voice?: string;
+  language?: string;
+  chars?: number;
+  durationSec?: number;
+  estCostUsd?: number;
+  error?: string;
+  attempts?: number;
+  requestedBy?: string;
+  createdAt: Date;
+  updatedAt: Date;
+  generatedAt?: Date;
+};
+
+// Per-reader listening progress — powers "recently listened" and
+// "continue listening" on the Premium Plus dashboard.
+export type ListenDoc = Document & {
+  userId: ObjectId;
+  slug: string;
+  positionSec: number;
+  durationSec: number;
+  listenedAt: Date;
+};
+
+// Curated archive collections — either a hand-picked slug list ("curated")
+// or a calendar rule ("on-this-day") resolved at read time.
+export type ArchiveCollectionDoc = Document & {
+  slug: string;
+  name: string;
+  description?: string;
+  kind: "curated" | "on-this-day";
+  // Curated: explicit story slugs in display order.
+  slugs?: string[];
+  // On This Day: articles whose published month/day match (prior years).
+  month?: number;
+  day?: number;
+  premiumOnly: boolean;
+  active: boolean;
+  createdBy?: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
 // ── Editorial approval workflow ────────────────────────────────────────────
 // The articles document carries a `review` block with the current state (see
 // StoredArticle.review in queries.ts and the state machine in review.ts).
@@ -346,9 +449,31 @@ export type LayoutDoc = Document & {
   updatedAt?: Date;
 };
 
+// A reader's saved instruments — one doc per user+market slug.
+export type MarketWatchDoc = Document & {
+  userId: ObjectId;
+  slug: string;
+  createdAt: Date;
+};
+
+// A price alert set by a subscriber. Evaluated in marketData.ts whenever a
+// fresh quote lands for the symbol; `triggeredAt` appears once it fires.
+export type MarketAlertDoc = Document & {
+  userId: ObjectId;
+  slug: string;
+  symbol: string;
+  direction: "above" | "below";
+  price: number;
+  lastPrice?: number;
+  createdAt: Date;
+  triggeredAt?: Date;
+};
+
 export const collections = {
   sections: db.collection<CategoryDoc>("sections"),
   articles: db.collection("articles"),
+  marketWatchlist: db.collection<MarketWatchDoc>("marketWatchlist"),
+  marketAlerts: db.collection<MarketAlertDoc>("marketAlerts"),
   subscribers: db.collection<SubscriberDoc>("subscribers"),
   deliveries: db.collection<DeliveryDoc>("deliveries"),
   users: db.collection("users"),
@@ -392,6 +517,13 @@ export const collections = {
   // ── Editorial approval workflow ─────────────────────────────────────
   articleRevisions: db.collection<ArticleRevisionDoc>("articleRevisions"),
   approvalEvents: db.collection<ApprovalEventDoc>("approvalEvents"),
+  // ── Editorial taxonomy ──────────────────────────────────────────────
+  series: db.collection<SeriesDoc>("series"),
+  locations: db.collection<LocationDoc>("locations"),
+  // ── Premium Plus ────────────────────────────────────────────────────
+  articleAudio: db.collection<ArticleAudioDoc>("articleAudio"),
+  listens: db.collection<ListenDoc>("listens"),
+  archiveCollections: db.collection<ArchiveCollectionDoc>("archiveCollections"),
 };
 
 // Replaces sections with the sample data. Articles and subscribers are kept
@@ -415,10 +547,25 @@ const slugify = (title: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
+// Default header-nav position: the spec's primary order first, every other
+// section after it in canonical order. Admin reordering edits navOrder on
+// the stored doc — the default only applies when a doc is created.
+const NAV_ORDER_DEFAULTS = new Map(
+  sections.map((section, index) => {
+    const pinned = (PRIMARY_NAV_SLUGS as readonly string[]).indexOf(section.slug);
+    return [section.slug, pinned >= 0 ? pinned + 1 : PRIMARY_NAV_SLUGS.length + index + 1];
+  }),
+);
+
+// Which mega-menu group a section belongs to by default ("news", "money", …).
+const NAV_GROUP_DEFAULTS = new Map(
+  NAV_GROUPS.flatMap((group) => group.sections.map((slug) => [slug, group.id] as const)),
+);
+
 // Upserts the canonical sections/subsections tree without touching existing
 // categories or their articles: order is refreshed on every run while names,
-// blurbs, flags and SEO fields are only written on insert, so admin edits
-// survive. Safe to run repeatedly.
+// blurbs, flags, groups and SEO fields are only written on insert, so admin
+// edits survive. Safe to run repeatedly.
 async function upsertCategoryTree() {
   const { sections: sectionCollection } = collections;
   const now = new Date();
@@ -432,8 +579,14 @@ async function upsertCategoryTree() {
             name: section.name,
             blurb: section.blurb,
             parent: null,
+            navOrder: NAV_ORDER_DEFAULTS.get(section.slug) ?? order + 1,
+            navGroup: NAV_GROUP_DEFAULTS.get(section.slug),
             active: true,
             showInNav: true,
+            showInMegaMenu: true,
+            showOnHomepage: true,
+            showInFooter: true,
+            newsletter: true,
             featured: false,
             createdAt: now,
           },
@@ -446,6 +599,8 @@ async function upsertCategoryTree() {
     .find({ parent: null, slug: { $in: sections.map((s) => s.slug) } }, { projection: { slug: 1 } })
     .toArray();
   const parentIds = new Map(parents.map((doc) => [doc.slug, doc._id]));
+  // First pass: upsert every subsection so parentSub lookups can resolve
+  // against guaranteed ids in the second pass.
   const writes = sections.flatMap((section) => {
     const parentId = parentIds.get(section.slug);
     if (!parentId) return [];
@@ -458,6 +613,7 @@ async function upsertCategoryTree() {
             name: sub.name,
             blurb: `Latest ${sub.name} news, analysis and updates.`,
             parent: parentId,
+            group: sub.group ?? defaultSubsectionGroup(section.slug, sub.slug ?? slugify(sub.name)),
             active: true,
             showInNav: true,
             featured: order < 8,
@@ -469,6 +625,28 @@ async function upsertCategoryTree() {
     );
   });
   await Promise.all(writes);
+
+  // Second pass: resolve parentSub slugs into ids. Only written on insert —
+  // $setOnInsert can't run twice, so existing docs get their links from the
+  // one-off migration script; re-runs stay no-ops.
+  const linkJobs = sections.flatMap((section) => {
+    const parentId = parentIds.get(section.slug);
+    if (!parentId) return [];
+    return (subsections[section.slug] ?? [])
+      .filter((sub) => sub.parentSub)
+      .map(async (sub) => {
+        const parentSub = await sectionCollection.findOne(
+          { parent: parentId, slug: sub.parentSub },
+          { projection: { _id: 1 } },
+        );
+        if (!parentSub) return;
+        await sectionCollection.updateOne(
+          { parent: parentId, slug: sub.slug ?? slugify(sub.name), parentSub: { $exists: false } },
+          { $set: { parentSub: parentSub._id, updatedAt: now } },
+        );
+      });
+  });
+  await Promise.all(linkJobs);
 }
 
 // Writes the stock block program for every canonical section exactly once —
@@ -579,6 +757,11 @@ export async function connect(): Promise<void> {
     await Promise.all([
       sectionCollection.createIndex({ parent: 1, slug: 1 }, { unique: true }),
       sectionCollection.createIndex({ parent: 1, order: 1 }),
+      // Aggregating children of a subsection (South Cinema, Cricket, regions).
+      sectionCollection.createIndex({ parentSub: 1 }, { sparse: true }),
+      collections.series.createIndex({ slug: 1 }, { unique: true }),
+      collections.locations.createIndex({ locId: 1 }, { unique: true }),
+      collections.locations.createIndex({ parentId: 1, order: 1 }),
       articles.createIndex({ slug: 1 }, { unique: true }),
       // Weighted text index powering archive search — headline and tags weigh
       // most, body least. One text index per collection; ignore conflicts.
@@ -594,6 +777,17 @@ export async function connect(): Promise<void> {
       articles.createIndex({ section: 1, publishedAt: -1 }),
       articles.createIndex({ sectionId: 1, publishedAt: -1 }),
       articles.createIndex({ subsectionId: 1, publishedAt: -1 }),
+      // Classification feeds: cross-section listings, type pages, location
+      // and series filtering, and topic tags.
+      articles.createIndex({ relatedSectionIds: 1, publishedAt: -1 }),
+      articles.createIndex({ relatedSubsectionIds: 1, publishedAt: -1 }),
+      articles.createIndex({ articleType: 1, publishedAt: -1 }),
+      articles.createIndex({ "locations.stateId": 1, publishedAt: -1 }),
+      articles.createIndex({ "locations.countryId": 1, publishedAt: -1 }),
+      articles.createIndex({ "locations.id": 1, publishedAt: -1 }),
+      articles.createIndex({ seriesId: 1, publishedAt: -1 }),
+      articles.createIndex({ topics: 1 }),
+      articles.createIndex({ views: -1 }),
       articles.createIndex({ publishedAt: -1 }),
       articles.createIndex({ reads: -1 }),
       subscribers.createIndex({ email: 1 }, { unique: true }),
@@ -712,6 +906,26 @@ export async function connect(): Promise<void> {
       articles.createIndex({ "review.desk": 1, "review.status": 1 }),
       articles.createIndex({ "review.reviewerId": 1 }),
       articles.createIndex({ authorId: 1, "review.status": 1 }),
+      // ── Market watchlist + price alerts ─────────────────────────────
+      collections.marketWatchlist.createIndex({ userId: 1, slug: 1 }, { unique: true }),
+      collections.marketAlerts.createIndex({ userId: 1, slug: 1 }),
+      // Alert evaluation looks up pending alerts by symbol.
+      collections.marketAlerts.createIndex({ symbol: 1, triggeredAt: 1 }),
+      // ── Premium Plus ──────────────────────────────────────────────
+      // Deep-dive landing + access-level filtered lists.
+      articles.createIndex({ accessLevel: 1, publishedAt: -1 }, { sparse: true }),
+      // Early-access monitor + release gating.
+      articles.createIndex(
+        { "earlyAccess.enabled": 1, "earlyAccess.releaseAt": 1 },
+        { sparse: true },
+      ),
+      collections.articleAudio.createIndex({ slug: 1 }, { unique: true }),
+      collections.articleAudio.createIndex({ status: 1, updatedAt: -1 }),
+      collections.articleAudio.createIndex({ generatedAt: -1 }, { sparse: true }),
+      collections.listens.createIndex({ userId: 1, slug: 1 }, { unique: true }),
+      collections.listens.createIndex({ userId: 1, listenedAt: -1 }),
+      collections.archiveCollections.createIndex({ slug: 1 }, { unique: true }),
+      collections.archiveCollections.createIndex({ kind: 1, active: 1 }),
     ]);
     if ((await articles.estimatedDocumentCount()) === 0) {
       await seed();

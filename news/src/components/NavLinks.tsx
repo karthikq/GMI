@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Section } from "@/lib/api";
+import { NAV_EXPLORE, NAV_GROUPS } from "@/lib/taxonomy";
 
 // First paint fallback — the layout effect recomputes the real count from
 // available width before the reader notices (useLayoutEffect warns on SSR,
@@ -11,6 +12,68 @@ import type { Section } from "@/lib/api";
 const INITIAL_COUNT = 8;
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+// Feather-style strokes matching the header's existing icons.
+const EXPLORE_ICONS: Record<string, React.ReactNode> = {
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
+  "trending-up": (
+    <>
+      <path d="m22 7-8.5 8.5-5-5L2 17" />
+      <path d="M16 7h6v6" />
+    </>
+  ),
+  mail: (
+    <>
+      <rect x="2" y="4" width="20" height="16" rx="2" />
+      <path d="m22 7-10 6L2 7" />
+    </>
+  ),
+  chart: (
+    <>
+      <path d="M12 20v-10" />
+      <path d="M18 20V4" />
+      <path d="M6 20v-4" />
+    </>
+  ),
+  "file-text": (
+    <>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6" />
+      <path d="M9 13h6" />
+      <path d="M9 17h6" />
+    </>
+  ),
+  archive: (
+    <>
+      <rect x="2" y="3" width="20" height="5" rx="1" />
+      <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
+      <path d="M10 12h4" />
+    </>
+  ),
+};
+
+function MenuIcon({ name }: { name: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {EXPLORE_ICONS[name]}
+    </svg>
+  );
+}
 
 export default function NavLinks({ sections }: { sections: Section[] }) {
   const pathname = usePathname();
@@ -65,7 +128,10 @@ export default function NavLinks({ sections }: { sections: Section[] }) {
       if (!wrapRef.current?.contains(event.target as Node)) setOpenedOn(null);
     };
     const esc = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpenedOn(null);
+      if (event.key === "Escape") {
+        setOpenedOn(null);
+        moreRef.current?.focus();
+      }
     };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", esc);
@@ -86,6 +152,16 @@ export default function NavLinks({ sections }: { sections: Section[] }) {
   );
 
   const moreCurrent = overflow.some(isCurrent);
+
+  // Group the overflow sections into the mega-menu columns. `navGroup` on the
+  // doc wins; otherwise the default NAV_GROUPS slug lists decide; anything
+  // still unassigned lands in the last column.
+  const defaultGroupOf = (slug: string) =>
+    NAV_GROUPS.find((g) => g.sections.includes(slug))?.id ?? NAV_GROUPS[NAV_GROUPS.length - 1].id;
+  const overflowGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: overflow.filter((s) => (s.navGroup ?? defaultGroupOf(s.slug)) === group.id),
+  })).filter((group) => group.items.length || group.links?.length);
 
   return (
     <div className="nav-links-wrap" ref={wrapRef}>
@@ -129,18 +205,49 @@ export default function NavLinks({ sections }: { sections: Section[] }) {
         </button>
       )}
       {open && overflow.length > 0 && (
-        <div className="nav-more-panel" role="menu">
-          {overflow.map((section) => (
-            <Link
-              key={section.slug}
-              role="menuitem"
-              href={`/${section.slug}`}
-              aria-current={isCurrent(section) ? "page" : undefined}
-            >
-              {section.name}
-            </Link>
+        <nav
+          className="nav-more-panel nav-mega"
+          aria-label="More sections"
+          onClick={(event) => {
+            if ((event.target as HTMLElement).closest("a")) setOpenedOn(null);
+          }}
+        >
+          {overflowGroups.map((group) => (
+            <div key={group.id} className="nav-mega-col">
+              <p className="nav-mega-label">{group.label}</p>
+              <ul>
+                {group.items.map((section) => (
+                  <li key={section.slug}>
+                    <Link
+                      href={`/${section.slug}`}
+                      aria-current={isCurrent(section) ? "page" : undefined}
+                    >
+                      {section.name}
+                    </Link>
+                  </li>
+                ))}
+                {(group.links ?? []).map((link) => (
+                  <li key={link.href}>
+                    <Link href={link.href}>{link.label}</Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
-        </div>
+          <div className="nav-mega-foot">
+            <p className="nav-mega-foot-label">{NAV_EXPLORE.label}</p>
+            <ul>
+              {NAV_EXPLORE.links.map((link) => (
+                <li key={link.href}>
+                  <Link href={link.href}>
+                    <MenuIcon name={link.icon} />
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </nav>
       )}
     </div>
   );

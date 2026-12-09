@@ -16,6 +16,7 @@ import {
   categoryMaps,
   escapeRegex,
   PUBLISHED,
+  RELEASED,
   present,
   resolveArticleImage,
   resolveEditorialAuthors,
@@ -387,19 +388,19 @@ async function regexSearch(
 // Counts only — used for tab badges without fetching a page of results.
 async function articleCount(state: SearchState): Promise<number> {
   const and = await articleClauses(state);
-  const base: Record<string, unknown> = { publishedAt: dateWindow(state) };
-  if (and.length) base.$and = and;
+  const base: Record<string, unknown> = { publishedAt: dateWindow(state), $and: [RELEASED()] };
+  if (and.length) (base.$and as Record<string, unknown>[]).push(...and);
   if (!state.q) return collections.articles.countDocuments(base);
   try {
     return await collections.articles.countDocuments({ ...base, $text: { $search: state.q } });
   } catch {
     const terms = state.q.split(/\s+/).filter(Boolean).slice(0, 8);
-    const fallbackAnd = [...and];
+    const fallbackAnd = [...(base.$and as Record<string, unknown>[])];
     for (const term of terms) {
       const rx = { $regex: escapeRegex(term), $options: "i" };
       fallbackAnd.push({ $or: FALLBACK_FIELDS.map((field) => ({ [field]: rx })) });
     }
-    return collections.articles.countDocuments({ ...base, $and: fallbackAnd });
+    return collections.articles.countDocuments({ ...base, $and: fallbackAnd } as Record<string, unknown>);
   }
 }
 
@@ -414,8 +415,8 @@ export async function searchArticleDocs(
   const skip = (page - 1) * size;
 
   const and = await articleClauses(state);
-  const base: Record<string, unknown> = { publishedAt: dateWindow(state) };
-  if (and.length) base.$and = and;
+  const base: Record<string, unknown> = { publishedAt: dateWindow(state), $and: [RELEASED()] };
+  if (and.length) (base.$and as Record<string, unknown>[]).push(...and);
 
   let total: number;
   let docs: StoredArticle[];
@@ -477,7 +478,7 @@ async function deskArticleCounts(slugs: string[]): Promise<Map<string, number>> 
   if (!slugs.length) return map;
   const rows = await collections.articles
     .aggregate<{ _id: string; n: number }>([
-      { $match: { ...PUBLISHED(), section: { $in: slugs } } },
+      { $match: { ...PUBLISHED(), $and: [RELEASED()], section: { $in: slugs } } },
       { $group: { _id: "$section", n: { $sum: 1 } } },
     ])
     .toArray();
@@ -613,7 +614,12 @@ const suggestPerson = (author: AuthorCard, assignedDesk?: string): SuggestPerson
 
 const PUBLIC_SUGGESTIONS = () => ({
   ...PUBLISHED(),
-  $or: [{ "review.status": { $exists: false } }, { "review.status": "published" }],
+  $and: [
+    // Members-first embargo — early-access stories stay out of autocomplete
+    // and discovery data until their public release.
+    RELEASED(),
+    { $or: [{ "review.status": { $exists: false } }, { "review.status": "published" }] },
+  ],
 });
 
 // Type-ahead data: headline substring matches first (partial words matter

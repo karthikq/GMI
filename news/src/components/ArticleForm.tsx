@@ -10,6 +10,7 @@ import {
   type RelatedPick,
 } from "@/app/actions";
 import ArticleEditor from "@/components/ArticleEditor";
+import ArticleBodyBlock from "@/components/ArticleBodyBlock";
 import EmbedHydrator from "@/components/EmbedHydrator";
 import InfoTip from "@/components/InfoTip";
 import Modal from "@/components/Modal";
@@ -17,6 +18,15 @@ import { ADULT_WORDS_MESSAGE, findAdultWords, hasAdultWords } from "@/lib/censor
 import { proofread, type ProofIssue } from "@/lib/proofread";
 import type { EditableArticle, Section } from "@/lib/api";
 import { uploadArticleImage } from "@/lib/image";
+import { ARTICLE_TYPES, DEFAULT_ARTICLE_TYPE } from "@/lib/taxonomy";
+import { staticLocationOptions, type LocationOptions } from "@/lib/locations";
+import {
+  ACCESS_LEVELS,
+  EARLY_ACCESS_FINAL_LEVELS,
+  EARLY_ACCESS_PRESETS,
+  MAX_KEY_TAKEAWAYS,
+  MAX_PREVIEW_BLOCKS,
+} from "@/lib/entitlements";
 
 const DRAFT_KEY = "meridian-cms-draft";
 const REVISIONS_KEY = "meridian-cms-revisions";
@@ -28,9 +38,29 @@ const MIN_TITLE = 10;
 const MIN_DEK = 10;
 const MIN_LEAD = 30;
 
-type FieldName = "title" | "section" | "subsection" | "dek" | "author" | "city" | "lead" | "body";
+type FieldName =
+  | "title"
+  | "section"
+  | "subsection"
+  | "dek"
+  | "author"
+  | "city"
+  | "lead"
+  | "body"
+  | "related";
 
 type Source = { label: string; url: string };
+
+// Editor picks — sections and subsection slugs, locations as catalogue ids.
+// The server resolves them into canonical references on save.
+type RelatedSubPick = { section: string; slug: string };
+type LocationPick = {
+  countryId?: string;
+  stateId?: string;
+  cityId?: string;
+  regionId?: string;
+  district?: string;
+};
 
 type Snapshot = {
   savedAt: number;
@@ -51,6 +81,18 @@ type Draft = Snapshot & {
   publishAt: string;
   breaking: boolean;
   premium: boolean;
+  articleType?: string;
+  relatedSections?: string[];
+  relatedSubsections?: RelatedSubPick[];
+  locations?: LocationPick[];
+  topics?: string[];
+  series?: string;
+  sponsored?: boolean;
+  accessLevel?: string;
+  earlyAccess?: { enabled: boolean; startAt?: string; releaseAt?: string; finalAccess?: string };
+  executiveSummary?: string;
+  keyTakeaways?: string[];
+  previewBlocks?: number;
   quoteMode: "auto" | "custom" | "off";
   pullQuote: string;
   seoTitle: string;
@@ -116,12 +158,16 @@ export default function ArticleForm({
   initial,
   notifyPerms = { desk: false, global: false, breaking: false },
   canPublish = false,
+  seriesList = [],
+  locationOptions = staticLocationOptions(),
 }: {
   sections: Section[];
   initial?: EditableArticle;
   notifyPerms?: { desk: boolean; global: boolean; breaking: boolean };
   // Admins may still publish directly; everyone else submits for review.
   canPublish?: boolean;
+  seriesList?: { slug: string; name: string }[];
+  locationOptions?: LocationOptions;
 }) {
   const editing = Boolean(initial);
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -132,6 +178,34 @@ export default function ArticleForm({
   const [blocks, setBlocks] = useState<string[]>(initial?.body ?? []);
   const [section, setSection] = useState(initial?.section ?? "");
   const [subsection, setSubsection] = useState(initial?.subsection ?? "");
+  const [articleType, setArticleType] = useState(initial?.articleType ?? DEFAULT_ARTICLE_TYPE);
+  const [relatedSections, setRelatedSections] = useState<string[]>(initial?.relatedSections ?? []);
+  const [relatedSubs, setRelatedSubs] = useState<RelatedSubPick[]>(
+    initial?.relatedSubsections ?? [],
+  );
+  const [relatedSectionPick, setRelatedSectionPick] = useState("");
+  const [locations, setLocations] = useState<LocationPick[]>(initial?.locations ?? []);
+  const [locCountry, setLocCountry] = useState("");
+  const [locState, setLocState] = useState("");
+  const [locCity, setLocCity] = useState("");
+  const [locRegion, setLocRegion] = useState("");
+  const [locDistrict, setLocDistrict] = useState("");
+  const [topics, setTopics] = useState<string[]>(initial?.topics ?? []);
+  const [topicInput, setTopicInput] = useState("");
+  const [series, setSeries] = useState(initial?.series ?? "");
+  const [sponsored, setSponsored] = useState(initial?.sponsored ?? false);
+  const [accessLevel, setAccessLevel] = useState(initial?.accessLevel ?? "public");
+  const [eaEnabled, setEaEnabled] = useState(initial?.earlyAccess?.enabled ?? false);
+  const [eaStartAt, setEaStartAt] = useState(initial?.earlyAccess?.startAt ?? "");
+  const [eaReleaseAt, setEaReleaseAt] = useState(initial?.earlyAccess?.releaseAt ?? "");
+  const [eaFinalAccess, setEaFinalAccess] = useState(initial?.earlyAccess?.finalAccess ?? "public");
+  const [executiveSummary, setExecutiveSummary] = useState(initial?.executiveSummary ?? "");
+  const [keyTakeawaysText, setKeyTakeawaysText] = useState(
+    (initial?.keyTakeaways ?? []).join("\n"),
+  );
+  const [previewBlocks, setPreviewBlocks] = useState(
+    initial?.previewBlocks !== undefined ? String(initial.previewBlocks) : "",
+  );
   const [author, setAuthor] = useState(initial?.author ?? "");
   const [coAuthors, setCoAuthors] = useState<string[]>(initial?.coAuthors ?? []);
   const [city, setCity] = useState(initial?.city ?? "");
@@ -214,6 +288,26 @@ export default function ArticleForm({
     publishAt,
     breaking,
     premium,
+    articleType,
+    relatedSections,
+    relatedSubsections: relatedSubs,
+    locations,
+    topics,
+    series,
+    sponsored,
+    accessLevel,
+    earlyAccess: {
+      enabled: eaEnabled,
+      ...(eaStartAt ? { startAt: eaStartAt } : {}),
+      ...(eaReleaseAt ? { releaseAt: eaReleaseAt } : {}),
+      finalAccess: eaFinalAccess,
+    },
+    executiveSummary,
+    keyTakeaways: keyTakeawaysText
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean),
+    ...(previewBlocks.trim() ? { previewBlocks: Number(previewBlocks) } : {}),
     quoteMode,
     pullQuote,
     seoTitle,
@@ -247,6 +341,23 @@ export default function ArticleForm({
         setPublishAt(saved.publishAt ?? "");
         setBreaking(Boolean(saved.breaking));
         setPremium(Boolean(saved.premium));
+        setArticleType(saved.articleType ?? DEFAULT_ARTICLE_TYPE);
+        setRelatedSections(saved.relatedSections ?? []);
+        setRelatedSubs(saved.relatedSubsections ?? []);
+        setLocations(saved.locations ?? []);
+        setTopics(saved.topics ?? []);
+        setSeries(saved.series ?? "");
+        setSponsored(Boolean(saved.sponsored));
+        setAccessLevel(saved.accessLevel ?? "public");
+        setEaEnabled(Boolean(saved.earlyAccess?.enabled));
+        setEaStartAt(saved.earlyAccess?.startAt ?? "");
+        setEaReleaseAt(saved.earlyAccess?.releaseAt ?? "");
+        setEaFinalAccess(saved.earlyAccess?.finalAccess ?? "public");
+        setExecutiveSummary(saved.executiveSummary ?? "");
+        setKeyTakeawaysText((saved.keyTakeaways ?? []).join("\n"));
+        setPreviewBlocks(
+          saved.previewBlocks !== undefined ? String(saved.previewBlocks) : "",
+        );
         setQuoteMode(saved.quoteMode ?? "auto");
         setPullQuote(saved.pullQuote ?? "");
         setSeoTitle(saved.seoTitle ?? "");
@@ -302,7 +413,7 @@ export default function ArticleForm({
     }, 1200);
     return () => clearTimeout(handle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, dek, lead, blocks, section, subsection, tags, author, city, slug, publishAt, breaking, premium, quoteMode, pullQuote, seoTitle, seoDesc, related, sources, imageData, imageAlt]);
+  }, [title, dek, lead, blocks, section, subsection, articleType, relatedSections, relatedSubs, locations, topics, series, sponsored, accessLevel, eaEnabled, eaStartAt, eaReleaseAt, eaFinalAccess, executiveSummary, keyTakeawaysText, previewBlocks, tags, author, city, slug, publishAt, breaking, premium, quoteMode, pullQuote, seoTitle, seoDesc, related, sources, imageData, imageAlt]);
 
   // Debounced related-article search.
   useEffect(() => {
@@ -332,6 +443,28 @@ export default function ArticleForm({
     setBlocks([]);
     setSection("");
     setSubsection("");
+    setArticleType(DEFAULT_ARTICLE_TYPE);
+    setRelatedSections([]);
+    setRelatedSubs([]);
+    setRelatedSectionPick("");
+    setLocations([]);
+    setLocCountry("");
+    setLocState("");
+    setLocCity("");
+    setLocRegion("");
+    setLocDistrict("");
+    setTopics([]);
+    setTopicInput("");
+    setSeries("");
+    setSponsored(false);
+    setAccessLevel("public");
+    setEaEnabled(false);
+    setEaStartAt("");
+    setEaReleaseAt("");
+    setEaFinalAccess("public");
+    setExecutiveSummary("");
+    setKeyTakeawaysText("");
+    setPreviewBlocks("");
     setAuthor("");
     setCoAuthors([]);
     setCity("");
@@ -373,6 +506,66 @@ export default function ArticleForm({
     setTagInput("");
   };
 
+  const addTopic = () => {
+    const topic = topicInput.trim().toLowerCase().replace(/\s+/g, "-");
+    if (topic && !topics.includes(topic) && topics.length < 10) setTopics([...topics, topic]);
+    setTopicInput("");
+  };
+
+  // Location catalogue lookups — names render from the option tree the
+  // server supplied (static list + admin-managed rows).
+  const locationName = (() => {
+    const byId = new Map<string, string>();
+    for (const e of locationOptions.countries) byId.set(e.id, e.name);
+    for (const e of locationOptions.regions) byId.set(e.id, e.name);
+    for (const list of Object.values(locationOptions.statesByCountry))
+      for (const e of list) byId.set(e.id, e.name);
+    for (const list of Object.values(locationOptions.citiesByParent))
+      for (const e of list) byId.set(e.id, e.name);
+    return (id: string) => byId.get(id) ?? id;
+  })();
+
+  const locationLabel = (pick: LocationPick) =>
+    [
+      pick.cityId ? locationName(pick.cityId) : undefined,
+      pick.stateId ? locationName(pick.stateId) : undefined,
+      pick.regionId ? locationName(pick.regionId) : undefined,
+      pick.countryId ? locationName(pick.countryId) : undefined,
+      pick.district?.trim() || undefined,
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+  const addLocation = () => {
+    if (locRegion) {
+      if (!locations.some((l) => l.regionId === locRegion)) {
+        setLocations([...locations, { regionId: locRegion }]);
+      }
+      setLocRegion("");
+      return;
+    }
+    if (!locCountry) return;
+    const pick: LocationPick = { countryId: locCountry };
+    if (locState) pick.stateId = locState;
+    if (locCity) pick.cityId = locCity;
+    if (locDistrict.trim()) pick.district = locDistrict.trim();
+    const key = pick.cityId ?? pick.stateId ?? pick.countryId;
+    if (!locations.some((l) => (l.cityId ?? l.stateId ?? l.countryId) === key)) {
+      setLocations([...locations, pick]);
+    }
+    setLocCountry("");
+    setLocState("");
+    setLocCity("");
+    setLocDistrict("");
+  };
+
+  const locStates = locCountry ? (locationOptions.statesByCountry[locCountry] ?? []) : [];
+  const locCities = locState
+    ? (locationOptions.citiesByParent[locState] ?? [])
+    : locCountry
+      ? (locationOptions.citiesByParent[locCountry] ?? [])
+      : [];
+
   const pickImage = async (file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith("image/") || file.size > 20 * 1024 * 1024) {
@@ -413,6 +606,20 @@ export default function ArticleForm({
     if (subsection && !subsectionOptions.some((s) => s.slug === subsection)) {
       problems.subsection = "Choose a subsection from the selected section.";
     }
+    if (relatedSections.includes(section)) {
+      problems.related = "The primary section can't also be a related section.";
+    }
+    for (const pick of relatedSubs) {
+      if (!relatedSections.includes(pick.section)) {
+        problems.related = "A related subsection belongs to a section that isn't selected.";
+        break;
+      }
+      const kids = sections.find((s) => s.slug === pick.section)?.children ?? [];
+      if (!kids.some((s) => s.slug === pick.slug)) {
+        problems.related = "A related subsection doesn't belong to its section.";
+        break;
+      }
+    }
     if (dek.trim().length < MIN_DEK)
       problems.dek = `At least ${MIN_DEK} characters — ${dek.trim().length} so far.`;
     if (!author.trim()) problems.author = "Add a byline.";
@@ -438,6 +645,7 @@ export default function ArticleForm({
     city: "City",
     lead: "Lead",
     body: "Story body",
+    related: "Related classification",
   };
 
   const replaceFirst = (text: string, find: string, fix: string) => {
@@ -529,6 +737,27 @@ export default function ArticleForm({
       slug: slug.trim() || undefined,
       section,
       subsection: subsection || undefined,
+      articleType,
+      relatedSections,
+      relatedSubsections: relatedSubs,
+      locations,
+      topics,
+      series: series || undefined,
+      sponsored,
+      accessLevel,
+      earlyAccess: {
+        enabled: eaEnabled,
+        ...(eaStartAt ? { startAt: eaStartAt } : {}),
+        ...(eaReleaseAt ? { releaseAt: eaReleaseAt } : {}),
+        finalAccess: eaFinalAccess,
+      },
+      executiveSummary: executiveSummary.trim() || undefined,
+      keyTakeaways: keyTakeawaysText
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .slice(0, MAX_KEY_TAKEAWAYS),
+      previewBlocks: previewBlocks.trim() ? Number(previewBlocks) : undefined,
       dek: dek.trim(),
       author: author.trim(),
       coAuthors: coAuthors.map((name) => name.trim()).filter(Boolean),
@@ -984,10 +1213,10 @@ export default function ArticleForm({
             </label>
           </Panel>
 
-          <Panel title="Desk & tags">
+          <Panel title="Classification">
             <label className="cms-field small" data-invalid={fieldErrors.section || undefined}>
               <span>
-                Section <Req />
+                Primary section <Req />
               </span>
               <select
                 value={section}
@@ -996,6 +1225,9 @@ export default function ArticleForm({
                   setSection(event.target.value);
                   // A new section means the previous subsection can't apply.
                   setSubsection("");
+                  setRelatedSections((current) =>
+                    current.filter((slug) => slug !== event.target.value),
+                  );
                 }}
               >
                 <option value="" disabled>
@@ -1010,7 +1242,7 @@ export default function ArticleForm({
               {fieldNote("section", "")}
             </label>
             <label className="cms-field small" data-invalid={fieldErrors.subsection || undefined}>
-              <span>Subsection</span>
+              <span>Primary subsection</span>
               <select
                 value={subsection}
                 disabled={!section}
@@ -1025,6 +1257,398 @@ export default function ArticleForm({
               </select>
               {fieldNote("subsection", "", "Pick a section first to choose a subsection.")}
             </label>
+            <label className="cms-field small">
+              <span>Article type</span>
+              <select
+                value={articleType}
+                onChange={(event) => setArticleType(event.target.value)}
+              >
+                {ARTICLE_TYPES.map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {type.label}
+                  </option>
+                ))}
+              </select>
+              {hint("How the desk describes the story — shown as a label on public pages.")}
+            </label>
+            <label className="cms-switch">
+              <input
+                type="checkbox"
+                checked={sponsored}
+                onChange={(event) => setSponsored(event.target.checked)}
+              />
+              <span className="switch" aria-hidden="true" />
+              <span>
+                Sponsored content <em>Always labelled — never styled as news</em>
+              </span>
+            </label>
+            <label className="cms-field small">
+              <span>Access level</span>
+              <select
+                value={accessLevel}
+                onChange={(event) => setAccessLevel(event.target.value)}
+              >
+                {ACCESS_LEVELS.map((level) => (
+                  <option key={level} value={level}>
+                    {level === "public"
+                      ? "Public — free for everyone"
+                      : level === "premium"
+                        ? "Premium — subscribers only"
+                        : "Premium Plus — top tier only"}
+                  </option>
+                ))}
+              </select>
+              {hint("Who can read the full story once it goes live.")}
+            </label>
+            <label className="cms-switch">
+              <input
+                type="checkbox"
+                checked={eaEnabled}
+                disabled={breaking}
+                onChange={(event) => setEaEnabled(event.target.checked)}
+              />
+              <span className="switch" aria-hidden="true" />
+              <span>
+                Members-first window{" "}
+                <em>
+                  {breaking
+                    ? "Not available on breaking stories"
+                    : "Subscribers read it before the public release"}
+                </em>
+              </span>
+            </label>
+            {eaEnabled && (
+              <>
+                <div className="compose-row">
+                  <label className="cms-field small">
+                    <span>Early access starts</span>
+                    <input
+                      type="datetime-local"
+                      value={eaStartAt}
+                      onChange={(event) => setEaStartAt(event.target.value)}
+                    />
+                    {hint("Blank uses the publish time.")}
+                  </label>
+                  <label className="cms-field small">
+                    <span>Public release</span>
+                    <input
+                      type="datetime-local"
+                      value={eaReleaseAt}
+                      required
+                      onChange={(event) => setEaReleaseAt(event.target.value)}
+                    />
+                    {hint("When it opens to everyone — within a week of the start.")}
+                  </label>
+                </div>
+                <div className="ea-presets" role="group" aria-label="Duration presets">
+                  <span>Window length</span>
+                  {EARLY_ACCESS_PRESETS.map((hours) => (
+                    <button
+                      key={hours}
+                      type="button"
+                      className="button ghost"
+                      onClick={() => {
+                        // Release = start (or publish time, or now) + preset.
+                        const base =
+                          (eaStartAt && new Date(eaStartAt)) ||
+                          (publishAt && new Date(publishAt)) ||
+                          new Date();
+                        const release = new Date(base.getTime() + hours * 3_600_000);
+                        const local = new Date(release.getTime() - release.getTimezoneOffset() * 60_000);
+                        setEaReleaseAt(local.toISOString().slice(0, 16));
+                      }}
+                    >
+                      {hours}h
+                    </button>
+                  ))}
+                </div>
+                <label className="cms-field small">
+                  <span>After the window</span>
+                  <select
+                    value={eaFinalAccess}
+                    onChange={(event) => setEaFinalAccess(event.target.value)}
+                  >
+                    {EARLY_ACCESS_FINAL_LEVELS.map((level) => (
+                      <option key={level} value={level}>
+                        {level === "public" ? "Opens to everyone" : "Stays Premium"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
+            {articleType === "deep-dive" && (
+              <>
+                <label className="cms-field small">
+                  <span>Executive summary</span>
+                  <textarea
+                    value={executiveSummary}
+                    maxLength={600}
+                    rows={3}
+                    placeholder="Two or three sentences a busy reader can act on."
+                    onChange={(event) => setExecutiveSummary(event.target.value)}
+                  />
+                  {hint("Shown above the story and to readers who only get the preview.")}
+                </label>
+                <label className="cms-field small">
+                  <span>Key takeaways — one per line, up to {MAX_KEY_TAKEAWAYS}</span>
+                  <textarea
+                    value={keyTakeawaysText}
+                    maxLength={2000}
+                    rows={4}
+                    placeholder={"The finding in one line\nWhy it matters\nWhat happens next"}
+                    onChange={(event) => setKeyTakeawaysText(event.target.value)}
+                  />
+                  {hint("Bulleted at the top of the report.")}
+                </label>
+                <label className="cms-field small">
+                  <span>Preview blocks for non-members</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={MAX_PREVIEW_BLOCKS}
+                    value={previewBlocks}
+                    placeholder="default"
+                    onChange={(event) => setPreviewBlocks(event.target.value)}
+                  />
+                  {hint(`How many story blocks an under-entitled reader sees — up to ${MAX_PREVIEW_BLOCKS}.`)}
+                </label>
+              </>
+            )}
+
+            <div className="cms-field small" data-invalid={fieldErrors.related || undefined}>
+              <span>Also appears under</span>
+              <div className="chips">
+                {relatedSections.map((slug) => (
+                  <span key={slug} className="chip">
+                    {sections.find((s) => s.slug === slug)?.name ?? slug}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${slug}`}
+                      onClick={() => {
+                        setRelatedSections(relatedSections.filter((s) => s !== slug));
+                        setRelatedSubs(relatedSubs.filter((p) => p.section !== slug));
+                      }}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+                <select
+                  value={relatedSectionPick}
+                  aria-label="Add a related section"
+                  onChange={(event) => {
+                    const slug = event.target.value;
+                    if (slug && slug !== section && !relatedSections.includes(slug)) {
+                      setRelatedSections([...relatedSections, slug]);
+                    }
+                    setRelatedSectionPick("");
+                  }}
+                >
+                  <option value="">Add section…</option>
+                  {sections
+                    .filter((s) => s.slug !== section && !relatedSections.includes(s.slug))
+                    .map((s) => (
+                      <option key={s.slug} value={s.slug}>
+                        {s.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              {fieldNote("related", "", "The same story is listed on these desks — one record, many sections.")}
+            </div>
+            {relatedSections.map((relSection) => {
+              const doc = sections.find((s) => s.slug === relSection);
+              const kids = doc?.children ?? [];
+              if (!kids.length) return null;
+              return (
+                <div className="cms-field small" key={relSection}>
+                  <span>
+                    Related subsections — {doc?.name ?? relSection}{" "}
+                    <em>Ctrl/⌘-click to pick several</em>
+                  </span>
+                  <select
+                    multiple
+                    size={Math.min(6, Math.max(3, kids.length))}
+                    value={relatedSubs
+                      .filter((p) => p.section === relSection)
+                      .map((p) => p.slug)}
+                    onChange={(event) => {
+                      const chosen = new Set(
+                        Array.from(event.target.selectedOptions).map((o) => o.value),
+                      );
+                      setRelatedSubs([
+                        ...relatedSubs.filter((p) => p.section !== relSection),
+                        ...[...chosen].map((slug) => ({ section: relSection, slug })),
+                      ]);
+                    }}
+                  >
+                    {kids.map((s) => (
+                      <option key={s.slug} value={s.slug}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              );
+            })}
+
+            <div className="cms-field small">
+              <span>Locations</span>
+              <label className="sr-only" htmlFor="loc-region">
+                World region
+              </label>
+              <select
+                id="loc-region"
+                value={locRegion}
+                onChange={(event) => setLocRegion(event.target.value)}
+              >
+                <option value="">World region…</option>
+                {locationOptions.regions.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name}
+                  </option>
+                ))}
+              </select>
+              <label className="sr-only" htmlFor="loc-country">
+                Country
+              </label>
+              <select
+                id="loc-country"
+                value={locCountry}
+                onChange={(event) => {
+                  setLocCountry(event.target.value);
+                  setLocState("");
+                  setLocCity("");
+                }}
+              >
+                <option value="">Country…</option>
+                {locationOptions.countries.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name}
+                  </option>
+                ))}
+              </select>
+              {locStates.length > 0 && (
+                <>
+                  <label className="sr-only" htmlFor="loc-state">
+                    State or union territory
+                  </label>
+                  <select
+                    id="loc-state"
+                    value={locState}
+                    onChange={(event) => {
+                      setLocState(event.target.value);
+                      setLocCity("");
+                    }}
+                  >
+                    <option value="">State / UT…</option>
+                    {locStates.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.name}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
+              {locCities.length > 0 && (
+                <>
+                  <label className="sr-only" htmlFor="loc-city">
+                    City
+                  </label>
+                  <select
+                    id="loc-city"
+                    value={locCity}
+                    onChange={(event) => setLocCity(event.target.value)}
+                  >
+                    <option value="">City…</option>
+                    {locCities.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.name}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
+              {(locCountry || locRegion) && (
+                <>
+                  <input
+                    type="text"
+                    value={locDistrict}
+                    maxLength={80}
+                    placeholder="District (optional)"
+                    aria-label="District (optional)"
+                    onChange={(event) => setLocDistrict(event.target.value)}
+                  />
+                  <button type="button" className="button outline" onClick={addLocation}>
+                    Add location
+                  </button>
+                </>
+              )}
+              <div className="chips">
+                {locations.map((pick, i) => (
+                  <span key={`${pick.regionId ?? pick.cityId ?? pick.stateId ?? pick.countryId}-${i}`} className="chip">
+                    {locationLabel(pick)}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${locationLabel(pick)}`}
+                      onClick={() => setLocations(locations.filter((_, j) => j !== i))}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+              {hint("Where the story is set — state and country pages pick it up automatically.")}
+            </div>
+
+            <label className="cms-field small">
+              <span>Series</span>
+              <select value={series} onChange={(event) => setSeries(event.target.value)}>
+                <option value="">None</option>
+                {seriesList.map((s) => (
+                  <option key={s.slug} value={s.slug}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              {hint("Files the story under an ongoing editorial series.")}
+            </label>
+
+            <div className="cms-field small">
+              <span>Topics</span>
+              <div className="chips">
+                {topics.map((topic) => (
+                  <span key={topic} className="chip">
+                    {topic}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${topic}`}
+                      onClick={() => setTopics(topics.filter((t) => t !== topic))}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+                {topics.length < 10 && (
+                  <input
+                    type="text"
+                    value={topicInput}
+                    placeholder="Add topic"
+                    onChange={(event) => setTopicInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === ",") {
+                        event.preventDefault();
+                        addTopic();
+                      }
+                    }}
+                    onBlur={addTopic}
+                  />
+                )}
+              </div>
+              {hint("Cross-desk subjects — e.g. reader-poll, budget-2026, monsoon.")}
+            </div>
+
             <div className="cms-field small">
               <span>Tags</span>
               <div className="chips">
@@ -1058,6 +1682,25 @@ export default function ArticleForm({
               </div>
               {flagNote(tags.join(" "))}
             </div>
+
+            <p className="compose-hint classification-summary">
+              Filed as{" "}
+              <strong>{ARTICLE_TYPES.find((t) => t.id === articleType)?.label ?? "News"}</strong>
+              {" · "}
+              {sectionName || "—"}
+              {subsectionName ? ` › ${subsectionName}` : ""}
+              {relatedSections.length > 0 &&
+                ` · also under ${relatedSections
+                  .map((slug) => sections.find((s) => s.slug === slug)?.name ?? slug)
+                  .join(", ")}`}
+              {relatedSubs.length > 0 &&
+                ` (+${relatedSubs.length} related subsection${relatedSubs.length === 1 ? "" : "s"})`}
+              {locations.length > 0 && ` · ${locations.map(locationLabel).join("; ")}`}
+              {topics.length > 0 && ` · topics: ${topics.join(", ")}`}
+              {series &&
+                ` · series: ${seriesList.find((s) => s.slug === series)?.name ?? series}`}
+              {sponsored && " · Sponsored"}
+            </p>
           </Panel>
 
           <Panel title="Featured image">
@@ -1495,6 +2138,12 @@ export default function ArticleForm({
               <header className="story-head">
                 <p className="story-kicker">
                   <span className="tag solid">{categoryPath || "Desk"}</span>
+                  {articleType !== DEFAULT_ARTICLE_TYPE && (
+                    <span className="tag type">
+                      {ARTICLE_TYPES.find((t) => t.id === articleType)?.label}
+                    </span>
+                  )}
+                  {sponsored && <span className="tag sponsored">Sponsored</span>}
                   {breaking && <span className="tag live">Breaking</span>}
                   {city}
                 </p>
@@ -1528,7 +2177,7 @@ export default function ArticleForm({
                         <cite>From the story</cite>
                       </blockquote>
                     )}
-                    <div dangerouslySetInnerHTML={{ __html: block }} />
+                    <ArticleBodyBlock html={block} />
                   </Fragment>
                 ))}
                 {tags.length > 0 && (

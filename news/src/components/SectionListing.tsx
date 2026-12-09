@@ -73,8 +73,14 @@ export default async function SectionListing({ section, subsection, items, bundl
         )}
         <h1>{current.name}</h1>
         {current.blurb && <p>{current.blurb}</p>}
-        {!subsection && (
-          <p className="desk-follow">
+        {!subsection && section.newsletter !== false && (
+          <div className="desk-follow desk-letter">
+            <div>
+              <p className="desk-letter-title">The {section.name} briefing</p>
+              <p className="desk-letter-sub">
+                Follow this desk to get its stories in your feed and newsletters.
+              </p>
+            </div>
             <FollowButton
               targetType="desk"
               targetId={section.slug}
@@ -82,7 +88,7 @@ export default async function SectionListing({ section, subsection, items, bundl
               returnTo={`/${section.slug}`}
               initial={deskStatus}
             />
-          </p>
+          </div>
         )}
         {items.length > 0 && (
           <SubsectionNav section={section} items={items} activeSlug={subsection?.slug} />

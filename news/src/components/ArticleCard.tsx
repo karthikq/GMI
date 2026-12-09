@@ -44,6 +44,17 @@ type Props = {
 
 export default function ArticleCard({ article, variant = "card", showSection = true }: Props) {
   const href = `/article/${article.slug}`;
+  // Plan labels only — a Premium Plus tag where the access level demands it
+  // and the report type on deep-dives. No badge for ordinary stories.
+  const labels = (
+    <>
+      {article.articleType === "deep-dive" && <span className="tag type">Deep-dive</span>}
+      {article.accessLevel === "premium-plus" && (
+        <span className="tag premium-plus">Premium Plus</span>
+      )}
+      {article.earlyAccess && <span className="tag early-access">Early</span>}
+    </>
+  );
 
   if (variant === "mini") {
     return (
@@ -75,6 +86,7 @@ export default function ArticleCard({ article, variant = "card", showSection = t
             <Link href={`/${article.section}`} className="across-section">
               {article.sectionName}
             </Link>
+            {labels}
             <time dateTime={article.publishedAt}>{acrossDate(article.publishedAt)}</time>
           </div>
           <h3>
@@ -106,11 +118,14 @@ export default function ArticleCard({ article, variant = "card", showSection = t
         <ArticleImage article={article} />
       </Link>
       <div className="card-body">
-        {showSection && (
-          <Link href={`/${article.section}`} className="kicker">
-            {article.subsectionName ?? article.sectionName}
-          </Link>
-        )}
+        <p className="card-kicker">
+          {showSection && (
+            <Link href={`/${article.section}`} className="kicker">
+              {article.subsectionName ?? article.sectionName}
+            </Link>
+          )}
+          {labels}
+        </p>
         <h3>
           <Link href={href}>{article.title}</Link>
         </h3>

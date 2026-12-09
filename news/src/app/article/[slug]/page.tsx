@@ -3,7 +3,11 @@ import { notFound } from "next/navigation";
 import { ObjectId } from "mongodb";
 import { Fragment, Suspense } from "react";
 import AdSlot from "@/components/AdSlot";
+import ArticleAudioSlot from "@/components/ArticleAudioSlot";
+import ArticleBodyBlock from "@/components/ArticleBodyBlock";
+import AudioGenerateButton from "@/components/AudioGenerateButton";
 import ArticleCard, { ArticleImage } from "@/components/ArticleCard";
+import EarlyAccessCountdown from "@/components/EarlyAccessCountdown";
 import EmbedHydrator from "@/components/EmbedHydrator";
 import FollowButton from "@/components/FollowButton";
 import JsonLd from "@/components/JsonLd";
@@ -14,12 +18,19 @@ import SaveButton from "@/components/SaveButton";
 import ShareButtons from "@/components/ShareButtons";
 import { PageSkeleton } from "@/components/States";
 import { getArticle } from "@/lib/api";
-import { getSessionUser } from "@/lib/auth";
+import { getViewer } from "@/lib/access";
 import { getFollowStatuses } from "@/lib/follows";
 import { isEditorial } from "@/lib/roles";
 import { authorSlug, resolveEditorialAuthors } from "@/lib/queries";
 import { isBookmarked } from "@/lib/reading";
 import { canonical, pageMeta, publisherJsonLd } from "@/lib/seo";
+import {
+  ARTICLE_TYPE_LABELS,
+  ARTICLE_TYPE_SCHEMA,
+  DEFAULT_ARTICLE_TYPE,
+  isArticleType,
+  LABELLED_TYPES,
+} from "@/lib/taxonomy";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -62,23 +73,21 @@ const initials = (name: string) =>
 async function ArticleContent({ params, searchParams }: Props) {
   const { slug } = await params;
   const { scheduled } = await searchParams;
-  const user = await getSessionUser();
+  const viewer = await getViewer();
+  const user = viewer.user;
   const data = await getArticle(
     slug,
-    user ? { id: user.id, role: user.role, desks: user.desks } : undefined,
+    user
+      ? { id: user.id, role: user.role, desks: user.desks, plan: viewer.plan, flags: viewer.flags }
+      : { flags: viewer.flags },
   );
   if (!data) notFound();
-  const { article, related, ownerId, stats } = data;
+  const { article, related, ownerId, stats, bodyGated } = data;
   const isOwner = Boolean(user && ownerId && ownerId === user.id);
-  // Premium stories open to paying plans, the newsroom and the author —
-  // everyone else gets the lead and a subscribe prompt instead of the body.
-  const gated = Boolean(
-    article.premium &&
-      !isOwner &&
-      !isEditorial(user?.role) &&
-      user?.plan !== "premium" &&
-      user?.plan !== "premium-plus",
-  );
+  // The body itself was truncated on the server for under-entitled readers —
+  // `bodyGated` only decides whether the paywall block is shown. Premium
+  // levels get the subscription pitch; everything else stays open.
+  const gated = bodyGated;
   const saved = user ? await isBookmarked(new ObjectId(user.id), slug) : false;
 
   // Compact follow buttons appear only for credits backed by an editorial
@@ -105,6 +114,26 @@ async function ArticleContent({ params, searchParams }: Props) {
         : body.length >= 4
           ? body[body.length - 1].replace(/<[^>]*>/g, " ").match(/^.+?[.!?](?=\s|$)/)?.[0]
           : undefined;
+  const isDeepDive = article.articleType === "deep-dive";
+  // Auto table of contents — headings pulled from the rendered blocks and
+  // anchor ids injected into each matching block. Gated readers see no TOC:
+  // it would sketch the protected structure from the preview alone.
+  const toc: { id: string; text: string }[] = [];
+  const displayBody =
+    isDeepDive && !gated
+      ? body.map((paragraph, index) =>
+          paragraph.replace(/<h2(\s[^>]*)?>/i, (match) => {
+            const text = paragraph
+              .replace(/<[^>]+>/g, "")
+              .trim()
+              .slice(0, 80);
+            if (!text) return match;
+            const id = `section-${index}`;
+            toc.push({ id, text });
+            return match.replace(/>$/, ` id="${id}">`);
+          }),
+        )
+      : body;
   const sectionHref = `/${article.section}`;
   const articleUrl = canonical(`/article/${article.slug}`);
   const breadcrumbItems = [
@@ -117,7 +146,9 @@ async function ArticleContent({ params, searchParams }: Props) {
   ];
   const newsArticleLd = {
     "@context": "https://schema.org",
-    "@type": "NewsArticle",
+    // The article-type map keeps structured data honest — analysis and
+    // opinion stories declare their real form instead of NewsArticle.
+    "@type": ARTICLE_TYPE_SCHEMA[isArticleType(article.articleType) ? article.articleType : DEFAULT_ARTICLE_TYPE],
     headline: article.title,
     description: article.dek,
     image: [article.image],
@@ -178,11 +209,41 @@ async function ArticleContent({ params, searchParams }: Props) {
             <Link href={sectionHref} className="tag solid">
               {article.sectionName}
             </Link>
+            {isArticleType(article.articleType) && LABELLED_TYPES.has(article.articleType) && (
+              <span className="tag type">{ARTICLE_TYPE_LABELS[article.articleType]}</span>
+            )}
+            {article.sponsored && <span className="tag sponsored">Sponsored</span>}
             {article.breaking && <span className="tag live">Breaking</span>}
+            {article.accessLevel === "premium-plus" && (
+              <span className="tag premium-plus">Premium Plus</span>
+            )}
+            {article.earlyAccess && (
+              <span className="tag early-access">Early access</span>
+            )}
             {article.city}
           </p>
           <h1>{article.title}</h1>
           <p className="dek">{article.dek}</p>
+          {article.earlyAccess && (
+            <p className="early-access-note">
+              {gated
+                ? "This story is in early access for Premium Plus members — "
+                : "You're reading this early with Premium Plus — "}
+              it opens to everyone on{" "}
+              {dateFormat.format(new Date(article.earlyAccess.releaseAt))},{" "}
+              {new Date(article.earlyAccess.releaseAt).toLocaleTimeString("en-IN", {
+                hour: "numeric",
+                minute: "2-digit",
+              })}{" "}
+              — in <EarlyAccessCountdown releaseAt={article.earlyAccess.releaseAt} />.
+            </p>
+          )}
+          {article.seriesSlug && article.seriesName && (
+            <p className="story-series">
+              In the series{" "}
+              <Link href={`/series/${article.seriesSlug}`}>{article.seriesName} →</Link>
+            </p>
+          )}
           <div className="byrow">
             <span className="avatar" aria-hidden="true">
               {initials(article.author)}
@@ -228,6 +289,9 @@ async function ArticleContent({ params, searchParams }: Props) {
                   </time>
                 )}{" "}
                 · {article.readMinutes} min read
+                {article.locations && article.locations.length > 0 && (
+                  <> · {article.locations.join(" · ")}</>
+                )}
               </p>
             </div>
             <div className="story-actions">
@@ -266,9 +330,50 @@ async function ArticleContent({ params, searchParams }: Props) {
           {article.caption && <figcaption className="figcap">{article.caption}</figcaption>}
         </figure>
 
+        {isEditorial(user?.role) && (
+          <AudioGenerateButton slug={article.slug} />
+        )}
+        <Suspense fallback={null}>
+          <ArticleAudioSlot slug={article.slug} />
+        </Suspense>
+
         <div className="story-body">
           <EmbedHydrator />
-          {(gated ? body.slice(0, 1) : body).map((paragraph, index) => (
+          {isDeepDive && (article.executiveSummary || article.keyTakeaways?.length || toc.length > 0) && (
+            <aside className="deep-dive-brief" aria-label="Report brief">
+              {article.executiveSummary && (
+                <section className="dd-summary">
+                  <h2>Executive summary</h2>
+                  <p>{article.executiveSummary}</p>
+                </section>
+              )}
+              {article.keyTakeaways && article.keyTakeaways.length > 0 && (
+                <section className="dd-takeaways">
+                  <h2>Key takeaways</h2>
+                  <ul>
+                    {article.keyTakeaways.map((point, index) => (
+                      <li key={index}>{point}</li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {toc.length > 0 && (
+                <nav className="dd-toc" aria-label="In this report">
+                  <h2>In this report</h2>
+                  <ol>
+                    {toc.map((entry) => (
+                      <li key={entry.id}>
+                        <a href={`#${entry.id}`}>{entry.text}</a>
+                      </li>
+                    ))}
+                  </ol>
+                </nav>
+              )}
+            </aside>
+          )}
+          {/* For gated readers `body` is already the server-truncated
+              preview — render it whole, never re-slice it here. */}
+          {displayBody.map((paragraph, index) => (
             <Fragment key={index}>
               {quote && index === 2 && (
                 <blockquote className="pull-quote">
@@ -276,21 +381,30 @@ async function ArticleContent({ params, searchParams }: Props) {
                   <cite>From the story</cite>
                 </blockquote>
               )}
-              {/* Body blocks are sanitized HTML from the newsroom editor. */}
-              <div dangerouslySetInnerHTML={{ __html: paragraph }} />
+              {/* Body blocks are sanitized HTML from the newsroom editor;
+                  visualization blocks swap in the rendered chart. */}
+              <ArticleBodyBlock html={paragraph} />
             </Fragment>
           ))}
           {gated && (
             <section className="paywall" aria-label="Premium story">
-              <span className="premium-badge">Premium</span>
-              <h2>This story is for Premium subscribers</h2>
+              <span className={`premium-badge${article.accessLevel === "premium-plus" ? " plus" : ""}`}>
+                {article.accessLevel === "premium-plus" ? "Premium Plus" : "Premium"}
+              </span>
+              <h2>
+                {article.accessLevel === "premium-plus"
+                  ? "This story is for Premium Plus members"
+                  : "This story is for Premium subscribers"}
+              </h2>
               <p>
                 {user
-                  ? "Your current plan doesn't include premium stories — upgrade to keep reading."
+                  ? article.accessLevel === "premium-plus"
+                    ? "Your plan doesn't include this story — upgrade to Premium Plus for deep-dives, audio and early access."
+                    : "Your current plan doesn't include premium stories — upgrade to keep reading."
                   : "Sign in or subscribe to read the full story."}
               </p>
               <Link href="/subscribe" className="button">
-                Subscribe to Premium
+                {article.accessLevel === "premium-plus" ? "Get Premium Plus" : "Subscribe to Premium"}
               </Link>
               {!user && (
                 <p className="paywall-note">

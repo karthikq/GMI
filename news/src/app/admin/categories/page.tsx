@@ -39,6 +39,12 @@ async function CategoriesContent() {
           <Link href="/admin" className="more">
             Newsletter admin →
           </Link>{" "}
+          <Link href="/admin/series" className="more">
+            Series →
+          </Link>{" "}
+          <Link href="/admin/locations" className="more">
+            Locations →
+          </Link>{" "}
           <Link href="/admin/layouts" className="more">
             Section layouts →
           </Link>

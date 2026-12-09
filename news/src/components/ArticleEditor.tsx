@@ -22,6 +22,10 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { uploadArticleImage } from "@/lib/image";
 import { ADULT_WORDS_PATTERN } from "@/lib/censor";
 import { decodeEmbedHtml, encodeEmbedHtml, injectEmbedHtml } from "@/lib/embed";
+import DataVisualization from "@/components/DataVisualizationNode";
+import VizConfigModal from "@/components/VizConfigModal";
+import { ChartIcon, VizIcon } from "@/components/vizIcons";
+import { defaultVizConfig, VIZ_TYPES, VIZ_TYPE_META, type VizType } from "@/lib/dataviz";
 
 const stripHtml = (html: string) => html.replace(/<[^>]*>/g, " ");
 
@@ -38,7 +42,8 @@ function toBlocks(html: string): string[] {
       (el) =>
         stripHtml(el.outerHTML).replace(/&nbsp;/g, " ").trim() ||
         hasMedia(el) ||
-        el.hasAttribute("data-rawembed"),
+        el.hasAttribute("data-rawembed") ||
+        el.hasAttribute("data-dataviz"),
     )
     .map((el) => el.outerHTML);
 }
@@ -849,6 +854,9 @@ export default function ArticleEditor({
   const [query, setQuery] = useState("");
   const [replacement, setReplacement] = useState("");
   const [cursor, setCursor] = useState(0);
+  const [vizMenu, setVizMenu] = useState(false);
+  const [vizInsert, setVizInsert] = useState<VizType | null>(null);
+  const vizMenuRef = useRef<HTMLSpanElement>(null);
 
   const editor = useEditor({
     extensions: [
@@ -865,6 +873,7 @@ export default function ArticleEditor({
       ResizableYoutube.configure({ nocookie: true, width: 640, height: 360 }),
       IframeEmbed,
       RawEmbed,
+      DataVisualization,
       FindReplace,
       FlaggedWords,
     ],
@@ -949,6 +958,16 @@ export default function ArticleEditor({
   useEffect(() => {
     if (findOpen) findField.current?.focus();
   }, [findOpen]);
+
+  // Close the visualization picker when the pointer lands outside it.
+  useEffect(() => {
+    if (!vizMenu) return;
+    const close = (e: PointerEvent) => {
+      if (!vizMenuRef.current?.contains(e.target as globalThis.Node)) setVizMenu(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [vizMenu]);
 
   const block = (tag: string) => {
     if (!editor) return;
@@ -1047,7 +1066,6 @@ export default function ArticleEditor({
           className="editor-block"
           value={blockValue}
           aria-label="Text style"
-          onMouseDown={keep}
           onChange={(event) => block(event.target.value)}
         >
           <option value="p">Normal text</option>
@@ -1172,6 +1190,33 @@ export default function ArticleEditor({
             />
           </svg>
         </Btn>
+        <span className="editor-viz" ref={vizMenuRef}>
+          <Btn title="Insert data visualization" onClick={() => setVizMenu(!vizMenu)} active={vizMenu || active("dataVisualization")}>
+            <ChartIcon />
+          </Btn>
+          {vizMenu && (
+            <div className="editor-vizmenu" role="menu" aria-label="Visualization types">
+              {VIZ_TYPES.map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  role="menuitem"
+                  className="editor-vizmenu-item"
+                  onClick={() => {
+                    setVizMenu(false);
+                    setVizInsert(type);
+                  }}
+                >
+                  <VizIcon type={type} />
+                  <span>
+                    <strong>{VIZ_TYPE_META[type].label}</strong>
+                    <em>{VIZ_TYPE_META[type].description}</em>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </span>
         <Btn title="Horizontal rule" onClick={() => editor?.chain().focus().setHorizontalRule().run()}>
           <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
             <path d="M4 7h16M4 17h16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" opacity=".45" />
@@ -1269,6 +1314,18 @@ export default function ArticleEditor({
       )}
 
       <EditorContent editor={editor} />
+
+      {vizInsert && (
+        <VizConfigModal
+          initial={defaultVizConfig(vizInsert)}
+          heading="Insert data visualization"
+          onClose={() => setVizInsert(null)}
+          onSave={(config) => {
+            editor?.chain().focus().insertDataVisualization(config).run();
+            setVizInsert(null);
+          }}
+        />
+      )}
 
       <div className="editor-status">
         {words} words · {text.length} characters

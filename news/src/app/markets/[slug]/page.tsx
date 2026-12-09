@@ -1,67 +1,43 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import CurrencyToggle from "@/components/CurrencyToggle";
-import MarketQuote from "@/components/MarketQuote";
-import SubsectionPage from "@/components/SubsectionPage";
-import { Offline, PageSkeleton } from "@/components/States";
 import {
-  getCategoryPath,
+  getMarketAlerts,
+  getMarketAnalysis,
+  getMarketConstituents,
+  getMarketDaily,
   getMarketDetail,
+  getMarketNews,
+  getMarketTrending,
   getMarketViews,
-  type MarketDetail,
-  type MarketView,
+  getMarketWatching,
+  getSectionTree,
 } from "@/lib/api";
-import { MARKET_RANGES, type MarketRange } from "@/lib/markets";
-
-type Props = {
-  params: Promise<{ slug: string }>;
-  searchParams: Promise<{ range?: string | string[]; page?: string }>;
-};
-
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { slug } = await params;
-  // A /markets/<slug> URL is a market detail first; when no symbol matches it
-  // may still be a Markets subsection (e.g. /markets/commodities).
-  const path = await getCategoryPath("markets", slug);
-  if (!path?.subsection) return {};
-  const { subsection, section } = path;
-  const title = subsection.seoTitle ?? `${subsection.name} — ${section.name}`;
-  const description =
-    subsection.seoDescription ?? subsection.blurb ?? `Latest ${subsection.name} news.`;
-  const url = `/${section.slug}/${subsection.slug}`;
-  return {
-    title,
-    description,
-    alternates: { canonical: url },
-    openGraph: { title, description, url, type: "website", siteName: "Good Morning Indian" },
-  };
-}
-
-function MarketList({ title, markets, current }: { title: string; markets: MarketView[]; current: string }) {
-  if (!markets.length) return null;
-  return (
-    <>
-      <h2 className="rule-heading">{title}</h2>
-      <ul className="markets">
-        {markets.map((market) => (
-          <li key={market.slug}>
-            <Link href={`/markets/${market.slug}`} aria-current={market.slug === current ? "page" : undefined}>
-              {market.name}
-            </Link>
-            <span className="market-value">{market.value}</span>
-            <span className={market.change >= 0 ? "market-change up" : "market-change down"}>
-              {market.change >= 0 ? "▲" : "▼"} {Math.abs(market.change).toFixed(2)}%
-            </span>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
+import { getSessionUser } from "@/lib/auth";
+import { isMarketRange, instrumentBySlug, MARKET_RANGES, planAtLeast, type MarketPoint, type MarketRange } from "@/lib/markets";
+import type { MarketDetail } from "@/lib/api";
+import CurrencyToggle from "@/components/CurrencyToggle";
+import QuoteChart from "@/components/QuoteChart";
+import { PageSkeleton } from "@/components/States";
+import SubsectionPage from "@/components/SubsectionPage";
+import ConstituentsPanel from "@/components/markets/ConstituentsPanel";
+import HistoryPanel from "@/components/markets/HistoryPanel";
+import InstrumentHeader from "@/components/markets/InstrumentHeader";
+import KeyStats from "@/components/markets/KeyStats";
+import MarketNewsList from "@/components/markets/MarketNewsList";
+import MarketSidebar from "@/components/markets/MarketSidebar";
+import MarketTabs, { type MarketTab } from "@/components/markets/MarketTabs";
+import PerformanceTable from "@/components/markets/PerformanceTable";
 
 function toRupees(detail: MarketDetail, rate: number): MarketDetail {
   const scale = (n: number | null) => (n == null ? null : n * rate);
+  const point = (p: MarketPoint): MarketPoint => ({
+    ...p,
+    o: scale(p.o),
+    h: scale(p.h),
+    l: scale(p.l),
+    c: p.c * rate,
+  });
   return {
     ...detail,
     currency: "INR",
@@ -73,54 +49,247 @@ function toRupees(detail: MarketDetail, rate: number): MarketDetail {
     low: scale(detail.low),
     week52High: scale(detail.week52High),
     week52Low: scale(detail.week52Low),
-    points: detail.points.map((p) => ({ ...p, c: p.c * rate })),
+    points: detail.points.map(point),
   };
 }
 
-async function MarketContent({ params, searchParams }: Props) {
-  const [{ slug }, { range: raw, page: rawPage }] = await Promise.all([params, searchParams]);
-  const markets = await getMarketViews();
-  if (!markets) return <Offline />;
-  // Subsection slugs like /markets/commodities land here because the markets
-  // routes take precedence over the generic section routes.
-  if (!markets.some((m) => m.slug === slug)) {
-    const page = Math.max(1, parseInt(String(rawPage ?? "1"), 10) || 1);
-    return <SubsectionPage sectionSlug="markets" subsectionSlug={slug} page={page} />;
-  }
-  const range = (Object.keys(MARKET_RANGES) as MarketRange[]).find((r) => r === raw) ?? "1D";
-  const detail = await getMarketDetail(slug, range);
-  if (!detail) return <Offline />;
+function RangeNav({ slug, current }: { slug: string; current: MarketRange }) {
+  return (
+    <nav className="quote-ranges" aria-label="Chart range">
+      {(Object.keys(MARKET_RANGES) as MarketRange[]).map((r) => (
+        <Link key={r} href={`/markets/${slug}?range=${r}`} className={`quote-range${r === current ? " current" : ""}`}>
+          {r}
+        </Link>
+      ))}
+    </nav>
+  );
+}
 
+// The quote column: header + range nav + chart + stats. Rendered inside the
+// currency toggle for USD instruments (both variants server-rendered).
+function QuoteBlock({
+  detail,
+  slug,
+  watching,
+  alerts,
+  signedIn,
+  canAlert,
+  showIndicators,
+  tabs,
+}: {
+  detail: MarketDetail;
+  slug: string;
+  watching: boolean;
+  alerts: Awaited<ReturnType<typeof getMarketAlerts>>;
+  signedIn: boolean;
+  canAlert: boolean;
+  showIndicators: boolean;
+  tabs: MarketTab[];
+}) {
   return (
     <>
-      <Link href="/markets" className="more market-back">
-        ← All markets
-      </Link>
-      <div className="market-detail">
-        <section>
-          {detail.inrRate ? (
-            <CurrencyToggle
-              usd={<MarketQuote detail={detail} />}
-              inr={<MarketQuote detail={toRupees(detail, detail.inrRate)} />}
-            />
-          ) : (
-            <MarketQuote detail={detail} />
-          )}
-          <p className="side-note">Source: Yahoo Finance. Refreshes every 5 minutes.</p>
-        </section>
-        <aside>
-          <MarketList title="Indices" markets={markets.filter((m) => !m.commodity)} current={slug} />
-          <MarketList title="Commodities" markets={markets.filter((m) => m.commodity)} current={slug} />
-        </aside>
+      <InstrumentHeader
+        detail={detail}
+        watching={watching}
+        alerts={alerts ?? []}
+        signedIn={signedIn}
+        canAlert={canAlert}
+      />
+      <MarketTabs slug={slug} tabs={tabs} current="overview" />
+      <div className="quote-toolbar">
+        <RangeNav slug={slug} current={detail.range} />
       </div>
+      <section className="market-chart-frame" aria-label={`${detail.name} chart`}>
+        <QuoteChart
+          points={detail.points}
+          range={detail.range}
+          previousClose={detail.previousClose}
+          timeZone={detail.timeZone}
+          indicators={showIndicators}
+        />
+      </section>
+      <p className="quote-sub">
+        Source: Yahoo Finance · figures may be delayed
+        {detail.stale ? " — showing last available data" : ""} · Times shown in {detail.timeZone}.
+      </p>
+      <KeyStats detail={detail} />
     </>
   );
 }
 
-export default function MarketPage(props: Props) {
+type Props = {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ tab?: string; range?: string; from?: string; to?: string; hpage?: string }>;
+};
+
+async function InstrumentPage({ params, searchParams }: Props) {
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
+  const range = isMarketRange(query.range ?? "") ? (query.range as MarketRange) : "1D";
+
+  const [detail, views, user] = await Promise.all([
+    getMarketDetail(slug, range),
+    getMarketViews(),
+    getSessionUser(),
+  ]);
+
+  // Non-market slugs fall back to the generic subsection page — unchanged.
+  if (!detail) {
+    return <SubsectionPage sectionSlug="markets" subsectionSlug={slug} page={1} />;
+  }
+
+  const inst = instrumentBySlug(slug);
+  const signedIn = Boolean(user);
+  const canAlert = planAtLeast(user?.plan, "premium");
+  const canExport = planAtLeast(user?.plan, "premium-plus");
+
+  const [news, analysis, watching, alerts, trending] = await Promise.all([
+    getMarketNews(slug, 12),
+    getMarketAnalysis(slug, 8),
+    user ? getMarketWatching(user.id, slug) : Promise.resolve(false),
+    user ? getMarketAlerts(user.id, slug) : Promise.resolve([]),
+    getMarketTrending(5),
+  ]);
+
+  const tabs: MarketTab[] = [
+    { id: "overview", label: "Overview" },
+    { id: "history", label: "Historical Data" },
+    ...(inst?.constituents?.length ? [{ id: "constituents", label: "Constituents" }] : []),
+    ...(news?.length ? [{ id: "news", label: "News" }] : []),
+    ...(analysis?.length ? [{ id: "analysis", label: "Analysis" }] : []),
+  ];
+  const tab = tabs.some((t) => t.id === query.tab) ? query.tab! : "overview";
+
+  // Tab-specific data is only fetched for the tab being rendered.
+  const daily = tab === "overview" || tab === "history" ? await getMarketDaily(slug) : null;
+  const constituents = tab === "constituents" ? await getMarketConstituents(slug) : null;
+  const hpage = Math.max(1, Math.floor(Number(query.hpage) || 1));
+
+  const inr = detail.inrRate ? toRupees(detail, detail.inrRate) : null;
+  const block = (d: MarketDetail) => (
+    <QuoteBlock
+      detail={d}
+      slug={slug}
+      watching={Boolean(watching)}
+      alerts={alerts}
+      signedIn={signedIn}
+      canAlert={canAlert}
+      showIndicators={canAlert}
+      tabs={tabs}
+    />
+  );
+
+  return (
+    <main className="main">
+      <div className="container">
+        <Link href="/markets" className="more market-back">
+          ← All markets
+        </Link>
+        <div className="market-layout">
+          <div className="market-main">
+            {tab === "overview" && (
+              <>
+                {inr ? (
+                  <CurrencyToggle usd={block(detail)} inr={block(inr)} />
+                ) : (
+                  block(detail)
+                )}
+                {daily?.rows?.length ? <PerformanceTable rows={daily.rows} /> : null}
+                {news?.length ? (
+                  <section className="section-block">
+                    <div className="section-head">
+                      <h2>Latest market news</h2>
+                      <Link className="more" href={`/markets/${slug}?tab=news`}>More →</Link>
+                    </div>
+                    <MarketNewsList articles={news.slice(0, 4)} />
+                  </section>
+                ) : null}
+                {analysis?.length ? (
+                  <section className="section-block">
+                    <div className="section-head">
+                      <h2>Market analysis</h2>
+                      <Link className="more" href={`/markets/${slug}?tab=analysis`}>More →</Link>
+                    </div>
+                    <MarketNewsList articles={analysis.slice(0, 3)} />
+                  </section>
+                ) : null}
+              </>
+            )}
+            {tab !== "overview" && (
+              <>
+                <InstrumentHeader
+                  detail={detail}
+                  watching={Boolean(watching)}
+                  alerts={alerts ?? []}
+                  signedIn={signedIn}
+                  canAlert={canAlert}
+                />
+                <MarketTabs slug={slug} tabs={tabs} current={tab} />
+              </>
+            )}
+            {tab === "history" && (
+              <HistoryPanel
+                slug={slug}
+                points={daily?.points ?? []}
+                timeZone={detail.timeZone}
+                from={query.from}
+                to={query.to}
+                page={hpage}
+                canExport={canExport}
+              />
+            )}
+            {tab === "constituents" &&
+              (constituents ? (
+                <ConstituentsPanel data={constituents} name={detail.name} />
+              ) : (
+                <p className="chart-empty">Constituent quotes are unavailable right now.</p>
+              ))}
+            {tab === "news" && (
+              news?.length ? <MarketNewsList articles={news} /> : <p className="chart-empty">No market stories yet.</p>
+            )}
+            {tab === "analysis" && (
+              analysis?.length ? (
+                <>
+                  <MarketNewsList articles={analysis} />
+                  <p className="side-note">
+                    Stories marked Premium need a paid plan to read in full.
+                  </p>
+                </>
+              ) : (
+                <p className="chart-empty">No analysis on {detail.name} yet.</p>
+              )
+            )}
+          </div>
+          <MarketSidebar detail={detail} views={views ?? []} trending={trending ?? []} />
+        </div>
+      </div>
+    </main>
+  );
+}
+
+export default function Page(props: Props) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <MarketContent {...props} />
+      <InstrumentPage {...props} />
     </Suspense>
   );
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const inst = instrumentBySlug(slug);
+  if (inst) {
+    return {
+      title: `${inst.name} (${inst.symbol}) — live price, chart and news`,
+      description: `${inst.name} live price, charts, key statistics, historical data and related market coverage on Good Morning Indian.`,
+    };
+  }
+  // Non-market slugs render a subsection page.
+  const tree = await getSectionTree();
+  const section = tree?.find((item) => item.slug === "markets");
+  const subsection = section?.children?.find((item) => item.slug === slug);
+  return section && subsection ? { title: `${subsection.name} — ${section.name}` } : {};
 }

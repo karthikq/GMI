@@ -1,71 +1,143 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { signOutUser } from "@/app/actions";
 import { unclaimSubscription } from "@/lib/pushClient";
 import AvatarImg from "./AvatarImg";
-
-type PlanSummary = {
-  name: string;
-  price: string;
-  term: string;
-  paid: boolean;
-  status?: string;
-};
+import {
+  CloseIcon,
+  LogInIcon,
+  LogOutIcon,
+  MailIcon,
+} from "./account/icons";
+import {
+  isItemActive,
+  personalItems,
+  SUBSCRIPTION_ITEM,
+  workspaceAccordions,
+  type AccountMenuItem,
+  type AccountPermissions,
+  type PlanSummary,
+} from "./account/menu";
+import ProfileMenuAccordion from "./account/ProfileMenuAccordion";
+import ProfileMenuItem from "./account/ProfileMenuItem";
+import ProfileSummary from "./account/ProfileSummary";
 
 type AccountMenuProps = {
   name?: string;
   email?: string;
   image?: string;
   variant: "topbar" | "nav";
+  role?: string;
   plan?: PlanSummary;
-  canViewAnalytics?: boolean;
-  canViewSubscribers?: boolean;
-  canManageLayouts?: boolean;
-  canManageNewsletters?: boolean;
-  canNotifyCentre?: boolean;
-  isEditorial?: boolean;
-  canReview?: boolean;
-  pendingApprovals?: number;
-};
+} & AccountPermissions;
 
-const SUB_STATUS: Record<string, string> = {
-  ACTIVE: "Active",
-  INITIALIZED: "Starting",
-  PENDING: "Pending",
-  BANK_APPROVAL_PENDING: "Bank approval pending",
-  CANCELLED: "Cancelled",
-  COMPLETED: "Ended",
-  EXPIRED: "Expired",
-};
+// The scrollable middle of the panel — account links, the WORKSPACE
+// accordions and the subscription row. Accordion expansion lives here so a
+// closed dropdown re-mounts it fresh (resetting state) and the route that is
+// active on open decides which section starts expanded.
+function SignedInBody({
+  permissions,
+  plan,
+  onNavigate,
+}: {
+  permissions: AccountPermissions;
+  plan?: PlanSummary;
+  onNavigate: () => void;
+}) {
+  const pathname = usePathname();
+  const accordions = workspaceAccordions(permissions);
+  const [expanded, setExpanded] = useState<"editorial" | "admin" | null>(() => {
+    const active = accordions.find((section) =>
+      section.items.some((item) => isItemActive(item, pathname)),
+    );
+    return active?.id ?? null;
+  });
+
+  return (
+    <>
+      <div className="account-section" role="group" aria-label="Your account">
+        <p className="account-heading" aria-hidden="true">
+          Your account
+        </p>
+        {personalItems().map((item) => (
+          <ProfileMenuItem key={item.id} item={item} onNavigate={onNavigate} />
+        ))}
+      </div>
+      {accordions.length > 0 && (
+        <>
+          <hr className="account-sep" />
+          <div className="account-section" role="group" aria-label="Workspace">
+            <p className="account-heading" aria-hidden="true">
+              Workspace
+            </p>
+            {accordions.map((section) => (
+              <ProfileMenuAccordion
+                key={section.id}
+                section={section}
+                expanded={expanded === section.id}
+                onToggle={() =>
+                  setExpanded((cur) => (cur === section.id ? null : section.id))
+                }
+                onNavigate={onNavigate}
+              />
+            ))}
+          </div>
+        </>
+      )}
+      {plan && (
+        <>
+          <hr className="account-sep" />
+          <div className="account-section" role="group" aria-label="Subscription">
+            <ProfileMenuItem item={SUBSCRIPTION_ITEM} onNavigate={onNavigate} />
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+const GUEST_ITEMS: AccountMenuItem[] = [
+  { id: "newsletters", label: "Newsletters", href: "/newsletters", icon: MailIcon },
+  { id: "signin", label: "Sign in", href: "/signin", icon: LogInIcon },
+];
 
 export default function AccountMenu({
   name,
   email,
   image,
   variant,
+  role,
   plan,
-  canViewAnalytics,
-  canViewSubscribers,
-  canManageLayouts,
-  canManageNewsletters,
-  canNotifyCentre,
-  isEditorial,
-  canReview,
-  pendingApprovals = 0,
+  ...permissions
 }: AccountMenuProps) {
-  const [open, setOpen] = useState(false);
-  const [subOpen, setSubOpen] = useState(false);
+  const pathname = usePathname();
+  // Records the pathname the menu was opened on — a route change closes it
+  // without any listener (same trick as NavLinks' More menu).
+  const [openedOn, setOpenedOn] = useState<string | null>(null);
+  const open = openedOn === pathname;
+  const [panelMax, setPanelMax] = useState<number | undefined>();
   const root = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+
+  const close = () => setOpenedOn(null);
+  const closeAndFocus = () => {
+    setOpenedOn(null);
+    toggleRef.current?.focus();
+  };
 
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
+      if (!root.current?.contains(event.target as Node)) setOpenedOn(null);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpenedOn(null);
+        toggleRef.current?.focus();
+      }
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -74,6 +146,74 @@ export default function AccountMenu({
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);
+
+  // Cap the panel at 75dvh or the room left below the avatar, whichever is
+  // smaller. Measured when opening and recomputed on viewport resizes.
+  const measure = () => {
+    const bottom = toggleRef.current?.getBoundingClientRect().bottom ?? 0;
+    const available = window.innerHeight - bottom - 16;
+    setPanelMax(Math.max(240, Math.min(window.innerHeight * 0.75, available)));
+  };
+
+  const toggle = () => {
+    if (!open) measure();
+    setOpenedOn(open ? null : pathname);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [open]);
+
+  // The panel becomes a bottom sheet on small screens — lock the page behind
+  // it only there so desktop readers can still scroll the article.
+  useEffect(() => {
+    if (!open) return;
+    const sheet = window.matchMedia("(max-width: 720px)");
+    const previous = document.body.style.overflow;
+    const apply = () => {
+      document.body.style.overflow = sheet.matches ? "hidden" : previous;
+    };
+    apply();
+    sheet.addEventListener("change", apply);
+    return () => {
+      sheet.removeEventListener("change", apply);
+      document.body.style.overflow = previous;
+    };
+  }, [open]);
+
+  // Arrow/Home/End move focus between every interactive row — links,
+  // accordion toggles, the sheet's close button and sign out.
+  const onMenuKeyDown = (event: React.KeyboardEvent) => {
+    const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
+    if (!keys.includes(event.key)) return;
+    const rows = [
+      ...(root.current?.querySelectorAll<HTMLElement>(
+        '.account-panel a[href], .account-panel button:not([disabled])',
+      ) ?? []),
+    ].filter(
+      (el) =>
+        el.getAttribute("aria-hidden") !== "true" &&
+        // Rows inside a collapsed accordion are visibility:hidden — skip them
+        // so arrows never land on a link the reader cannot see.
+        (typeof el.checkVisibility !== "function" || el.checkVisibility()),
+    );
+    if (!rows.length) return;
+    event.preventDefault();
+    const index = rows.indexOf(document.activeElement as HTMLElement);
+    const next =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? rows.length - 1
+          : index < 0
+            ? event.key === "ArrowDown"
+              ? 0
+              : rows.length - 1
+            : (index + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
+    rows[next]?.focus();
+  };
 
   const avatarClass = variant === "nav" ? "nav-avatar-img" : "topbar-avatar";
   const avatar =
@@ -110,11 +250,12 @@ export default function AccountMenu({
   }
 
   return (
-    <div className="account-menu" ref={root}>
+    <div className="account-menu" ref={root} onKeyDown={onMenuKeyDown}>
       <button
         type="button"
+        ref={toggleRef}
         className="nav-avatar"
-        onClick={() => setOpen((value) => !value)}
+        onClick={toggle}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Account menu"
@@ -122,222 +263,83 @@ export default function AccountMenu({
         {avatar}
       </button>
       {open && (
-        <div className="account-menu-panel" role="menu">
-          {name ? (
-            <>
-              <div className="account-menu-head">
-                <strong>{name}</strong>
-                <span>{email}</span>
-              </div>
-              <Link
-                href="/profile"
-                className="account-menu-item"
-                role="menuitem"
-                onClick={() => setOpen(false)}
+        <>
+          {/* Scrim + sheet chrome are desktop-hidden; on small screens the
+              same panel docks to the viewport bottom (see globals.css). */}
+          <button
+            type="button"
+            className="account-drop-scrim"
+            aria-label="Close account menu"
+            tabIndex={-1}
+            onClick={close}
+          />
+          <div
+            className="account-menu-panel account-panel"
+            role="menu"
+            aria-label="Account"
+            style={panelMax ? { maxHeight: panelMax } : undefined}
+          >
+            <div className="account-sheet-head">
+              <span className="account-sheet-handle" aria-hidden="true" />
+              <strong className="account-sheet-title">Account</strong>
+              <button
+                type="button"
+                className="account-sheet-close"
+                aria-label="Close account menu"
+                onClick={closeAndFocus}
               >
-                Your profile
-              </Link>
-              <Link
-                href="/notifications"
-                className="account-menu-item"
-                role="menuitem"
-                onClick={() => setOpen(false)}
-              >
-                Notifications
-              </Link>
-              <Link
-                href="/following"
-                className="account-menu-item"
-                role="menuitem"
-                onClick={() => setOpen(false)}
-              >
-                Following
-              </Link>
-              <Link
-                href="/feed"
-                className="account-menu-item"
-                role="menuitem"
-                onClick={() => setOpen(false)}
-              >
-                Your feed
-              </Link>
-              {isEditorial && (
-                <Link
-                  href="/profile/submissions"
-                  className="account-menu-item"
-                  role="menuitem"
-                  onClick={() => setOpen(false)}
-                >
-                  My submissions
-                </Link>
-              )}
-              {canReview && (
-                <Link
-                  href="/newsroom/approvals"
-                  className="account-menu-item"
-                  role="menuitem"
-                  onClick={() => setOpen(false)}
-                >
-                  Content approvals
-                  {pendingApprovals > 0 && (
-                    <span className="badge">{pendingApprovals}</span>
-                  )}
-                </Link>
-              )}
-              <Link
-                href="/profile/edit"
-                className="account-menu-item"
-                role="menuitem"
-                onClick={() => setOpen(false)}
-              >
-                Edit profile
-              </Link>
-              {canViewAnalytics && (
-                <Link
-                  href="/analytics"
-                  className="account-menu-item"
-                  role="menuitem"
-                  onClick={() => setOpen(false)}
-                >
-                  Analytics
-                </Link>
-              )}
-              {canViewSubscribers && (
-                <Link
-                  href="/admin"
-                  className="account-menu-item"
-                  role="menuitem"
-                  onClick={() => setOpen(false)}
-                >
-                  Subscribers
-                </Link>
-              )}
-              {canManageLayouts && (
-                <Link
-                  href="/admin/layouts"
-                  className="account-menu-item"
-                  role="menuitem"
-                  onClick={() => setOpen(false)}
-                >
-                  Section layouts
-                </Link>
-              )}
-              {canManageLayouts && (
-                <Link
-                  href="/admin/editors-picks"
-                  className="account-menu-item"
-                  role="menuitem"
-                  onClick={() => setOpen(false)}
-                >
-                  Editor&apos;s picks
-                </Link>
-              )}
-              {canManageNewsletters && (
-                <Link
-                  href="/admin/newsletters"
-                  className="account-menu-item"
-                  role="menuitem"
-                  onClick={() => setOpen(false)}
-                >
-                  Newsletter admin
-                </Link>
-              )}
-              <Link
-                href="/newsletters"
-                className="account-menu-item"
-                role="menuitem"
-                onClick={() => setOpen(false)}
-              >
-                Newsletters
-              </Link>
-              {canNotifyCentre && (
-                <Link
-                  href="/admin/notifications"
-                  className="account-menu-item"
-                  role="menuitem"
-                  onClick={() => setOpen(false)}
-                >
-                  Notification centre
-                </Link>
-              )}
-              {plan && (
-                <div className="account-menu-sub">
-                  <button
-                    type="button"
-                    className="account-menu-item account-menu-sub-toggle"
-                    role="menuitem"
-                    aria-expanded={subOpen}
-                    onClick={() => setSubOpen((value) => !value)}
-                  >
-                    Subscription
-                    <em className={`account-menu-plan${plan.paid ? " paid" : ""}`}>
-                      {plan.name}
-                    </em>
-                  </button>
-                  {subOpen && (
-                    <div className="account-menu-sub-panel">
-                      <div>
-                        <span>Plan</span>
-                        <strong>{plan.name}</strong>
-                      </div>
-                      <div>
-                        <span>Billing</span>
-                        <strong>
-                          {plan.price} · {plan.term}
-                        </strong>
-                      </div>
-                      {plan.status && (
-                        <div>
-                          <span>Status</span>
-                          <strong>{SUB_STATUS[plan.status] ?? plan.status}</strong>
-                        </div>
-                      )}
-                      <Link
-                        href="/subscribe"
-                        className="account-menu-sub-manage"
-                        onClick={() => setOpen(false)}
-                      >
-                        Manage plan →
-                      </Link>
-                    </div>
-                  )}
+                <CloseIcon className="account-item-icon" />
+              </button>
+            </div>
+            {name ? (
+              <>
+                <ProfileSummary
+                  name={name}
+                  email={email}
+                  image={image}
+                  role={role}
+                  plan={plan}
+                />
+                <div className="account-scroll">
+                  <SignedInBody
+                    permissions={permissions}
+                    plan={plan}
+                    onNavigate={close}
+                  />
                 </div>
-              )}
-              <form
-                action={signOutUser}
-                onSubmit={() => {
-                  // Detach this browser's push subscription from the account
-                  // being signed out — a different account on the same device
-                  // must not inherit its notifications.
-                  void unclaimSubscription();
-                }}
-              >
-                <button type="submit" className="account-menu-item" role="menuitem">
-                  Sign out
-                </button>
-              </form>
-            </>
-          ) : (
-            <>
-              <Link
-                href="/newsletters"
-                className="account-menu-item"
-                role="menuitem"
-                onClick={() => setOpen(false)}
-              >
-                Newsletters
-              </Link>
-              <Link
-                href="/signin"
-                className="account-menu-item"
-                role="menuitem"
-                onClick={() => setOpen(false)}
-              >
-                Sign in
-              </Link>
-            </>
-          )}
-        </div>
+                <div className="account-foot">
+                  <form
+                    action={signOutUser}
+                    className="account-signout-form"
+                    onSubmit={() => {
+                      // Detach this browser's push subscription from the account
+                      // being signed out — a different account on the same device
+                      // must not inherit its notifications.
+                      void unclaimSubscription();
+                    }}
+                  >
+                    <button
+                      type="submit"
+                      className="account-item account-signout"
+                      role="menuitem"
+                    >
+                      <LogOutIcon className="account-item-icon" />
+                      <span className="account-item-label">Sign out</span>
+                    </button>
+                  </form>
+                </div>
+              </>
+            ) : (
+              <div className="account-scroll">
+                <div className="account-section" role="group" aria-label="Account">
+                  {GUEST_ITEMS.map((item) => (
+                    <ProfileMenuItem key={item.id} item={item} onNavigate={close} />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </>
       )}
     </div>
   );

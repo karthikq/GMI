@@ -8,7 +8,7 @@
 // with nothing honest to send records a skip; it never fabricates content.
 import { ObjectId } from "mongodb";
 import { collections, connect } from "../db";
-import { fetchMarketViews } from "../queries";
+import { RELEASED, fetchMarketViews } from "../queries";
 import { dueSlots, type Schedule } from "../scheduler";
 import { createCampaign, enqueueJob, queueCampaign, type CampaignInput } from "./engine";
 import type {
@@ -237,7 +237,12 @@ async function recentArticles({
   minReads?: number;
 }) {
   const since = new Date(Date.now() - windowHours * HOUR);
-  const filter: Record<string, unknown> = { publishedAt: { $gte: since, $lte: new Date() } };
+  const filter: Record<string, unknown> = {
+    publishedAt: { $gte: since, $lte: new Date() },
+    // Members-first embargo — notifications never promote a story before
+    // its public release instant.
+    $and: [RELEASED()],
+  };
   if (desks?.length) filter.section = { $in: desks };
   if (minReads) filter.reads = { $gte: minReads };
   return (await collections.articles

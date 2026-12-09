@@ -36,17 +36,37 @@ async function MarketsContent({ searchParams }: Props) {
     : [];
   const saved = user && slugs.length ? await getSavedSlugs(user.id, slugs) : null;
 
+  // Transparency: show where the numbers come from and how fresh the newest
+  // quote is — readers should never have to guess.
+  const latest = markets.reduce((max, m) => Math.max(max, m.updated ?? 0), 0);
+  const stamp = latest
+    ? new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Kolkata",
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZoneName: "short",
+      }).format(latest)
+    : null;
+
   return (
     <>
       <header className="page-head">
         <h1>Markets</h1>
-        <p>Indices and commodities · daily closes, last three months</p>
+        <p>Indices, commodities and currencies · daily closes, last three months</p>
+        <p className="market-source">
+          Source: Yahoo Finance · figures may be delayed
+          {stamp ? ` · last update ${stamp}` : ""}
+        </p>
         {section?.children?.length ? (
           <SubsectionNav section={section} items={section.children} />
         ) : null}
       </header>
-      <MarketGroup title="Indices" markets={markets.filter((m) => !m.commodity)} />
-      <MarketGroup title="Commodities" markets={markets.filter((m) => m.commodity)} />
+      <MarketGroup title="Indian indices" markets={markets.filter((m) => m.kind === "index" && m.indian)} />
+      <MarketGroup title="Global indices" markets={markets.filter((m) => m.kind === "index" && !m.indian)} />
+      <MarketGroup title="Commodities" markets={markets.filter((m) => m.kind === "commodity")} />
+      <MarketGroup title="Currencies" markets={markets.filter((m) => m.kind === "currency")} />
       {bundle && (
         <SectionRenderer
           bundle={bundle}

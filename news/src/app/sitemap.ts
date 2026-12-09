@@ -3,7 +3,8 @@ import { connection } from "next/server";
 import { collections, connect } from "@/lib/db";
 import { POLICY_PAGES, canonical } from "@/lib/seo";
 import { authorsDirectory } from "@/lib/follows";
-import { fetchSectionTree } from "@/lib/queries";
+import { RELEASED, fetchSectionTree, fetchSeries } from "@/lib/queries";
+import { DISCOVERY_PAGES } from "@/lib/taxonomy";
 
 // Public static destinations that aren't content items: desk directory,
 // newsletters, markets, archive and the subscription page.
@@ -34,18 +35,31 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   try {
     await connect();
-    const [tree, articles, authors] = await Promise.all([
+    const [tree, articles, authors, series] = await Promise.all([
       fetchSectionTree(),
       collections.articles
         .find(
-          { publishedAt: { $lte: new Date() } },
+          // Members-first embargo — early-access stories are indexed from
+          // their public release instant, never before.
+          { publishedAt: { $lte: new Date() }, $and: [RELEASED()] },
           { projection: { slug: 1, publishedAt: 1, updatedAt: 1 } },
         )
         .sort({ publishedAt: -1 })
         .limit(ARTICLE_LIMIT)
         .toArray(),
       authorsDirectory({ per: 200 }).then((result) => result.authors).catch(() => []),
+      fetchSeries().catch(() => []),
     ]);
+
+    // Discovery destinations — the stable editorial surfaces that aggregate
+    // by article type and engagement rather than forming new desks.
+    for (const page of Object.values(DISCOVERY_PAGES)) {
+      entries.push({
+        url: canonical(`/${page.slug}`),
+        changeFrequency: "hourly",
+        priority: 0.6,
+      });
+    }
 
     for (const section of tree) {
       entries.push({
@@ -76,6 +90,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       entries.push({
         url: canonical(`/author/${author.slug}`),
         changeFrequency: "weekly",
+        priority: 0.5,
+      });
+    }
+
+    for (const row of series) {
+      entries.push({
+        url: canonical(`/series/${row.slug}`),
+        changeFrequency: "daily",
         priority: 0.5,
       });
     }

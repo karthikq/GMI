@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { getSessionUser } from "@/lib/auth";
 import { CHECKLIST_ITEMS, STATUS_LABELS } from "@/lib/review";
 import { approvalDetail } from "@/lib/reviewService";
+import ArticleBodyBlock from "@/components/ArticleBodyBlock";
 import ReviewPanel from "@/components/review/ReviewPanel";
 
 // Session- and database-driven pages — blocking routes under cacheComponents.
@@ -76,6 +77,20 @@ export default async function ReviewPage({
               <span className="tag solid">{row.section}</span>
               {content.breaking ? <span className="tag live">Breaking</span> : null}
               {content.premium ? <span className="tag">Premium</span> : null}
+              {content.accessLevel === "premium-plus" ? (
+                <span className="tag">Premium Plus</span>
+              ) : null}
+              {content.articleType === "deep-dive" ? (
+                <span className="tag">Deep-dive report</span>
+              ) : null}
+              {content.earlyAccess?.enabled ? (
+                <span className="tag">
+                  Early access → releases{" "}
+                  {content.earlyAccess.releaseAt
+                    ? new Date(content.earlyAccess.releaseAt).toUTCString()
+                    : "—"}
+                </span>
+              ) : null}
             </p>
             <h1>{content.title}</h1>
             {content.dek ? <p className="dek">{content.dek}</p> : null}
@@ -106,10 +121,28 @@ export default async function ReviewPage({
 
           {content.lead ? <p className="story-lead">{content.lead}</p> : null}
 
+          {content.executiveSummary ? (
+            <section className="deepdive-exec">
+              <h2 className="sub-h">Executive summary</h2>
+              <p>{content.executiveSummary}</p>
+            </section>
+          ) : null}
+          {content.keyTakeaways?.length ? (
+            <section className="deepdive-takeaways">
+              <h2 className="sub-h">Key takeaways</h2>
+              <ul className="plain-list">
+                {content.keyTakeaways.map((item: string, i: number) => (
+                  <li key={i}>{item}</li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
           <div className="story-body">
             {(content.body ?? []).map((paragraph: string, index: number) => (
-              /* Body blocks are sanitized HTML from the newsroom editor. */
-              <div key={index} dangerouslySetInnerHTML={{ __html: paragraph }} />
+              /* Body blocks are sanitized HTML from the newsroom editor;
+                 visualization blocks swap in the rendered chart. */
+              <ArticleBodyBlock key={index} html={paragraph} />
             ))}
           </div>
 

@@ -11,6 +11,7 @@ import {
 } from "@/app/actions";
 import Modal from "@/components/Modal";
 import type { Section } from "@/lib/api";
+import { NAV_GROUPS, SUBSECTION_GROUP_LABELS } from "@/lib/taxonomy";
 
 type EditingState =
   | { mode: "create"; parentSlug: string | null }
@@ -26,11 +27,13 @@ const slugify = (title: string) =>
 function Flag({
   on,
   label,
+  title,
   onToggle,
   disabled,
 }: {
   on: boolean;
   label: string;
+  title?: string;
   onToggle: (next: boolean) => void;
   disabled?: boolean;
 }) {
@@ -39,7 +42,7 @@ function Flag({
       type="button"
       className={`cat-flag${on ? " on" : ""}`}
       aria-pressed={on}
-      title={label}
+      title={title ?? label}
       disabled={disabled}
       onClick={() => onToggle(!on)}
     >
@@ -60,47 +63,58 @@ export default function CategoryManager({ sections }: { sections: Section[] }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  // Form state for the create/edit dialog.
-  const [form, setForm] = useState({
+  const emptyForm = {
     name: "",
     slug: "",
     slugTouched: false,
     blurb: "",
     parentSlug: null as string | null,
+    parentSubSlug: null as string | null,
+    group: "topics",
+    navOrder: "",
+    navGroup: "",
     active: true,
     showInNav: true,
+    showInMegaMenu: true,
+    showOnHomepage: true,
+    showInFooter: true,
+    newsletter: true,
+    icon: "",
     featured: false,
     seoTitle: "",
     seoDescription: "",
-  });
+  };
+
+  // Form state for the create/edit dialog.
+  const [form, setForm] = useState(emptyForm);
 
   const openCreate = (parentSlug: string | null) => {
     setError(null);
-    setForm({
-      name: "",
-      slug: "",
-      slugTouched: false,
-      blurb: "",
-      parentSlug,
-      active: true,
-      showInNav: true,
-      featured: false,
-      seoTitle: "",
-      seoDescription: "",
-    });
+    setForm({ ...emptyForm, parentSlug });
     setEditing({ mode: "create", parentSlug });
   };
 
   const openEdit = (category: Section, parentSlug: string | null) => {
     setError(null);
+    const parent = parentSlug ? sections.find((s) => s.slug === parentSlug) : null;
+    const parentSub = parent?.children?.find((s) => s.id === category.parentSubId);
     setForm({
       name: category.name,
       slug: category.slug,
       slugTouched: true,
       blurb: category.blurb ?? "",
       parentSlug,
+      parentSubSlug: parentSub?.slug ?? null,
+      group: category.group ?? "topics",
+      navOrder: category.navOrder !== undefined ? String(category.navOrder) : "",
+      navGroup: category.navGroup ?? "",
       active: category.active !== false,
       showInNav: category.showInNav !== false,
+      showInMegaMenu: category.showInMegaMenu !== false,
+      showOnHomepage: category.showOnHomepage !== false,
+      showInFooter: category.showInFooter !== false,
+      newsletter: category.newsletter !== false,
+      icon: category.icon ?? "",
       featured: Boolean(category.featured),
       seoTitle: category.seoTitle ?? "",
       seoDescription: category.seoDescription ?? "",
@@ -124,8 +138,17 @@ export default function CategoryManager({ sections }: { sections: Section[] }) {
       slug: form.slug || undefined,
       blurb: form.blurb,
       parentSlug: form.parentSlug,
+      parentSubSlug: form.parentSlug ? form.parentSubSlug : null,
+      group: form.group,
+      navOrder: form.navOrder.trim() ? Number(form.navOrder) : undefined,
+      navGroup: form.navGroup || undefined,
       active: form.active,
       showInNav: form.showInNav,
+      showInMegaMenu: form.showInMegaMenu,
+      showOnHomepage: form.showOnHomepage,
+      showInFooter: form.showInFooter,
+      newsletter: form.newsletter,
+      icon: form.icon,
       featured: form.featured,
       seoTitle: form.seoTitle,
       seoDescription: form.seoDescription,
@@ -161,19 +184,64 @@ export default function CategoryManager({ sections }: { sections: Section[] }) {
     return (section.children ?? []).some(matches);
   });
 
+  // Turning a live desk off mid-day isn't a casual click — warn when the
+  // section still has published stories or newsletter subscribers.
+  const toggleActive = (item: Section, next: boolean) => {
+    const live = (item.publishedCount ?? item.articleCount ?? 0) > 0;
+    const subs = (item.newsletterSubs ?? 0) > 0;
+    if (!next && (live || subs)) {
+      const bits = [
+        live ? `${item.publishedCount ?? item.articleCount} published stories` : null,
+        subs ? `${item.newsletterSubs} newsletter subscribers` : null,
+      ].filter(Boolean);
+      if (!window.confirm(`Deactivate ${item.name}? It still has ${bits.join(" and ")}.`)) {
+        return;
+      }
+    }
+    run(() => setCategoryFlags(item.id!, { active: next }));
+  };
+
   const flags = (item: Section) => (
     <span className="cat-flags">
       <Flag
         on={item.active !== false}
         label={item.active === false ? "Inactive" : "Active"}
         disabled={pending}
-        onToggle={(next) => run(() => setCategoryFlags(item.id!, { active: next }))}
+        onToggle={(next) => toggleActive(item, next)}
       />
       <Flag
         on={item.showInNav !== false}
-        label="In nav"
+        label="Nav"
         disabled={pending}
         onToggle={(next) => run(() => setCategoryFlags(item.id!, { showInNav: next }))}
+      />
+      <Flag
+        on={item.showInMegaMenu !== false}
+        label="Menu"
+        title="Show in the mega menu"
+        disabled={pending}
+        onToggle={(next) => run(() => setCategoryFlags(item.id!, { showInMegaMenu: next }))}
+      />
+      <Flag
+        on={item.showOnHomepage !== false}
+        label="Home"
+        title="Show on the homepage"
+        disabled={pending}
+        onToggle={(next) => run(() => setCategoryFlags(item.id!, { showOnHomepage: next }))}
+      />
+      <Flag
+        on={item.showInFooter !== false}
+        label="Footer"
+        title="Show in the footer"
+        disabled={pending}
+        onToggle={(next) => run(() => setCategoryFlags(item.id!, { showInFooter: next }))}
+      />
+      <Flag
+        on={item.newsletter !== false}
+        label="Letter"
+        title="Available as a newsletter"
+        disabled={pending}
+        onToggle={(next) => run(() => setCategoryFlags(item.id!, { newsletter: next }))}
       />
       <Flag
         on={Boolean(item.featured)}
@@ -181,6 +249,25 @@ export default function CategoryManager({ sections }: { sections: Section[] }) {
         disabled={pending}
         onToggle={(next) => run(() => setCategoryFlags(item.id!, { featured: next }))}
       />
+    </span>
+  );
+
+  // Published/draft/subsection counts plus a subscriber warning — admins see
+  // the blast radius before toggling a desk off.
+  const counts = (item: Section) => (
+    <span className="cat-counts" title={
+      `${item.publishedCount ?? item.articleCount ?? 0} published` +
+      `${item.draftCount ? ` · ${item.draftCount} drafts` : ""}` +
+      `${item.subsectionCount ? ` · ${item.subsectionCount} subsections` : ""}` +
+      `${item.newsletterSubs ? ` · ${item.newsletterSubs} subscribers` : ""}`
+    }>
+      <strong>{item.publishedCount ?? item.articleCount ?? 0}</strong>
+      {(item.draftCount ?? 0) > 0 && <em className="cat-drafts">+{item.draftCount}d</em>}
+      {(item.newsletterSubs ?? 0) > 0 && (
+        <em className="cat-subwarn" title={`${item.newsletterSubs} newsletter subscribers`}>
+          ✉{item.newsletterSubs}
+        </em>
+      )}
     </span>
   );
 
@@ -207,13 +294,41 @@ export default function CategoryManager({ sections }: { sections: Section[] }) {
       <button type="button" className="cat-edit" onClick={() => openEdit(item, parentSlug)}>
         Edit
       </button>
-      <button
-        type="button"
-        className="cat-delete"
-        onClick={() => setConfirmDelete(item)}
-      >
-        Delete
-      </button>
+      {item.archived ? (
+        <button
+          type="button"
+          className="cat-edit"
+          disabled={pending}
+          onClick={() => run(() => setCategoryFlags(item.id!, { archived: false }))}
+        >
+          Restore
+        </button>
+      ) : (item.publishedCount ?? item.articleCount ?? 0) > 0 ||
+        (item.draftCount ?? 0) > 0 ||
+        (item.newsletterSubs ?? 0) > 0 ||
+        (item.children?.length ?? 0) > 0 ? (
+        <button
+          type="button"
+          className="cat-delete"
+          title="Referenced categories are archived, not deleted"
+          disabled={pending}
+          onClick={() => {
+            if (window.confirm(`Archive ${item.name}? It stays in the database and keeps old article links working, but disappears from every list.`)) {
+              run(() => setCategoryFlags(item.id!, { archived: true, active: false }));
+            }
+          }}
+        >
+          Archive
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="cat-delete"
+          onClick={() => setConfirmDelete(item)}
+        >
+          Delete
+        </button>
+      )}
     </span>
   );
 
@@ -242,7 +357,7 @@ export default function CategoryManager({ sections }: { sections: Section[] }) {
         <div className="cat-row cat-head" role="row">
           <span>Category</span>
           <span>Flags</span>
-          <span className="cat-count">Stories</span>
+          <span className="cat-count">Published</span>
           <span className="cat-actions">Actions</span>
         </div>
         {visible.map((section, index) => {
@@ -264,12 +379,19 @@ export default function CategoryManager({ sections }: { sections: Section[] }) {
                     {children.length ? (open ? "▾" : "▸") : "·"}
                   </button>
                   <span>
-                    <strong>{section.name}</strong>
-                    <em>/{section.slug}</em>
+                    <strong>
+                      {section.icon ? `${section.icon} ` : ""}
+                      {section.name}
+                    </strong>
+                    <em>
+                      /{section.slug}
+                      {section.navGroup ? ` · ${NAV_GROUPS.find((g) => g.id === section.navGroup)?.label ?? section.navGroup}` : ""}
+                      {section.archived ? " · archived" : ""}
+                    </em>
                   </span>
                 </span>
                 {flags(section)}
-                <span className="cat-count">{section.articleCount ?? 0}</span>
+                {counts(section)}
                 <span className="cat-actions">
                   {controls(section, visible, index, null)}
                   <button
@@ -294,11 +416,16 @@ export default function CategoryManager({ sections }: { sections: Section[] }) {
                         <strong>{child.name}</strong>
                         <em>
                           /{section.slug}/{child.slug}
+                          {child.group && child.group !== "topics"
+                            ? ` · ${SUBSECTION_GROUP_LABELS[child.group] ?? child.group}`
+                            : ""}
+                          {child.parentSubId ? " · aggregated" : ""}
+                          {child.archived ? " · archived" : ""}
                         </em>
                       </span>
                     </span>
                     {flags(child)}
-                    <span className="cat-count">{child.articleCount ?? 0}</span>
+                    {counts(child)}
                     <span className="cat-actions">
                       {controls(child, shownChildren, childIndex, section.slug)}
                     </span>
@@ -361,7 +488,12 @@ export default function CategoryManager({ sections }: { sections: Section[] }) {
                 <select
                   value={form.parentSlug ?? ""}
                   onChange={(event) =>
-                    setForm((current) => ({ ...current, parentSlug: event.target.value || null }))
+                    setForm((current) => ({
+                      ...current,
+                      parentSlug: event.target.value || null,
+                      // A moved pick can't keep subsection-only fields.
+                      parentSubSlug: null,
+                    }))
                   }
                 >
                   <option value="">None — this is a main section</option>
@@ -373,6 +505,108 @@ export default function CategoryManager({ sections }: { sections: Section[] }) {
                 </select>
               </label>
             )}
+            {!form.parentSlug && (
+              <>
+                <label className="cms-field small">
+                  <span>Mega-menu group</span>
+                  <select
+                    value={form.navGroup}
+                    onChange={(event) =>
+                      setForm((current) => ({ ...current, navGroup: event.target.value }))
+                    }
+                  >
+                    <option value="">Default grouping</option>
+                    {NAV_GROUPS.map((group) => (
+                      <option key={group.id} value={group.id}>
+                        {group.label}
+                      </option>
+                    ))}
+                  </select>
+                  <small className="compose-hint">
+                    Which column of the “More” menu this section sits under.
+                  </small>
+                </label>
+                <label className="cms-field small">
+                  <span>Header order</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={99}
+                    value={form.navOrder}
+                    placeholder="auto"
+                    onChange={(event) =>
+                      setForm((current) => ({ ...current, navOrder: event.target.value }))
+                    }
+                  />
+                  <small className="compose-hint">
+                    Lower numbers sit earlier in the header strip.
+                  </small>
+                </label>
+              </>
+            )}
+            {form.parentSlug && (
+              <>
+                <label className="cms-field small">
+                  <span>Subsection group</span>
+                  <select
+                    value={form.group}
+                    onChange={(event) =>
+                      setForm((current) => ({ ...current, group: event.target.value }))
+                    }
+                  >
+                    {Object.entries(SUBSECTION_GROUP_LABELS).map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  <small className="compose-hint">
+                    How the section page clusters this subsection — topics stay
+                    separate from states, countries and cinema.
+                  </small>
+                </label>
+                <label className="cms-field small">
+                  <span>Aggregates under</span>
+                  <select
+                    value={form.parentSubSlug ?? ""}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        parentSubSlug: event.target.value || null,
+                      }))
+                    }
+                  >
+                    <option value="">None — stands alone</option>
+                    {(sections
+                      .find((s) => s.slug === form.parentSlug)
+                      ?.children?.filter(
+                        (s) => s.slug !== (editing?.mode === "edit" ? editing.category.slug : ""),
+                      ) ?? []
+                    ).map((s) => (
+                      <option key={s.slug} value={s.slug}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                  <small className="compose-hint">
+                    When set, this subsection also appears on the parent
+                    subsection&apos;s page — e.g. Tamil Cinema under South Cinema.
+                  </small>
+                </label>
+              </>
+            )}
+            <label className="cms-field small">
+              <span>Icon</span>
+              <input
+                type="text"
+                value={form.icon}
+                maxLength={8}
+                placeholder="Optional, e.g. 🏏"
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, icon: event.target.value }))
+                }
+              />
+            </label>
             <label className="cms-field small">
               <span>Description</span>
               <textarea
@@ -403,6 +637,50 @@ export default function CategoryManager({ sections }: { sections: Section[] }) {
                 <span className="switch" aria-hidden="true" />
                 <span>
                   Show in navigation <em>Listed in the site and subsection menus</em>
+                </span>
+              </label>
+              <label className="cms-switch">
+                <input
+                  type="checkbox"
+                  checked={form.showInMegaMenu}
+                  onChange={(event) => setForm((current) => ({ ...current, showInMegaMenu: event.target.checked }))}
+                />
+                <span className="switch" aria-hidden="true" />
+                <span>
+                  Mega menu <em>Appears in the grouped “More” dropdown</em>
+                </span>
+              </label>
+              <label className="cms-switch">
+                <input
+                  type="checkbox"
+                  checked={form.showOnHomepage}
+                  onChange={(event) => setForm((current) => ({ ...current, showOnHomepage: event.target.checked }))}
+                />
+                <span className="switch" aria-hidden="true" />
+                <span>
+                  Homepage <em>Eligible for homepage desk blocks</em>
+                </span>
+              </label>
+              <label className="cms-switch">
+                <input
+                  type="checkbox"
+                  checked={form.showInFooter}
+                  onChange={(event) => setForm((current) => ({ ...current, showInFooter: event.target.checked }))}
+                />
+                <span className="switch" aria-hidden="true" />
+                <span>
+                  Footer <em>Listed in the footer navigation</em>
+                </span>
+              </label>
+              <label className="cms-switch">
+                <input
+                  type="checkbox"
+                  checked={form.newsletter}
+                  onChange={(event) => setForm((current) => ({ ...current, newsletter: event.target.checked }))}
+                />
+                <span className="switch" aria-hidden="true" />
+                <span>
+                  Newsletter <em>Readers can subscribe to this category</em>
                 </span>
               </label>
               <label className="cms-switch">
