@@ -147,14 +147,52 @@ function editionName(hour) {
 }
 
 const app = express();
+const startedAt = Date.now();
+let ready = false;
+let startupFailed = false;
+let startupPromise = null;
+let server = null;
+
 app.use(cors());
 // Featured images arrive as base64 data URLs, so the JSON limit is generous.
 app.use(express.json({ limit: "12mb" }));
 app.use("/uploads", express.static(UPLOADS_DIR));
 
+app.get("/", (req, res) => {
+  res.json({ name: "Good Morning Indian API", service: "news-server" });
+});
+
 app.get("/api/health", async (req, res) => {
-  await db.command({ ping: 1 });
-  res.json({ ok: true });
+  if (!ready) {
+    if (startupFailed) void start().catch(() => {});
+    return res.status(503).json({
+      ok: false,
+      status: startupFailed ? "unavailable" : "starting",
+      database: startupFailed ? "down" : "initializing",
+      uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
+    });
+  }
+  try {
+    await db.command({ ping: 1 });
+    res.json({
+      ok: true,
+      status: "ready",
+      database: "up",
+      uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
+    });
+  } catch {
+    res.status(503).json({
+      ok: false,
+      status: "unavailable",
+      database: "down",
+      uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
+    });
+  }
+});
+
+app.use((req, res, next) => {
+  if (ready) return next();
+  res.status(503).json({ error: "Service is starting." });
 });
 
 app.get("/api/sections", async (req, res) => res.json(await getSections()));
@@ -723,18 +761,53 @@ app.use((error, req, res, _next) => {
   res.status(status).json({ error: error?.message || "Request failed" });
 });
 
-await connect();
-if ((await collections.articles.estimatedDocumentCount()) === 0) {
-  await seed();
-  console.log("Empty database: seeded sample sections.");
-}
-// Older databases only carry the original desks; upsert the canonical
-// section/subsection tree so new categories appear without touching
-// stored stories or admin-made edits.
-await seedCategories();
+async function initialiseRuntime() {
+  try {
+    if (!server) {
+      server = app.listen(PORT, () => {
+        console.log(`News API listening on http://localhost:${PORT}`);
+      });
+      server.once("error", (error) => {
+        ready = false;
+        startupFailed = true;
+        server = null;
+        console.error("[server] listen failed:", error);
+      });
+    }
 
-const server = app.listen(PORT, () => {
-  console.log(`News API listening on http://localhost:${PORT}`);
+    await connect();
+    if ((await collections.articles.estimatedDocumentCount()) === 0) {
+      await seed();
+      console.log("Empty database: seeded sample sections.");
+    }
+    // Older databases only carry the original desks; upsert the canonical
+    // section/subsection tree so new categories appear without touching
+    // stored stories or admin-made edits.
+    await seedCategories();
+    if (!server) throw new Error("HTTP server failed to start.");
+    ready = true;
+    startupFailed = false;
+  } catch (error) {
+    ready = false;
+    startupFailed = true;
+    console.error("[server] startup failed:", error);
+  } finally {
+    if (!ready) startupPromise = null;
+  }
+}
+
+// Idempotent startup: Hostinger's require-based loader, npm start, serverless
+// imports and health-check retries all share the same in-flight bootstrap.
+export function start() {
+  startupPromise ??= initialiseRuntime();
+  return startupPromise;
+}
+
+export const isReady = () => ready;
+
+void start().catch((error) => {
+  console.error("[server] fatal startup error:", error);
+  process.exitCode = 1;
 });
 
 // Graceful shutdown: stop accepting requests, let in-flight ones finish,
@@ -745,10 +818,12 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     console.log(`[server] ${signal} received — shutting down`);
     const force = setTimeout(() => process.exit(1), 10_000);
     force.unref();
-    server.close(() => {
+    const finish = () => {
       clearTimeout(force);
       void closeMongo().finally(() => process.exit(0));
-    });
+    };
+    if (server) server.close(finish);
+    else finish();
   });
 }
 

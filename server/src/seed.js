@@ -152,10 +152,18 @@ export async function seedCategories() {
   return { sections: canonicalSections.length, subsections: writes.length };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+async function main() {
   await connect();
   const counts = await seed();
   await seedCategories();
   console.log(`Seeded ${counts.sections} sections; imported ${counts.subscribers} saved subscribers.`);
-  await client.close();
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main()
+    .catch((error) => {
+      console.error("[seed] failed:", error);
+      process.exitCode = 1;
+    })
+    .finally(() => client.close());
 }

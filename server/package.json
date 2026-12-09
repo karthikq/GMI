@@ -3,9 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "main": "start.cjs",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
-    "dev": "node --env-file-if-exists=.env --watch src/index.js",
-    "start": "node --env-file-if-exists=.env src/index.js",
+    "dev": "node --env-file-if-exists=.env --watch start.cjs",
+    "start": "node --env-file-if-exists=.env start.cjs",
     "seed": "node --env-file-if-exists=.env src/seed.js",
     "seed:categories": "node --env-file-if-exists=.env src/seed-categories.js",
     "gen:categories": "node src/gen-categories.js",
