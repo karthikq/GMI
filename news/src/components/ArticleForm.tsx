@@ -101,6 +101,7 @@ type Draft = Snapshot & {
   sources: Source[];
   imageData: string | null;
   imageAlt: string;
+  discoveryId?: string;
 };
 
 const slugify = (title: string) =>
@@ -151,11 +152,18 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
+type DiscoveryPrefill = EditableArticle & {
+  discoveryId: string;
+  discoverySource?: { name: string; url: string };
+};
+
 // With `initial` the form edits an existing story: it starts from the stored
-// values and never touches the new-story draft in localStorage.
+// values and never touches the new-story draft in localStorage. `prefill`
+// seeds a new story from News Discovery without switching into edit mode.
 export default function ArticleForm({
   sections,
   initial,
+  prefill,
   notifyPerms = { desk: false, global: false, breaking: false },
   canPublish = false,
   seriesList = [],
@@ -163,87 +171,90 @@ export default function ArticleForm({
 }: {
   sections: Section[];
   initial?: EditableArticle;
+  prefill?: DiscoveryPrefill;
   notifyPerms?: { desk: boolean; global: boolean; breaking: boolean };
   // Admins may still publish directly; everyone else submits for review.
   canPublish?: boolean;
   seriesList?: { slug: string; name: string }[];
   locationOptions?: LocationOptions;
 }) {
+  const seed = initial ?? prefill;
   const editing = Boolean(initial);
-  const [title, setTitle] = useState(initial?.title ?? "");
-  const [slug, setSlug] = useState(initial?.slug ?? "");
+  const [title, setTitle] = useState(seed?.title ?? "");
+  const [slug, setSlug] = useState(seed?.slug ?? "");
   const [slugTouched, setSlugTouched] = useState(editing);
-  const [dek, setDek] = useState(initial?.dek ?? "");
-  const [lead, setLead] = useState(initial?.lead ?? "");
-  const [blocks, setBlocks] = useState<string[]>(initial?.body ?? []);
-  const [section, setSection] = useState(initial?.section ?? "");
-  const [subsection, setSubsection] = useState(initial?.subsection ?? "");
-  const [articleType, setArticleType] = useState(initial?.articleType ?? DEFAULT_ARTICLE_TYPE);
-  const [relatedSections, setRelatedSections] = useState<string[]>(initial?.relatedSections ?? []);
+  const [dek, setDek] = useState(seed?.dek ?? "");
+  const [lead, setLead] = useState(seed?.lead ?? "");
+  const [blocks, setBlocks] = useState<string[]>(seed?.body ?? []);
+  const [section, setSection] = useState(seed?.section ?? "");
+  const [subsection, setSubsection] = useState(seed?.subsection ?? "");
+  const [articleType, setArticleType] = useState(seed?.articleType ?? DEFAULT_ARTICLE_TYPE);
+  const [relatedSections, setRelatedSections] = useState<string[]>(seed?.relatedSections ?? []);
   const [relatedSubs, setRelatedSubs] = useState<RelatedSubPick[]>(
-    initial?.relatedSubsections ?? [],
+    seed?.relatedSubsections ?? [],
   );
   const [relatedSectionPick, setRelatedSectionPick] = useState("");
-  const [locations, setLocations] = useState<LocationPick[]>(initial?.locations ?? []);
+  const [locations, setLocations] = useState<LocationPick[]>(seed?.locations ?? []);
   const [locCountry, setLocCountry] = useState("");
   const [locState, setLocState] = useState("");
   const [locCity, setLocCity] = useState("");
   const [locRegion, setLocRegion] = useState("");
   const [locDistrict, setLocDistrict] = useState("");
-  const [topics, setTopics] = useState<string[]>(initial?.topics ?? []);
+  const [topics, setTopics] = useState<string[]>(seed?.topics ?? []);
   const [topicInput, setTopicInput] = useState("");
-  const [series, setSeries] = useState(initial?.series ?? "");
-  const [sponsored, setSponsored] = useState(initial?.sponsored ?? false);
-  const [accessLevel, setAccessLevel] = useState(initial?.accessLevel ?? "public");
-  const [eaEnabled, setEaEnabled] = useState(initial?.earlyAccess?.enabled ?? false);
-  const [eaStartAt, setEaStartAt] = useState(initial?.earlyAccess?.startAt ?? "");
-  const [eaReleaseAt, setEaReleaseAt] = useState(initial?.earlyAccess?.releaseAt ?? "");
-  const [eaFinalAccess, setEaFinalAccess] = useState(initial?.earlyAccess?.finalAccess ?? "public");
-  const [executiveSummary, setExecutiveSummary] = useState(initial?.executiveSummary ?? "");
+  const [series, setSeries] = useState(seed?.series ?? "");
+  const [sponsored, setSponsored] = useState(seed?.sponsored ?? false);
+  const [accessLevel, setAccessLevel] = useState(seed?.accessLevel ?? "public");
+  const [eaEnabled, setEaEnabled] = useState(seed?.earlyAccess?.enabled ?? false);
+  const [eaStartAt, setEaStartAt] = useState(seed?.earlyAccess?.startAt ?? "");
+  const [eaReleaseAt, setEaReleaseAt] = useState(seed?.earlyAccess?.releaseAt ?? "");
+  const [eaFinalAccess, setEaFinalAccess] = useState(seed?.earlyAccess?.finalAccess ?? "public");
+  const [executiveSummary, setExecutiveSummary] = useState(seed?.executiveSummary ?? "");
   const [keyTakeawaysText, setKeyTakeawaysText] = useState(
-    (initial?.keyTakeaways ?? []).join("\n"),
+    (seed?.keyTakeaways ?? []).join("\n"),
   );
   const [previewBlocks, setPreviewBlocks] = useState(
-    initial?.previewBlocks !== undefined ? String(initial.previewBlocks) : "",
+    seed?.previewBlocks !== undefined ? String(seed.previewBlocks) : "",
   );
-  const [author, setAuthor] = useState(initial?.author ?? "");
-  const [coAuthors, setCoAuthors] = useState<string[]>(initial?.coAuthors ?? []);
-  const [city, setCity] = useState(initial?.city ?? "");
-  const [tags, setTags] = useState<string[]>(initial?.tags ?? []);
+  const [author, setAuthor] = useState(seed?.author ?? "");
+  const [coAuthors, setCoAuthors] = useState<string[]>(seed?.coAuthors ?? []);
+  const [city, setCity] = useState(seed?.city ?? "");
+  const [tags, setTags] = useState<string[]>(seed?.tags ?? []);
   const [tagInput, setTagInput] = useState("");
   const [publishAt, setPublishAt] = useState("");
-  const [breaking, setBreaking] = useState(initial?.breaking ?? false);
-  const [premium, setPremium] = useState(initial?.premium ?? false);
+  const [breaking, setBreaking] = useState(seed?.breaking ?? false);
+  const [premium, setPremium] = useState(seed?.premium ?? false);
   const [quoteMode, setQuoteMode] = useState<"auto" | "custom" | "off">(
-    initial?.pullQuote === false ? "off" : typeof initial?.pullQuote === "string" ? "custom" : "auto",
+    seed?.pullQuote === false ? "off" : typeof seed?.pullQuote === "string" ? "custom" : "auto",
   );
   const [pullQuote, setPullQuote] = useState(
-    typeof initial?.pullQuote === "string" ? initial.pullQuote : "",
+    typeof seed?.pullQuote === "string" ? seed.pullQuote : "",
   );
-  const [imageData, setImageData] = useState<string | null>(initial?.image ?? null);
+  const [imageData, setImageData] = useState<string | null>(seed?.image ?? null);
   const [imageUrl, setImageUrl] = useState("");
-  const [imageAlt, setImageAlt] = useState(initial?.imageAlt ?? "");
-  const [seoTitle, setSeoTitle] = useState(initial?.seo.title ?? "");
-  const [seoDesc, setSeoDesc] = useState(initial?.seo.description ?? "");
-  const [related, setRelated] = useState<RelatedPick[]>(initial?.related ?? []);
-  const [sources, setSources] = useState<Source[]>(initial?.sources ?? []);
-  const [notifyOn, setNotifyOn] = useState(initial?.notify?.enabled ?? false);
-  const [notifyTitle, setNotifyTitle] = useState(initial?.notify?.title ?? "");
-  const [notifyBody, setNotifyBody] = useState(initial?.notify?.body ?? "");
+  const [imageAlt, setImageAlt] = useState(seed?.imageAlt ?? "");
+  const [seoTitle, setSeoTitle] = useState(seed?.seo.title ?? "");
+  const [seoDesc, setSeoDesc] = useState(seed?.seo.description ?? "");
+  const [related, setRelated] = useState<RelatedPick[]>(seed?.related ?? []);
+  const [sources, setSources] = useState<Source[]>(seed?.sources ?? []);
+  const [discoveryId, setDiscoveryId] = useState(prefill?.discoveryId ?? "");
+  const [notifyOn, setNotifyOn] = useState(seed?.notify?.enabled ?? false);
+  const [notifyTitle, setNotifyTitle] = useState(seed?.notify?.title ?? "");
+  const [notifyBody, setNotifyBody] = useState(seed?.notify?.body ?? "");
   const [notifyAudience, setNotifyAudience] = useState(
-    initial?.notify?.audience.kind === "all-push"
+    seed?.notify?.audience.kind === "all-push"
       ? "all-push"
-      : initial?.notify?.audience.kind === "authenticated"
+      : seed?.notify?.audience.kind === "authenticated"
         ? "authenticated"
         : "desks",
   );
   const [notifyInApp, setNotifyInApp] = useState(
-    initial?.notify ? initial.notify.channels.includes("IN_APP") : true,
+    seed?.notify ? seed.notify.channels.includes("IN_APP") : true,
   );
   const [notifyPush, setNotifyPush] = useState(
-    initial?.notify ? initial.notify.channels.includes("WEB_PUSH") : true,
+    seed?.notify ? seed.notify.channels.includes("WEB_PUSH") : true,
   );
-  const [notifyBreaking, setNotifyBreaking] = useState(initial?.notify?.breaking ?? false);
+  const [notifyBreaking, setNotifyBreaking] = useState(seed?.notify?.breaking ?? false);
 
   const [revisions, setRevisions] = useState<Snapshot[]>([]);
   const [autosavedAt, setAutosavedAt] = useState<Date | null>(null);
@@ -316,6 +327,7 @@ export default function ArticleForm({
     sources,
     imageData,
     imageAlt,
+    discoveryId,
   });
 
   // Restore any saved draft once, after hydration. The flag lives inside the
@@ -325,7 +337,7 @@ export default function ArticleForm({
     const handle = setTimeout(() => {
       if (restoredOnce.current) return;
       restoredOnce.current = true;
-      const saved = editing ? null : readJson<Draft>(DRAFT_KEY);
+      const saved = editing || prefill ? null : readJson<Draft>(DRAFT_KEY);
       if (saved && (saved.title || saved.body?.length)) {
         setTitle(saved.title);
         setSlug(saved.slug);
@@ -366,12 +378,13 @@ export default function ArticleForm({
         setSources(saved.sources ?? []);
         setImageData(saved.imageData ?? null);
         setImageAlt(saved.imageAlt ?? "");
+        setDiscoveryId(saved.discoveryId ?? "");
         setRestored(saved.savedAt);
       }
       setRevisions(readJson<Snapshot[]>(REVISIONS_KEY) ?? []);
     }, 0);
     return () => clearTimeout(handle);
-  }, [editing]);
+  }, [editing, prefill]);
 
   // Drops the oldest snapshots until the list fits localStorage.
   const storeRevisions = (snapshot: Snapshot) =>
@@ -481,6 +494,7 @@ export default function ArticleForm({
     setSeoDesc("");
     setRelated([]);
     setSources([]);
+    setDiscoveryId("");
     setError(null);
     setPreview(false);
     discardDraft();
@@ -766,6 +780,7 @@ export default function ArticleForm({
       body: blocks,
       tags,
       sources: sources.filter((s) => s.label.trim() && s.url.trim()),
+      discoveryId: discoveryId || undefined,
       related: related.map((r) => r.slug),
       seo: {
         title: seoTitle.trim() || undefined,
@@ -783,7 +798,7 @@ export default function ArticleForm({
             : null,
       publishAt: publishAt || null,
       // An unchanged image is left out so the update keeps the stored one.
-      image: imageData === (initial?.image ?? null) ? undefined : imageData ? { data: imageData } : null,
+      image: imageData === (seed?.image ?? null) ? undefined : imageData ? { data: imageData } : null,
       imageAlt: imageAlt.trim(),
       notify: notifyOn
         ? {
@@ -921,6 +936,18 @@ export default function ArticleForm({
           )}
         </div>
       </div>
+
+      {prefill && discoveryId && (
+        <p className="cms-note" role="status">
+          Prefilled from {prefill.discoverySource?.name ?? "News Discovery"}. Use the linked
+          original as a source and write the story in your own words.{" "}
+          {prefill.discoverySource?.url && (
+            <a href={prefill.discoverySource.url} target="_blank" rel="noreferrer">
+              View original
+            </a>
+          )}
+        </p>
+      )}
 
       {restored && (
         <p className="cms-note" role="status">

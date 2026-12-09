@@ -94,30 +94,32 @@ export default function ConstituentsPanel({ data, name }: { data: ConstituentBlo
 
       <section>
         <h3 className="rule-heading">Constituents</h3>
-        <table className="const-table">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Sector</th>
-              <th className="num">Price</th>
-              <th className="num">Change</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[...data.quotes]
-              .sort((a, b) => (b.change ?? -Infinity) - (a.change ?? -Infinity))
-              .map((q) => (
-                <tr key={q.symbol}>
-                  <td>{q.name}</td>
-                  <td className="ink-mute">{q.sector}</td>
-                  <td className="num">{formatAmount(q.price)}</td>
-                  <td className={`num ${q.change != null ? (q.change >= 0 ? "up" : "down") : ""}`}>
-                    {formatPercent(q.change)}
-                  </td>
-                </tr>
-              ))}
-          </tbody>
-        </table>
+        <div className="table-wrap">
+          <table className="const-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Sector</th>
+                <th className="num">Price</th>
+                <th className="num">Change</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...data.quotes]
+                .sort((a, b) => (b.change ?? -Infinity) - (a.change ?? -Infinity))
+                .map((q) => (
+                  <tr key={q.symbol}>
+                    <td>{q.name}</td>
+                    <td className="ink-mute">{q.sector}</td>
+                    <td className="num">{formatAmount(q.price)}</td>
+                    <td className={`num ${q.change != null ? (q.change >= 0 ? "up" : "down") : ""}`}>
+                      {formatPercent(q.change)}
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
         <p className="side-note">
           {name} membership is maintained by hand and may lag index reviews; the provider does not
           publish index weights, so none are shown.

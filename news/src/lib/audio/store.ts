@@ -12,8 +12,20 @@ const FOLDER = "gmi/audio";
 function cloudinaryReady(): boolean {
   const raw = process.env.CLOUNDINARY_ENV_VARIABLE ?? "";
   if (raw.includes("cloudinary://")) {
-    cloudinary.config({ cloudinary_url: raw.slice(raw.indexOf("cloudinary://")), secure: true });
-    return true;
+    // cloudinary.config() takes explicit keys — it only parses a URL from
+    // process.env.CLOUDINARY_URL itself, so extract the credentials here.
+    try {
+      const url = new URL(raw.slice(raw.indexOf("cloudinary://")));
+      cloudinary.config({
+        cloud_name: url.hostname,
+        api_key: decodeURIComponent(url.username),
+        api_secret: decodeURIComponent(url.password),
+        secure: true,
+      });
+      return true;
+    } catch {
+      // Malformed env URL — fall through to the explicit-keys check.
+    }
   }
   const { CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET, CLOUDINARY_CLOUD_NAME } = process.env;
   if (CLOUDINARY_API_KEY && CLOUDINARY_API_SECRET && CLOUDINARY_CLOUD_NAME) {

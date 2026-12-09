@@ -276,7 +276,10 @@ export default function NewsletterSampleModal({
             <div className="fmt-preview">
               <div className="fmt-preview-bar">
                 <button type="button" className="fmt-back" onClick={() => setPreviewing(false)}>
-                  ← All formats
+                  <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M15 18l-6-6 6-6" />
+                  </svg>
+                  All formats
                 </button>
                 <div className="fmt-preview-views">
                   <button

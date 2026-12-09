@@ -62,6 +62,16 @@ import type { ArticleInput } from "@/lib/queries";
 import { enqueueJob } from "@/lib/notifications/engine";
 import { sanitizeNotifySpec } from "@/lib/notifications/publishNotify";
 import type { Section } from "@/lib/api";
+import {
+  createDiscoverySource,
+  markDiscoveryStoryConverted,
+  runDiscoveryFetch,
+  testDiscoverySource,
+  updateDiscoverySource,
+  updateDiscoveryStoryStatus,
+  type FetchSummary,
+  type NewsSource,
+} from "@/lib/discovery";
 
 export type { ArticleInput };
 export type RelatedPick = { slug: string; title: string; sectionName: string };
@@ -785,6 +795,117 @@ export async function setLocationActive(
     return result;
   } catch {
     return { error: "Couldn't update the location. Try again." };
+  }
+}
+
+// ── News discovery ─────────────────────────────────────────────────────────
+
+const discoveryEditor = async () => {
+  const user = await getSessionUser();
+  if (!user || (user.role !== "admin" && user.role !== "editor")) return null;
+  return { id: user.id, name: user.name || user.email };
+};
+
+const discoveryAdmin = async () => {
+  const user = await getSessionUser();
+  if (user?.role !== "admin") return null;
+  return { id: user.id, name: user.name || user.email };
+};
+
+const discoveryMessage = (error: unknown, fallback: string) =>
+  error instanceof Error && error.message ? error.message : fallback;
+
+export async function setDiscoveryStoryStatus(
+  id: string,
+  status: "new" | "saved" | "dismissed" | "duplicate",
+  duplicateOf?: string,
+): Promise<{ ok: true } | { error: string }> {
+  const actor = await discoveryEditor();
+  if (!actor) return { error: "Only admins and editors can triage discoveries." };
+  try {
+    await updateDiscoveryStoryStatus(id, status, actor, duplicateOf);
+    refresh();
+    return { ok: true };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't update the story.") };
+  }
+}
+
+export async function refreshDiscoverySources(): Promise<
+  { ok: true; summary: FetchSummary } | { error: string }
+> {
+  const actor = await discoveryEditor();
+  if (!actor) return { error: "Only admins and editors can refresh discovery feeds." };
+  try {
+    const summary = await runDiscoveryFetch(actor, "manual");
+    refresh();
+    return { ok: true, summary };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't refresh the feeds.") };
+  }
+}
+
+export async function saveNewsSource(input: {
+  id?: string;
+  name?: string;
+  feedUrl?: string;
+  homepageUrl?: string;
+  enabled?: boolean;
+  desk?: string;
+  subsection?: string;
+  fetchIntervalMinutes?: number;
+  issuer?: string;
+}): Promise<{ ok: true; source?: NewsSource } | { error: string }> {
+  const actor = await discoveryAdmin();
+  if (!actor) return { error: "Only admins can manage sources." };
+  const payload = {
+    name: String(input.name ?? "").trim(),
+    feedUrl: String(input.feedUrl ?? "").trim(),
+    homepageUrl: String(input.homepageUrl ?? "").trim(),
+    enabled: Boolean(input.enabled ?? true),
+    desk: String(input.desk ?? "").trim(),
+    subsection: String(input.subsection ?? "").trim(),
+    fetchIntervalMinutes: Number(input.fetchIntervalMinutes ?? 30),
+    issuer: String(input.issuer ?? "").trim(),
+  };
+  try {
+    const result = input.id
+      ? await updateDiscoverySource(input.id, payload, actor)
+      : await createDiscoverySource(payload, actor);
+    refresh();
+    return { ok: true, source: result.source };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't save the source.") };
+  }
+}
+
+export async function setNewsSourceEnabled(
+  id: string,
+  enabled: boolean,
+): Promise<{ ok: true } | { error: string }> {
+  const actor = await discoveryAdmin();
+  if (!actor) return { error: "Only admins can manage sources." };
+  try {
+    await updateDiscoverySource(id, { enabled }, actor);
+    refresh();
+    return { ok: true };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't update the source.") };
+  }
+}
+
+export async function testNewsSource(
+  id: string,
+): Promise<{ ok: true; feedTitle?: string; itemCount?: number } | { error: string }> {
+  const actor = await discoveryAdmin();
+  if (!actor) return { error: "Only admins can test sources." };
+  try {
+    const result = await testDiscoverySource(id, actor);
+    refresh();
+    if (!result.ok) return { error: result.error || "Source test failed." };
+    return { ok: true, feedTitle: result.feedTitle, itemCount: result.itemCount };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't test the source.") };
   }
 }
 
@@ -1573,6 +1694,13 @@ export async function saveStory(
       const inserted = await insertArticle(clean, user.id);
       if ("error" in inserted) return { message: inserted.error };
       result = inserted;
+      if (clean.discoveryId && (user.role === "admin" || user.role === "editor")) {
+        await markDiscoveryStoryConverted(
+          clean.discoveryId,
+          { slug: result.slug },
+          { id: user.id, name: user.name || user.email },
+        ).catch(() => {});
+      }
       const { recordAuditNote } = await import("@/lib/reviewActions");
       await recordAuditNote(actor, "admin.direct_publish", result.slug);
       await enqueueJob({
@@ -1600,7 +1728,15 @@ export async function saveStory(
     const { createSubmission } = await import("@/lib/reviewService");
     const created = await createSubmission(clean, actor, { submit: intent === "submit" });
     if ("error" in created) return { message: created.error };
+    if (clean.discoveryId && (user.role === "admin" || user.role === "editor")) {
+      await markDiscoveryStoryConverted(
+        clean.discoveryId,
+        { id: created.id, slug: created.slug },
+        { id: user.id, name: user.name || user.email },
+      ).catch(() => {});
+    }
     revalidatePath("/profile/submissions", "page");
+    revalidatePath("/admin/discovery", "page");
     if (intent === "submit") {
       redirect(`/profile/submissions/${created.id}/submitted`);
     }

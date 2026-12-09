@@ -90,8 +90,6 @@
 [data-theme="dark"] .nav-more:hover,
 [data-theme="dark"] .nav-more[aria-expanded="true"],
 [data-theme="dark"] .nav-more[aria-current="true"],
-[data-theme="dark"] .nc-failed,
-[data-theme="dark"] .nc-missed,
 [data-theme="dark"] .ncard-actions button:hover,
 [data-theme="dark"] .ncard-cta,
 [data-theme="dark"] .ncard-desk,

@@ -16,6 +16,12 @@ export const collections = {
   series: db.collection("series"),
   locations: db.collection("locations"),
   auditLog: db.collection("auditLog"),
+  // News discovery: configured feeds, safely extracted story metadata,
+  // fetch audit rows and the durable scheduler lock.
+  newsSources: db.collection("newsSources"),
+  discoveredStories: db.collection("discoveredStories"),
+  newsFetchLogs: db.collection("newsFetchLogs"),
+  discoveryLocks: db.collection("discoveryLocks"),
 };
 
 // Init runs once per process: concurrent callers share the same in-flight
@@ -31,7 +37,17 @@ export function connect() {
 
 async function initialise() {
   await connectMongo();
-  const { sections, articles, subscribers, pushSubscriptions, pushEvents } = collections;
+  const {
+    sections,
+    articles,
+    subscribers,
+    pushSubscriptions,
+    pushEvents,
+    newsSources,
+    discoveredStories,
+    newsFetchLogs,
+    discoveryLocks,
+  } = collections;
   // The original global unique slug index predates subsections — two
   // different sections may now own a child with the same slug, so
   // uniqueness is enforced per parent instead.
@@ -68,6 +84,21 @@ async function initialise() {
     collections.series.createIndex({ slug: 1 }, { unique: true }),
     collections.locations.createIndex({ locId: 1 }, { unique: true }),
     collections.auditLog.createIndex({ at: -1 }),
+    // Feed URLs are normalized before saving so tracking/order variants do
+    // not create a second source. Stories carry URL/external-id hashes and a
+    // searchable title key for near-duplicate checks.
+    newsSources.createIndex({ normalizedFeedUrl: 1 }, { unique: true }),
+    newsSources.createIndex({ enabled: 1, lastFetchAt: 1 }),
+    discoveredStories.createIndex({ urlHash: 1 }, { unique: true }),
+    discoveredStories.createIndex({ sourceId: 1, externalHash: 1 }, { unique: true }),
+    discoveredStories.createIndex({ titleKey: 1, discoveredAt: -1 }),
+    discoveredStories.createIndex({ status: 1, publishedAt: -1 }),
+    discoveredStories.createIndex({ desk: 1, subsection: 1, publishedAt: -1 }),
+    discoveredStories.createIndex({ discoveredAt: -1 }),
+    discoveredStories.createIndex({ publishedAt: -1 }),
+    newsFetchLogs.createIndex({ sourceId: 1, startedAt: -1 }),
+    newsFetchLogs.createIndex({ startedAt: -1 }),
+    discoveryLocks.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
   ]);
   console.log("[mongo] indexes verified");
 }

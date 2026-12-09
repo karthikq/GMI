@@ -263,6 +263,23 @@ export async function enqueueJob(job: {
 }): Promise<{ ok: true } | { error: string }> {
   await connect();
   const now = new Date();
+  // Revive a finished job: the idempotency key guards against duplicate live
+  // work, not against re-requesting after completion. Without this a request
+  // landing on a DONE/FAILED/CANCELLED row would silently enqueue nothing.
+  await collections.notificationJobs.updateOne(
+    { idempotencyKey: job.idempotencyKey, status: { $in: ["DONE", "FAILED", "CANCELLED"] } },
+    {
+      $set: {
+        kind: job.kind,
+        runAt: job.runAt,
+        status: "QUEUED",
+        payload: job.payload,
+        attempts: 0,
+        updatedAt: now,
+      },
+      $unset: { nextRetryAt: "", error: "", finishedAt: "", leaseOwner: "", leaseExpiresAt: "" },
+    },
+  );
   try {
     await collections.notificationJobs.updateOne(
       { idempotencyKey: job.idempotencyKey },

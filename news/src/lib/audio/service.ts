@@ -58,6 +58,19 @@ export async function audioStatus(slug: string): Promise<{
 
 const publicIdFor = (slug: string) => `article-${slug.replace(/[^a-z0-9-]/gi, "-").slice(0, 80)}-${randomBytes(3).toString("hex")}`;
 
+// Kick the scheduler so synthesis starts now instead of waiting for the
+// next cron tick — the job is durable, so a missed kick only adds latency.
+const kickScheduler = () =>
+  void import("../notifications/worker")
+    .then(({ runNotificationTick }) => runNotificationTick("manual"))
+    .catch(() => {});
+
+// Well beyond any real synthesis time — a "processing" doc untouched this
+// long means the worker died mid-job and can never finish.
+const PROCESSING_STALE_MS = 10 * 60_000;
+const isAbandonedClaim = (updatedAt?: Date) =>
+  !updatedAt || Date.now() - updatedAt.getTime() > PROCESSING_STALE_MS;
+
 // Queue a synthesis for an article. Idempotent: a pending/processing doc or
 // an up-to-date ready one is left alone; "force" regenerates even when the
 // text hash is unchanged. Only published stories may be narrated — drafting
@@ -87,7 +100,27 @@ export async function requestAudio(
 
   const existing = await collections.articleAudio.findOne({ slug });
   if (existing) {
+    // A crashed or restarted worker leaves "processing" behind forever —
+    // reset claims older than a plausible synthesis so they can run again.
+    if (existing.status === "processing" && isAbandonedClaim(existing.updatedAt)) {
+      await collections.articleAudio.updateOne(
+        { slug, status: "processing", updatedAt: existing.updatedAt },
+        { $set: { status: "pending", updatedAt: new Date() } },
+      );
+      existing.status = "pending";
+    }
     if (existing.status === "pending" || existing.status === "processing") {
+      // The doc can outlive its queue row: a worker release without the
+      // audio handler consumed it as a no-op, or retries were exhausted.
+      // Re-enqueue so the request can't wedge — live jobs are untouched
+      // and finished ones are revived by enqueueJob.
+      await enqueueJob({
+        kind: "article-audio",
+        idempotencyKey: `audio:${slug}`,
+        runAt: new Date(),
+        payload: { slug },
+      });
+      kickScheduler();
       return { ok: true, status: existing.status };
     }
     if (existing.status === "ready" && existing.textHash === textHash && !opts.force) {
@@ -118,11 +151,7 @@ export async function requestAudio(
     runAt: now,
     payload: { slug },
   });
-  // Kick the scheduler so synthesis starts now instead of waiting for the
-  // next cron tick — the job is durable, so a missed kick only adds latency.
-  void import("../notifications/worker")
-    .then(({ runNotificationTick }) => runNotificationTick("manual"))
-    .catch(() => {});
+  kickScheduler();
   return { ok: true, status: "pending" };
 }
 
@@ -133,7 +162,13 @@ export async function runAudioJob(slug: string): Promise<{ ok: true } | { error:
   await connect();
   const now = new Date();
   const claimed = await collections.articleAudio.findOneAndUpdate(
-    { slug, status: "pending" },
+    {
+      slug,
+      $or: [
+        { status: "pending" },
+        { status: "processing", updatedAt: { $lt: new Date(now.getTime() - PROCESSING_STALE_MS) } },
+      ],
+    },
     { $set: { status: "processing", updatedAt: now }, $inc: { attempts: 1 } },
     { returnDocument: "after" },
   );
