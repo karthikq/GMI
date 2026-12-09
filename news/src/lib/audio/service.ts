@@ -6,7 +6,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import { collections, connect, type ArticleAudioDoc } from "../db";
 import { enqueueJob } from "../notifications/engine";
 import { getAudioConfig, monthlyCharUsage, type AudioConfig } from "./config";
-import { narrationHash, narrationText } from "./text";
+import { estimateNarrationSeconds, narrationHash, narrationText } from "./text";
 import { synthesize } from "./tts";
 import { fetchAudioBytes, storeAudio } from "./store";
 
@@ -42,10 +42,14 @@ export async function audioStatus(slug: string): Promise<{
   await connect();
   const doc = await collections.articleAudio.findOne({ slug });
   if (!doc) return { status: "none" };
+  // Older docs carry no duration — estimate from the narrated length so the
+  // player still shows a "~" time before real metadata loads.
+  const durationSec =
+    doc.durationSec ?? (doc.chars ? estimateNarrationSeconds(doc.chars) : undefined);
   return {
     status: doc.status,
     ...(doc.stale ? { stale: true } : {}),
-    ...(doc.durationSec ? { durationSec: doc.durationSec } : {}),
+    ...(durationSec ? { durationSec } : {}),
     updatedAt: doc.updatedAt?.toISOString(),
   };
 }
@@ -114,6 +118,11 @@ export async function requestAudio(
     runAt: now,
     payload: { slug },
   });
+  // Kick the scheduler so synthesis starts now instead of waiting for the
+  // next cron tick — the job is durable, so a missed kick only adds latency.
+  void import("../notifications/worker")
+    .then(({ runNotificationTick }) => runNotificationTick("manual"))
+    .catch(() => {});
   return { ok: true, status: "pending" };
 }
 
@@ -191,6 +200,7 @@ export async function runAudioJob(slug: string): Promise<{ ok: true } | { error:
           ...(stored.storage === "cloudinary" ? { publicId: stored.publicId, url: stored.url } : {}),
           ...(stored.storage === "mongo" ? {} : {}),
           format: result.format,
+          durationSec: result.durationSec ?? estimateNarrationSeconds(text.length),
           voice: cfg.voice || "default",
           language: cfg.language,
           chars: text.length,

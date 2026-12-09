@@ -2,7 +2,12 @@
 // no markup, no embeds, no code, no table guts, entities decoded.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { narrationText, narrationHash, MAX_NARRATION_CHARS } from "../src/lib/audio/text.ts";
+import {
+  narrationText,
+  narrationHash,
+  estimateNarrationSeconds,
+  MAX_NARRATION_CHARS,
+} from "../src/lib/audio/text.ts";
 
 test("plain paragraphs become spoken sentences", () => {
   const text = narrationText({
@@ -53,4 +58,10 @@ test("pathological bodies are capped at the narration ceiling", () => {
     body: [`<p>${"x".repeat(MAX_NARRATION_CHARS * 2)}</p>`],
   });
   assert.ok(huge.length <= MAX_NARRATION_CHARS);
+});
+
+test("duration estimates scale with the narration length", () => {
+  assert.equal(estimateNarrationSeconds(1500), 100);
+  assert.equal(estimateNarrationSeconds(0), 1);
+  assert.ok(estimateNarrationSeconds(45) >= 1);
 });

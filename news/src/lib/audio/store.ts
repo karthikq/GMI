@@ -74,15 +74,22 @@ export async function fetchAudioBytes(
       : bytes?.buffer
         ? Buffer.from(bytes.buffer)
         : null;
-    return buf ? { bytes: buf, contentType: "audio/mpeg" } : { error: "Audio is unavailable." };
+    return buf
+      ? { bytes: buf, contentType: doc.format === "wav" ? "audio/wav" : "audio/mpeg" }
+      : { error: "Audio is unavailable." };
   }
   if (doc.storage === "cloudinary" && doc.url) {
     try {
       const res = await fetch(doc.url);
       if (!res.ok) return { error: "Audio is unavailable." };
+      const upstream = res.headers.get("content-type") ?? "";
       return {
         bytes: Buffer.from(await res.arrayBuffer()),
-        contentType: res.headers.get("content-type") ?? "audio/mpeg",
+        contentType: upstream.startsWith("audio/")
+          ? upstream
+          : doc.format === "wav"
+            ? "audio/wav"
+            : "audio/mpeg",
       };
     } catch {
       return { error: "Audio is unavailable." };

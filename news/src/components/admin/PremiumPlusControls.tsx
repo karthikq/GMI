@@ -47,11 +47,12 @@ export function AudioConfigForm({ config }: { config: AudioConfig }) {
           <select name="provider" defaultValue={config.provider}>
             <option value="google">Google Cloud TTS</option>
             <option value="custom">Custom HTTP endpoint</option>
+            <option value="kokoro">Kokoro (local, free)</option>
           </select>
         </label>
         <label>
           <span>Voice</span>
-          <input type="text" name="voice" defaultValue={config.voice} placeholder="e.g. en-IN-Wavenet-A" maxLength={80} />
+          <input type="text" name="voice" defaultValue={config.voice} placeholder="e.g. en-IN-Wavenet-A or af_heart" maxLength={80} />
         </label>
         <label>
           <span>Language</span>

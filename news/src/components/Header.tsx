@@ -98,6 +98,7 @@ async function NavAccount() {
       email={user?.email}
       image={user ? profileImage(user) : undefined}
       variant="nav"
+      role={user?.role}
       isEditorial={editorial}
       canReview={reviewer}
       pendingApprovals={pendingApprovals}

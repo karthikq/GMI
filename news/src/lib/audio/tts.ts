@@ -9,12 +9,22 @@
 //            POST {text, voice, language, speed} and returns audio bytes
 //            (or JSON {audioBase64}). Needs AUDIO_TTS_ENDPOINT and
 //            optionally AUDIO_TTS_API_KEY (sent as a Bearer token).
+//   kokoro   Kokoro-82M running locally via kokoro-js on ONNX Runtime —
+//            free, offline, no key or quota. The q8 weights (~90MB)
+//            download from Hugging Face on first synthesis only.
+import { createRequire } from "node:module";
+import path from "node:path";
+import fs from "node:fs/promises";
 import type { AudioConfig, AudioProvider } from "./config";
 
 export type SynthesisResult = {
   audio: Buffer;
-  format: "mp3";
+  format: "mp3" | "wav";
   provider: AudioProvider;
+  // Real audio length when the provider can report it (Kokoro emits raw
+  // PCM, so its duration is exact); mp3 providers leave it undefined and
+  // the job falls back to a character-count estimate.
+  durationSec?: number;
   // USD estimate for this request — stored on the audio doc for the admin
   // cost readout. Rates are configurable via env.
   estCostUsd: number;
@@ -106,9 +116,118 @@ async function synthesizeCustom(text: string, cfg: AudioConfig): Promise<Synthes
   };
 }
 
+// The pipeline keeps one lazy singleton — loading the model and weights is
+// the expensive part, so a pending promise is shared across jobs. Loaded
+// through createRequire so kokoro-js resolves its CJS build: its Node voice
+// lookup keys off the real package __dirname.
+type KokoroSplitter = {
+  push: (...texts: string[]) => void;
+  close: () => void;
+};
+type KokoroHandle = {
+  voices: Record<string, unknown>;
+  stream: (
+    text: string | KokoroSplitter,
+    opts: { voice: string; speed: number },
+  ) => AsyncGenerator<{ audio: { audio: Float32Array; sampling_rate: number } }>;
+};
+type KokoroModule = { tts: KokoroHandle; Splitter: new () => KokoroSplitter };
+const projectRequire = createRequire(path.join(process.cwd(), "package.json"));
+let kokoroPromise: Promise<KokoroModule> | null = null;
+const getKokoro = (): Promise<KokoroModule> =>
+  (kokoroPromise ??= Promise.resolve().then(async () => {
+    const { KokoroTTS, TextSplitterStream } = projectRequire("kokoro-js") as typeof import("kokoro-js");
+    const tts = (await KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", {
+      dtype: "q8",
+    })) as unknown as KokoroHandle;
+    return { tts, Splitter: TextSplitterStream as unknown as new () => KokoroSplitter };
+  }));
+
+// On Node, kokoro-js reads voices from <pkg>/voices/<voice>.bin with no
+// remote fallback — fetch the small speaker file on first use.
+async function ensureKokoroVoice(voice: string) {
+  const dir = path.join(path.dirname(projectRequire.resolve("kokoro-js")), "..", "voices");
+  const file = path.join(dir, `${voice}.bin`);
+  try {
+    await fs.access(file);
+    return;
+  } catch {
+    // Missing — download below.
+  }
+  const res = await fetch(
+    `https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices/${voice}.bin`,
+  );
+  if (!res.ok) throw new Error(`Couldn't download Kokoro voice "${voice}" (${res.status}).`);
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(file, Buffer.from(await res.arrayBuffer()));
+}
+
+// PCM float32 → RIFF/WAV (mono, 16-bit). Kokoro emits 24kHz mono.
+function pcmToWav(pcm: Float32Array, sampleRate: number): Buffer {
+  const dataBytes = pcm.length * 2;
+  const buf = Buffer.alloc(44 + dataBytes);
+  buf.write("RIFF", 0);
+  buf.writeUInt32LE(36 + dataBytes, 4);
+  buf.write("WAVE", 8);
+  buf.write("fmt ", 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20); // PCM
+  buf.writeUInt16LE(1, 22); // mono
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(sampleRate * 2, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write("data", 36);
+  buf.writeUInt32LE(dataBytes, 40);
+  for (let i = 0; i < pcm.length; i += 1) {
+    const s = Math.max(-1, Math.min(1, pcm[i]));
+    buf.writeInt16LE(s < 0 ? s * 0x8000 : s * 0x7fff, 44 + i * 2);
+  }
+  return buf;
+}
+
+async function synthesizeKokoro(text: string, cfg: AudioConfig): Promise<SynthesisResult> {
+  const { tts, Splitter } = await getKokoro();
+  const voice = cfg.voice || "af_heart";
+  if (!(voice in tts.voices)) {
+    throw new Error(
+      `Unknown Kokoro voice "${voice}" — try af_heart, af_bella, af_nova, am_adam, am_michael, bf_emma, bm_george.`,
+    );
+  }
+  await ensureKokoroVoice(voice);
+  // kokoro's stream() never closes a splitter it built itself — pass a
+  // pre-closed one so iteration actually terminates after the last chunk.
+  const splitter = new Splitter();
+  splitter.push(text);
+  splitter.close();
+  const pieces: Float32Array[] = [];
+  let sampleRate = 0;
+  for await (const { audio } of tts.stream(splitter, { voice, speed: cfg.speed })) {
+    pieces.push(audio.audio);
+    sampleRate = audio.sampling_rate;
+  }
+  const total = pieces.reduce((n, p) => n + p.length, 0);
+  if (!total) throw new Error("Kokoro returned no audio.");
+  const pcm = new Float32Array(total);
+  let offset = 0;
+  for (const p of pieces) {
+    pcm.set(p, offset);
+    offset += p.length;
+  }
+  const rate = sampleRate || 24000;
+  return {
+    audio: pcmToWav(pcm, rate),
+    format: "wav",
+    provider: "kokoro",
+    durationSec: Math.round(pcm.length / rate),
+    estCostUsd: 0,
+  };
+}
+
 const synthesizers: Record<AudioProvider, (text: string, cfg: AudioConfig) => Promise<SynthesisResult>> = {
   google: synthesizeGoogle,
   custom: synthesizeCustom,
+  kokoro: synthesizeKokoro,
 };
 
 export async function synthesize(text: string, cfg: AudioConfig): Promise<SynthesisResult> {

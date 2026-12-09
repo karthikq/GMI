@@ -85,3 +85,10 @@ export function narrationText(input: NarrationInput): string {
 export function narrationHash(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
+
+// Rough narration length from a character count (~15 spoken characters a
+// second) — feeds the player's duration hint before real audio metadata
+// exists and the stored duration for providers that can't report one.
+export function estimateNarrationSeconds(chars: number): number {
+  return Math.max(1, Math.round(chars / 15));
+}

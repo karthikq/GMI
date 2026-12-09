@@ -17,17 +17,20 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --paper: #10141a;
-  --surface: #171c24;
-  --ink: #e9ebf1;
-  --ink-soft: #b4bac5;
-  --ink-mute: #848b97;
-  --line: #2d343f;
-  --accent: #f0606e;
-  --accent-dark: #f78f9a;
-  --live: #e05a44;
-  --up: #4caf82;
-  --band: #131920;
+  --paper: #12151b;
+  --surface: #191d24;
+  --ink: #f1f0ec;
+  --ink-soft: #a1a7b0;
+  --ink-mute: #8b929e;
+  --line: #2c323c;
+  --accent: #e54860;
+  --accent-dark: #f06478;
+  --live: #f87171;
+  --up: #34b58a;
+  --band: #222730;
+  --panel: #222730;
+  --muted: #8b929e;
+  --card: var(--surface);
 }
 
 [data-theme="dark"] .share > button:hover,
@@ -36,7 +39,7 @@
 }
 
 [data-theme="dark"] .story-body {
-  color: var(--ink);
+  color: #d1d5db;
 }
 
 * {
@@ -315,24 +318,6 @@ button.nav-avatar {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
 }
 
-.account-menu-head {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  margin-bottom: 4px;
-  padding: 8px 10px 10px;
-  border-bottom: 1px solid var(--line);
-}
-
-.account-menu-head strong {
-  font-size: 14px;
-}
-
-.account-menu-head span {
-  color: var(--ink-mute);
-  font-size: 12px;
-}
-
 .account-menu-item {
   display: block;
   width: 100%;
@@ -353,13 +338,6 @@ button.nav-avatar {
   color: var(--ink);
 }
 
-.account-menu-sub-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
 .account-menu-plan {
   padding: 2px 8px;
   border: 1px solid var(--line);
@@ -376,31 +354,372 @@ button.nav-avatar {
   color: var(--up);
 }
 
-.account-menu-sub-panel {
-  display: grid;
-  gap: 7px;
-  margin: 2px 0 4px;
-  padding: 10px;
-  border-radius: 6px;
-  background: var(--band);
-  font-size: 12.5px;
+/* Account dropdown — grouped, role-aware redesign. `.account-panel` layers on
+   top of `.account-menu-panel`; the story overflow menu keeps the base look. */
+
+.account-drop-scrim {
+  display: none;
 }
 
-.account-menu-sub-panel > div {
+.account-panel {
   display: flex;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  width: 300px;
+  max-width: calc(100vw - 24px);
+  padding: 0;
+  overflow: hidden;
+  animation: account-menu-in 0.15s ease;
 }
 
-.account-menu-sub-panel span {
+@keyframes account-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+/* Sheet chrome (handle, heading, close) only exists on the mobile dock. */
+.account-sheet-head {
+  display: none;
+}
+
+.account-head {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  padding: 14px 14px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.account-head-avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  font-size: 13px;
+}
+
+.account-head-id {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.account-name {
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-email {
+  overflow: hidden;
   color: var(--ink-mute);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.account-menu-sub-manage {
-  margin-top: 2px;
-  font-size: 12.5px;
-  font-weight: 600;
+.account-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.account-role {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink-mute);
+  font: 600 10px var(--font-mono), monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.account-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 10px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.account-heading {
+  margin: 2px 4px 6px;
+  color: var(--ink-mute);
+  font: 600 10.5px var(--font-mono), monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.account-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  font: 500 14px var(--font-sans), sans-serif;
+  text-align: left;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.account-item-icon {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--ink-soft);
+  transition: color 0.15s ease;
+}
+
+.account-item-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-item:hover,
+.account-item[data-active] {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
   color: var(--accent);
+}
+
+.account-item:hover .account-item-icon,
+.account-item[data-active] .account-item-icon {
+  color: var(--accent);
+}
+
+.account-badge {
+  min-width: 18px;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+[data-theme="dark"] .account-badge {
+  color: var(--paper);
+}
+
+.account-sep {
+  height: 0;
+  margin: 8px -12px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* Workspace accordions */
+
+.account-acc-toggle .account-chev {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-left: auto;
+  color: var(--ink-mute);
+  transition:
+    transform 0.18s ease,
+    color 0.15s ease;
+}
+
+.account-acc-toggle .account-chev.open {
+  transform: rotate(180deg);
+}
+
+.account-acc-toggle[aria-expanded="true"] {
+  color: var(--accent);
+}
+
+.account-acc-toggle[aria-expanded="true"] .account-item-icon {
+  color: var(--accent);
+}
+
+.account-acc-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  /* Visibility keeps collapsed links out of the tab order and the arrow-key
+     list; as a discrete transition it only flips to hidden once the collapse
+     finishes, so the rows never vanish mid-animation. */
+  visibility: hidden;
+  transition:
+    grid-template-rows 0.18s ease,
+    visibility 0.18s ease;
+}
+
+.account-acc-body[data-open="true"] {
+  visibility: visible;
+  grid-template-rows: 1fr;
+}
+
+.account-acc-inner {
+  position: relative;
+  min-height: 0;
+  margin-left: 9px;
+  padding-left: 15px;
+  overflow: hidden;
+}
+
+.account-acc-inner::before {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  width: 1px;
+  background: var(--line);
+  content: "";
+}
+
+.account-subitem {
+  min-height: 36px;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+}
+
+.account-foot {
+  flex: none;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--line);
+}
+
+.account-signout-form {
+  display: contents;
+}
+
+.account-signout {
+  color: var(--accent);
+}
+
+.account-signout .account-item-icon {
+  color: var(--accent);
+}
+
+.account-signout:hover {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  color: var(--accent-dark);
+}
+
+@keyframes account-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* On small screens the same panel docks as a bottom sheet — mirroring the
+   existing .subnav-drop sheet pattern. */
+@media (max-width: 720px) {
+  .account-drop-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    border: 0;
+    background: rgba(20, 23, 28, 0.45);
+    cursor: pointer;
+  }
+
+  .account-panel {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 71;
+    width: auto;
+    max-width: none;
+    border-bottom: 0;
+    border-radius: 12px 12px 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    animation-name: account-sheet-in;
+  }
+
+  .account-sheet-head {
+    display: flex;
+    position: relative;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 14px 8px;
+  }
+
+  .account-sheet-handle {
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--line);
+    transform: translateX(-50%);
+  }
+
+  .account-sheet-title {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .account-sheet-close {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--ink-soft);
+    cursor: pointer;
+  }
+
+  .account-sheet-close:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .account-sheet-close .account-item-icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  /* Touch-friendly rows. */
+  .account-item {
+    min-height: 44px;
+  }
+
+  .account-subitem {
+    min-height: 42px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-panel {
+    animation: none;
+  }
+
+  .account-item,
+  .account-item-icon,
+  .account-acc-toggle .account-chev,
+  .account-acc-body {
+    transition: none;
+  }
 }
 
 /* Edit profile */
@@ -2006,6 +2325,16 @@ html.theme-animating *::after {
   margin: 0 auto;
 }
 
+/* Audio controls + player sit between the wide cover and the body — keep
+   them inside the same 720px reading column. */
+.story > .audio-gen,
+.story > .story-audio,
+.story > .audio-player {
+  max-width: 720px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
 .breadcrumb {
   margin-bottom: 16px;
   font: 500 11px var(--font-mono), monospace;
@@ -2968,7 +3297,7 @@ a.tag.solid:hover {
 }
 
 [data-theme="dark"] .band.across-band {
-  --band: #131920;
+  --band: #1e242e;
 }
 
 .across-head {
@@ -5478,8 +5807,8 @@ div[data-youtube-video][data-align="right"] {
 }
 
 [data-theme="dark"] .tag.sponsored {
-  background: color-mix(in srgb, #f0b429 16%, transparent);
-  color: #f0b429;
+  background: color-mix(in srgb, #fbbf24 16%, transparent);
+  color: #fbbf24;
 }
 
 /* Premium Plus + early-access labels — a violet tint keeps them distinct
@@ -5587,7 +5916,7 @@ div[data-youtube-video][data-align="right"] {
 
 .audio-player {
   margin: 0 0 24px;
-  padding: 14px 16px;
+  padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--panel, transparent);
@@ -5597,14 +5926,100 @@ div[data-youtube-video][data-align="right"] {
   min-height: 64px;
 }
 
-.audio-head {
+/* Compact row — always rendered; expanded controls hang below it. */
+.audio-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 8px;
+  gap: 12px;
+  min-width: 0;
+}
+
+.audio-fab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.audio-fab:hover {
+  background: var(--accent-dark);
+}
+
+.audio-fab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.audio-fab-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.audio-fab.is-locked {
+  border: 1px solid var(--line);
+  background: none;
+  color: var(--muted, #666);
+  cursor: default;
+}
+
+.audio-spin {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgb(255 255 255 / 0.4);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: audio-rotate 0.8s linear infinite;
+}
+
+@keyframes audio-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .audio-spin {
+    animation: none;
+  }
+}
+
+.audio-row-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.audio-label {
+  font: 600 13px var(--font-heading), sans-serif;
+}
+
+.audio-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 500 12px var(--font-mono), monospace;
+  color: var(--muted, #666);
+}
+
+.audio-sub-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
 }
 
 .audio-badge {
+  flex: none;
   display: inline-block;
   padding: 3px 7px;
   border: 1px solid #6d28d9;
@@ -5620,12 +6035,8 @@ div[data-youtube-video][data-align="right"] {
   color: #a78bfa;
 }
 
-.audio-label {
-  font: 600 13px var(--font-heading), sans-serif;
-}
-
 .audio-mini-toggle {
-  margin-left: auto;
+  flex: none;
   border: none;
   background: none;
   font: inherit;
@@ -5633,10 +6044,20 @@ div[data-youtube-video][data-align="right"] {
   color: var(--muted, #666);
 }
 
-.audio-controls {
+.audio-seek {
+  display: block;
+  width: 100%;
+  margin: 12px 0 2px;
+  accent-color: var(--accent);
+}
+
+.audio-extras {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 8px;
+  font-size: 12px;
 }
 
 .audio-btn {
@@ -5653,31 +6074,6 @@ div[data-youtube-video][data-align="right"] {
 .audio-btn:hover {
   border-color: var(--accent);
   color: var(--accent);
-}
-
-.audio-play {
-  min-width: 48px;
-  font-size: 15px;
-}
-
-.audio-time {
-  margin-left: auto;
-  font: 500 12px var(--font-mono), monospace;
-  color: var(--muted, #666);
-}
-
-.audio-seek {
-  width: 100%;
-  margin: 10px 0 4px;
-  accent-color: var(--accent);
-}
-
-.audio-extras {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  margin-top: 6px;
-  font-size: 12px;
 }
 
 .audio-extras label {
@@ -5708,7 +6104,7 @@ div[data-youtube-video][data-align="right"] {
 }
 
 .audio-note {
-  margin: 0;
+  margin: 8px 0 0;
   font-size: 13px;
   color: var(--muted, #666);
 }
@@ -5723,21 +6119,15 @@ div[data-youtube-video][data-align="right"] {
   color: var(--muted, #666);
 }
 
-/* Sticky mini-player — the minimised state docks to the viewport bottom. */
-.audio-player.mini {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 60;
-  width: min(340px, calc(100vw - 32px));
-  margin: 0;
-  box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
-  background: var(--bg, #fff);
-}
+/* On small screens the secondary controls wrap below the progress bar. */
+@media (max-width: 560px) {
+  .audio-extras {
+    gap: 8px 10px;
+  }
 
-[data-theme="dark"] .audio-player.mini {
-  background: var(--panel, #141414);
-  box-shadow: 0 8px 28px rgb(0 0 0 / 0.55);
+  .audio-volume input {
+    width: 70px;
+  }
 }
 
 .audio-gen {

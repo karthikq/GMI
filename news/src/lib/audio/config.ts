@@ -4,7 +4,7 @@
 // voice the TTS adapter asks for.
 import { collections, connect } from "../db";
 
-export const AUDIO_PROVIDERS = ["google", "custom"] as const;
+export const AUDIO_PROVIDERS = ["google", "custom", "kokoro"] as const;
 export type AudioProvider = (typeof AUDIO_PROVIDERS)[number];
 export const isAudioProvider = (value: unknown): value is AudioProvider =>
   (AUDIO_PROVIDERS as readonly string[]).includes(String(value));
