@@ -155,6 +155,13 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
 type DiscoveryPrefill = EditableArticle & {
   discoveryId: string;
   discoverySource?: { name: string; url: string };
+  ai?: {
+    generationId: string;
+    modelName?: string;
+    warnings?: string[];
+    imageSuggestion?: string;
+    insufficient?: boolean;
+  };
 };
 
 // With `initial` the form edits an existing story: it starts from the stored
@@ -260,6 +267,9 @@ export default function ArticleForm({
   const [autosavedAt, setAutosavedAt] = useState<Date | null>(null);
   const [draftFull, setDraftFull] = useState(false);
   const [restored, setRestored] = useState<number | null>(null);
+  // When a discovery/AI prefill meets an existing unsaved draft, autosave stays
+  // paused until the writer picks which version to keep.
+  const [prefillConflict, setPrefillConflict] = useState<Draft | null>(null);
   const [preview, setPreview] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -337,8 +347,11 @@ export default function ArticleForm({
     const handle = setTimeout(() => {
       if (restoredOnce.current) return;
       restoredOnce.current = true;
-      const saved = editing || prefill ? null : readJson<Draft>(DRAFT_KEY);
-      if (saved && (saved.title || saved.body?.length)) {
+      const stored = readJson<Draft>(DRAFT_KEY);
+      const saved = editing ? null : stored;
+      if (prefill && stored && (stored.title || stored.body?.length)) {
+        setPrefillConflict(stored);
+      } else if (saved && !prefill && (saved.title || saved.body?.length)) {
         setTitle(saved.title);
         setSlug(saved.slug);
         setSlugTouched(saved.slugTouched);
@@ -401,7 +414,7 @@ export default function ArticleForm({
 
   // Debounced autosave: the current draft plus a dated revision snapshot.
   useEffect(() => {
-    if (!restoredOnce.current || editing) return;
+    if (!restoredOnce.current || editing || prefillConflict) return;
     const handle = setTimeout(() => {
       if (!title && !blocks.length && !dek && !lead) return;
       const draft = currentDraft();
@@ -426,7 +439,7 @@ export default function ArticleForm({
     }, 1200);
     return () => clearTimeout(handle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, dek, lead, blocks, section, subsection, articleType, relatedSections, relatedSubs, locations, topics, series, sponsored, accessLevel, eaEnabled, eaStartAt, eaReleaseAt, eaFinalAccess, executiveSummary, keyTakeawaysText, previewBlocks, tags, author, city, slug, publishAt, breaking, premium, quoteMode, pullQuote, seoTitle, seoDesc, related, sources, imageData, imageAlt]);
+  }, [title, dek, lead, blocks, section, subsection, articleType, relatedSections, relatedSubs, locations, topics, series, sponsored, accessLevel, eaEnabled, eaStartAt, eaReleaseAt, eaFinalAccess, executiveSummary, keyTakeawaysText, previewBlocks, tags, author, city, slug, publishAt, breaking, premium, quoteMode, pullQuote, seoTitle, seoDesc, related, sources, imageData, imageAlt, prefillConflict]);
 
   // Debounced related-article search.
   useEffect(() => {
@@ -443,6 +456,17 @@ export default function ArticleForm({
     setRestored(null);
     setAutosavedAt(null);
     setDraftFull(false);
+  };
+
+  // The writer confirmed the generated/discovery draft should replace the
+  // unsaved one — clearing the conflict resumes autosave over the stored copy.
+  const usePrefillDraft = () => setPrefillConflict(null);
+
+  // Keep the unsaved draft: reload /write without the prefill param, so the
+  // normal draft-restore path picks the saved copy back up.
+  const keepSavedDraft = () => {
+    setPrefillConflict(null);
+    router.replace("/write");
   };
 
   // Empties every field and deletes the saved draft + revision snapshots so a
@@ -947,6 +971,25 @@ export default function ArticleForm({
             </a>
           )}
         </p>
+      )}
+
+      {prefill?.ai && (
+        <div className="cms-note ai-note" role="status">
+          <p>
+            Generated with AI
+            {prefill.ai.modelName ? ` (${prefill.ai.modelName})` : ""} — verify every fact,
+            quote, number and date against the linked original before submitting.
+          </p>
+          {prefill.ai.imageSuggestion && (
+            <p>Image suggestion: {prefill.ai.imageSuggestion}</p>
+          )}
+          {prefill.ai.insufficient && (
+            <p>The source material was thin — this draft is shorter on purpose. Add reporting or trim the scope.</p>
+          )}
+          {prefill.ai.warnings?.map((warning) => (
+            <p key={warning}>{warning}</p>
+          ))}
+        </div>
       )}
 
       {restored && (
@@ -2046,6 +2089,27 @@ export default function ArticleForm({
           </Panel>
         </aside>
       </div>
+
+      {prefillConflict && (
+        <Modal label="Unsaved draft found" onClose={keepSavedDraft}>
+          <div className="modal-confirm">
+            <h2>Keep your unsaved draft?</h2>
+            <p>
+              You have an unsaved story draft from {timeLabel(prefillConflict.savedAt)}. Using
+              this generated draft replaces it — your unsaved version can&apos;t be recovered
+              afterwards.
+            </p>
+            <div className="modal-confirm-actions">
+              <button type="button" className="button outline" onClick={keepSavedDraft}>
+                Keep my draft
+              </button>
+              <button type="button" className="button danger" onClick={usePrefillDraft}>
+                Use generated draft
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {confirmCancel && (
         <Modal label="Discard changes" onClose={() => setConfirmCancel(false)}>

@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { collections, connect, db } from "./db.js";
 import { closeMongo } from "./mongo.js";
+import { registerAiRoutes } from "./ai.js";
 import { registerDiscoveryRoutes } from "./discovery.js";
 import { registerPushRoutes } from "./push.js";
 import { seed, seedCategories } from "./seed.js";
@@ -753,6 +754,7 @@ app.post("/api/subscribe", async (req, res) => {
 
 registerPushRoutes(app);
 registerDiscoveryRoutes(app);
+registerAiRoutes(app);
 
 app.use((req, res) => res.status(404).json({ error: "Not found" }));
 app.use((error, req, res, _next) => {

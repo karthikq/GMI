@@ -63,6 +63,12 @@ import { enqueueJob } from "@/lib/notifications/engine";
 import { sanitizeNotifySpec } from "@/lib/notifications/publishNotify";
 import type { Section } from "@/lib/api";
 import {
+  generateAiDraft,
+  saveAiModel,
+  type AiGeneration,
+  type AiGenerationOptions,
+} from "@/lib/ai";
+import {
   createDiscoverySource,
   markDiscoveryStoryConverted,
   runDiscoveryFetch,
@@ -803,13 +809,13 @@ export async function setLocationActive(
 const discoveryEditor = async () => {
   const user = await getSessionUser();
   if (!user || (user.role !== "admin" && user.role !== "editor")) return null;
-  return { id: user.id, name: user.name || user.email };
+  return { id: user.id, name: user.name || user.email, role: user.role };
 };
 
 const discoveryAdmin = async () => {
   const user = await getSessionUser();
   if (user?.role !== "admin") return null;
-  return { id: user.id, name: user.name || user.email };
+  return { id: user.id, name: user.name || user.email, role: user.role };
 };
 
 const discoveryMessage = (error: unknown, fallback: string) =>
@@ -906,6 +912,36 @@ export async function testNewsSource(
     return { ok: true, feedTitle: result.feedTitle, itemCount: result.itemCount };
   } catch (error) {
     return { error: discoveryMessage(error, "Couldn't test the source.") };
+  }
+}
+
+export async function generateAiArticle(
+  storyId: string,
+  options: AiGenerationOptions,
+): Promise<{ ok: true; generation: AiGeneration; reused: boolean } | { error: string }> {
+  const actor = await discoveryEditor();
+  if (!actor) return { error: "Only admins and editors can generate AI drafts." };
+  try {
+    const result = await generateAiDraft(String(storyId ?? ""), options, actor);
+    revalidatePath("/admin/discovery", "page");
+    revalidatePath("/admin/ai-settings", "page");
+    return { ok: true, generation: result.generation, reused: result.reused };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't generate the AI draft.") };
+  }
+}
+
+export async function updateAiModel(
+  model: string,
+): Promise<{ ok: true } | { error: string }> {
+  const actor = await discoveryAdmin();
+  if (!actor) return { error: "Only admins can change AI settings." };
+  try {
+    await saveAiModel(String(model ?? ""), actor);
+    revalidatePath("/admin/ai-settings", "page");
+    return { ok: true };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't update the AI model.") };
   }
 }
 

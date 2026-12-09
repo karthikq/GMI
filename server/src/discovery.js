@@ -126,6 +126,9 @@ function storyView(doc) {
     duplicateOf: doc.duplicateOf ? String(doc.duplicateOf) : "",
     convertedArticleId: doc.convertedArticleId ? String(doc.convertedArticleId) : "",
     convertedArticleSlug: doc.convertedArticleSlug ?? "",
+    aiGenerationId: doc.aiGenerationId ? String(doc.aiGenerationId) : "",
+    aiGeneratedAt: doc.aiGeneratedAt ?? null,
+    aiModel: doc.aiModel ?? "",
     savedBy: doc.savedBy ?? null,
     updatedAt: doc.updatedAt ?? null,
   };

@@ -5,8 +5,12 @@ import https from "node:https";
 import net from "node:net";
 
 const XML_MAX_BYTES = 2 * 1024 * 1024;
+const HTML_MAX_BYTES = 1 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_RETRIES = 2;
+const FEED_ACCEPT =
+  "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5";
+const PAGE_ACCEPT = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.4";
 const TRACKING_PARAMS = new Set([
   "fbclid",
   "gclid",
@@ -171,7 +175,7 @@ export async function assertSafeFeedUrl(raw) {
   return normalized;
 }
 
-function requestOnce(urlString, timeoutMs, maxBytes) {
+function requestOnce(urlString, timeoutMs, maxBytes, accept = FEED_ACCEPT) {
   return new Promise((resolve, reject) => {
     let settled = false;
     const finish = (fn, value) => {
@@ -194,7 +198,7 @@ function requestOnce(urlString, timeoutMs, maxBytes) {
         method: "GET",
         timeout: timeoutMs,
         headers: {
-          accept: "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5",
+          accept,
           "accept-encoding": "identity",
           "user-agent":
             process.env.DISCOVERY_USER_AGENT ??
@@ -265,6 +269,45 @@ export async function fetchFeedXml(feedUrl, { timeoutMs = DEFAULT_TIMEOUT_MS, re
     }
   }
   throw lastError instanceof Error ? lastError : new Error("Feed fetch failed.");
+}
+
+// Bounded public HTML fetch used by AI drafting. It follows the same URL,
+// DNS and redirect policy as feeds; only the parser differs.
+export async function fetchPublicPage(
+  pageUrl,
+  { timeoutMs = DEFAULT_TIMEOUT_MS, retries = 1, maxBytes = HTML_MAX_BYTES } = {},
+) {
+  let current = await assertSafeFeedUrl(pageUrl);
+  let lastError = null;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      for (let redirects = 0; redirects <= 3; redirects += 1) {
+        const response = await requestOnce(current, timeoutMs, maxBytes, PAGE_ACCEPT);
+        if ([301, 302, 303, 307, 308].includes(response.status)) {
+          const location = response.headers.location;
+          if (!location) throw new Error(`Page redirected without a location (${response.status}).`);
+          current = await assertSafeFeedUrl(new URL(location, current).toString());
+          continue;
+        }
+        if (response.status < 200 || response.status >= 300) {
+          throw new Error(`Source page responded ${response.status}.`);
+        }
+        const contentType = String(response.headers["content-type"] ?? "").toLowerCase();
+        if (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml")) {
+          throw new Error("Source page did not return HTML.");
+        }
+        if (!response.body.trim()) throw new Error("Source page returned an empty response.");
+        return { body: response.body, finalUrl: current, contentType };
+      }
+      throw new Error("Source page redirected too many times.");
+    } catch (error) {
+      lastError = error;
+      const status = error?.status;
+      if (status === 400 || attempt === retries) break;
+      await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Source page fetch failed.");
 }
 
 const ENTITIES = {

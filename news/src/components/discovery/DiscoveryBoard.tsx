@@ -4,9 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
+  generateAiArticle,
   refreshDiscoverySources,
   setDiscoveryStoryStatus,
 } from "@/app/actions";
+import Modal from "@/components/Modal";
+import type { AiGenerationOptions } from "@/lib/ai";
 import type { Section } from "@/lib/api";
 import type { DiscoveryDashboard, DiscoveryStatus, DiscoveryStory } from "@/lib/discovery";
 
@@ -36,6 +39,16 @@ const STATUS_CLASS: Record<DiscoveryStatus, string> = {
   converted: "status-chip purple",
 };
 
+const DEFAULT_AI_OPTIONS: AiGenerationOptions = {
+  format: "news-report",
+  length: "standard",
+  tone: "neutral",
+  seo: true,
+  tags: true,
+  image: true,
+  keyTakeaways: true,
+};
+
 const dateTime = new Intl.DateTimeFormat("en-IN", {
   dateStyle: "medium",
   timeStyle: "short",
@@ -62,14 +75,17 @@ function StoryCard({
   subNames,
   busy,
   onStatus,
+  onGenerate,
 }: {
   story: DiscoveryStory;
   deskNames: Map<string, string>;
   subNames: Map<string, string>;
   busy: string | null;
   onStatus: (story: DiscoveryStory, status: "new" | "saved" | "dismissed" | "duplicate") => void;
+  onGenerate: (story: DiscoveryStory) => void;
 }) {
   const canTriage = story.status === "new" || story.status === "saved";
+  const canGenerate = story.status !== "dismissed" && story.status !== "duplicate";
   const desk = deskNames.get(story.desk) ?? story.desk ?? "Unassigned";
   return (
     <article className="discovery-card">
@@ -106,6 +122,21 @@ function StoryCard({
         {canTriage && (
           <Link href={`/write?discovery=${story.id}`} className="button">
             Create draft
+          </Link>
+        )}
+        {canGenerate && (
+          <button
+            type="button"
+            className="button outline"
+            disabled={busy === story.id}
+            onClick={() => onGenerate(story)}
+          >
+            Generate with AI
+          </button>
+        )}
+        {story.aiGenerationId && (
+          <Link href={`/write?generation=${story.aiGenerationId}`} className="button outline">
+            Reopen AI draft
           </Link>
         )}
         {story.status === "new" && (
@@ -171,6 +202,10 @@ export default function DiscoveryBoard({
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [refreshing, startRefresh] = useTransition();
+  const [aiStory, setAiStory] = useState<DiscoveryStory | null>(null);
+  const [aiOptions, setAiOptions] = useState<AiGenerationOptions>(DEFAULT_AI_OPTIONS);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState("");
   const deskNames = new Map(desks.map((desk) => [desk.slug, desk.name]));
   const subNames = new Map(
     desks.flatMap((desk) => (desk.children ?? []).map((sub) => [sub.slug, sub.name])),
@@ -201,6 +236,40 @@ export default function DiscoveryBoard({
         const { fetchedSources, inserted, duplicates } = result.summary;
         setMessage(`Checked ${fetchedSources} feeds — ${inserted} new, ${duplicates} duplicates.`);
       }
+      router.refresh();
+    });
+  };
+
+  const openGenerate = (story: DiscoveryStory) => {
+    setAiStory(story);
+    setAiOptions(DEFAULT_AI_OPTIONS);
+    setAiError("");
+  };
+
+  const closeGenerate = () => {
+    if (aiBusy) return;
+    setAiStory(null);
+    setAiError("");
+  };
+
+  const submitGenerate = () => {
+    if (!aiStory || aiBusy) return;
+    setAiBusy(true);
+    setAiError("");
+    startRefresh(async () => {
+      const result = await generateAiArticle(aiStory.id, aiOptions);
+      setAiBusy(false);
+      if ("error" in result) {
+        setAiError(result.error);
+        return;
+      }
+      if (result.generation.status === "failed") {
+        setAiError(result.generation.error || "The AI draft couldn't be generated.");
+        return;
+      }
+      const generationId = result.generation.id;
+      setAiStory(null);
+      router.push(`/write?generation=${generationId}`);
       router.refresh();
     });
   };
@@ -327,6 +396,7 @@ export default function DiscoveryBoard({
               subNames={subNames}
               busy={busy}
               onStatus={runStatus}
+              onGenerate={openGenerate}
             />
           ))}
         </section>
@@ -357,6 +427,143 @@ export default function DiscoveryBoard({
             <span />
           )}
         </nav>
+      )}
+
+      {aiStory && (
+        <Modal label="Generate with AI" onClose={closeGenerate}>
+          <div className="ai-generate">
+            <p className="kicker">AI draft</p>
+            <h2>Generate with AI</h2>
+            <p className="ai-generate-story">{aiStory.title}</p>
+
+            <div className="ai-option-grid">
+              <label>
+                <span>Article format</span>
+                <select
+                  value={aiOptions.format}
+                  disabled={aiBusy}
+                  onChange={(event) =>
+                    setAiOptions((current) => ({
+                      ...current,
+                      format: event.target.value as AiGenerationOptions["format"],
+                    }))
+                  }
+                >
+                  <option value="news-report">News report</option>
+                  <option value="news-brief">News brief</option>
+                  <option value="explainer">Explainer</option>
+                  <option value="deep-dive">Deep dive</option>
+                </select>
+              </label>
+              <label>
+                <span>Article length</span>
+                <select
+                  value={aiOptions.length}
+                  disabled={aiBusy}
+                  onChange={(event) =>
+                    setAiOptions((current) => ({
+                      ...current,
+                      length: event.target.value as AiGenerationOptions["length"],
+                    }))
+                  }
+                >
+                  <option value="short">Short</option>
+                  <option value="standard">Standard</option>
+                  <option value="detailed">Detailed</option>
+                </select>
+              </label>
+              <label>
+                <span>Writing tone</span>
+                <select
+                  value={aiOptions.tone}
+                  disabled={aiBusy}
+                  onChange={(event) =>
+                    setAiOptions((current) => ({
+                      ...current,
+                      tone: event.target.value as AiGenerationOptions["tone"],
+                    }))
+                  }
+                >
+                  <option value="neutral">Neutral</option>
+                  <option value="analytical">Analytical</option>
+                  <option value="informative">Informative</option>
+                </select>
+              </label>
+            </div>
+
+            <div className="ai-checks">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={aiOptions.seo}
+                  disabled={aiBusy}
+                  onChange={(event) =>
+                    setAiOptions((current) => ({ ...current, seo: event.target.checked }))
+                  }
+                />
+                Generate SEO metadata
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={aiOptions.tags}
+                  disabled={aiBusy}
+                  onChange={(event) =>
+                    setAiOptions((current) => ({ ...current, tags: event.target.checked }))
+                  }
+                />
+                Generate tags
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={aiOptions.image}
+                  disabled={aiBusy}
+                  onChange={(event) =>
+                    setAiOptions((current) => ({ ...current, image: event.target.checked }))
+                  }
+                />
+                Suggest feature image
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={aiOptions.keyTakeaways}
+                  disabled={aiBusy}
+                  onChange={(event) =>
+                    setAiOptions((current) => ({ ...current, keyTakeaways: event.target.checked }))
+                  }
+                />
+                Include key takeaways
+              </label>
+            </div>
+
+            {aiError && (
+              <p className="form-note error" role="alert">
+                {aiError}
+              </p>
+            )}
+            {aiBusy && (
+              <p className="form-note" role="status">
+                Generating the draft — this can take up to a minute on free models.
+              </p>
+            )}
+
+            <div className="modal-confirm-actions">
+              <button type="button" className="button outline" onClick={closeGenerate} disabled={aiBusy}>
+                Cancel
+              </button>
+              <button type="button" className="button" onClick={submitGenerate} disabled={aiBusy}>
+                {aiBusy ? "Generating…" : "Generate draft"}
+              </button>
+            </div>
+            <p className="compose-hint">
+              Drafts are produced by a verified free OpenRouter model using the story brief and
+              fetched source text. A shared daily limit applies — the draft still goes through
+              normal editorial review.
+            </p>
+          </div>
+        </Modal>
       )}
     </>
   );
