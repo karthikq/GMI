@@ -22,6 +22,12 @@ export const collections = {
   discoveredStories: db.collection("discoveredStories"),
   newsFetchLogs: db.collection("newsFetchLogs"),
   discoveryLocks: db.collection("discoveryLocks"),
+  // Phase 2 AI drafting: one durable generation record per request, a
+  // singleton settings document, daily quota counters and per-story locks.
+  aiArticleGenerations: db.collection("aiArticleGenerations"),
+  aiSettings: db.collection("aiSettings"),
+  aiUsage: db.collection("aiUsage"),
+  aiGenerationLocks: db.collection("aiGenerationLocks"),
 };
 
 // Init runs once per process: concurrent callers share the same in-flight
@@ -47,6 +53,10 @@ async function initialise() {
     discoveredStories,
     newsFetchLogs,
     discoveryLocks,
+    aiArticleGenerations,
+    aiSettings,
+    aiUsage,
+    aiGenerationLocks,
   } = collections;
   // The original global unique slug index predates subsections — two
   // different sections may now own a child with the same slug, so
@@ -99,6 +109,15 @@ async function initialise() {
     newsFetchLogs.createIndex({ sourceId: 1, startedAt: -1 }),
     newsFetchLogs.createIndex({ startedAt: -1 }),
     discoveryLocks.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    // AI requests are idempotent per story+option fingerprint; one active
+    // generation per story stops duplicate OpenRouter calls, while completed
+    // drafts reopen by generation id without another request.
+    aiArticleGenerations.createIndex({ storyId: 1, fingerprint: 1 }),
+    aiArticleGenerations.createIndex({ storyId: 1, createdAt: -1 }),
+    aiArticleGenerations.createIndex({ status: 1, createdAt: -1 }),
+    aiArticleGenerations.createIndex({ createdAt: -1 }),
+    aiUsage.createIndex({ day: 1 }, { unique: true }),
+    aiGenerationLocks.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
   ]);
   console.log("[mongo] indexes verified");
 }

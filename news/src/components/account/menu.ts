@@ -140,6 +140,12 @@ export function adminItems(perms: AccountPermissions): AccountMenuItem[] {
       href: "/admin/sources",
       icon: RssIcon,
     },
+    perms.canManageNewsletters && {
+      id: "ai-settings",
+      label: "AI settings",
+      href: "/admin/ai-settings",
+      icon: SettingsIcon,
+    },
     perms.canNotifyCentre && {
       id: "notify-centre",
       label: "Notification centre",

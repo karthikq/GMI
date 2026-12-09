@@ -130,6 +130,9 @@ async function AdminContent({
           <Link href="/admin/sources" className="more">
             Sources →
           </Link>{" "}
+          <Link href="/admin/ai-settings" className="more">
+            AI settings →
+          </Link>{" "}
           <Link href="/admin/site-health" className="more">
             Site health →
           </Link>

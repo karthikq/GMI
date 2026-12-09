@@ -19,6 +19,9 @@ export type DiscoveryStory = {
   duplicateOf: string;
   convertedArticleId: string;
   convertedArticleSlug: string;
+  aiGenerationId?: string;
+  aiGeneratedAt?: string | null;
+  aiModel?: string;
   savedBy?: { id?: string; name?: string } | null;
   updatedAt?: string | null;
 };
