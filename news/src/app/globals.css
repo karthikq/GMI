@@ -1615,8 +1615,13 @@ html.theme-animating *::after {
 }
 
 .lead h1 {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   margin: 10px 0 14px;
-  font-size: clamp(30px, 3.8vw, 54px);
+  font-size: clamp(24px, 2.8vw, 40px);
   font-weight: 700;
   line-height: 1.02;
   letter-spacing: -0.01em;
