@@ -9,6 +9,8 @@
 [data-theme="dark"] .hist-clear,
 [data-theme="dark"] .nc-actions small.err,
 [data-theme="dark"] .nc-composer-actions .err,
+[data-theme="dark"] .nc-failed,
+[data-theme="dark"] .nc-missed,
 [data-theme="dark"] .nc-settings small.err,
 [data-theme="dark"] .nc-test small.err,
 [data-theme="dark"] .ncard-markets .down,

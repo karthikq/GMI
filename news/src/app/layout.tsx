@@ -68,6 +68,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-scroll-behavior="smooth"
       className={`${display2.variable} ${heading.variable} ${sans.variable} ${mono.variable} ${geometric.variable}`}
       suppressHydrationWarning
     >

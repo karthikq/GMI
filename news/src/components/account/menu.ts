@@ -84,6 +84,12 @@ export function editorialItems(perms: AccountPermissions): AccountMenuItem[] {
       icon: ShieldIcon,
       badge: perms.pendingApprovals,
     },
+    perms.canReview && {
+      id: "discovery",
+      label: "News discovery",
+      href: "/admin/discovery",
+      icon: RssIcon,
+    },
     perms.canManageLayouts && {
       id: "editors-picks",
       label: "Editor's picks",
@@ -127,6 +133,12 @@ export function adminItems(perms: AccountPermissions): AccountMenuItem[] {
       label: "Newsletter admin",
       href: "/admin/newsletters",
       icon: ShieldIcon,
+    },
+    perms.canManageNewsletters && {
+      id: "source-management",
+      label: "Source management",
+      href: "/admin/sources",
+      icon: RssIcon,
     },
     perms.canNotifyCentre && {
       id: "notify-centre",

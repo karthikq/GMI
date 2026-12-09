@@ -67,45 +67,47 @@ export default function HistoryPanel({
           </Link>
         )}
       </form>
-      <table className="hist-table">
-        <thead>
-          <tr>
-            <th>Date</th>
-            <th className="num">Open</th>
-            <th className="num">High</th>
-            <th className="num">Low</th>
-            <th className="num">Close</th>
-            <th className="num">Chg</th>
-            {hasVolume && <th className="num">Volume</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((p, i) => {
-            const prev = filtered[(current - 1) * PER_PAGE + i + 1];
-            const chg = prev ? ((p.c - prev.c) / prev.c) * 100 : null;
-            return (
-              <tr key={p.t}>
-                <td>{dateFmt.format(p.t)}</td>
-                <td className="num">{formatAmount(p.o)}</td>
-                <td className="num">{formatAmount(p.h)}</td>
-                <td className="num">{formatAmount(p.l)}</td>
-                <td className="num">{formatAmount(p.c)}</td>
-                <td className={`num ${chg != null ? (chg >= 0 ? "up" : "down") : ""}`}>
-                  {formatPercent(chg)}
-                </td>
-                {hasVolume && <td className="num">{formatVolume(p.v)}</td>}
-              </tr>
-            );
-          })}
-          {!rows.length && (
+      <div className="table-wrap">
+        <table className="hist-table">
+          <thead>
             <tr>
-              <td colSpan={hasVolume ? 7 : 6} className="hist-empty">
-                No rows in this range.
-              </td>
+              <th>Date</th>
+              <th className="num">Open</th>
+              <th className="num">High</th>
+              <th className="num">Low</th>
+              <th className="num">Close</th>
+              <th className="num">Chg</th>
+              {hasVolume && <th className="num">Volume</th>}
             </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((p, i) => {
+              const prev = filtered[(current - 1) * PER_PAGE + i + 1];
+              const chg = prev ? ((p.c - prev.c) / prev.c) * 100 : null;
+              return (
+                <tr key={p.t}>
+                  <td>{dateFmt.format(p.t)}</td>
+                  <td className="num">{formatAmount(p.o)}</td>
+                  <td className="num">{formatAmount(p.h)}</td>
+                  <td className="num">{formatAmount(p.l)}</td>
+                  <td className="num">{formatAmount(p.c)}</td>
+                  <td className={`num ${chg != null ? (chg >= 0 ? "up" : "down") : ""}`}>
+                    {formatPercent(chg)}
+                  </td>
+                  {hasVolume && <td className="num">{formatVolume(p.v)}</td>}
+                </tr>
+              );
+            })}
+            {!rows.length && (
+              <tr>
+                <td colSpan={hasVolume ? 7 : 6} className="hist-empty">
+                  No rows in this range.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
       {pages > 1 && (
         <nav className="hist-pages" aria-label="History pages">
           {current > 1 ? <Link href={params(current - 1)}>← Newer</Link> : <span />}

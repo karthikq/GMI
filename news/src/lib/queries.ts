@@ -1764,6 +1764,9 @@ export type ArticleInput = {
   body: string[];
   tags?: string[];
   sources?: { label: string; url: string }[];
+  // Internal handoff from News Discovery — used to mark the lead converted;
+  // never persisted as article content.
+  discoveryId?: string;
   related?: string[];
   seo?: { title?: string; description?: string };
   breaking?: boolean;
