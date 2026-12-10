@@ -503,23 +503,16 @@ function articleCredits(article: StoredArticle): NonNullable<Article["credits"]>
 function details(article: StoredArticle, sectionName: string, registered: boolean) {
   const role = ROLES[article.section] ?? "Staff writer";
   return {
-<<<<<<< Updated upstream
-    authorRole: role,
-    authorBio: `${article.author} is a ${role.toLowerCase()} at Good Morning Indian, based in ${article.city}. Their reporting appears on the ${sectionName} desk.`,
-    // An editor-supplied caption wins; the credit line always names the
-    // provider/photographer when an imported image carries one.
-    caption: `${article.imageCaption || `${article.city}.`} Photograph: ${article.imageCredit || "Good Morning Indian"}`,
-    tags: article.tags?.length ? article.tags : [sectionName, article.city],
-=======
     ...(registered
       ? {
           authorRole: role,
           authorBio: `${article.author} is a ${role.toLowerCase()} at Good Morning Indian, based in ${article.city}. Their reporting appears on the ${sectionName} desk.`,
         }
       : {}),
-    caption: `${article.city ? `${article.city}. ` : ""}Photograph: Good Morning Indian`,
+    // An editor-supplied caption wins; the credit line always names the
+    // provider/photographer when an imported image carries one.
+    caption: `${article.imageCaption || `${article.city}.`} Photograph: ${article.imageCredit || "Good Morning Indian"}`,
     tags: article.tags?.length ? article.tags : [sectionName, article.city].filter(Boolean),
->>>>>>> Stashed changes
   };
 }
 
@@ -2009,13 +2002,10 @@ async function checkRemoteImage(url: string): Promise<"ok" | "not-image" | "unre
 // articleRevisions when a story is submitted for approval.
 export async function prepareArticle(
   input: ArticleInput,
-<<<<<<< Updated upstream
-  opts: { draft?: boolean } = {},
-=======
   // The account filing the story — decides who "registered: self" resolves
   // to and whether crediting another account is allowed (admin only).
   actor: { id: string; role?: string },
->>>>>>> Stashed changes
+  opts: { draft?: boolean } = {},
 ): Promise<{ error: string } | { fields: ArticleFields }> {
   const title = String(input.title ?? "").trim();
   const section = String(input.section ?? "").trim();
@@ -2565,9 +2555,6 @@ export async function updateArticle(
   // The direct publish-edit path is admin-only (saveStoryEdits).
   const prepared = await prepareArticle(input, { id: userId, role: "admin" });
   if ("error" in prepared) return prepared;
-<<<<<<< Updated upstream
-  const { image, publishedAt, notifyOnPublish, pullQuote, authors, imageAlt, imageCaption, imageCredit, imageMeta, ...fields } = prepared.fields;
-=======
   const {
     image,
     publishedAt,
@@ -2576,9 +2563,11 @@ export async function updateArticle(
     authors,
     authorIds,
     imageAlt,
+    imageCaption,
+    imageCredit,
+    imageMeta,
     ...fields
   } = prepared.fields;
->>>>>>> Stashed changes
   const unset: Record<string, string> = {};
   if (image === null) unset.image = "";
   // Cleared alt text removes the field; a non-empty value is set below.

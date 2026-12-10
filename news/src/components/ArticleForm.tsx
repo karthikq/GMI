@@ -523,11 +523,7 @@ export default function ArticleForm({
     }, 1200);
     return () => clearTimeout(handle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-<<<<<<< Updated upstream
-  }, [title, dek, lead, blocks, section, subsection, articleType, relatedSections, relatedSubs, locations, topics, series, sponsored, accessLevel, eaEnabled, eaStartAt, eaReleaseAt, eaFinalAccess, executiveSummary, keyTakeawaysText, previewBlocks, tags, author, city, slug, publishAt, breaking, premium, quoteMode, pullQuote, seoTitle, seoDesc, related, sources, imageData, imageAlt, imageCaption, imageCredit, imageMeta, prefillConflict]);
-=======
-  }, [title, dek, lead, blocks, section, subsection, articleType, relatedSections, relatedSubs, locations, topics, series, sponsored, accessLevel, eaEnabled, eaStartAt, eaReleaseAt, eaFinalAccess, executiveSummary, keyTakeawaysText, previewBlocks, tags, authorType, authorId, externalAuthors, editorialDeskId, coAuthors, city, slug, publishAt, breaking, premium, quoteMode, pullQuote, seoTitle, seoDesc, related, sources, imageData, imageAlt, prefillConflict]);
->>>>>>> Stashed changes
+  }, [title, dek, lead, blocks, section, subsection, articleType, relatedSections, relatedSubs, locations, topics, series, sponsored, accessLevel, eaEnabled, eaStartAt, eaReleaseAt, eaFinalAccess, executiveSummary, keyTakeawaysText, previewBlocks, tags, authorType, authorId, externalAuthors, editorialDeskId, coAuthors, city, slug, publishAt, breaking, premium, quoteMode, pullQuote, seoTitle, seoDesc, related, sources, imageData, imageAlt, imageCaption, imageCredit, imageMeta, prefillConflict]);
 
   // Debounced related-article search.
   useEffect(() => {

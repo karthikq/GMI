@@ -329,23 +329,10 @@ async function applyDraftEdits(
   input: ArticleInput,
   actor: SessionActor,
 ): Promise<{ ok: true } | { error: string }> {
-<<<<<<< Updated upstream
   // Draft edits stay lenient — the unverified-image gate fires on submit.
-  const prepared = await prepareArticle(input, { draft: true });
+  const prepared = await prepareArticle(input, actor, { draft: true });
   if ("error" in prepared) return prepared;
-  const { image, publishedAt, notifyOnPublish, pullQuote, authors, imageAlt, imageCaption, imageCredit, imageMeta, ...fields } = prepared.fields;
-  const unset: Record<string, string> = {};
-  if (image === null) unset.image = "";
-  if (pullQuote === null) unset.pullQuote = "";
-  if (!authors?.length) unset.authors = "";
-  if (!imageAlt || image === null) unset.imageAlt = "";
-  if (!imageCaption || image === null) unset.imageCaption = "";
-  if (!imageCredit || image === null) unset.imageCredit = "";
-  if (!imageMeta || image === null) unset.imageMeta = "";
-=======
-  const prepared = await prepareArticle(input, actor);
-  if ("error" in prepared) return prepared;
-  const { image, publishedAt, notifyOnPublish, pullQuote, authors, authorIds, ...fields } = prepared.fields;
+  const { image, publishedAt, notifyOnPublish, pullQuote, authors, authorIds, imageAlt, imageCaption, imageCredit, imageMeta, ...fields } = prepared.fields;
   const unset: Record<string, string> = {};
   if (image === null) unset.image = "";
   if (pullQuote === null) unset.pullQuote = "";
@@ -359,13 +346,18 @@ async function applyDraftEdits(
   if (fields.authorType !== "registered") {
     unset.authorId = "";
     unset.authorSlug = "";
+    unset.authors = "";
+    unset.authorIds = "";
   }
   if (fields.authorType !== "external") unset.externalAuthors = "";
   if (fields.authorType !== "desk") {
     unset.editorialDeskId = "";
     unset.editorialDeskSlug = "";
   }
->>>>>>> Stashed changes
+  if (!imageAlt || image === null) unset.imageAlt = "";
+  if (!imageCaption || image === null) unset.imageCaption = "";
+  if (!imageCredit || image === null) unset.imageCredit = "";
+  if (!imageMeta || image === null) unset.imageMeta = "";
   if (!fields.subsection) {
     unset.subsection = "";
     unset.subsectionId = "";
@@ -411,14 +403,11 @@ async function applyDraftEdits(
         ...(pullQuote === false || typeof pullQuote === "string" ? { pullQuote } : {}),
         ...(notifyOnPublish ? { notifyOnPublish } : {}),
         ...(authors?.length ? { authors } : {}),
-<<<<<<< Updated upstream
+        ...(authorIds?.length ? { authorIds } : {}),
         ...(imageAlt ? { imageAlt } : {}),
         ...(imageCaption ? { imageCaption } : {}),
         ...(imageCredit ? { imageCredit } : {}),
         ...(imageMeta ? { imageMeta } : {}),
-=======
-        ...(authorIds?.length ? { authorIds } : {}),
->>>>>>> Stashed changes
         "review.updatedAt": now(),
       },
       ...(Object.keys(unset).length ? { $unset: unset } : {}),

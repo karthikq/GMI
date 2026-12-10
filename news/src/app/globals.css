@@ -17404,7 +17404,6 @@ a.srch-f-reset {
   }
 }
 
-<<<<<<< Updated upstream
 /* ── Feature-image picker ───────────────────────────────────────────────── */
 .image-picker {
   padding: 26px 26px 22px;
@@ -17536,7 +17535,8 @@ a.srch-f-reset {
 }
 .image-rights-warning .button {
   align-self: flex-start;
-=======
+}
+
 /* ── Author attribution picker (story form) ─────────────────────────────── */
 .cms-author-types {
   display: flex;
@@ -17621,5 +17621,4 @@ a.srch-f-reset {
 
 .cms-byline-preview strong {
   color: var(--ink);
->>>>>>> Stashed changes
 }
