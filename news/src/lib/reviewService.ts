@@ -329,9 +329,10 @@ async function applyDraftEdits(
   input: ArticleInput,
   actor: SessionActor,
 ): Promise<{ ok: true } | { error: string }> {
+  // Draft edits stay lenient — the unverified-image gate fires on submit.
   const prepared = await prepareArticle(input, actor, { draft: true });
   if ("error" in prepared) return prepared;
-  const { image, publishedAt, notifyOnPublish, pullQuote, authors, authorIds, ...fields } = prepared.fields;
+  const { image, publishedAt, notifyOnPublish, pullQuote, authors, authorIds, imageAlt, imageCaption, imageCredit, imageMeta, ...fields } = prepared.fields;
   const unset: Record<string, string> = {};
   if (image === null) unset.image = "";
   if (pullQuote === null) unset.pullQuote = "";
@@ -339,6 +340,10 @@ async function applyDraftEdits(
     unset.authors = "";
     unset.authorIds = "";
   }
+  if (!imageAlt || image === null) unset.imageAlt = "";
+  if (!imageCaption || image === null) unset.imageCaption = "";
+  if (!imageCredit || image === null) unset.imageCredit = "";
+  if (!imageMeta || image === null) unset.imageMeta = "";
   // A fresh author type resolves any migration review flag.
   unset.attributionFlagged = "";
   // Attribution type switches clear the other types' stored fields.
@@ -397,6 +402,10 @@ async function applyDraftEdits(
         ...(notifyOnPublish ? { notifyOnPublish } : {}),
         ...(authors?.length ? { authors } : {}),
         ...(authorIds?.length ? { authorIds } : {}),
+        ...(imageAlt ? { imageAlt } : {}),
+        ...(imageCaption ? { imageCaption } : {}),
+        ...(imageCredit ? { imageCredit } : {}),
+        ...(imageMeta ? { imageMeta } : {}),
         "review.updatedAt": now(),
       },
       ...(Object.keys(unset).length ? { $unset: unset } : {}),
