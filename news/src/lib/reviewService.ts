@@ -329,10 +329,9 @@ async function applyDraftEdits(
   input: ArticleInput,
   actor: SessionActor,
 ): Promise<{ ok: true } | { error: string }> {
-  // Draft edits stay lenient — the unverified-image gate fires on submit.
   const prepared = await prepareArticle(input, actor, { draft: true });
   if ("error" in prepared) return prepared;
-  const { image, publishedAt, notifyOnPublish, pullQuote, authors, authorIds, imageAlt, imageCaption, imageCredit, imageMeta, ...fields } = prepared.fields;
+  const { image, publishedAt, notifyOnPublish, pullQuote, authors, authorIds, ...fields } = prepared.fields;
   const unset: Record<string, string> = {};
   if (image === null) unset.image = "";
   if (pullQuote === null) unset.pullQuote = "";
@@ -346,18 +345,12 @@ async function applyDraftEdits(
   if (fields.authorType !== "registered") {
     unset.authorId = "";
     unset.authorSlug = "";
-    unset.authors = "";
-    unset.authorIds = "";
   }
   if (fields.authorType !== "external") unset.externalAuthors = "";
   if (fields.authorType !== "desk") {
     unset.editorialDeskId = "";
     unset.editorialDeskSlug = "";
   }
-  if (!imageAlt || image === null) unset.imageAlt = "";
-  if (!imageCaption || image === null) unset.imageCaption = "";
-  if (!imageCredit || image === null) unset.imageCredit = "";
-  if (!imageMeta || image === null) unset.imageMeta = "";
   if (!fields.subsection) {
     unset.subsection = "";
     unset.subsectionId = "";
@@ -404,10 +397,6 @@ async function applyDraftEdits(
         ...(notifyOnPublish ? { notifyOnPublish } : {}),
         ...(authors?.length ? { authors } : {}),
         ...(authorIds?.length ? { authorIds } : {}),
-        ...(imageAlt ? { imageAlt } : {}),
-        ...(imageCaption ? { imageCaption } : {}),
-        ...(imageCredit ? { imageCredit } : {}),
-        ...(imageMeta ? { imageMeta } : {}),
         "review.updatedAt": now(),
       },
       ...(Object.keys(unset).length ? { $unset: unset } : {}),
@@ -687,7 +676,7 @@ export async function saveEdits(
   }
   if (!live) return { error: "This story can't be edited in its current state." };
   // Live story: edits go to a draft revision, the public version is untouched.
-  const prepared = await prepareArticle(input, actor);
+  const prepared = await prepareArticle(input, actor, { draft: true });
   if ("error" in prepared) return prepared;
   const rev = doc.review?.draftRev ?? (doc.review?.revision ?? 0) + 1;
   await collections.articleRevisions.updateOne(

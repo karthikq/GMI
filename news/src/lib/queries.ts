@@ -509,9 +509,7 @@ function details(article: StoredArticle, sectionName: string, registered: boolea
           authorBio: `${article.author} is a ${role.toLowerCase()} at Good Morning Indian, based in ${article.city}. Their reporting appears on the ${sectionName} desk.`,
         }
       : {}),
-    // An editor-supplied caption wins; the credit line always names the
-    // provider/photographer when an imported image carries one.
-    caption: `${article.imageCaption || `${article.city}.`} Photograph: ${article.imageCredit || "Good Morning Indian"}`,
+    caption: `${article.city ? `${article.city}. ` : ""}Photograph: Good Morning Indian`,
     tags: article.tags?.length ? article.tags : [sectionName, article.city].filter(Boolean),
   };
 }
