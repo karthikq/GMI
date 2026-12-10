@@ -197,10 +197,22 @@ export async function marketViews(): Promise<MarketView[]> {
   return Promise.all(
     MARKET_INSTRUMENTS.map(async (inst) => {
       const snap = await snapshot(inst, "3mo", "1d");
+      const m = snap?.meta ?? {};
+      // The 3-month chart's chartPreviousClose predates the whole window —
+      // the day's change must be measured against the previous daily close.
+      const prevClose =
+        num(m.regularMarketPreviousClose) ??
+        snap?.points.at(-2)?.c ??
+        num(m.previousClose) ??
+        null;
+      const change =
+        snap?.price != null && prevClose ? ((snap.price - prevClose) / prevClose) * 100 : null;
       return {
         name: inst.name,
         value: snap?.price != null ? formatPrice(snap.price) : "—",
-        change: snap?.change ?? 0,
+        // Never fabricate movement: null renders as an em dash downstream.
+        change,
+        stale: snap?.stale ?? false,
         slug: inst.slug,
         kind: inst.kind,
         commodity: inst.kind === "commodity",
@@ -219,7 +231,9 @@ export async function marketViews(): Promise<MarketView[]> {
 export type MarketView = {
   name: string;
   value: string;
-  change: number;
+  change: number | null;
+  // True when the provider failed and last-good cached quotes were served.
+  stale: boolean;
   slug: string;
   kind: "index" | "commodity" | "currency";
   commodity: boolean;
@@ -297,7 +311,7 @@ export type InstrumentDetail = {
   indian: boolean;
   price: number;
   delta: number;
-  change: number;
+  change: number | null;
   previousClose: number;
   open: number | null;
   high: number | null;
@@ -347,7 +361,7 @@ export async function marketDetail(slug: string, range: MarketRange): Promise<In
     indian: Boolean(inst.indian),
     price,
     delta: today.delta ?? 0,
-    change: today.change ?? 0,
+    change: today.change,
     previousClose: today.previousClose,
     open: num(m.regularMarketOpen) ?? today.points[0]?.o ?? null,
     high: num(m.regularMarketDayHigh),

@@ -11,9 +11,13 @@ function MarketRows({ views, current }: { views: MarketView[]; current: string }
             {m.name}
           </Link>
           <span className="market-value">{m.value}</span>
-          <span className={m.change >= 0 ? "market-change up" : "market-change down"}>
-            {m.change >= 0 ? "▲" : "▼"} {Math.abs(m.change).toFixed(2)}%
-          </span>
+          {m.change == null ? (
+            <span className="market-change">—</span>
+          ) : (
+            <span className={m.change >= 0 ? "market-change up" : "market-change down"}>
+              {m.change >= 0 ? "▲" : "▼"} {Math.abs(m.change).toFixed(2)}%
+            </span>
+          )}
         </li>
       ))}
     </ul>

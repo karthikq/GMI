@@ -33,7 +33,7 @@ export type EditionStory = {
   publishedAt?: string;
 };
 
-export type MarketRow = { name: string; value: string; change: number };
+export type MarketRow = { name: string; value: string; change: number | null };
 
 export type EditionExtras = {
   greetingName?: string;
@@ -211,7 +211,8 @@ export function editionPlainText(content: EditionContent, unsubscribeUrl?: strin
     lines.push(
       "MARKETS",
       ...content.extras.markets.map(
-        (m) => `   ${m.name}: ${m.value} (${m.change >= 0 ? "+" : ""}${m.change.toFixed(2)}%)`,
+        (m) =>
+          `   ${m.name}: ${m.value} (${m.change == null ? "—" : `${m.change >= 0 ? "+" : ""}${m.change.toFixed(2)}%`})`,
       ),
       `   Source: ${content.extras.marketsSource ?? "Market data"}`,
       "",

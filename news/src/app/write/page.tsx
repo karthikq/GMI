@@ -6,6 +6,7 @@ import { getAiGeneration, type AiGeneration } from "@/lib/ai";
 import { getLocationOptions, getSectionTree, getSeries, type Section } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { getDiscoveryStory, type DiscoveryStory } from "@/lib/discovery";
+import { listRegisteredAuthors } from "@/lib/queries";
 import { canNotify } from "@/lib/notifications/permissions";
 import { isEditorial } from "@/lib/roles";
 
@@ -242,6 +243,8 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
         breaking: canNotify(user?.role, "sendBreaking"),
       }}
       canPublish={user?.role === "admin"}
+      me={{ id: user.id, name: user.name || user.email, role: user.role }}
+      registeredAuthors={await listRegisteredAuthors().catch(() => [])}
     />
   );
 }

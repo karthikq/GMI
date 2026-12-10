@@ -396,7 +396,7 @@ async function buildRuleCampaigns(rule: NotificationRuleDoc, now: Date): Promise
         return { campaigns: [], note: "Market data unavailable — skipped rather than guessed." };
       }
       const line = top
-        .map((v) => `${v.name} ${v.change >= 0 ? "▲" : "▼"}${Math.abs(v.change).toFixed(2)}%`)
+        .map((v) => `${v.name} ${(v.change ?? 0) >= 0 ? "▲" : "▼"}${Math.abs(v.change ?? 0).toFixed(2)}%`)
         .join(" · ");
       return {
         campaigns: [{

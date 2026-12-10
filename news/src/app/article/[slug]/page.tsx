@@ -21,7 +21,7 @@ import { getArticle } from "@/lib/api";
 import { getViewer } from "@/lib/access";
 import { getFollowStatuses } from "@/lib/follows";
 import { isEditorial } from "@/lib/roles";
-import { authorSlug, resolveEditorialAuthors } from "@/lib/queries";
+import { resolveEditorialAuthors } from "@/lib/queries";
 import { isBookmarked } from "@/lib/reading";
 import { canonical, pageMeta, publisherJsonLd } from "@/lib/seo";
 import {
@@ -110,12 +110,12 @@ async function ArticleContent({ params, searchParams }: Props) {
   const saved = user ? await isBookmarked(new ObjectId(user.id), slug) : false;
 
   // Compact follow buttons appear only for credits backed by an editorial
-  // account (a plain string byline has nothing to follow).
+  // account (external/desk bylines have nothing to follow).
   const credits = article.credits?.length
     ? article.credits
-    : [{ name: article.author, slug: authorSlug(article.author) }];
+    : [{ name: article.author }];
   const followableAuthors = await resolveEditorialAuthors(
-    [...new Set(credits.map((credit) => credit.slug).filter(Boolean))],
+    [...new Set(credits.map((credit) => credit.slug).filter((s): s is string => Boolean(s)))],
   );
   const followStatuses = await getFollowStatuses(
     user?.id,
@@ -173,11 +173,26 @@ async function ArticleContent({ params, searchParams }: Props) {
     image: [article.image],
     datePublished: article.publishedAt,
     dateModified: article.updatedAt ?? article.publishedAt,
-    author: credits.map((credit) => ({
-      "@type": "Person",
-      name: credit.name,
-      ...(credit.slug ? { url: canonical(`/author/${credit.slug}`) } : {}),
-    })),
+    // Structured-data authorship follows the same rules as the rendered
+    // byline: registered authors get their real profile URL, desks declare
+    // the organisation, external names never borrow an internal profile.
+    author: credits.map((credit) =>
+      credit.kind === "desk"
+        ? {
+            "@type": "Organization",
+            name: credit.name,
+            ...(credit.url ? { url: canonical(credit.url) } : {}),
+          }
+        : {
+            "@type": "Person",
+            name: credit.name,
+            ...(credit.slug
+              ? { url: canonical(`/author/${credit.slug}`) }
+              : credit.url
+                ? { url: credit.url }
+                : {}),
+          },
+    ),
     publisher: publisherJsonLd(),
     mainEntityOfPage: { "@type": "WebPage", "@id": articleUrl },
     articleSection: article.subsectionName ?? article.sectionName,
@@ -274,17 +289,27 @@ async function ArticleContent({ params, searchParams }: Props) {
                   const author = credit.slug ? followableAuthors.get(credit.slug) : undefined;
                   const ownByline = Boolean(user && author?.userId === user.id);
                   return (
-                    <Fragment key={`${credit.slug}-${index}`}>
+                    <Fragment key={`${credit.slug ?? credit.url ?? credit.name}-${index}`}>
                       {index > 0 && ", "}
-                      {credit.slug ? (
+                      {credit.kind === "desk" && credit.url ? (
+                        // Editorial desk byline → the desk's public page.
+                        <Link href={credit.url}>{credit.name}</Link>
+                      ) : credit.slug ? (
+                        // Registered author → canonical public profile slug.
                         <Link href={`/author/${credit.slug}`}>{credit.name}</Link>
+                      ) : credit.url ? (
+                        // External author — only when the editor supplied an
+                        // explicit profile URL; otherwise plain text.
+                        <a href={credit.url} rel="noopener noreferrer" target="_blank">
+                          {credit.name}
+                        </a>
                       ) : (
                         credit.name
                       )}
                       {author && !ownByline && (
                         <FollowButton
                           targetType="author"
-                          targetId={credit.slug}
+                          targetId={credit.slug!}
                           signedIn={Boolean(user)}
                           returnTo={`/article/${article.slug}`}
                           variant="compact"
@@ -443,7 +468,7 @@ async function ArticleContent({ params, searchParams }: Props) {
             </section>
           )}
 
-          {article.authorBio && (
+          {article.authorBio && credits[0]?.slug && (
             <aside className="author-box" aria-label="About the author">
               <span className="avatar large" aria-hidden="true">
                 {initials(article.author)}
@@ -451,7 +476,7 @@ async function ArticleContent({ params, searchParams }: Props) {
               <div>
                 <span className="kicker">About the author</span>
                 <h3>
-                  <Link href={`/author/${authorSlug(article.author)}`}>{article.author}</Link>
+                  <Link href={`/author/${credits[0].slug}`}>{article.author}</Link>
                 </h3>
                 <p>{article.authorBio}</p>
               </div>

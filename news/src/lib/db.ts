@@ -790,6 +790,11 @@ export async function connect(): Promise<void> {
       articles.createIndex({ views: -1 }),
       articles.createIndex({ publishedAt: -1 }),
       articles.createIndex({ reads: -1 }),
+      // Attribution: public author profiles join on authorId/authorIds, the
+      // newsroom's "my stories" on createdBy.
+      articles.createIndex({ authorId: 1, publishedAt: -1 }),
+      articles.createIndex({ authorIds: 1 }),
+      articles.createIndex({ createdBy: 1, publishedAt: -1 }),
       subscribers.createIndex({ email: 1 }, { unique: true }),
       // The dashboard reads the newest delivery per reader/letter pair.
       deliveries.createIndex({ email: 1, letter: 1, sentAt: -1 }),

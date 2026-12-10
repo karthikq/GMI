@@ -1508,6 +1508,11 @@ html.theme-animating *::after {
   animation: pulse 1.6s ease-in-out infinite;
 }
 
+/* Not a live strip — neutral label, no pulsing dot. */
+.ticker-label.latest {
+  background: #343a44;
+}
+
 .ticker-markets {
   border-top: 1px solid #343a44;
 }
@@ -1562,6 +1567,21 @@ html.theme-animating *::after {
   gap: 10px;
 }
 
+.ticker-track .market-stale {
+  font-family: var(--font-mono), monospace;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #c8a45d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticker-track,
+  .ticker-label i {
+    animation: none;
+  }
+}
+
 @keyframes scroll {
   to {
     transform: translateX(-50%);
@@ -1574,12 +1594,26 @@ html.theme-animating *::after {
   }
 }
 
-/* Front page */
+/* Front page — editorial three-column grid ≈ 22% / 48% / 30%. */
 
 .front {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 22fr) minmax(0, 48fr) minmax(0, 30fr);
   gap: 36px;
+  align-items: start;
+}
+
+/* A missing column lets the survivors expand instead of leaving a hole. */
+.front.no-briefs {
+  grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
+}
+
+.front.no-top {
+  grid-template-columns: minmax(0, 26fr) minmax(0, 74fr);
+}
+
+.front.no-briefs.no-top {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* Front-page columns match the lead headline's heavier serif weight. */
@@ -1604,6 +1638,55 @@ html.theme-animating *::after {
 .brief h3 {
   margin-top: 6px;
   font-size: 18px;
+}
+
+.front-briefs .brief h3 {
+  margin-top: 0;
+  margin-bottom: 6px;
+}
+
+.front-briefs .meta {
+  font-size: 12px;
+}
+
+/* More top stories — the first keeps a full card, the rest go compact. */
+.top-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.top-thumb {
+  display: block;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--line);
+}
+
+.top-thumb img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  transition: transform 0.4s ease;
+}
+
+.top-row:hover .top-thumb img {
+  transform: scale(1.03);
+}
+
+.top-row h3 {
+  margin-top: 3px;
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.top-row .meta {
+  margin-top: 5px;
+  font-size: 12px;
 }
 
 .lead .card-image {
@@ -2684,7 +2767,7 @@ a.tag.solid:hover {
 
 .skeleton {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 22fr) minmax(0, 48fr) minmax(0, 30fr);
   gap: 36px;
 }
 
@@ -7663,8 +7746,13 @@ div[data-youtube-video][data-align="right"] {
 
 @media (max-width: 1080px) {
   .front,
+  .front.no-briefs,
   .skeleton {
     grid-template-columns: minmax(0, 1fr) 300px;
+  }
+
+  .front.no-top {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .front-briefs {
@@ -7817,6 +7905,8 @@ div[data-youtube-video][data-align="right"] {
   }
 
   .front,
+  .front.no-briefs,
+  .front.no-top,
   .skeleton,
   .front-briefs,
   .card.row,
@@ -17314,6 +17404,7 @@ a.srch-f-reset {
   }
 }
 
+<<<<<<< Updated upstream
 /* ── Feature-image picker ───────────────────────────────────────────────── */
 .image-picker {
   padding: 26px 26px 22px;
@@ -17445,4 +17536,90 @@ a.srch-f-reset {
 }
 .image-rights-warning .button {
   align-self: flex-start;
+=======
+/* ── Author attribution picker (story form) ─────────────────────────────── */
+.cms-author-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cms-author-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.cms-author-type input {
+  width: auto;
+  height: auto;
+  margin: 0;
+  accent-color: var(--live);
+}
+
+.cms-author-type.active {
+  border-color: var(--live);
+  background: color-mix(in srgb, var(--live) 8%, var(--paper));
+}
+
+.cms-author-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+.cms-author-card .avatar {
+  flex: none;
+}
+
+.cms-author-card .avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.cms-author-card > span:last-child {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cms-author-card em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--ink-mute);
+}
+
+.cms-external-author {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.cms-byline-preview {
+  margin: 4px 0 12px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.cms-byline-preview strong {
+  color: var(--ink);
+>>>>>>> Stashed changes
 }

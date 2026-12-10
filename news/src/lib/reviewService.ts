@@ -23,6 +23,7 @@ import {
   type ReviewStatus,
 } from "./review";
 import { isEditorial } from "./roles";
+import { isAuthorType, storyOwnerFilter, storyOwnerId } from "./attribution";
 import { DEFAULT_ARTICLE_TYPE, isArticleType } from "./taxonomy";
 import {
   cleanKeyTakeaways,
@@ -47,7 +48,7 @@ export const statusOf = (doc: StoredArticle): ReviewStatus => normalizeStatus(do
 
 function actorCtx(doc: StoredArticle) {
   return {
-    articleAuthorId: doc.authorId,
+    articleAuthorId: storyOwnerId(doc),
     articleDesk: doc.review?.desk ?? doc.section,
     status: statusOf(doc),
     reviewerId: doc.review?.reviewerId,
@@ -138,7 +139,17 @@ function snapshotContent(fields: ArticleFields) {
     lead: fields.lead,
     body: fields.body,
     author: fields.author,
+    // Attribution model — the reviewer approves the public authorship as a
+    // unit; createdBy/reviewedBy/publishedBy stay on the article doc.
+    authorType: fields.authorType,
+    ...(fields.authorId ? { authorId: fields.authorId } : {}),
+    ...(fields.authorSlug ? { authorSlug: fields.authorSlug } : {}),
+    ...(fields.externalAuthors?.length ? { externalAuthors: fields.externalAuthors } : {}),
+    ...(fields.editorialDeskId
+      ? { editorialDeskId: fields.editorialDeskId, editorialDeskSlug: fields.editorialDeskSlug }
+      : {}),
     ...(fields.authors?.length ? { authors: fields.authors } : {}),
+    ...(fields.authorIds?.length ? { authorIds: fields.authorIds } : {}),
     city: fields.city,
     section: fields.section,
     ...(fields.sectionId ? { sectionId: fields.sectionId } : {}),
@@ -259,8 +270,40 @@ function contentToArticleFields(content: RevisionContent) {
   }
   if (content.sponsored) set.sponsored = true;
   else unset.sponsored = "";
+  // Attribution lands as a unit — an approved revision can change the
+  // public authorship (registered/external/desk) but never touches the
+  // accountability fields (createdBy/reviewedBy/publishedBy). An approved
+  // author type also resolves any migration review flag.
+  if (content.authorType) {
+    set.authorType = content.authorType;
+    unset.attributionFlagged = "";
+  }
+  if (content.authorType === "external" || (!content.authorType && content.externalAuthors?.length)) {
+    unset.authorId = "";
+    unset.authorSlug = "";
+    unset.editorialDeskId = "";
+    unset.editorialDeskSlug = "";
+  } else if (content.authorType === "registered") {
+    if (content.authorId) set.authorId = content.authorId;
+    if (content.authorSlug) set.authorSlug = content.authorSlug;
+    unset.externalAuthors = "";
+    unset.editorialDeskId = "";
+    unset.editorialDeskSlug = "";
+  } else if (content.authorType === "desk") {
+    if (content.editorialDeskId) set.editorialDeskId = content.editorialDeskId;
+    if (content.editorialDeskSlug) set.editorialDeskSlug = content.editorialDeskSlug;
+    unset.authorId = "";
+    unset.authorSlug = "";
+    unset.externalAuthors = "";
+    unset.authors = "";
+    unset.authorIds = "";
+  }
+  if (content.externalAuthors?.length) set.externalAuthors = content.externalAuthors;
+  else if (content.authorType === "registered") unset.externalAuthors = "";
   if (content.authors?.length) set.authors = content.authors;
   else unset.authors = "";
+  if (content.authorIds?.length) set.authorIds = content.authorIds;
+  else unset.authorIds = "";
   if (typeof content.image === "string") set.image = content.image;
   else if (content.image === null) unset.image = "";
   if (typeof content.imageAlt === "string") set.imageAlt = content.imageAlt;
@@ -284,7 +327,9 @@ function contentToArticleFields(content: RevisionContent) {
 async function applyDraftEdits(
   doc: StoredArticle,
   input: ArticleInput,
+  actor: SessionActor,
 ): Promise<{ ok: true } | { error: string }> {
+<<<<<<< Updated upstream
   // Draft edits stay lenient — the unverified-image gate fires on submit.
   const prepared = await prepareArticle(input, { draft: true });
   if ("error" in prepared) return prepared;
@@ -297,6 +342,30 @@ async function applyDraftEdits(
   if (!imageCaption || image === null) unset.imageCaption = "";
   if (!imageCredit || image === null) unset.imageCredit = "";
   if (!imageMeta || image === null) unset.imageMeta = "";
+=======
+  const prepared = await prepareArticle(input, actor);
+  if ("error" in prepared) return prepared;
+  const { image, publishedAt, notifyOnPublish, pullQuote, authors, authorIds, ...fields } = prepared.fields;
+  const unset: Record<string, string> = {};
+  if (image === null) unset.image = "";
+  if (pullQuote === null) unset.pullQuote = "";
+  if (!authors?.length) {
+    unset.authors = "";
+    unset.authorIds = "";
+  }
+  // A fresh author type resolves any migration review flag.
+  unset.attributionFlagged = "";
+  // Attribution type switches clear the other types' stored fields.
+  if (fields.authorType !== "registered") {
+    unset.authorId = "";
+    unset.authorSlug = "";
+  }
+  if (fields.authorType !== "external") unset.externalAuthors = "";
+  if (fields.authorType !== "desk") {
+    unset.editorialDeskId = "";
+    unset.editorialDeskSlug = "";
+  }
+>>>>>>> Stashed changes
   if (!fields.subsection) {
     unset.subsection = "";
     unset.subsectionId = "";
@@ -332,7 +401,7 @@ async function applyDraftEdits(
   if (fields.articleType !== "deep-dive") unset.previewBlocks = "";
   if (!publishedAt) unset["review.scheduledFor"] = "";
   const result = await collections.articles.updateOne(
-    { _id: doc._id, authorId: doc.authorId },
+    { _id: doc._id, ...storyOwnerFilter(storyOwnerId(doc) ?? "") },
     {
       $set: {
         ...fields,
@@ -342,10 +411,14 @@ async function applyDraftEdits(
         ...(pullQuote === false || typeof pullQuote === "string" ? { pullQuote } : {}),
         ...(notifyOnPublish ? { notifyOnPublish } : {}),
         ...(authors?.length ? { authors } : {}),
+<<<<<<< Updated upstream
         ...(imageAlt ? { imageAlt } : {}),
         ...(imageCaption ? { imageCaption } : {}),
         ...(imageCredit ? { imageCredit } : {}),
         ...(imageMeta ? { imageMeta } : {}),
+=======
+        ...(authorIds?.length ? { authorIds } : {}),
+>>>>>>> Stashed changes
         "review.updatedAt": now(),
       },
       ...(Object.keys(unset).length ? { $unset: unset } : {}),
@@ -397,7 +470,22 @@ function draftFields(input: ArticleInput) {
       title,
       section: str(input.section),
       dek: str(input.dek, 300),
-      author: str(input.author, 80),
+      author: str(input.author, 160),
+      // Attribution picks stay raw on drafts — submit resolves them through
+      // prepareArticle like every other field.
+      authorType: isAuthorType(input.authorType) ? input.authorType : undefined,
+      authorId: str(input.authorId) || undefined,
+      externalAuthors: Array.isArray(input.externalAuthors)
+        ? input.externalAuthors
+            .map((a) => ({
+              name: str(a?.name, 80),
+              ...(str(a?.organisation, 120) ? { organisation: str(a.organisation, 120) } : {}),
+              ...(str(a?.profileUrl, 500) ? { profileUrl: str(a.profileUrl, 500) } : {}),
+            }))
+            .filter((a) => a.name)
+            .slice(0, 8)
+        : undefined,
+      editorialDeskId: str(input.editorialDeskId) || undefined,
       city: str(input.city, 80),
       lead: str(input.lead, 600),
       body,
@@ -515,7 +603,7 @@ export async function createSubmission(
 
   // Drafts are lenient (headline only); submits must pass the full editorial
   // validation — same rules the old publish path enforced.
-  const prepared = opts.submit ? await prepareArticle(input) : draftFields(input);
+  const prepared = opts.submit ? await prepareArticle(input, actor) : draftFields(input);
   if (!("fields" in prepared) || !prepared.fields) {
     return { error: "error" in prepared ? prepared.error : "Couldn't prepare the story." };
   }
@@ -539,7 +627,8 @@ export async function createSubmission(
   const result = await collections.articles.insertOne({
     ...fields,
     slug,
-    authorId: actor.id,
+    // The filer is `createdBy` — public authorship comes from fields.
+    createdBy: actor.id,
     reads: 0,
     createdAt: at,
     ...(notifyOnPublish ? { notifyOnPublish } : {}),
@@ -591,7 +680,7 @@ export async function saveEdits(
   await connect();
   const doc = await loadArticle(idOrSlug);
   if (!doc) return { error: "Story not found." };
-  if (doc.authorId !== actor.id) return { error: "You can only edit your own stories." };
+  if (storyOwnerId(doc) !== actor.id) return { error: "You can only edit your own stories." };
   const status = statusOf(doc);
 
   if (status === "pending_review" || status === "under_review") {
@@ -603,13 +692,13 @@ export async function saveEdits(
   // copy, even when the review state is draft/changes_requested/rejected.
   const live = Boolean(doc.publishedAt);
   if (!live && EDITABLE_STATUSES.includes(status)) {
-    const saved = await applyDraftEdits(doc, input);
+    const saved = await applyDraftEdits(doc, input, actor);
     if ("error" in saved) return saved;
     return { slug: doc.slug, kind: "draft" };
   }
   if (!live) return { error: "This story can't be edited in its current state." };
   // Live story: edits go to a draft revision, the public version is untouched.
-  const prepared = await prepareArticle(input);
+  const prepared = await prepareArticle(input, actor);
   if ("error" in prepared) return prepared;
   const rev = doc.review?.draftRev ?? (doc.review?.revision ?? 0) + 1;
   await collections.articleRevisions.updateOne(
@@ -652,7 +741,7 @@ export async function submitForReview(
   if (!allowedFrom.includes(status) && !(live && liveFrom.includes(status))) {
     return { error: "This story isn't waiting on you — it may already be with an editor." };
   }
-  if (doc.authorId !== actor.id) {
+  if (storyOwnerId(doc) !== actor.id) {
     return { error: "Only the story's author can submit it for review." };
   }
 
@@ -704,6 +793,10 @@ export async function submitForReview(
       subsection: doc.subsection,
       dek: doc.dek,
       author: doc.author,
+      authorType: doc.authorType,
+      authorId: doc.authorId,
+      externalAuthors: doc.externalAuthors,
+      editorialDeskId: doc.editorialDeskId ? String(doc.editorialDeskId) : undefined,
       coAuthors: doc.authors,
       city: doc.city,
       lead: doc.lead ?? "",
@@ -722,7 +815,7 @@ export async function submitForReview(
       imageCredit: doc.imageCredit,
       imageMeta: doc.imageMeta ?? null,
       notify: doc.notifyOnPublish as ArticleInput["notify"],
-    });
+    }, actor);
     if ("error" in prepared) return prepared;
     content = snapshotContent(prepared.fields);
     // A previous attempt that died between steps can leave a row at this rev —
@@ -755,7 +848,7 @@ export async function submitForReview(
   const result = await collections.articles.updateOne(
     {
       _id: doc._id,
-      authorId: actor.id,
+      ...storyOwnerFilter(actor.id),
       "review.revision": doc.review?.revision ?? 0,
       $or: [
         { "review.status": { $in: allowedFrom } },
@@ -811,7 +904,7 @@ export async function withdrawSubmission(
   await connect();
   const doc = await loadArticle(idOrSlug);
   if (!doc) return { error: "Story not found." };
-  if (doc.authorId !== actor.id) return { error: "Only the author can withdraw a submission." };
+  if (storyOwnerId(doc) !== actor.id) return { error: "Only the author can withdraw a submission." };
   const status = statusOf(doc);
   const check = checkTransition("withdraw", actor, actorCtx(doc));
   if (!check.ok) return check;
@@ -823,7 +916,7 @@ export async function withdrawSubmission(
     : "withdrawn";
   const at = now();
   const result = await collections.articles.updateOne(
-    { _id: doc._id, authorId: actor.id, "review.status": status, "review.revision": doc.review?.revision ?? 0 },
+    { _id: doc._id, ...storyOwnerFilter(actor.id), "review.status": status, "review.revision": doc.review?.revision ?? 0 },
     {
       $set: {
         "review.status": restore,
@@ -876,8 +969,9 @@ async function notifyAuthor(
   title: string,
   url: string,
 ) {
-  if (!doc.authorId || !ObjectId.isValid(doc.authorId)) return;
-  await notifyEditorialUsers({ key, title, body: doc.title, url }, [doc.authorId]).catch(() => {});
+  const owner = storyOwnerId(doc);
+  if (!owner || !ObjectId.isValid(owner)) return;
+  await notifyEditorialUsers({ key, title, body: doc.title, url }, [owner]).catch(() => {});
 }
 
 // Takes a pending submission into review under the calling editor.
@@ -1031,6 +1125,9 @@ export async function approveSubmission(
         "review.approvedAt": at,
         "review.approvedRevision": rev,
         "review.updatedAt": at,
+        // Accountability stamps — approval never alters public authorship.
+        reviewedBy: actor.id,
+        publishedBy: actor.id,
       },
       $unset: { ...unset, "review.draftRev": "" },
     },
@@ -1421,7 +1518,7 @@ export async function mySubmissions(
   const page = Math.max(1, params.page ?? 1);
   const pageSize = Math.min(50, Math.max(5, params.pageSize ?? 15));
   const filter: Record<string, unknown> = {
-    authorId: actor.id,
+    ...storyOwnerFilter(actor.id),
     "review.status": { $exists: true },
   };
   const statuses = TAB_FILTERS[params.tab ?? ""];
@@ -1459,7 +1556,7 @@ export async function mySubmissions(
     collections.articles.countDocuments(filter),
     collections.articles
       .aggregate<{ _id: string; n: number }>([
-        { $match: { authorId: actor.id, "review.status": { $exists: true } } },
+        { $match: { ...storyOwnerFilter(actor.id), "review.status": { $exists: true } } },
         { $group: { _id: "$review.status", n: { $sum: 1 } } },
       ])
       .toArray(),
@@ -1511,11 +1608,12 @@ export async function submissionDetail(
   await connect();
   const doc = await loadArticle(idOrSlug);
   if (!doc) return null;
-  const own = doc.authorId === actor.id;
+  const own = storyOwnerId(doc) === actor.id;
   const reviewer = canReviewDesk(actor, doc.review?.desk ?? doc.section);
   if (!own && !reviewer) return { error: "You don't have access to this submission." };
 
   const rev = doc.review?.revision ?? 0;
+  const ownerForLookup = storyOwnerId(doc);
   const [events, revisions, activeRev, author] = await Promise.all([
     collections.approvalEvents.find({ articleId: doc._id }).sort({ at: 1 }).toArray(),
     collections.articleRevisions
@@ -1528,15 +1626,15 @@ export async function submissionDetail(
     rev
       ? collections.articleRevisions.findOne({ articleId: doc._id, rev })
       : Promise.resolve(null),
-    doc.authorId && ObjectId.isValid(doc.authorId)
-      ? collections.users.findOne({ _id: new ObjectId(doc.authorId) }, { projection: { name: 1 } })
+    ownerForLookup && ObjectId.isValid(ownerForLookup)
+      ? collections.users.findOne({ _id: new ObjectId(ownerForLookup) }, { projection: { name: 1 } })
       : Promise.resolve(null),
   ]);
   const names = await reviewerNames([doc.review?.reviewerId]);
   const content = (activeRev?.content as RevisionContent | undefined) ?? null;
   return {
     row: toRow(doc, names),
-    authorId: doc.authorId,
+    authorId: storyOwnerId(doc),
     authorName: author?.name ?? doc.author,
     events: events.map((event) => ({
       id: String(event._id),
@@ -1646,7 +1744,7 @@ export async function approvalQueue(
   const stored = docs as unknown as StoredArticle[];
   const [names, authors] = await Promise.all([
     reviewerNames(stored.map((doc) => doc.review?.reviewerId)),
-    reviewerNames(stored.map((doc) => doc.authorId)),
+    reviewerNames(stored.map((doc) => storyOwnerId(doc))),
   ]);
   const counts: Record<string, number> = { all: 0 };
   for (const row of countRows) {
@@ -1658,7 +1756,7 @@ export async function approvalQueue(
     const words = (doc.body ?? []).join(" ").replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length;
     return {
       ...row,
-      authorName: doc.authorId ? authors.get(doc.authorId) ?? doc.author : doc.author,
+      authorName: storyOwnerId(doc) ? authors.get(storyOwnerId(doc)!) ?? doc.author : doc.author,
       waitingHours: doc.review?.submittedAt
         ? Math.max(0, Math.floor((Date.now() - doc.review.submittedAt.getTime()) / 3_600_000))
         : undefined,
@@ -1697,13 +1795,14 @@ export async function approvalDetail(
     articleId: doc._id,
     rev,
   })) as ArticleRevisionDoc | null;
+  const ownerForLookup = storyOwnerId(doc);
   const [events, requiredItems, eligible, names, author] = await Promise.all([
     collections.approvalEvents.find({ articleId: doc._id }).sort({ at: 1 }).toArray(),
     requiredChecklist(),
     reviewersForDesk(desk),
     reviewerNames([doc.review?.reviewerId]),
-    doc.authorId && ObjectId.isValid(doc.authorId)
-      ? collections.users.findOne({ _id: new ObjectId(doc.authorId) }, { projection: { name: 1 } })
+    ownerForLookup && ObjectId.isValid(ownerForLookup)
+      ? collections.users.findOne({ _id: new ObjectId(ownerForLookup) }, { projection: { name: 1 } })
       : Promise.resolve(null),
   ]);
   const content = (revision?.content as RevisionContent | undefined) ?? {
@@ -1714,7 +1813,14 @@ export async function approvalDetail(
     lead: doc.lead ?? "",
     body: doc.body,
     author: doc.author,
+    authorType: doc.authorType,
+    authorId: doc.authorId,
+    authorSlug: doc.authorSlug,
+    externalAuthors: doc.externalAuthors,
+    editorialDeskId: doc.editorialDeskId,
+    editorialDeskSlug: doc.editorialDeskSlug,
     authors: doc.authors,
+    authorIds: doc.authorIds,
     city: doc.city,
     section: doc.section,
     sectionId: doc.sectionId,

@@ -36,6 +36,16 @@ import {
 } from "./entitlements";
 import { getPremiumPlusFlags, type PremiumPlusFlags } from "./featureFlags";
 import {
+  canonicalAuthorSlug,
+  cleanExternalAuthors,
+  isAuthorType,
+  isRegisteredAttribution,
+  joinByline,
+  storyOwnerFilter,
+  storyOwnerId,
+  type ExternalAuthor,
+} from "./attribution";
+import {
   ARTICLE_TYPE_LABELS,
   DEFAULT_ARTICLE_TYPE,
   INDIA_STATE_LOCATION_IDS,
@@ -120,7 +130,34 @@ export type StoredArticle = {
   sponsored?: boolean;
   title: string;
   dek: string;
+  // Rendered byline text — always derived server-side, never trusted from
+  // the client for registered/desk authorship.
   author: string;
+  // Attribution model — see lib/attribution.ts. Absent on pre-migration
+  // documents; they fall back to the legacy display rules in present().
+  authorType?: "registered" | "external" | "desk";
+  // Registered public author (authorType "registered") — a users._id string.
+  // Independent of `createdBy`: an admin can file a story for someone else.
+  authorId?: string;
+  // Canonical public slug for the registered author (username ?? slugified
+  // name), resolved at write time so the page never derives links from
+  // free-text bylines.
+  authorSlug?: string;
+  // External authors (authorType "external") — display-only identities; a
+  // profileUrl only exists when the editor explicitly supplied one.
+  externalAuthors?: { name: string; organisation?: string; profileUrl?: string }[];
+  // Editorial-desk authorship (authorType "desk") — the sections._id and its
+  // slug, so the byline links to the desk's public page without a lookup.
+  editorialDeskId?: ObjectId;
+  editorialDeskSlug?: string;
+  // Accountability fields, independent of public authorship.
+  createdBy?: string;
+  reviewedBy?: string;
+  publishedBy?: string;
+  // Migration flag: the byline can't be confidently classified — excluded
+  // from profile pages until an editor reclassifies the story (edit clears
+  // the flag when the author type is written).
+  attributionFlagged?: boolean;
   city: string;
   reads: number;
   readMinutes: number;
@@ -141,7 +178,6 @@ export type StoredArticle = {
   publishedAt: Date;
   updatedAt?: Date;
   tickerOrder?: number;
-  authorId?: string;
   // Additional credited writers beyond the primary byline `author`. Each is a
   // plain display name; linked accounts resolve through the same slug logic.
   authors?: string[];
@@ -420,16 +456,70 @@ const toSection = (doc: CategoryDoc, parent?: CategoryDoc): Section => ({
   ...(doc.seoDescription ? { seoDescription: doc.seoDescription } : {}),
 });
 
-// Extra fields only the article page needs.
-function details(article: StoredArticle, sectionName: string) {
+// The public attribution that actually applies to a stored doc — the stored
+// authorType wins; on pre-migration docs it derives from whether an account
+// is credited and whether the byline still matches that account's slug.
+function effectiveAuthorType(article: StoredArticle): "registered" | "external" | "desk" {
+  if (article.authorType) return article.authorType;
+  if (!article.authorId) return "external";
+  if (article.authorSlug && authorSlug(article.author) !== article.authorSlug) return "external";
+  return "registered";
+}
+
+// Byline credits for the public article page — see lib/attribution.ts.
+// Registered writers get their stored public slug; desks link to their
+// section page; external authors are plain text unless an explicit
+// profileUrl was supplied. Internal slugs are never minted from free text.
+function articleCredits(article: StoredArticle): NonNullable<Article["credits"]> {
+  const coNames = article.authors ?? [];
+  const type = effectiveAuthorType(article);
+  if (type === "desk") {
+    const deskSlug = article.editorialDeskSlug ?? article.section;
+    return [{ name: article.author, url: `/${deskSlug}`, kind: "desk" as const }];
+  }
+  if (type === "external") {
+    const primary = article.externalAuthors?.length
+      ? article.externalAuthors.map((a) => ({
+          name: a.name,
+          ...(a.profileUrl ? { url: a.profileUrl } : {}),
+          kind: "external" as const,
+        }))
+      : [{ name: article.author, kind: "external" as const }];
+    return [
+      ...primary,
+      ...coNames.map((name) => ({ name, kind: "external" as const })),
+    ];
+  }
+  const slug = article.authorSlug ?? authorSlug(article.author);
+  return [
+    { name: article.author, slug, kind: "registered" as const },
+    ...coNames.map((name) => ({ name, slug: authorSlug(name), kind: "registered" as const })),
+  ];
+}
+
+// Extra fields only the article page needs. Role/bio chrome is a registered
+// author feature — it describes an account, so it must not decorate external
+// names or desk bylines.
+function details(article: StoredArticle, sectionName: string, registered: boolean) {
   const role = ROLES[article.section] ?? "Staff writer";
   return {
+<<<<<<< Updated upstream
     authorRole: role,
     authorBio: `${article.author} is a ${role.toLowerCase()} at Good Morning Indian, based in ${article.city}. Their reporting appears on the ${sectionName} desk.`,
     // An editor-supplied caption wins; the credit line always names the
     // provider/photographer when an imported image carries one.
     caption: `${article.imageCaption || `${article.city}.`} Photograph: ${article.imageCredit || "Good Morning Indian"}`,
     tags: article.tags?.length ? article.tags : [sectionName, article.city],
+=======
+    ...(registered
+      ? {
+          authorRole: role,
+          authorBio: `${article.author} is a ${role.toLowerCase()} at Good Morning Indian, based in ${article.city}. Their reporting appears on the ${sectionName} desk.`,
+        }
+      : {}),
+    caption: `${article.city ? `${article.city}. ` : ""}Photograph: Good Morning Indian`,
+    tags: article.tags?.length ? article.tags : [sectionName, article.city].filter(Boolean),
+>>>>>>> Stashed changes
   };
 }
 
@@ -483,6 +573,9 @@ export function present(
       : {}),
     ...(sub ? { subsection: sub.slug, subsectionName: sub.name } : {}),
     title: article.title,
+    // Editorial display headline where the desk set one (≤70 chars); `title`
+    // stays the canonical/original and is rendered when no override exists.
+    ...(article.seo?.title ? { seoTitle: article.seo.title } : {}),
     dek: article.dek,
     author: article.author,
     city: article.city,
@@ -524,13 +617,11 @@ export function present(
           ...(article.executiveSummary ? { executiveSummary: article.executiveSummary } : {}),
           ...(article.keyTakeaways?.length ? { keyTakeaways: article.keyTakeaways } : {}),
           previewBlocks: cleanPreviewBlocks(article.previewBlocks),
-          // Everyone credited on the byline — the primary writer plus any
-          // co-authors — each with the slug their /author page resolves under.
-          credits: [article.author, ...(article.authors ?? [])].map((name) => ({
-            name,
-            slug: authorSlug(name),
-          })),
-          ...details(article, sectionName),
+          // Everyone credited on the byline — resolved from the stored
+          // attribution model, never from free text or the viewer's session.
+          authorType: effectiveAuthorType(article),
+          credits: articleCredits(article),
+          ...details(article, sectionName, isRegisteredAttribution(article)),
         }
       : {}),
   };
@@ -1352,8 +1443,9 @@ export async function fetchEdition(): Promise<Edition> {
     weather,
     market: {
       name: "Nifty 50",
-      change: quote?.change != null ? Number(quote.change.toFixed(2)) : 0,
+      change: quote?.change != null ? Number(quote.change.toFixed(2)) : null,
       value: quote?.price != null ? formatAmount(quote.price) : "—",
+      stale: quote?.stale ?? false,
     },
   };
 }
@@ -1377,7 +1469,20 @@ export async function fetchTicker(): Promise<TickerItem[]> {
     Number(Boolean(b.breaking)) - Number(Boolean(a.breaking)) ||
     (a.breaking ? b.publishedAt.getTime() - a.publishedAt.getTime() : (a.tickerOrder ?? 0) - (b.tickerOrder ?? 0)),
   );
-  return items.map((a) => ({ slug: a.slug, title: a.title, time: timeFormat.format(a.publishedAt) }));
+  const seen = new Set<string>();
+  return items.flatMap((a) => {
+    if (seen.has(a.slug)) return [];
+    seen.add(a.slug);
+    return [
+      {
+        slug: a.slug,
+        title: a.title,
+        time: timeFormat.format(a.publishedAt),
+        // Only breaking-flagged stories make the strip a "live" strip.
+        ...(a.breaking ? { live: true } : {}),
+      },
+    ];
+  });
 }
 
 export async function fetchHome(): Promise<HomeData> {
@@ -1400,16 +1505,15 @@ export async function fetchHome(): Promise<HomeData> {
   const deskSections = sections.filter((s) => DESKS.includes(s.slug));
 
   const lead = take(inSection("world"), 1)[0] ?? take(docs, 1)[0];
-  const briefs = take(inSection("world"), 4);
+  // World in brief — falls back to the freshest remaining stories when the
+  // world desk is empty, so the column never renders a bare heading.
+  let briefs = take(inSection("world"), 4);
+  const briefsFallback = !briefs.length;
+  if (briefsFallback) briefs = take(docs, 4);
   const opinion = take(inSection("opinion"), 4);
   const pictures = take(inSection("in-pictures"), 5);
-  const top = [
-    ...take(inSection("longform"), 2),
-    ...take(
-      docs.filter((a) => a.section !== "world"),
-      1,
-    ),
-  ];
+  const top = take(inSection("longform"), 2);
+  top.push(...take(docs.filter((a) => a.section !== "world"), 4 - top.length));
   const across = deskSections
     .filter((s) => s.slug !== "world")
     .flatMap((s) => take(inSection(s.slug), 1));
@@ -1422,7 +1526,7 @@ export async function fetchHome(): Promise<HomeData> {
     .slice(0, 5)
     .map((a) => present(a, maps));
 
-  return { lead, briefs, top, across, desks, mostRead, markets: await marketViews(), opinion, pictures };
+  return { lead, briefs, briefsFallback, top, across, desks, mostRead, markets: await marketViews(), opinion, pictures };
 }
 
 export async function fetchArticles(params: {
@@ -1627,7 +1731,10 @@ export async function fetchArticle(
   // that were never published have no publishedAt at all; scheduled ones
   // only open to the author and reviewers of that desk.
   if (!found.publishedAt) return null;
-  const isAuthor = Boolean(viewer?.id && found.authorId === viewer.id);
+  // "Author" here means the story's owner — the filer, tracked by createdBy
+  // (authorId on legacy docs), independent of the public byline credit.
+  const ownerId = storyOwnerId(found);
+  const isAuthor = Boolean(viewer?.id && ownerId === viewer.id);
   const isReviewer =
     viewer?.role === "admin" ||
     (viewer?.role === "editor" &&
@@ -1684,7 +1791,7 @@ export async function fetchArticle(
   // Engagement stats are only computed for the story's author; other viewers
   // never receive them in the page payload.
   let stats: { views: number; readers: number; saved: number } | null = null;
-  if (viewerId && found.authorId === viewerId) {
+  if (viewerId && ownerId === viewerId) {
     const [readers, saved] = await Promise.all([
       collections.reads.countDocuments({ slug }),
       collections.bookmarks.countDocuments({ slug }),
@@ -1705,7 +1812,7 @@ export async function fetchArticle(
   return {
     article: present(shown, maps, { full: true }),
     related: related.map((a) => present(a, maps)),
-    ownerId: found.authorId ?? null,
+    ownerId: ownerId ?? null,
     stats,
     bodyGated,
   };
@@ -1775,8 +1882,19 @@ export type ArticleInput = {
   // Paid placement — labelled, never styled as editorial news.
   sponsored?: boolean;
   dek: string;
+  // Rendered byline — always derived server-side from the author type; the
+  // client may echo a stored value back but it never wins for registered or
+  // desk authorship.
   author: string;
-  city: string;
+  // Attribution: "registered" (default — a real account), "external" (manual
+  // names) or "desk" (an editorial desk). Registered picks the account by
+  // authorId — only admins may credit someone other than themselves.
+  authorType?: string;
+  authorId?: string;
+  externalAuthors?: ExternalAuthor[];
+  editorialDeskId?: string;
+  // The dateline is optional — no city is a valid story.
+  city?: string;
   lead: string;
   body: string[];
   tags?: string[];
@@ -1833,6 +1951,12 @@ export type ArticleFields = {
   sponsored?: boolean;
   dek: string;
   author: string;
+  authorType?: "registered" | "external" | "desk";
+  authorId?: string;
+  authorSlug?: string;
+  externalAuthors?: ExternalAuthor[];
+  editorialDeskId?: ObjectId;
+  editorialDeskSlug?: string;
   city: string;
   lead: string;
   body: string[];
@@ -1854,6 +1978,7 @@ export type ArticleFields = {
   publishedAt?: Date;
   notifyOnPublish?: NotifyOnPublish;
   authors?: string[];
+  authorIds?: string[];
   // undefined keeps the stored image, null removes it, a string is the hosted URL.
   image?: string | null;
   imageAlt?: string;
@@ -1884,12 +2009,19 @@ async function checkRemoteImage(url: string): Promise<"ok" | "not-image" | "unre
 // articleRevisions when a story is submitted for approval.
 export async function prepareArticle(
   input: ArticleInput,
+<<<<<<< Updated upstream
   opts: { draft?: boolean } = {},
+=======
+  // The account filing the story — decides who "registered: self" resolves
+  // to and whether crediting another account is allowed (admin only).
+  actor: { id: string; role?: string },
+>>>>>>> Stashed changes
 ): Promise<{ error: string } | { fields: ArticleFields }> {
   const title = String(input.title ?? "").trim();
   const section = String(input.section ?? "").trim();
   const dek = String(input.dek ?? "").trim();
-  const author = String(input.author ?? "").trim();
+  // The dateline is optional — `author` is derived in the attribution block
+  // below, not taken from the client.
   const city = String(input.city ?? "").trim();
   const lead = String(input.lead ?? "").trim();
   const rawBody = (Array.isArray(input.body) ? input.body : [])
@@ -2082,11 +2214,60 @@ export async function prepareArticle(
   if (dek.length < 10 || dek.length > 300) {
     return { error: "Write a standfirst between 10 and 300 characters." };
   }
-  if (!author || author.length > 80) {
+
+  // ── Attribution ──────────────────────────────────────────────────────
+  // `author` (the byline) is always derived here — the client submits an
+  // author type plus its picks, never a free-form name that could mint an
+  // internal profile link or borrow the wrong account's identity.
+  const authorType = isAuthorType(input.authorType) ? input.authorType : "registered";
+  let author = "";
+  let authorId: string | undefined;
+  let authorSlugStored: string | undefined;
+  let externalAuthors: ExternalAuthor[] | undefined;
+  let editorialDeskId: ObjectId | undefined;
+  let editorialDeskSlug: string | undefined;
+
+  if (authorType === "registered") {
+    const requested = String(input.authorId ?? "").trim();
+    const pickSelf = !requested || requested === actor.id;
+    if (!pickSelf && actor.role !== "admin") {
+      return { error: "Only admins can file a story under another author." };
+    }
+    const pickedId = pickSelf ? actor.id : requested;
+    if (!ObjectId.isValid(pickedId)) return { error: "Pick a registered author." };
+    const picked = await collections.users.findOne({ _id: new ObjectId(pickedId) });
+    if (!picked) return { error: "That author account doesn't exist." };
+    if (!isEditorial(normalizeRole(picked.role as string | undefined, picked.plan as string | undefined))) {
+      return { error: "Only editorial accounts can take a story byline." };
+    }
+    author = String(picked.name ?? "").trim();
+    if (!author) return { error: "That author account has no display name." };
+    authorId = pickedId;
+    authorSlugStored = canonicalAuthorSlug(picked as { username?: unknown; name?: unknown });
+  } else if (authorType === "external") {
+    const cleaned = cleanExternalAuthors(input.externalAuthors);
+    if ("error" in cleaned) return cleaned;
+    externalAuthors = cleaned.externalAuthors;
+    author = joinByline(externalAuthors.map((a) => a.name));
+  } else {
+    const deskId = String(input.editorialDeskId ?? "").trim();
+    if (!ObjectId.isValid(deskId)) return { error: "Pick an editorial desk." };
+    const deskDoc = await collections.sections.findOne({
+      _id: new ObjectId(deskId),
+      parent: null,
+    });
+    if (!deskDoc || deskDoc.active === false) {
+      return { error: "That editorial desk doesn't exist." };
+    }
+    editorialDeskId = deskDoc._id;
+    editorialDeskSlug = String(deskDoc.slug);
+    author = String(deskDoc.name ?? deskDoc.slug);
+  }
+  if (!author || author.length > 160) {
     return { error: "Add a byline." };
   }
-  if (!city || city.length > 80) {
-    return { error: "Add a dateline city." };
+  if (city.length > 80) {
+    return { error: "The dateline city is too long." };
   }
   if (lead.length < 30) {
     return { error: "The lead needs at least 30 characters." };
@@ -2096,11 +2277,29 @@ export async function prepareArticle(
   }
 
   // Co-authors share the byline and the follow/notify credit. Limited to four
-  // extra names, each subject to the same length rule as the primary byline.
-  const authors = (Array.isArray(input.coAuthors) ? input.coAuthors : [])
-    .map((name) => String(name).trim().slice(0, 80))
-    .filter((name) => name && authorSlug(name) !== authorSlug(author))
-    .slice(0, 4);
+  // extra names — registered-author bylines only — each subject to the same
+  // length rule as the primary byline. Names that match an editorial account
+  // also record the account id so the story joins their public profile.
+  const authors =
+    authorType === "registered"
+      ? (Array.isArray(input.coAuthors) ? input.coAuthors : [])
+          .map((name) => String(name).trim().slice(0, 80))
+          .filter((name) => name && authorSlug(name) !== authorSlug(author))
+          .slice(0, 4)
+      : [];
+  let authorIds: string[] | undefined;
+  if (authors.length) {
+    const candidates = await collections.users
+      .find({ role: { $in: EDITORIAL_DB_ROLES } }, { projection: { name: 1, username: 1 } })
+      .toArray();
+    const bySlug = new Map(
+      candidates.map((u) => [canonicalAuthorSlug(u as { username?: unknown; name?: unknown }), String(u._id)]),
+    );
+    const matched = authors
+      .map((name) => bySlug.get(authorSlug(name)))
+      .filter((id): id is string => Boolean(id));
+    if (matched.length) authorIds = matched;
+  }
 
   const tags = (input.tags ?? [])
     .map((tag) => String(tag).trim())
@@ -2261,6 +2460,13 @@ export async function prepareArticle(
       ...(input.sponsored ? { sponsored: true } : {}),
       dek,
       author,
+      authorType,
+      ...(authorId ? { authorId } : {}),
+      ...(authorSlugStored ? { authorSlug: authorSlugStored } : {}),
+      ...(externalAuthors ? { externalAuthors } : {}),
+      ...(editorialDeskId && editorialDeskSlug
+        ? { editorialDeskId, editorialDeskSlug }
+        : {}),
       city,
       lead,
       body,
@@ -2272,6 +2478,7 @@ export async function prepareArticle(
       premium,
       pullQuote,
       ...(authors.length ? { authors } : {}),
+      ...(authorIds?.length ? { authorIds } : {}),
       ...(String(input.imageAlt ?? "").trim()
         ? { imageAlt: String(input.imageAlt ?? "").trim().slice(0, 200) }
         : {}),
@@ -2300,10 +2507,14 @@ export async function prepareArticle(
 
 export async function insertArticle(
   input: ArticleInput,
-  authorId: string,
+  // The account filing the story — recorded as `createdBy` for editorial
+  // accountability; the public authorship comes from the prepared fields.
+  creatorId: string,
 ): Promise<{ slug: string; scheduled: boolean } | { error: string }> {
   await connect();
-  const prepared = await prepareArticle(input);
+  // The direct-publish path is admin-only, so crediting another account is
+  // permitted here.
+  const prepared = await prepareArticle(input, { id: creatorId, role: "admin" });
   if ("error" in prepared) return prepared;
   const { image, pullQuote, ...fields } = prepared.fields;
   // An early-access start instant doubles as the go-live time — the story
@@ -2320,7 +2531,7 @@ export async function insertArticle(
   await collections.articles.insertOne({
     ...fields,
     slug,
-    authorId,
+    createdBy: creatorId,
     publishedAt,
     reads: 0,
     // Admin direct-publish path — already live, so stamp the review block
@@ -2344,11 +2555,30 @@ export async function updateArticle(
   userId: string,
 ): Promise<{ slug: string } | { error: string }> {
   await connect();
-  const existing = await collections.articles.findOne({ slug }, { projection: { authorId: 1 } });
-  if (existing?.authorId !== userId) return { error: "You can only edit your own stories." };
-  const prepared = await prepareArticle(input);
+  const existing = await collections.articles.findOne(
+    { slug },
+    { projection: { authorId: 1, createdBy: 1 } },
+  );
+  if (storyOwnerId(existing ?? {}) !== userId) {
+    return { error: "You can only edit your own stories." };
+  }
+  // The direct publish-edit path is admin-only (saveStoryEdits).
+  const prepared = await prepareArticle(input, { id: userId, role: "admin" });
   if ("error" in prepared) return prepared;
+<<<<<<< Updated upstream
   const { image, publishedAt, notifyOnPublish, pullQuote, authors, imageAlt, imageCaption, imageCredit, imageMeta, ...fields } = prepared.fields;
+=======
+  const {
+    image,
+    publishedAt,
+    notifyOnPublish,
+    pullQuote,
+    authors,
+    authorIds,
+    imageAlt,
+    ...fields
+  } = prepared.fields;
+>>>>>>> Stashed changes
   const unset: Record<string, string> = {};
   if (image === null) unset.image = "";
   // Cleared alt text removes the field; a non-empty value is set below.
@@ -2360,8 +2590,26 @@ export async function updateArticle(
   if (!imageMeta || image === null) unset.imageMeta = "";
   // Clearing the stored quote restores the automatic pick on the next read.
   if (pullQuote === null) unset.pullQuote = "";
-  // An emptied co-author list removes the stored names entirely.
-  if (!authors?.length) unset.authors = "";
+  // An emptied co-author list removes the stored names and matched ids.
+  if (!authors?.length) {
+    unset.authors = "";
+    unset.authorIds = "";
+  }
+  // Switching author type clears the fields of the type being left behind —
+  // public authorship and internal accountability stay independent. Saving a
+  // real author type also resolves any migration review flag.
+  unset.attributionFlagged = "";
+  if (fields.authorType !== "registered") {
+    unset.authorId = "";
+    unset.authorSlug = "";
+    unset.authors = "";
+    unset.authorIds = "";
+  }
+  if (fields.authorType !== "external") unset.externalAuthors = "";
+  if (fields.authorType !== "desk") {
+    unset.editorialDeskId = "";
+    unset.editorialDeskSlug = "";
+  }
   // A cleared subsection removes both fields from the stored story.
   if (!fields.subsection) {
     unset.subsection = "";
@@ -2398,16 +2646,19 @@ export async function updateArticle(
   }
   if (fields.articleType !== "deep-dive") unset.previewBlocks = "";
   await collections.articles.updateOne(
-    { slug, authorId: userId },
+    { slug, ...storyOwnerFilter(userId) },
     {
       $set: {
         ...fields,
         updatedAt: new Date(),
+        // Legacy docs pick up their `createdBy` stamp on the first edit.
+        ...(existing && !existing.createdBy ? { createdBy: userId } : {}),
         ...(publishedAt ? { publishedAt } : {}),
         ...(image ? { image } : {}),
         ...(pullQuote === false || typeof pullQuote === "string" ? { pullQuote } : {}),
         ...(notifyOnPublish ? { notifyOnPublish } : {}),
         ...(authors?.length ? { authors } : {}),
+        ...(authorIds?.length ? { authorIds } : {}),
         ...(imageAlt ? { imageAlt } : {}),
         ...(imageCaption ? { imageCaption } : {}),
         ...(imageCredit ? { imageCredit } : {}),
@@ -2433,7 +2684,7 @@ export async function updateArticle(
 
 export async function deleteArticle(slug: string, userId: string): Promise<{ ok: true } | { error: string }> {
   await connect();
-  const result = await collections.articles.deleteOne({ slug, authorId: userId });
+  const result = await collections.articles.deleteOne({ slug, ...storyOwnerFilter(userId) });
   return result.deletedCount ? { ok: true } : { error: "You can only delete your own stories." };
 }
 
@@ -2466,7 +2717,10 @@ function editableEarlyAccess(ea?: {
 export async function fetchEditableArticle(slug: string, userId: string): Promise<EditableArticle | null> {
   await connect();
   await io();
-  const doc = (await collections.articles.findOne({ slug, authorId: userId })) as unknown as StoredArticle | null;
+  const doc = (await collections.articles.findOne({
+    slug,
+    ...storyOwnerFilter(userId),
+  })) as unknown as StoredArticle | null;
   if (!doc) return null;
 
   // A live story's edits live in articleRevisions, not the public document —
@@ -2484,6 +2738,11 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
         lead: string;
         body: string[];
         author: string;
+        authorType?: string;
+        authorId?: string;
+        externalAuthors?: ExternalAuthor[];
+        editorialDeskId?: ObjectId | string;
+        editorialDeskSlug?: string;
         authors?: string[];
         city: string;
         section: string;
@@ -2623,6 +2882,11 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
       section: source.section,
       subsection: source.subsection ?? "",
       author: source.author,
+      authorType: isAuthorType(source.authorType) ? source.authorType : "registered",
+      authorId: source.authorId ?? "",
+      externalAuthors: source.externalAuthors ?? [],
+      editorialDeskId: source.editorialDeskId ? String(source.editorialDeskId) : "",
+      editorialDeskSlug: source.editorialDeskSlug ?? "",
       city: source.city,
       tags: source.tags ?? [],
       sources: source.sources ?? [],
@@ -2656,6 +2920,11 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
     section: doc.section,
     subsection: doc.subsection ?? "",
     author: doc.author,
+    authorType: doc.authorType ?? "registered",
+    authorId: doc.authorId ?? "",
+    externalAuthors: doc.externalAuthors ?? [],
+    editorialDeskId: doc.editorialDeskId ? String(doc.editorialDeskId) : "",
+    editorialDeskSlug: doc.editorialDeskSlug ?? "",
     city: doc.city,
     tags: doc.tags ?? [],
     sources: doc.sources ?? [],
@@ -3469,44 +3738,39 @@ const strList = (value: unknown, max = 12): string[] =>
     ? value.map((item) => str(item, 60)).filter((item): item is string => Boolean(item)).slice(0, max)
     : [];
 
-// Resolves a slug to { name, authorId? }. Tries users.username first, then
-// slugified user names, then distinct article bylines — covering writers
-// whose stories carry a name but no linked account.
-async function resolveAuthor(slug: string): Promise<{ name: string; authorId?: string } | null> {
+// Resolves a public author slug to a registered account — users.username
+// first, then the slugified display name. Article byline text is never used:
+// an /author page exists only for a real account, and its article list joins
+// exclusively through stored ids (never createdBy, never free text).
+async function resolveAuthor(
+  slug: string,
+): Promise<{ name: string; authorId: string } | null> {
   const user = await collections.users.findOne(
     { username: { $regex: `^${escapeRegex(slug)}$`, $options: "i" } },
-    { projection: { name: 1 } },
+    { projection: { name: 1, username: 1 } },
   );
   if (user?.name) return { name: String(user.name), authorId: String(user._id) };
 
-  const bylines = (await collections.articles.distinct("author", PUBLIC())) as string[];
-  const coBylines = (await collections.articles.distinct("authors", PUBLIC())) as string[];
-  const hit = [...bylines, ...coBylines].find((name) => authorSlug(name) === slug);
-  if (!hit) return null;
-  const sample = await collections.articles.findOne(
-    { ...PUBLISHED(), $and: [RELEASED()], author: hit },
-    { projection: { authorId: 1 }, sort: { publishedAt: -1 } },
-  );
-  const authorId = sample?.authorId && ObjectId.isValid(sample.authorId) ? sample.authorId : undefined;
-  // If a user owns the byline name (same name or username), prefer the linked
-  // account so profile fields resolve.
-  if (!authorId) {
-    const named = await collections.users.findOne(
-      { name: { $regex: `^${escapeRegex(hit)}$`, $options: "i" } },
-      { projection: { name: 1 } },
-    );
-    if (named) return { name: hit, authorId: String(named._id) };
-  }
-  return { name: hit, ...(authorId ? { authorId } : {}) };
+  const candidates = await collections.users
+    .find(
+      { role: { $in: EDITORIAL_DB_ROLES } },
+      { projection: { name: 1, username: 1 } },
+    )
+    .toArray();
+  const named = candidates.find((u) => authorSlug(String(u.name ?? "")) === slug);
+  if (named?.name) return { name: String(named.name), authorId: String(named._id) };
+  return null;
 }
 
-// Articles belong to the author via `authorId`/`authorIds` when they exist,
-// else the primary or co-author byline string.
-function authorFilter(author: { name: string; authorId?: string }) {
-  const nameClauses = [{ author: author.name }, { authors: author.name }];
-  return author.authorId
-    ? { $or: [{ authorId: author.authorId }, { authorIds: author.authorId }, ...nameClauses] }
-    : { $or: nameClauses };
+// Articles belong to a registered author through stored ids only — the
+// public attribution fields, never the internal createdBy/accountability
+// fields and never the byline string. Migration-flagged mismatches stay out
+// until an editor reclassifies them.
+function authorFilter(author: { authorId: string }) {
+  return {
+    $or: [{ authorId: author.authorId }, { authorIds: author.authorId }],
+    attributionFlagged: { $ne: true },
+  };
 }
 
 export async function fetchAuthorPage(
@@ -3665,6 +3929,19 @@ export async function resolveEditorialAuthors(slugs: string[]): Promise<Map<stri
 export async function resolveEditorialAuthor(slug: string): Promise<EditorialAuthor | null> {
   const map = await resolveEditorialAuthors([slug]);
   return map.get(slug.toLowerCase()) ?? null;
+}
+
+// Every editorial account that can carry a registered byline — the form's
+// "credit another author" picker (admin-only path lists these).
+export async function listRegisteredAuthors(): Promise<EditorialAuthor[]> {
+  await connect();
+  const users = await collections.users
+    .find({ role: { $in: EDITORIAL_DB_ROLES } })
+    .sort({ name: 1 })
+    .toArray();
+  return users
+    .map((u) => toEditorialAuthor(u as { [key: string]: unknown }))
+    .filter((a): a is EditorialAuthor => Boolean(a));
 }
 
 // Generic published-article listing shared by the following feed and other
