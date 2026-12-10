@@ -17315,11 +17315,17 @@ a.srch-f-reset {
 }
 
 /* ── Feature-image picker ───────────────────────────────────────────────── */
+.image-picker {
+  padding: 26px 26px 22px;
+  border-radius: 8px;
+  background: var(--paper);
+}
 .image-picker .kicker {
   margin: 0 0 4px;
 }
 .image-picker h2 {
   margin: 0 0 14px;
+  padding-right: 40px;
   font-family: var(--font-heading), serif;
   font-size: 24px;
 }
