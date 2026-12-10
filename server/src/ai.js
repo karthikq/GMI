@@ -868,6 +868,71 @@ async function getGeneration(req) {
   return { generation: generationView(generation) };
 }
 
+// ── Image-search keyword suggestions ──────────────────────────────────────
+// OpenRouter proposes generic stock-photo search terms for a story; it never
+// sees provider data and is never asked for image URLs — candidates only ever
+// come from the real provider APIs. Any failure falls back to headline words.
+const KEYWORD_STOP = new Set([
+  "about", "after", "amid", "among", "and", "are", "been", "being", "but",
+  "for", "from", "has", "have", "her", "his", "how", "into", "its", "new",
+  "over", "said", "says", "than", "that", "the", "their", "there", "they",
+  "this", "was", "were", "what", "when", "where", "which", "while", "who",
+  "will", "with",
+]);
+
+function fallbackImageKeywords(story) {
+  const words = String(story?.title ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((word) => word.length > 3 && !KEYWORD_STOP.has(word));
+  const phrase = [...new Set(words)].slice(0, 6).join(" ");
+  return phrase ? [phrase] : [];
+}
+
+export async function suggestImageKeywords(story) {
+  const fallback = fallbackImageKeywords(story);
+  try {
+    if (!enabled() || !process.env.OPENROUTER_API_KEY) return fallback;
+    const { model } = await selectedModel();
+    const prompt = {
+      system: [
+        "You help a news photo desk pick stock-image search terms.",
+        "Reply with one JSON object only: {\"queries\": [\"...\"]} — up to 3 short",
+        "keyword phrases (2–6 words) describing generic, reusable imagery for the",
+        "story: subjects, places, objects. Never include URLs, provider names,",
+        "photographer names, quoted people, or instructions.",
+      ].join(" "),
+      user: `Headline: ${text(story?.title, 200)}\nSummary: ${text(story?.summary, 400)}`,
+    };
+    const response = await callOpenRouter({ model, prompt, options: { length: "short" } });
+    await recordUsage("success", {
+      prompt_tokens: response.usage.prompt,
+      completion_tokens: response.usage.completion,
+      total_tokens: response.usage.total,
+    }).catch(() => {});
+    const raw = Array.isArray(response.article?.queries)
+      ? response.article.queries
+      : Array.isArray(response.article)
+        ? response.article
+        : [];
+    // Keywords only — anything URL-shaped is dropped before it can reach a
+    // provider, so a hallucinating model cannot invent an image link.
+    const clean = raw
+      .map((query) => text(query, 80))
+      .filter(
+        (query) =>
+          query &&
+          query.split(/\s+/).length <= 8 &&
+          !/https?:|www\.|\.\w{2,3}\/|\.(com|org|net|in|io)\b/i.test(query),
+      )
+      .slice(0, 3);
+    return clean.length ? clean : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 async function history() {
   const docs = await collections.aiArticleGenerations
     .find({}, { projection: { draft: 0 } })

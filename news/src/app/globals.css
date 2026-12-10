@@ -2573,7 +2573,7 @@ a.tag.solid:hover {
 }
 
 .story-body {
-  font-family: var(--font-heading), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   font-size: 18px;
   line-height: 1.72;
   color: #22262e;
@@ -16437,7 +16437,7 @@ a.srch-f-reset {
   color: #d1d5db;
 }
 
-[data-theme="dark"] .button:not(.outline),
+[data-theme="dark"] .button:not(.outline):not(.ghost),
 [data-theme="dark"] .tag.solid,
 [data-theme="dark"] a.tag.solid:hover,
 [data-theme="dark"] .tag.live,
@@ -16959,6 +16959,35 @@ a.srch-f-reset {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+/* Story-card feature thumbnail — compact 16:9, flush with the card's top
+   edge, lazy-loaded by the browser. */
+.discovery-thumb {
+  display: block;
+  margin: -18px -18px 0;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 7px 7px 0 0;
+  background: var(--band);
+}
+.discovery-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.discovery-thumb-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px dashed var(--line);
+}
+.discovery-thumb-empty span {
+  color: var(--ink-mute);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
 .story-actions {
   display: flex;
   flex-wrap: wrap;
@@ -17114,9 +17143,13 @@ a.srch-f-reset {
 .ai-generate {
   display: grid;
   gap: 14px;
+  padding: 28px 26px 24px;
+  border-radius: 8px;
+  background: var(--paper);
 }
 .ai-generate h2 {
   margin: 0;
+  padding-right: 40px;
   font-family: var(--font-heading), serif;
   font-size: 24px;
 }
@@ -17279,4 +17312,131 @@ a.srch-f-reset {
   .source-card-actions {
     justify-content: flex-start;
   }
+}
+
+/* ── Feature-image picker ───────────────────────────────────────────────── */
+.image-picker .kicker {
+  margin: 0 0 4px;
+}
+.image-picker h2 {
+  margin: 0 0 14px;
+  font-family: var(--font-heading), serif;
+  font-size: 24px;
+}
+.image-picker-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+.image-picker-tab {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.image-picker-tab:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.image-picker-tab.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.image-picker-tab:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.image-picker-pane {
+  min-height: 160px;
+}
+.image-picker-search {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.image-picker-search input {
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 9px 12px;
+  font-size: 14px;
+}
+.image-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  max-height: 52vh;
+  overflow-y: auto;
+  padding: 2px;
+}
+.image-pick-card {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.image-pick-card img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  display: block;
+  background: var(--band);
+}
+.image-pick-card figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  font-size: 12px;
+}
+.image-pick-source {
+  font-weight: 700;
+  color: var(--ink);
+}
+.image-pick-credit {
+  color: var(--ink-soft);
+}
+.image-pick-license a {
+  color: var(--accent);
+}
+.image-pick-card .button {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+@media (max-width: 620px) {
+  .image-pick-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: 60vh;
+  }
+}
+
+/* Rights warning under the featured-image panel. */
+.image-rights-warning {
+  margin: 10px 0;
+  padding: 12px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.image-rights-warning .form-note {
+  margin: 0;
+}
+.image-rights-warning .button {
+  align-self: flex-start;
 }

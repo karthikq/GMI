@@ -70,6 +70,25 @@ const initials = (name: string) =>
     .join("")
     .slice(0, 2);
 
+function OwnerStats({ stats }: { stats: { views: number; readers: number; saved: number } }) {
+  return (
+    <dl className="owner-stats" aria-label="Your story's performance">
+      <div>
+        <dt>Views</dt>
+        <dd>{stats.views}</dd>
+      </div>
+      <div>
+        <dt>Readers</dt>
+        <dd>{stats.readers}</dd>
+      </div>
+      <div>
+        <dt>Saves</dt>
+        <dd>{stats.saved}</dd>
+      </div>
+    </dl>
+  );
+}
+
 async function ArticleContent({ params, searchParams }: Props) {
   const { slug } = await params;
   const { scheduled } = await searchParams;
@@ -307,22 +326,7 @@ async function ArticleContent({ params, searchParams }: Props) {
               )}
             </div>
           </div>
-          {isOwner && stats && (
-            <dl className="owner-stats" aria-label="Your story's performance">
-              <div>
-                <dt>Views</dt>
-                <dd>{stats.views}</dd>
-              </div>
-              <div>
-                <dt>Readers</dt>
-                <dd>{stats.readers}</dd>
-              </div>
-              <div>
-                <dt>Saves</dt>
-                <dd>{stats.saved}</dd>
-              </div>
-            </dl>
-          )}
+          {isOwner && stats && <OwnerStats stats={stats} />}
         </header>
 
         <figure className="story-cover">
@@ -453,6 +457,8 @@ async function ArticleContent({ params, searchParams }: Props) {
               </div>
             </aside>
           )}
+
+          {isOwner && stats && <OwnerStats stats={stats} />}
         </div>
       </article>
 

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
+  findStoryImages,
   generateAiArticle,
   refreshDiscoverySources,
   setDiscoveryStoryStatus,
@@ -37,6 +38,14 @@ const STATUS_CLASS: Record<DiscoveryStatus, string> = {
   dismissed: "status-chip",
   duplicate: "status-chip amber",
   converted: "status-chip purple",
+};
+
+// Reuse-rights chip for the story's imported image — unverified images are
+// publisher material and need an editor's decision before they can publish.
+const IMAGE_USAGE: Record<string, { label: string; className: string }> = {
+  unverified: { label: "Rights unverified", className: "status-chip amber" },
+  cleared: { label: "Rights cleared", className: "status-chip green" },
+  rejected: { label: "Image rejected", className: "status-chip red" },
 };
 
 const DEFAULT_AI_OPTIONS: AiGenerationOptions = {
@@ -76,6 +85,7 @@ function StoryCard({
   busy,
   onStatus,
   onGenerate,
+  onFindImage,
 }: {
   story: DiscoveryStory;
   deskNames: Map<string, string>;
@@ -83,15 +93,39 @@ function StoryCard({
   busy: string | null;
   onStatus: (story: DiscoveryStory, status: "new" | "saved" | "dismissed" | "duplicate") => void;
   onGenerate: (story: DiscoveryStory) => void;
+  onFindImage: (story: DiscoveryStory) => void;
 }) {
   const canTriage = story.status === "new" || story.status === "saved";
   const canGenerate = story.status !== "dismissed" && story.status !== "duplicate";
   const desk = deskNames.get(story.desk) ?? story.desk ?? "Unassigned";
+  const usage = story.imageUrl ? IMAGE_USAGE[story.imageUsageStatus || "unverified"] ?? IMAGE_USAGE.unverified : null;
   return (
     <article className="discovery-card">
+      {story.imageUrl ? (
+        <a
+          className="discovery-thumb"
+          href={story.imageSourceUrl || story.url}
+          target="_blank"
+          rel="noreferrer"
+          title="Open the image's source page"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={story.imageUrl}
+            alt={story.imageAltText || story.title}
+            loading="lazy"
+            decoding="async"
+          />
+        </a>
+      ) : (
+        <div className="discovery-thumb discovery-thumb-empty" aria-hidden="true">
+          <span>No image yet</span>
+        </div>
+      )}
       <div className="discovery-card-main">
         <div className="story-card-top">
           <span className={STATUS_CLASS[story.status]}>{STATUS_LABEL[story.status]}</span>
+          {usage && <span className={usage.className}>{usage.label}</span>}
           <span className="story-source">{story.sourceName}</span>
         </div>
         <h2>{story.title}</h2>
@@ -119,6 +153,14 @@ function StoryCard({
         <a href={story.url} target="_blank" rel="noreferrer" className="button outline">
           View original
         </a>
+        <button
+          type="button"
+          className="button outline"
+          disabled={busy === story.id}
+          onClick={() => onFindImage(story)}
+        >
+          {story.imageUrl ? "Re-scan images" : "Find image"}
+        </button>
         {canTriage && (
           <Link href={`/write?discovery=${story.id}`} className="button">
             Create draft
@@ -222,6 +264,26 @@ export default function DiscoveryBoard({
       setBusy(null);
       setMessage("error" in result ? result.error : `Story marked ${STATUS_LABEL[status].toLowerCase()}.`);
       if ("error" in result) return;
+      router.refresh();
+    });
+  };
+
+  const findImage = (story: DiscoveryStory) => {
+    setBusy(story.id);
+    setMessage("");
+    startRefresh(async () => {
+      const result = await findStoryImages(story.id);
+      setBusy(null);
+      if ("error" in result) {
+        setMessage(result.error);
+      } else {
+        const found = result.story.imageCandidates?.length ?? 0;
+        setMessage(
+          found
+            ? `Found ${found} image ${found === 1 ? "candidate" : "candidates"} — open the story in the editor to choose.`
+            : "No usable images found for that story.",
+        );
+      }
       router.refresh();
     });
   };
@@ -397,6 +459,7 @@ export default function DiscoveryBoard({
               busy={busy}
               onStatus={runStatus}
               onGenerate={openGenerate}
+              onFindImage={findImage}
             />
           ))}
         </section>

@@ -2,6 +2,31 @@ import { siteUrl } from "@/lib/seo";
 
 export type DiscoveryStatus = "new" | "saved" | "dismissed" | "duplicate" | "converted";
 
+export type DiscoveryImageUsage = "" | "unverified" | "cleared" | "rejected";
+
+export type DiscoveryImageCandidate = {
+  url: string;
+  provider: string;
+  providerLabel?: string;
+  sourceUrl?: string;
+  caption?: string;
+  credit?: string;
+  license?: string;
+  licenseUrl?: string;
+  width?: number;
+  height?: number;
+  altText?: string;
+  reuse?: "verified" | "unverified";
+  downloadUrl?: string;
+};
+
+export type DiscoveryImageProvider = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  reason?: string;
+};
+
 export type DiscoveryStory = {
   id: string;
   title: string;
@@ -24,6 +49,18 @@ export type DiscoveryStory = {
   aiModel?: string;
   savedBy?: { id?: string; name?: string } | null;
   updatedAt?: string | null;
+  // Feature-image metadata — optional on older records.
+  imageUrl?: string;
+  imageSource?: string;
+  imageSourceUrl?: string;
+  imageCaption?: string;
+  imageCredit?: string;
+  imageAltText?: string;
+  imageLicense?: string;
+  imageLicenseUrl?: string;
+  imageUsageStatus?: DiscoveryImageUsage;
+  imageCandidates?: DiscoveryImageCandidate[];
+  imageSearchedAt?: string | null;
 };
 
 export type NewsSource = {
@@ -255,5 +292,57 @@ export function markDiscoveryStoryConverted(
     method: "POST",
     body: { articleId: article.id, articleSlug: article.slug },
     actor,
+  });
+}
+
+export type FindImagesResult = {
+  story: DiscoveryStory;
+  keywords: string[];
+  providers: DiscoveryImageProvider[];
+};
+
+export function findDiscoveryStoryImages(id: string, actor?: Actor) {
+  return call<FindImagesResult>(`/stories/${encodeURIComponent(id)}/images/find`, {
+    method: "POST",
+    actor,
+    timeoutMs: 60_000,
+  });
+}
+
+export function setDiscoveryStoryImageStatus(
+  id: string,
+  status: "unverified" | "cleared" | "rejected",
+  actor?: Actor,
+) {
+  return call<{ story: DiscoveryStory }>(`/stories/${encodeURIComponent(id)}/images/status`, {
+    method: "POST",
+    body: { status },
+    actor,
+  });
+}
+
+export type ImageSearchResult = {
+  providers: DiscoveryImageProvider[];
+  candidates: DiscoveryImageCandidate[];
+  cached?: boolean;
+};
+
+export function searchDiscoveryImages(query: string, actor?: Actor) {
+  return call<ImageSearchResult>(`/images/search?q=${encodeURIComponent(query)}`, {
+    actor,
+    timeoutMs: 30_000,
+  });
+}
+
+// Records a provider-image pick server-side (Unsplash download ping, etc.).
+export function selectDiscoveryImage(
+  input: { url?: string; provider?: string; downloadUrl?: string },
+  actor?: Actor,
+) {
+  return call<{ ok: true }>("/images/select", {
+    method: "POST",
+    body: input,
+    actor,
+    timeoutMs: 10_000,
   });
 }

@@ -26,6 +26,9 @@ function discoveryPrefill(story: DiscoveryStory, sections: Section[]) {
     ? story.subsection
     : "";
   const summary = story.summary ? clip(story.summary, 500) : "";
+  // Only a rights-cleared image is prefilled — unverified story images stay
+  // in the picker's Original source tab until an editor confirms them.
+  const clearedImage = Boolean(story.imageUrl) && story.imageUsageStatus === "cleared";
   return {
     slug: "",
     title: clip(story.title, 200),
@@ -46,7 +49,20 @@ function discoveryPrefill(story: DiscoveryStory, sections: Section[]) {
     },
     breaking: false,
     premium: false,
-    image: null,
+    image: clearedImage ? (story.imageUrl ?? null) : null,
+    imageAlt: clip(story.imageAltText || "", 200) || undefined,
+    imageCaption: clip(story.imageCaption || "", 300) || undefined,
+    imageCredit: clip(story.imageCredit || "", 200) || undefined,
+    imageMeta: clearedImage
+      ? {
+          ...(story.imageSource ? { provider: story.imageSource } : {}),
+          ...(story.sourceName ? { providerLabel: story.sourceName } : {}),
+          ...(story.imageSourceUrl ? { sourceUrl: story.imageSourceUrl } : {}),
+          ...(story.imageLicense ? { license: story.imageLicense } : {}),
+          ...(story.imageLicenseUrl ? { licenseUrl: story.imageLicenseUrl } : {}),
+          usageStatus: "cleared" as const,
+        }
+      : null,
     discoveryId: story.id,
     discoverySource: { name: story.sourceName, url: story.url },
   };

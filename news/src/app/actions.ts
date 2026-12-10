@@ -70,11 +70,18 @@ import {
 } from "@/lib/ai";
 import {
   createDiscoverySource,
+  findDiscoveryStoryImages,
   markDiscoveryStoryConverted,
   runDiscoveryFetch,
+  searchDiscoveryImages,
+  selectDiscoveryImage,
+  setDiscoveryStoryImageStatus,
   testDiscoverySource,
   updateDiscoverySource,
   updateDiscoveryStoryStatus,
+  type DiscoveryImageCandidate,
+  type DiscoveryImageProvider,
+  type DiscoveryStory,
   type FetchSummary,
   type NewsSource,
 } from "@/lib/discovery";
@@ -942,6 +949,122 @@ export async function updateAiModel(
     return { ok: true };
   } catch (error) {
     return { error: discoveryMessage(error, "Couldn't update the AI model.") };
+  }
+}
+
+// ── Feature-image discovery ────────────────────────────────────────────────
+
+export async function findStoryImages(
+  storyId: string,
+): Promise<
+  { ok: true; story: DiscoveryStory; keywords: string[]; providers: DiscoveryImageProvider[] } | { error: string }
+> {
+  const actor = await discoveryEditor();
+  if (!actor) return { error: "Only admins and editors can find images." };
+  try {
+    const result = await findDiscoveryStoryImages(String(storyId ?? ""), actor);
+    revalidatePath("/admin/discovery", "page");
+    return { ok: true, ...result };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't search for images.") };
+  }
+}
+
+export async function updateStoryImageUsage(
+  storyId: string,
+  status: "unverified" | "cleared" | "rejected",
+): Promise<{ ok: true; story: DiscoveryStory } | { error: string }> {
+  const actor = await discoveryEditor();
+  if (!actor) return { error: "Only admins and editors can update image rights." };
+  try {
+    const result = await setDiscoveryStoryImageStatus(String(storyId ?? ""), status, actor);
+    revalidatePath("/admin/discovery", "page");
+    return { ok: true, story: result.story };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't update the image status.") };
+  }
+}
+
+export async function searchFeatureImages(
+  query: string,
+): Promise<{ ok: true; providers: DiscoveryImageProvider[]; candidates: DiscoveryImageCandidate[] } | { error: string }> {
+  const actor = await discoveryEditor();
+  if (!actor) return { error: "Only admins and editors can search images." };
+  try {
+    const result = await searchDiscoveryImages(String(query ?? ""), actor);
+    return { ok: true, providers: result.providers, candidates: result.candidates };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't search for images.") };
+  }
+}
+
+// Fires the provider's selection bookkeeping (e.g. Unsplash download ping).
+export async function confirmImageSelection(input: {
+  url?: string;
+  provider?: string;
+  downloadUrl?: string;
+}): Promise<{ ok: true } | { error: string }> {
+  const actor = await discoveryEditor();
+  if (!actor) return { error: "Only admins and editors can select images." };
+  try {
+    await selectDiscoveryImage(input, actor);
+    return { ok: true };
+  } catch {
+    return { ok: true };
+  }
+}
+
+// Previously published/uploaded feature images — the picker's media library.
+export async function fetchMediaLibrary(): Promise<
+  | {
+      ok: true;
+      images: {
+        url: string;
+        title: string;
+        slug: string;
+        caption: string;
+        credit: string;
+        alt: string;
+      }[];
+    }
+  | { error: string }
+> {
+  const user = await getSessionUser();
+  if (!isEditorial(user?.role)) return { error: "Only editors can browse the media library." };
+  try {
+    await connect();
+    const docs = await collections.articles
+      .find(
+        { image: { $type: "string", $ne: "" } },
+        {
+          projection: {
+            title: 1,
+            slug: 1,
+            image: 1,
+            imageAlt: 1,
+            imageCaption: 1,
+            imageCredit: 1,
+            imageMeta: 1,
+            updatedAt: 1,
+          },
+        },
+      )
+      .sort({ updatedAt: -1 })
+      .limit(48)
+      .toArray();
+    return {
+      ok: true,
+      images: docs.map((doc) => ({
+        url: String(doc.image ?? ""),
+        title: String(doc.title ?? ""),
+        slug: String(doc.slug ?? ""),
+        caption: String(doc.imageCaption ?? ""),
+        credit: String(doc.imageCredit ?? ""),
+        alt: String(doc.imageAlt ?? ""),
+      })),
+    };
+  } catch {
+    return { error: "Couldn't load the media library." };
   }
 }
 

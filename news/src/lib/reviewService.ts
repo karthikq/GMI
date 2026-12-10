@@ -157,6 +157,9 @@ function snapshotContent(fields: ArticleFields) {
     ...(fields.sponsored ? { sponsored: true } : {}),
     image: fields.image === undefined ? undefined : fields.image,
     ...(fields.imageAlt ? { imageAlt: fields.imageAlt } : {}),
+    ...(fields.imageCaption ? { imageCaption: fields.imageCaption } : {}),
+    ...(fields.imageCredit ? { imageCredit: fields.imageCredit } : {}),
+    ...(fields.imageMeta ? { imageMeta: fields.imageMeta } : {}),
     tags: fields.tags,
     sources: fields.sources,
     related: fields.related,
@@ -261,6 +264,13 @@ function contentToArticleFields(content: RevisionContent) {
   if (typeof content.image === "string") set.image = content.image;
   else if (content.image === null) unset.image = "";
   if (typeof content.imageAlt === "string") set.imageAlt = content.imageAlt;
+  else if (content.imageAlt === null || content.image === null) unset.imageAlt = "";
+  if (typeof content.imageCaption === "string") set.imageCaption = content.imageCaption;
+  else unset.imageCaption = "";
+  if (typeof content.imageCredit === "string") set.imageCredit = content.imageCredit;
+  else unset.imageCredit = "";
+  if (content.imageMeta && typeof content.imageMeta === "object") set.imageMeta = content.imageMeta;
+  else unset.imageMeta = "";
   if (content.pullQuote === null) unset.pullQuote = "";
   else if (content.pullQuote !== undefined) set.pullQuote = content.pullQuote;
   if (content.notifyOnPublish) set.notifyOnPublish = content.notifyOnPublish;
@@ -275,13 +285,18 @@ async function applyDraftEdits(
   doc: StoredArticle,
   input: ArticleInput,
 ): Promise<{ ok: true } | { error: string }> {
-  const prepared = await prepareArticle(input);
+  // Draft edits stay lenient — the unverified-image gate fires on submit.
+  const prepared = await prepareArticle(input, { draft: true });
   if ("error" in prepared) return prepared;
-  const { image, publishedAt, notifyOnPublish, pullQuote, authors, ...fields } = prepared.fields;
+  const { image, publishedAt, notifyOnPublish, pullQuote, authors, imageAlt, imageCaption, imageCredit, imageMeta, ...fields } = prepared.fields;
   const unset: Record<string, string> = {};
   if (image === null) unset.image = "";
   if (pullQuote === null) unset.pullQuote = "";
   if (!authors?.length) unset.authors = "";
+  if (!imageAlt || image === null) unset.imageAlt = "";
+  if (!imageCaption || image === null) unset.imageCaption = "";
+  if (!imageCredit || image === null) unset.imageCredit = "";
+  if (!imageMeta || image === null) unset.imageMeta = "";
   if (!fields.subsection) {
     unset.subsection = "";
     unset.subsectionId = "";
@@ -327,6 +342,10 @@ async function applyDraftEdits(
         ...(pullQuote === false || typeof pullQuote === "string" ? { pullQuote } : {}),
         ...(notifyOnPublish ? { notifyOnPublish } : {}),
         ...(authors?.length ? { authors } : {}),
+        ...(imageAlt ? { imageAlt } : {}),
+        ...(imageCaption ? { imageCaption } : {}),
+        ...(imageCredit ? { imageCredit } : {}),
+        ...(imageMeta ? { imageMeta } : {}),
         "review.updatedAt": now(),
       },
       ...(Object.keys(unset).length ? { $unset: unset } : {}),
@@ -440,6 +459,31 @@ function draftFields(input: ArticleInput) {
         ? str(input.image.data, 1000)
         : input.image?.data && /^data:image\//.test(input.image.data)
           ? input.image.data
+          : undefined,
+      imageAlt: str(input.imageAlt, 200) || undefined,
+      imageCaption: str(input.imageCaption, 300) || undefined,
+      imageCredit: str(input.imageCredit, 200) || undefined,
+      // Picker provenance rides the draft so an unfinished story keeps it.
+      imageMeta:
+        input.imageMeta && typeof input.imageMeta === "object"
+          ? {
+              ...(str(input.imageMeta.provider, 40) ? { provider: str(input.imageMeta.provider, 40) } : {}),
+              ...(str(input.imageMeta.providerLabel, 80)
+                ? { providerLabel: str(input.imageMeta.providerLabel, 80) }
+                : {}),
+              ...(/^https:\/\//i.test(str(input.imageMeta.sourceUrl))
+                ? { sourceUrl: str(input.imageMeta.sourceUrl, 1000) }
+                : {}),
+              ...(str(input.imageMeta.license, 120) ? { license: str(input.imageMeta.license, 120) } : {}),
+              ...(/^https?:\/\//i.test(str(input.imageMeta.licenseUrl))
+                ? { licenseUrl: str(input.imageMeta.licenseUrl, 500) }
+                : {}),
+              ...(input.imageMeta.usageStatus === "unverified" ||
+              input.imageMeta.usageStatus === "cleared" ||
+              input.imageMeta.usageStatus === "rejected"
+                ? { usageStatus: input.imageMeta.usageStatus }
+                : {}),
+            }
           : undefined,
     } as Partial<ArticleFields> & {
       title: string;
@@ -673,6 +717,10 @@ export async function submitForReview(
       pullQuote: doc.pullQuote,
       publishAt: doc.review?.scheduledFor?.toISOString(),
       image: doc.image ? { data: doc.image } : null,
+      imageAlt: doc.imageAlt,
+      imageCaption: doc.imageCaption,
+      imageCredit: doc.imageCredit,
+      imageMeta: doc.imageMeta ?? null,
       notify: doc.notifyOnPublish as ArticleInput["notify"],
     });
     if ("error" in prepared) return prepared;
@@ -1693,6 +1741,10 @@ export async function approvalDetail(
     keyTakeaways: doc.keyTakeaways,
     previewBlocks: doc.previewBlocks,
     image: doc.image,
+    ...(doc.imageAlt ? { imageAlt: doc.imageAlt } : {}),
+    ...(doc.imageCaption ? { imageCaption: doc.imageCaption } : {}),
+    ...(doc.imageCredit ? { imageCredit: doc.imageCredit } : {}),
+    ...(doc.imageMeta ? { imageMeta: doc.imageMeta } : {}),
     tags: doc.tags ?? [],
     sources: doc.sources ?? [],
     related: doc.related ?? [],

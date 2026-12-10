@@ -199,6 +199,9 @@ export type EditableArticle = {
   pullQuote?: string | false;
   image: string | null;
   imageAlt?: string;
+  imageCaption?: string;
+  imageCredit?: string;
+  imageMeta?: import("./queries").ImageMeta | null;
   notify?: import("./notifications/types").NotifyOnPublish;
   coAuthors?: string[];
 };

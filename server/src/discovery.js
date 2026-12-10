@@ -10,6 +10,14 @@ import {
   sha256,
   titleKey,
 } from "./rss.js";
+import {
+  assertImagesEnabled,
+  enrichStoriesWithoutImages,
+  findStoryImages,
+  imageProviders,
+  recordImageSelect,
+  searchImageProviders,
+} from "./images.js";
 
 const PAGE_SIZE = 12;
 const MAX_PAGE_SIZE = 50;
@@ -131,6 +139,18 @@ function storyView(doc) {
     aiModel: doc.aiModel ?? "",
     savedBy: doc.savedBy ?? null,
     updatedAt: doc.updatedAt ?? null,
+    // Feature-image metadata — all optional so older records stay untouched.
+    imageUrl: doc.imageUrl ?? "",
+    imageSource: doc.imageSource ?? "",
+    imageSourceUrl: doc.imageSourceUrl ?? "",
+    imageCaption: doc.imageCaption ?? "",
+    imageCredit: doc.imageCredit ?? "",
+    imageAltText: doc.imageAltText ?? "",
+    imageLicense: doc.imageLicense ?? "",
+    imageLicenseUrl: doc.imageLicenseUrl ?? "",
+    imageUsageStatus: doc.imageUsageStatus ?? "",
+    imageCandidates: (doc.imageCandidates ?? []).slice(0, 14),
+    imageSearchedAt: doc.imageSearchedAt ?? null,
   };
 }
 
@@ -373,6 +393,30 @@ async function storeItems(source, items) {
       categories: item.categories ?? [],
       status: duplicate ? "duplicate" : "new",
       duplicateOf: duplicate?._id ?? null,
+      // Feed-supplied article image. Reuse rights are unverified by default —
+      // feed/OG images are the publisher's copyrighted work until an editor
+      // confirms permission.
+      ...(item.images?.length
+        ? {
+            imageUrl: item.images[0].url,
+            imageSource: "feed",
+            imageSourceUrl: item.url,
+            imageCaption: item.images[0].caption ?? "",
+            imageCredit: item.images[0].credit ?? "",
+            imageAltText: item.images[0].caption || item.title,
+            imageLicense: "",
+            imageLicenseUrl: "",
+            imageUsageStatus: "unverified",
+            imageCandidates: item.images.map((image) => ({
+              ...image,
+              provider: "feed",
+              providerLabel: source.name,
+              sourceUrl: item.url,
+              reuse: "unverified",
+              fetchedAt: now,
+            })),
+          }
+        : {}),
       createdAt: now,
       updatedAt: now,
     };
@@ -469,11 +513,16 @@ export async function runDiscoveryFetch({ trigger = "scheduler", force = false, 
       await extendLock(owner);
       results.push(await fetchSource(source, trigger));
     }
+    // Bounded enrichment: scrape the source page for stories that have no
+    // image yet. Errors inside the pass never fail the fetch run.
+    await extendLock(owner);
+    const images = await enrichStoriesWithoutImages().catch(() => ({ checked: 0, found: 0 }));
     return {
       checkedSources: sources.length,
       fetchedSources: results.length,
       inserted: results.reduce((sum, result) => sum + (result.inserted ?? 0), 0),
       duplicates: results.reduce((sum, result) => sum + (result.duplicates ?? 0), 0),
+      images,
       results,
     };
   } finally {
@@ -611,6 +660,55 @@ async function markConverted(req) {
   return { story: storyView(result) };
 }
 
+// ── Feature-image discovery ────────────────────────────────────────────────
+
+async function findImages(req) {
+  assertImagesEnabled();
+  const story = await collections.discoveredStories.findOne({ _id: oid(req.params.id) });
+  if (!story) throw Object.assign(new Error("Story not found."), { status: 404 });
+  const result = await findStoryImages(story);
+  const fresh = await collections.discoveredStories.findOne({ _id: story._id });
+  return {
+    story: storyView(fresh ?? story),
+    keywords: result.keywords,
+    providers: imageProviders(),
+  };
+}
+
+const IMAGE_USAGE_STATUSES = new Set(["unverified", "cleared", "rejected"]);
+
+// An editor's rights decision on the story's imported image — recorded with
+// the actor for the audit trail.
+async function setImageStatus(req) {
+  const id = oid(req.params.id);
+  const status = text(req.body?.status, 20);
+  if (!IMAGE_USAGE_STATUSES.has(status)) {
+    throw Object.assign(new Error("Unsupported image usage status."), { status: 400 });
+  }
+  const actor = actorFrom(req);
+  const result = await collections.discoveredStories.findOneAndUpdate(
+    { _id: id },
+    {
+      $set: {
+        imageUsageStatus: status,
+        imageUsageBy: actor,
+        imageUsageAt: new Date(),
+        updatedAt: new Date(),
+      },
+    },
+    { returnDocument: "after" },
+  );
+  if (!result) throw Object.assign(new Error("Story not found."), { status: 404 });
+  return { story: storyView(result) };
+}
+
+async function imageSearch(req) {
+  assertImagesEnabled();
+  const q = text(req.query.q ?? req.body?.q, 120);
+  if (!q) throw Object.assign(new Error("Enter a search term."), { status: 400 });
+  return searchImageProviders(q);
+}
+
 const route = (handler) => async (req, res, next) => {
   try {
     res.json(await handler(req));
@@ -644,4 +742,8 @@ export function registerDiscoveryRoutes(app) {
     return updateStoryStatus(req, status);
   }));
   app.post(`${base}/stories/:id/converted`, route(markConverted));
+  app.post(`${base}/stories/:id/images/find`, route(findImages));
+  app.post(`${base}/stories/:id/images/status`, route(setImageStatus));
+  app.get(`${base}/images/search`, route(imageSearch));
+  app.post(`${base}/images/select`, route(async (req) => recordImageSelect(req.body)));
 }

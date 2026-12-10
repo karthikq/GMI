@@ -175,7 +175,8 @@ export async function assertSafeFeedUrl(raw) {
   return normalized;
 }
 
-function requestOnce(urlString, timeoutMs, maxBytes, accept = FEED_ACCEPT) {
+function requestOnce(urlString, timeoutMs, maxBytes, accept = FEED_ACCEPT, extra = {}) {
+  const { headers: extraHeaders = {}, headOnly = false } = extra;
   return new Promise((resolve, reject) => {
     let settled = false;
     const finish = (fn, value) => {
@@ -203,6 +204,7 @@ function requestOnce(urlString, timeoutMs, maxBytes, accept = FEED_ACCEPT) {
           "user-agent":
             process.env.DISCOVERY_USER_AGENT ??
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+          ...extraHeaders,
         },
         lookup(hostname, options, callback) {
           publicAddresses(hostname)
@@ -214,6 +216,17 @@ function requestOnce(urlString, timeoutMs, maxBytes, accept = FEED_ACCEPT) {
         },
       },
       (response) => {
+        // Probes only need status + headers — the body is drained and dropped
+        // so no image bytes are downloaded.
+        if (headOnly) {
+          response.resume();
+          finish(resolve, {
+            status: response.statusCode ?? 0,
+            headers: response.headers,
+            body: Buffer.alloc(0),
+          });
+          return;
+        }
         const chunks = [];
         let bytes = 0;
         response.on("data", (chunk) => {
@@ -228,7 +241,7 @@ function requestOnce(urlString, timeoutMs, maxBytes, accept = FEED_ACCEPT) {
           finish(resolve, {
             status: response.statusCode ?? 0,
             headers: response.headers,
-            body: Buffer.concat(chunks).toString("utf8"),
+            body: Buffer.concat(chunks),
           }),
         );
       },
@@ -238,6 +251,7 @@ function requestOnce(urlString, timeoutMs, maxBytes, accept = FEED_ACCEPT) {
     request.end();
   });
 }
+export { requestOnce };
 
 // Manual redirect handling lets every hop pass the same URL+DNS policy —
 // a public feed cannot bounce the worker onto localhost or metadata hosts.
@@ -257,8 +271,9 @@ export async function fetchFeedXml(feedUrl, { timeoutMs = DEFAULT_TIMEOUT_MS, re
         if (response.status < 200 || response.status >= 300) {
           throw new Error(`Feed responded ${response.status}.`);
         }
-        if (!response.body.trim()) throw new Error("Feed returned an empty response.");
-        return response.body;
+        const body = response.body.toString("utf8");
+        if (!body.trim()) throw new Error("Feed returned an empty response.");
+        return body;
       }
       throw new Error("Feed redirected too many times.");
     } catch (error) {
@@ -296,8 +311,9 @@ export async function fetchPublicPage(
         if (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml")) {
           throw new Error("Source page did not return HTML.");
         }
-        if (!response.body.trim()) throw new Error("Source page returned an empty response.");
-        return { body: response.body, finalUrl: current, contentType };
+        const body = response.body.toString("utf8");
+        if (!body.trim()) throw new Error("Source page returned an empty response.");
+        return { body, finalUrl: current, contentType };
       }
       throw new Error("Source page redirected too many times.");
     } catch (error) {
@@ -308,6 +324,51 @@ export async function fetchPublicPage(
     }
   }
   throw lastError instanceof Error ? lastError : new Error("Source page fetch failed.");
+}
+
+// Header-only probe for candidate feature images: every hop goes through the
+// same URL/DNS/redirect policy as feeds, and only headers are read — so a
+// discovered URL can be validated (MIME type, declared size) without the
+// image bytes ever touching this process.
+export async function probeImageUrl(
+  rawUrl,
+  { timeoutMs = 8_000, maxBytes = 15 * 1024 * 1024 } = {},
+) {
+  let current = await assertSafeFeedUrl(rawUrl);
+  for (let redirects = 0; redirects <= 3; redirects += 1) {
+    const response = await requestOnce(current, timeoutMs, 1024, "image/*,*/*;q=0.5", {
+      headOnly: true,
+    });
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.location;
+      if (!location) throw new Error("Image redirected without a location.");
+      current = await assertSafeFeedUrl(new URL(location, current).toString());
+      continue;
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(`Image responded ${response.status}.`);
+    }
+    const contentType = String(response.headers["content-type"] ?? "")
+      .toLowerCase()
+      .split(";")[0]
+      .trim();
+    if (!contentType.startsWith("image/")) {
+      throw new Error("The link does not return an image.");
+    }
+    if (["image/svg+xml", "image/x-icon", "image/vnd.microsoft.icon"].includes(contentType)) {
+      throw new Error("Icons and vector art are not usable as feature images.");
+    }
+    const contentLength = Number(response.headers["content-length"]);
+    if (Number.isFinite(contentLength) && contentLength > 0 && contentLength > maxBytes) {
+      throw new Error("The image is larger than the 15 MB download cap.");
+    }
+    return {
+      url: current,
+      contentType,
+      contentLength: Number.isFinite(contentLength) ? contentLength : 0,
+    };
+  }
+  throw new Error("Image redirected too many times.");
 }
 
 const ENTITIES = {
@@ -388,6 +449,98 @@ const truncate = (text, max) => {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), Math.floor(cut.length * 0.8)))}…`.trim();
 };
 
+// ── Feed item image extraction ─────────────────────────────────────────────
+// Publisher chrome — logos, icons, avatars, tracking pixels — is filtered out:
+// these are site furniture, never the article's own feature image. The
+// channel-level <image> element is the feed logo and is deliberately never
+// inspected for the same reason.
+const IMAGE_CHROME =
+  /logo|icon|favicon|sprite|avatar|placeholder|spacer|blank|pixel|1x1|transparent|default[_-]?image|gravatar|doubleclick|analytic|badge|button/i;
+
+function absoluteImageUrl(raw, base) {
+  const value = decodeEntities(String(raw ?? "")).trim();
+  if (!value || value.startsWith("data:")) return "";
+  try {
+    const url = new URL(value, base || undefined);
+    if (!["http:", "https:"].includes(url.protocol)) return "";
+    return IMAGE_CHROME.test(url.toString()) ? "" : url.toString();
+  } catch {
+    return "";
+  }
+}
+
+const numericAttr = (tag, name) => {
+  const parsed = Number(attr(tag, name));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+};
+
+// Dimension hints smaller than this mark icons/tracking pixels, not photos.
+function imageSized(tag) {
+  const width = numericAttr(tag, "width");
+  const height = numericAttr(tag, "height");
+  if (width && width < 200) return false;
+  if (height && height < 150) return false;
+  return true;
+}
+
+// Pulls every plausible article image out of one RSS <item> / Atom <entry>,
+// most-preferred first: media:content (including inside media:group) →
+// media:thumbnail → RSS/Atom image enclosures → <img> inside the decoded
+// description or content:encoded HTML.
+function itemImages(block, html, base) {
+  const candidates = [];
+  const push = (rawUrl, meta = {}) => {
+    const url = absoluteImageUrl(rawUrl, base);
+    if (!url || candidates.some((candidate) => candidate.url === url)) return;
+    candidates.push({
+      url,
+      caption: str(meta.caption, 300),
+      credit: str(meta.credit, 200),
+      width: meta.width || 0,
+      height: meta.height || 0,
+    });
+  };
+
+  // Media RSS — media:content covers media:group children too, since the
+  // matchAll scan sees them regardless of nesting depth.
+  for (const match of block.matchAll(
+    /<media:content\b[^>]*>(?:[\s\S]*?<\/media:content>)?/gi,
+  )) {
+    const tag = match[0];
+    const openTag = tag.slice(0, tag.indexOf(">") + 1);
+    const type = attr(openTag, "type") || attr(openTag, "medium");
+    if (type && !/image/i.test(type)) continue;
+    if (!imageSized(openTag)) continue;
+    push(attr(openTag, "url"), {
+      caption: stripTags(tagText(tag, ["description"]) || tagText(tag, ["title"])),
+      credit: stripTags(tagText(tag, ["credit"]) || tagText(tag, ["copyright"])),
+      width: numericAttr(openTag, "width"),
+      height: numericAttr(openTag, "height"),
+    });
+  }
+  for (const match of block.matchAll(/<media:thumbnail\b[^>]*>/gi)) {
+    if (imageSized(match[0])) push(attr(match[0], "url"));
+  }
+  // RSS 2.0 <enclosure> and Atom <link rel="enclosure"> image attachments.
+  for (const match of block.matchAll(/<enclosure\b[^>]*>/gi)) {
+    if (/^image\//i.test(attr(match[0], "type"))) push(attr(match[0], "url"));
+  }
+  for (const match of block.matchAll(/<link\b[^>]*>/gi)) {
+    const tag = match[0];
+    if (attr(tag, "rel") === "enclosure" && /^image\//i.test(attr(tag, "type"))) {
+      push(attr(tag, "href"));
+    }
+  }
+  // Inline <img> inside the decoded description / content HTML — capped below.
+  for (const match of String(html ?? "").matchAll(/<img\b[^>]*>/gi)) {
+    const tag = match[0];
+    if (!imageSized(tag)) continue;
+    push(attr(tag, "src") || attr(tag, "data-src") || attr(tag, "data-lazy-src"));
+    if (candidates.length >= 4) break;
+  }
+  return candidates.slice(0, 4);
+}
+
 function parseItem(block, kind) {
   const title = truncate(stripTags(tagText(block, ["title"])), 300);
   const rawLink = kind === "atom" ? atomLink(block) : tagText(block, ["link"]);
@@ -404,6 +557,11 @@ function parseItem(block, kind) {
         .filter(Boolean)
     : allTagTexts(block, "category").map(stripTags).filter(Boolean);
   if (!title || !url) return null;
+  const images = itemImages(
+    block,
+    `${description}\n${tagText(block, ["encoded", "content"])}`,
+    url,
+  );
   return {
     title,
     url,
@@ -411,6 +569,7 @@ function parseItem(block, kind) {
     summary,
     publishedAt: parseDate(dateText, null),
     categories: categories.slice(0, 10),
+    ...(images.length ? { image: images[0], images } : {}),
   };
 }
 

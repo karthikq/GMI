@@ -3,7 +3,7 @@ import { io } from "next/cache";
 import type { Article, CategoryPage, Edition, EditableArticle, HomeData, Market, MarketDetail, MarketView, Section, TickerItem, Weather } from "./api";
 import type { NotifyOnPublish } from "./notifications/types";
 import { ADULT_WORDS_MESSAGE, hasAdultWords } from "./censor";
-import { isHostedImage, uploadImage } from "./cloudinary";
+import { featureImageUrl, isHostedImage, uploadImage } from "./cloudinary";
 import { collections, connect, type CategoryDoc, type LocationDoc } from "./db";
 import { EDITORS_PICKS_LIMIT, type EditorsPicksConfig } from "./editorsPicks";
 import { formatAmount, instrumentBySlug, type MarketRange } from "./markets";
@@ -134,6 +134,10 @@ export type StoredArticle = {
   image?: string;
   // Meaningful alt text for the featured image (accessibility).
   imageAlt?: string;
+  // Featured-image caption/credit + discovery-picker provenance.
+  imageCaption?: string;
+  imageCredit?: string;
+  imageMeta?: ImageMeta;
   publishedAt: Date;
   updatedAt?: Date;
   tickerOrder?: number;
@@ -169,6 +173,17 @@ export type StoredArticle = {
   review?: ReviewBlock;
   // Set once the follower notification fan-out has run for the live version.
   followNotifiedAt?: Date;
+};
+
+// Provenance for a feature image picked through discovery — kept on the
+// article so the page can attribute it and the desk can audit reuse rights.
+export type ImageMeta = {
+  provider?: string;
+  providerLabel?: string;
+  sourceUrl?: string;
+  license?: string;
+  licenseUrl?: string;
+  usageStatus?: "unverified" | "cleared" | "rejected" | "";
 };
 
 const HOUR = 60 * 60 * 1000;
@@ -411,7 +426,9 @@ function details(article: StoredArticle, sectionName: string) {
   return {
     authorRole: role,
     authorBio: `${article.author} is a ${role.toLowerCase()} at Good Morning Indian, based in ${article.city}. Their reporting appears on the ${sectionName} desk.`,
-    caption: `${article.city}. Photograph: Good Morning Indian`,
+    // An editor-supplied caption wins; the credit line always names the
+    // provider/photographer when an imported image carries one.
+    caption: `${article.imageCaption || `${article.city}.`} Photograph: ${article.imageCredit || "Good Morning Indian"}`,
     tags: article.tags?.length ? article.tags : [sectionName, article.city],
   };
 }
@@ -1787,6 +1804,10 @@ export type ArticleInput = {
   publishAt?: string | null;
   image?: { data: string } | null;
   imageAlt?: string;
+  imageCaption?: string;
+  imageCredit?: string;
+  // Discovery-picker provenance; null clears the stored record.
+  imageMeta?: ImageMeta | null;
   notify?: NotifyOnPublish;
   // Extra credited writers shown alongside the byline (up to four names).
   coAuthors?: string[];
@@ -1836,6 +1857,9 @@ export type ArticleFields = {
   // undefined keeps the stored image, null removes it, a string is the hosted URL.
   image?: string | null;
   imageAlt?: string;
+  imageCaption?: string;
+  imageCredit?: string;
+  imageMeta?: ImageMeta;
 };
 
 // Probes a pasted image link — used only when Cloudinary can't take it. The
@@ -1858,7 +1882,10 @@ async function checkRemoteImage(url: string): Promise<"ok" | "not-image" | "unre
 // Validates and normalizes a story submission shared by create and edit.
 // Exported for the review service, which snapshots the same field set into
 // articleRevisions when a story is submitted for approval.
-export async function prepareArticle(input: ArticleInput): Promise<{ error: string } | { fields: ArticleFields }> {
+export async function prepareArticle(
+  input: ArticleInput,
+  opts: { draft?: boolean } = {},
+): Promise<{ error: string } | { fields: ArticleFields }> {
   const title = String(input.title ?? "").trim();
   const section = String(input.section ?? "").trim();
   const dek = String(input.dek ?? "").trim();
@@ -2133,6 +2160,46 @@ export async function prepareArticle(input: ArticleInput): Promise<{ error: stri
   } else if (input.image?.data) {
     return { error: "Use an https image URL or upload an image file." };
   }
+  if (image && typeof image === "string") image = featureImageUrl(image);
+
+  // Featured-image caption/credit and picker provenance. `imageMeta` records
+  // reuse rights for imported images — an unverified one can't be submitted
+  // or published until an editor clears or replaces it.
+  const imageCaption = String(input.imageCaption ?? "").trim().slice(0, 300);
+  const imageCredit = String(input.imageCredit ?? "").trim().slice(0, 200);
+  let imageMeta: ImageMeta | undefined;
+  if (input.imageMeta && typeof input.imageMeta === "object") {
+    const meta = input.imageMeta;
+    const usageStatus =
+      meta.usageStatus === "unverified" || meta.usageStatus === "cleared" || meta.usageStatus === "rejected"
+        ? meta.usageStatus
+        : "";
+    const cleaned: ImageMeta = {
+      ...(String(meta.provider ?? "").trim()
+        ? { provider: String(meta.provider).trim().slice(0, 40) }
+        : {}),
+      ...(String(meta.providerLabel ?? "").trim()
+        ? { providerLabel: String(meta.providerLabel).trim().slice(0, 80) }
+        : {}),
+      ...(/^https:\/\//i.test(String(meta.sourceUrl ?? "").trim())
+        ? { sourceUrl: String(meta.sourceUrl).trim().slice(0, 1000) }
+        : {}),
+      ...(String(meta.license ?? "").trim()
+        ? { license: String(meta.license).trim().slice(0, 120) }
+        : {}),
+      ...(/^https?:\/\//i.test(String(meta.licenseUrl ?? "").trim())
+        ? { licenseUrl: String(meta.licenseUrl).trim().slice(0, 500) }
+        : {}),
+      ...(usageStatus ? { usageStatus } : {}),
+    };
+    if (Object.keys(cleaned).length) imageMeta = cleaned;
+  }
+  // Private draft saves stay lenient; submit and publish paths are strict.
+  if (!opts.draft && image !== null && imageMeta?.usageStatus === "unverified") {
+    return {
+      error: "Resolve the featured image's usage rights first — mark it cleared or pick another image.",
+    };
+  }
 
   const publishDate = input.publishAt ? new Date(input.publishAt) : null;
   const publishedAt = publishDate && !Number.isNaN(publishDate.getTime()) ? publishDate : undefined;
@@ -2208,6 +2275,9 @@ export async function prepareArticle(input: ArticleInput): Promise<{ error: stri
       ...(String(input.imageAlt ?? "").trim()
         ? { imageAlt: String(input.imageAlt ?? "").trim().slice(0, 200) }
         : {}),
+      ...(imageCaption ? { imageCaption } : {}),
+      ...(imageCredit ? { imageCredit } : {}),
+      ...(imageMeta ? { imageMeta } : {}),
       readMinutes: Math.max(1, Math.round(words / 60)),
       publishedAt,
       ...(input.notify?.enabled
@@ -2278,11 +2348,16 @@ export async function updateArticle(
   if (existing?.authorId !== userId) return { error: "You can only edit your own stories." };
   const prepared = await prepareArticle(input);
   if ("error" in prepared) return prepared;
-  const { image, publishedAt, notifyOnPublish, pullQuote, authors, imageAlt, ...fields } = prepared.fields;
+  const { image, publishedAt, notifyOnPublish, pullQuote, authors, imageAlt, imageCaption, imageCredit, imageMeta, ...fields } = prepared.fields;
   const unset: Record<string, string> = {};
   if (image === null) unset.image = "";
   // Cleared alt text removes the field; a non-empty value is set below.
   if (!imageAlt) unset.imageAlt = "";
+  // Caption/credit/provenance clear the same way; removing the image strips
+  // all of them even if the form still carries stale metadata.
+  if (!imageCaption || image === null) unset.imageCaption = "";
+  if (!imageCredit || image === null) unset.imageCredit = "";
+  if (!imageMeta || image === null) unset.imageMeta = "";
   // Clearing the stored quote restores the automatic pick on the next read.
   if (pullQuote === null) unset.pullQuote = "";
   // An emptied co-author list removes the stored names entirely.
@@ -2334,6 +2409,9 @@ export async function updateArticle(
         ...(notifyOnPublish ? { notifyOnPublish } : {}),
         ...(authors?.length ? { authors } : {}),
         ...(imageAlt ? { imageAlt } : {}),
+        ...(imageCaption ? { imageCaption } : {}),
+        ...(imageCredit ? { imageCredit } : {}),
+        ...(imageMeta ? { imageMeta } : {}),
       },
       ...(Object.keys(unset).length ? { $unset: unset } : {}),
     },
@@ -2437,6 +2515,10 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
         previewBlocks?: number;
         pullQuote?: string | false | null;
         image?: string | null;
+        imageAlt?: string;
+        imageCaption?: string;
+        imageCredit?: string;
+        imageMeta?: ImageMeta;
         notifyOnPublish?: unknown;
       }
     | null;
@@ -2555,6 +2637,10 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
       previewBlocks: source.previewBlocks,
       pullQuote: source.pullQuote ?? undefined,
       image: typeof source.image === "string" ? source.image : null,
+      imageAlt: source.imageAlt ?? "",
+      imageCaption: source.imageCaption ?? "",
+      imageCredit: source.imageCredit ?? "",
+      imageMeta: source.imageMeta ?? undefined,
       notify: (source.notifyOnPublish as EditableArticle["notify"]) ?? undefined,
       coAuthors: source.authors ?? [],
       ...classification,
@@ -2585,6 +2671,9 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
     pullQuote: doc.pullQuote ?? undefined,
     image: doc.image ?? null,
     imageAlt: doc.imageAlt ?? "",
+    imageCaption: doc.imageCaption ?? "",
+    imageCredit: doc.imageCredit ?? "",
+    imageMeta: doc.imageMeta ?? undefined,
     notify: (doc.notifyOnPublish as EditableArticle["notify"]) ?? undefined,
     coAuthors: doc.authors ?? [],
     ...classification,

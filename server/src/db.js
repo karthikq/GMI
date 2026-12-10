@@ -28,6 +28,8 @@ export const collections = {
   aiSettings: db.collection("aiSettings"),
   aiUsage: db.collection("aiUsage"),
   aiGenerationLocks: db.collection("aiGenerationLocks"),
+  // Feature-image discovery: short-lived cache of provider search results.
+  imageSearchCache: db.collection("imageSearchCache"),
 };
 
 // Init runs once per process: concurrent callers share the same in-flight
@@ -118,6 +120,8 @@ async function initialise() {
     aiArticleGenerations.createIndex({ createdAt: -1 }),
     aiUsage.createIndex({ day: 1 }, { unique: true }),
     aiGenerationLocks.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    // Provider image search results expire with the cache TTL.
+    collections.imageSearchCache.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
   ]);
   console.log("[mongo] indexes verified");
 }

@@ -6,18 +6,21 @@ import {
   saveStory,
   saveStoryEdits,
   searchArticles,
+  updateStoryImageUsage,
   type ArticleInput,
   type RelatedPick,
 } from "@/app/actions";
 import ArticleEditor from "@/components/ArticleEditor";
 import ArticleBodyBlock from "@/components/ArticleBodyBlock";
 import EmbedHydrator from "@/components/EmbedHydrator";
+import FeatureImagePicker, { type PickedImage } from "@/components/FeatureImagePicker";
 import InfoTip from "@/components/InfoTip";
 import Modal from "@/components/Modal";
 import { ADULT_WORDS_MESSAGE, findAdultWords, hasAdultWords } from "@/lib/censor";
 import { proofread, type ProofIssue } from "@/lib/proofread";
 import type { EditableArticle, Section } from "@/lib/api";
 import { uploadArticleImage } from "@/lib/image";
+import type { ImageMeta } from "@/lib/queries";
 import { ARTICLE_TYPES, DEFAULT_ARTICLE_TYPE } from "@/lib/taxonomy";
 import { staticLocationOptions, type LocationOptions } from "@/lib/locations";
 import {
@@ -101,6 +104,9 @@ type Draft = Snapshot & {
   sources: Source[];
   imageData: string | null;
   imageAlt: string;
+  imageCaption: string;
+  imageCredit: string;
+  imageMeta: ImageMeta | null;
   discoveryId?: string;
 };
 
@@ -240,6 +246,10 @@ export default function ArticleForm({
   const [imageData, setImageData] = useState<string | null>(seed?.image ?? null);
   const [imageUrl, setImageUrl] = useState("");
   const [imageAlt, setImageAlt] = useState(seed?.imageAlt ?? "");
+  const [imageCaption, setImageCaption] = useState(seed?.imageCaption ?? "");
+  const [imageCredit, setImageCredit] = useState(seed?.imageCredit ?? "");
+  const [imageMeta, setImageMeta] = useState<ImageMeta | null>(seed?.imageMeta ?? null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [seoTitle, setSeoTitle] = useState(seed?.seo.title ?? "");
   const [seoDesc, setSeoDesc] = useState(seed?.seo.description ?? "");
   const [related, setRelated] = useState<RelatedPick[]>(seed?.related ?? []);
@@ -337,6 +347,9 @@ export default function ArticleForm({
     sources,
     imageData,
     imageAlt,
+    imageCaption,
+    imageCredit,
+    imageMeta,
     discoveryId,
   });
 
@@ -391,6 +404,9 @@ export default function ArticleForm({
         setSources(saved.sources ?? []);
         setImageData(saved.imageData ?? null);
         setImageAlt(saved.imageAlt ?? "");
+        setImageCaption(saved.imageCaption ?? "");
+        setImageCredit(saved.imageCredit ?? "");
+        setImageMeta(saved.imageMeta ?? null);
         setDiscoveryId(saved.discoveryId ?? "");
         setRestored(saved.savedAt);
       }
@@ -439,7 +455,7 @@ export default function ArticleForm({
     }, 1200);
     return () => clearTimeout(handle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, dek, lead, blocks, section, subsection, articleType, relatedSections, relatedSubs, locations, topics, series, sponsored, accessLevel, eaEnabled, eaStartAt, eaReleaseAt, eaFinalAccess, executiveSummary, keyTakeawaysText, previewBlocks, tags, author, city, slug, publishAt, breaking, premium, quoteMode, pullQuote, seoTitle, seoDesc, related, sources, imageData, imageAlt, prefillConflict]);
+  }, [title, dek, lead, blocks, section, subsection, articleType, relatedSections, relatedSubs, locations, topics, series, sponsored, accessLevel, eaEnabled, eaStartAt, eaReleaseAt, eaFinalAccess, executiveSummary, keyTakeawaysText, previewBlocks, tags, author, city, slug, publishAt, breaking, premium, quoteMode, pullQuote, seoTitle, seoDesc, related, sources, imageData, imageAlt, imageCaption, imageCredit, imageMeta, prefillConflict]);
 
   // Debounced related-article search.
   useEffect(() => {
@@ -604,6 +620,14 @@ export default function ArticleForm({
       ? (locationOptions.citiesByParent[locCountry] ?? [])
       : [];
 
+  // A manually changed image loses any imported provenance — the desk owns
+  // or licenses it outright.
+  const clearImageMeta = () => {
+    setImageMeta(null);
+    setImageCaption("");
+    setImageCredit("");
+  };
+
   const pickImage = async (file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith("image/") || file.size > 20 * 1024 * 1024) {
@@ -614,6 +638,7 @@ export default function ArticleForm({
     try {
       setImageData(await uploadArticleImage(file));
       setImageUrl("");
+      clearImageMeta();
     } catch (err) {
       setError(err instanceof Error ? err.message : "The image couldn't be uploaded. Try again.");
     }
@@ -631,6 +656,27 @@ export default function ArticleForm({
     setError(null);
     setImageData(url);
     setImageUrl("");
+    clearImageMeta();
+  };
+
+  // The editor's rights confirmation clears the article and — for discovery
+  // stories — records the same decision on the story for the triage desk.
+  const confirmImageRights = () => {
+    setImageMeta((current) => (current ? { ...current, usageStatus: "cleared" } : current));
+    if (discoveryId) updateStoryImageUsage(discoveryId, "cleared").catch(() => {});
+  };
+
+  // A picker selection carries its provenance: source, licence, credit and
+  // the reuse decision that gates publishing.
+  const applyPicked = (picked: PickedImage) => {
+    setError(null);
+    setImageData(picked.url);
+    setImageUrl("");
+    setImageAlt(picked.alt);
+    setImageCaption(picked.caption);
+    setImageCredit(picked.credit);
+    setImageMeta(picked.meta);
+    setPickerOpen(false);
   };
 
   const wordCount = stripHtml(blocks.join(" ")).split(/\s+/).filter(Boolean).length;
@@ -824,6 +870,9 @@ export default function ArticleForm({
       // An unchanged image is left out so the update keeps the stored one.
       image: imageData === (seed?.image ?? null) ? undefined : imageData ? { data: imageData } : null,
       imageAlt: imageAlt.trim(),
+      imageCaption: imageCaption.trim(),
+      imageCredit: imageCredit.trim(),
+      imageMeta: imageMeta ?? null,
       notify: notifyOn
         ? {
             enabled: true,
@@ -1792,6 +1841,7 @@ export default function ArticleForm({
                     onClick={() => {
                       setImageData(null);
                       setImageUrl("");
+                      clearImageMeta();
                     }}
                   >
                     Remove image
@@ -1836,6 +1886,36 @@ export default function ArticleForm({
                 {hint("Paste a direct link to the image instead of uploading a file.")}
               </label>
             )}
+            <button
+              type="button"
+              className="button outline"
+              onClick={() => setPickerOpen(true)}
+            >
+              Browse image options
+            </button>
+            {imageData && imageMeta?.usageStatus === "unverified" && (
+              <div className="image-rights-warning" role="alert">
+                <p className="form-note error">
+                  This image came from {imageMeta.providerLabel || "an external source"} and its
+                  reuse rights are unverified — the story can&apos;t publish until you confirm them
+                  or pick another image.
+                </p>
+                <button
+                  type="button"
+                  className="button outline small"
+                  onClick={confirmImageRights}
+                >
+                  I confirm we may reuse this image
+                </button>
+              </div>
+            )}
+            {imageData && imageMeta?.usageStatus === "cleared" && (
+              <p className="form-note ok">
+                Reuse confirmed
+                {imageMeta.providerLabel ? ` — ${imageMeta.providerLabel}` : ""}
+                {imageMeta.license ? ` (${imageMeta.license})` : ""}.
+              </p>
+            )}
             <label className="cms-field small">
               <span>Alt text</span>
               <input
@@ -1846,6 +1926,30 @@ export default function ArticleForm({
                 maxLength={200}
               />
             </label>
+            {imageData && (
+              <>
+                <label className="cms-field small">
+                  <span>Caption</span>
+                  <input
+                    type="text"
+                    value={imageCaption}
+                    placeholder="Shown under the photo on the story page"
+                    onChange={(event) => setImageCaption(event.target.value)}
+                    maxLength={300}
+                  />
+                </label>
+                <label className="cms-field small">
+                  <span>Photo credit</span>
+                  <input
+                    type="text"
+                    value={imageCredit}
+                    placeholder="Photographer / agency"
+                    onChange={(event) => setImageCredit(event.target.value)}
+                    maxLength={200}
+                  />
+                </label>
+              </>
+            )}
             {hint("Optional — a generated photo is used when none is uploaded.")}
           </Panel>
 
@@ -2190,6 +2294,15 @@ export default function ArticleForm({
         </Modal>
       )}
 
+      {pickerOpen && (
+        <FeatureImagePicker
+          discoveryId={discoveryId || undefined}
+          headline={title}
+          onSelect={applyPicked}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
+
       {preview && (
         <Modal label="Story preview" size="wide" onClose={() => setPreview(false)}>
           <div className="modal-preview">
@@ -2256,6 +2369,9 @@ export default function ArticleForm({
                 <figure className="story-cover">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={imageData} alt="" />
+                  <figcaption className="figcap">
+                    {imageCaption || `${city || "The city"}.`} Photograph: {imageCredit || "Good Morning Indian"}
+                  </figcaption>
                 </figure>
               )}
               <div className="story-body">

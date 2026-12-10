@@ -66,6 +66,21 @@ export function isHostedImage(url: string, folder: string) {
   ) && url.includes(`/${folder}/`);
 }
 
+// Rewrites a hosted upload URL into the standard feature-image rendition:
+// auto format (WebP where supported), fitted inside the 1200×675 target box
+// with the original aspect ratio preserved. Non-hosted URLs pass through
+// unchanged — Cloudinary transforms are non-destructive, so re-applying to
+// an already-transformed URL is a no-op.
+export function featureImageUrl(url: string, folder = "gmi/articles"): string {
+  if (!url || !isHostedImage(url, folder) || url.includes("/image/upload/f_auto,")) {
+    return url;
+  }
+  return url.replace(
+    "/image/upload/",
+    "/image/upload/f_auto,q_auto,c_fit,w_1200,h_675/",
+  );
+}
+
 // Accepts a data URL or a remote https image URL — Cloudinary fetches remote
 // sources itself — and returns the hosted https URL, or null when the
 // service is not configured / the upload fails.
