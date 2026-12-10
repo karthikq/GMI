@@ -228,7 +228,7 @@ export function ReadTime({ story }: { story: EditionStory }) {
 // Market snapshot + text-based bar chart — the table IS the accessible
 // alternative; bars are a nested table cell sized to the change.
 export function MarketSnapshot({ rows, source, asOf }: { rows: MarketRow[]; source?: string; asOf?: string }) {
-  const maxAbs = Math.max(...rows.map((r) => Math.abs(r.change)), 0.5);
+  const maxAbs = Math.max(...rows.map((r) => Math.abs(r.change ?? 0)), 0.5);
   const stamp = asOf
     ? new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(asOf))
     : null;
@@ -241,7 +241,7 @@ export function MarketSnapshot({ rows, source, asOf }: { rows: MarketRow[]; sour
             <table role="presentation" width="100%" cellPadding={0} cellSpacing={0} style={{ marginTop: 8 }}>
               <tbody>
                 {rows.map((row) => {
-                  const pct = Math.min(100, Math.round((Math.abs(row.change) / maxAbs) * 100));
+                  const pct = Math.min(100, Math.round((Math.abs(row.change ?? 0) / maxAbs) * 100));
                   return (
                     <tr key={row.name}>
                       <td style={{ fontFamily: T.sans, fontSize: 13, color: T.ink, padding: "5px 0", width: "34%" }}>
@@ -255,13 +255,14 @@ export function MarketSnapshot({ rows, source, asOf }: { rows: MarketRow[]; sour
                           fontFamily: T.sans,
                           fontSize: 13,
                           fontWeight: 700,
-                          color: row.change >= 0 ? "#0f7a4d" : T.red,
+                          color: row.change == null ? T.mute : row.change >= 0 ? "#0f7a4d" : T.red,
                           padding: "5px 8px",
                           width: "14%",
                         }}
                       >
-                        {row.change >= 0 ? "+" : ""}
-                        {row.change.toFixed(2)}%
+                        {row.change == null
+                          ? "—"
+                          : `${row.change >= 0 ? "+" : ""}${row.change.toFixed(2)}%`}
                       </td>
                       <td style={{ padding: "5px 0" }}>
                         <table role="presentation" width="100%" cellPadding={0} cellSpacing={0}>
@@ -269,7 +270,7 @@ export function MarketSnapshot({ rows, source, asOf }: { rows: MarketRow[]; sour
                             <tr>
                               <td
                                 width={`${pct}%`}
-                                style={{ background: row.change >= 0 ? "#0f7a4d" : T.red, fontSize: 0, lineHeight: 0, height: 8 }}
+                                style={{ background: (row.change ?? 0) >= 0 ? "#0f7a4d" : T.red, fontSize: 0, lineHeight: 0, height: 8 }}
                               >
                                 &nbsp;
                               </td>

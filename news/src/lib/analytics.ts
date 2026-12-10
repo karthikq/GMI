@@ -3,6 +3,7 @@ import { io } from "next/cache";
 import { collections, connect } from "./db";
 import { resolveArticleImage } from "./queries";
 import { EDITORIAL_ROLES } from "./roles";
+import { storyOwnerFilter } from "./attribution";
 
 // Days are bucketed in the newsroom's timezone so "today" matches the desk's clock.
 const dayFormat = new Intl.DateTimeFormat("en-CA", {
@@ -27,13 +28,15 @@ export type StoryRow = {
   author: string;
 };
 
-// Stories and their reader counts. `authorId` limits the set to one writer's stories.
+// Stories and their reader counts. `authorId` limits the set to one account's
+// filed stories — createdBy is authoritative, with authorId the legacy
+// fallback on pre-migration documents.
 async function loadStories(authorId?: string) {
   await connect();
   await io();
   const [articles, sections] = await Promise.all([
     collections.articles
-      .find(authorId ? { authorId } : {}, {
+      .find(authorId ? storyOwnerFilter(authorId) : {}, {
         projection: {
           _id: 0,
           slug: 1,

@@ -5,6 +5,7 @@ import ArticleForm from "@/components/ArticleForm";
 import { PageSkeleton } from "@/components/States";
 import { getEditableArticle, getLocationOptions, getSectionTree, getSeries } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
+import { listRegisteredAuthors } from "@/lib/queries";
 import { canNotify } from "@/lib/notifications/permissions";
 import { isEditorial } from "@/lib/roles";
 
@@ -37,6 +38,8 @@ async function EditContent({ params }: Props) {
         breaking: canNotify(user.role, "sendBreaking"),
       }}
       canPublish={user.role === "admin"}
+      me={{ id: user.id, name: user.name || user.email, role: user.role }}
+      registeredAuthors={await listRegisteredAuthors().catch(() => [])}
     />
   );
 }

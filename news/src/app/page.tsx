@@ -48,7 +48,7 @@ async function HomeContent() {
     getSessionUser(),
   ]);
   if (!home) return <Offline />;
-  const { lead, briefs, top, across, desks, mostRead, markets, opinion, pictures } = home;
+  const { lead, briefs, briefsFallback, top, across, desks, mostRead, markets, opinion, pictures } = home;
   if (!lead) return <Empty />;
 
   // "From your following" — only for signed-in readers who follow something.
@@ -59,48 +59,83 @@ async function HomeContent() {
       : [];
   const [topFeature, ...topRest] = top;
   const [opinionLead, ...columns] = opinion;
+  const showBriefs = briefs.length > 0;
+  const showTop = top.length > 0;
+  // Editorial display headline where one exists; the stored title stays the
+  // canonical fallback and is never overwritten.
+  const leadTitle = lead.seoTitle?.trim() || lead.title;
+  const leadLocation = lead.locations?.[0]?.trim() || lead.city.trim();
 
   return (
     <div className="home">
-      <section className="front">
-        <aside className="front-briefs">
-          <h2 className="rule-heading">World in brief</h2>
-          {briefs.map((article) => (
-            <ArticleCard key={article.slug} article={article} variant="brief" />
-          ))}
-          <Link href="/world" className="more">
-            All world stories →
-          </Link>
-        </aside>
+      <section
+        className={`front${showBriefs ? "" : " no-briefs"}${showTop ? "" : " no-top"}`}
+      >
+        {showBriefs && (
+          <aside className="front-briefs">
+            <h2 className="rule-heading">{briefsFallback ? "Latest news" : "World in brief"}</h2>
+            {briefs.map((article) => (
+              <article key={article.slug} className="brief">
+                <h3>
+                  <Link href={`/article/${article.slug}`}>{article.title}</Link>
+                </h3>
+                <p className="meta">
+                  <span>{article.publishedTime}</span>
+                  <span>{article.readMinutes} min read</span>
+                </p>
+              </article>
+            ))}
+            <Link href={briefsFallback ? "/latest" : "/world"} className="more">
+              {briefsFallback ? "Latest stories →" : "All world stories →"}
+            </Link>
+          </aside>
+        )}
 
         <article className="lead">
           <Link href={`/article/${lead.slug}`} className="card-image" tabIndex={-1} aria-hidden="true">
             <ArticleImage article={lead} />
           </Link>
           <Link href={`/${lead.section}`} className="kicker">
-            {lead.sectionName} · {lead.city}
+            {lead.sectionName}
+            {leadLocation ? ` · ${leadLocation}` : ""}
           </Link>
           <h1>
-            <Link href={`/article/${lead.slug}`}>{lead.title}</Link>
+            <Link href={`/article/${lead.slug}`}>{leadTitle}</Link>
           </h1>
           <p className="dek">{lead.dek}</p>
           <Meta article={lead} />
         </article>
 
-        <aside id="longform" className="front-top">
-          <h2 className="rule-heading">More top stories</h2>
-          {topFeature && <ArticleCard article={topFeature} />}
-          {topRest.map((article) => (
-            <article key={article.slug} className="brief">
-              <Link href={`/${article.section}`} className="kicker">
-                {article.sectionName}
-              </Link>
-              <h3>
-                <Link href={`/article/${article.slug}`}>{article.title}</Link>
-              </h3>
-            </article>
-          ))}
-        </aside>
+        {showTop && (
+          <aside id="longform" className="front-top">
+            <h2 className="rule-heading">More top stories</h2>
+            {topFeature && <ArticleCard article={topFeature} />}
+            {topRest.map((article) => (
+              <article key={article.slug} className="top-row">
+                <Link
+                  href={`/article/${article.slug}`}
+                  className="top-thumb"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                >
+                  <ArticleImage article={article} />
+                </Link>
+                <div>
+                  <Link href={`/${article.section}`} className="kicker">
+                    {article.sectionName}
+                  </Link>
+                  <h3>
+                    <Link href={`/article/${article.slug}`}>{article.title}</Link>
+                  </h3>
+                  <p className="meta">
+                    <span>{article.ago}</span>
+                    <span>{article.readMinutes} min read</span>
+                  </p>
+                </div>
+              </article>
+            ))}
+          </aside>
+        )}
       </section>
 
       {picks?.enabled && <EditorsPicks articles={picks.articles} />}
@@ -222,13 +257,21 @@ async function HomeContent() {
                 <li key={market.name}>
                   <Link href={`/markets/${marketSlug(market.name)}`}>{market.name}</Link>
                   <span className="market-value">{market.value}</span>
-                  <span className={market.change >= 0 ? "market-change up" : "market-change down"}>
-                    {market.change >= 0 ? "▲" : "▼"} {Math.abs(market.change).toFixed(2)}%
-                  </span>
+                  {market.change == null ? (
+                    <span className="market-change">—</span>
+                  ) : (
+                    <span className={market.change >= 0 ? "market-change up" : "market-change down"}>
+                      {market.change >= 0 ? "▲" : "▼"} {Math.abs(market.change).toFixed(2)}%
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
-            <p className="side-note">Sample figures, not a live feed.</p>
+            <p className="side-note">
+              {markets.some((m) => m.stale)
+                ? "Delayed data — showing last available quotes."
+                : "Latest available quotes."}
+            </p>
           </section>
 
           <section className="side-block promo">

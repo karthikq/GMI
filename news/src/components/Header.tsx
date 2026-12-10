@@ -40,9 +40,13 @@ async function EditionRight() {
       {market && (
         <span>
           {market.name} {market.value}{" "}
-          <b className={up ? "up" : "down"}>
-            {up ? "▲" : "▼"} {Math.abs(market.change)}%
-          </b>
+          {market.change == null ? (
+            "—"
+          ) : (
+            <b className={up ? "up" : "down"}>
+              {up ? "▲" : "▼"} {Math.abs(market.change)}%
+            </b>
+          )}
         </span>
       )}
     </>
@@ -164,13 +168,15 @@ async function MobileNav() {
 async function Ticker() {
   const items = await getTicker();
   if (!items?.length) return null;
+  // "Live" only when a breaking-flagged story is in the strip.
+  const live = items.some((item) => item.live);
   // The list is rendered twice so the scroll loops without a gap.
   const loop = [...items, ...items];
   return (
     <div className="ticker">
       <div className="container ticker-inner">
-        <span className="ticker-label">
-          <i aria-hidden="true" /> Live
+        <span className={`ticker-label${live ? "" : " latest"}`}>
+          {live && <i aria-hidden="true" />} {live ? "Live" : "Latest"}
         </span>
         <div className="ticker-window">
           <ul className="ticker-track">
@@ -213,9 +219,14 @@ async function Markets() {
                 >
                   {market.name}
                   <span className="market-value">{market.value}</span>
-                  <span className={market.change >= 0 ? "market-change up" : "market-change down"}>
-                    {market.change >= 0 ? "▲" : "▼"} {Math.abs(market.change).toFixed(2)}%
-                  </span>
+                  {market.change == null ? (
+                    <span className="market-change">—</span>
+                  ) : (
+                    <span className={market.change >= 0 ? "market-change up" : "market-change down"}>
+                      {market.change >= 0 ? "▲" : "▼"} {Math.abs(market.change).toFixed(2)}%
+                    </span>
+                  )}
+                  {market.stale && <span className="market-stale">delayed</span>}
                 </Link>
               </li>
             ))}

@@ -542,7 +542,15 @@ export async function authorsDirectory(params: {
   const per = Math.min(Math.max(Math.floor(params.per ?? 12), 1), 48);
 
   // All editorial accounts resolve to author cards; published-article stats
-  // come from one grouped pass over the articles collection.
+  // come from one grouped pass over the articles collection. Counts join on
+  // the stored author ids (primary + registered co-authors) — flagged
+  // mismatches and external/desk bylines never count toward an account.
+  const creditMatch = {
+    publishedAt: { $lte: new Date() },
+    $and: [RELEASED()],
+    attributionFlagged: { $ne: true },
+    authorType: { $nin: ["external", "desk"] },
+  };
   const [users, stats, sections] = await Promise.all([
     collections.users.find({ role: { $in: ["admin", "editor", "journalist", "editorial"] } }).toArray(),
     collections.articles
@@ -552,10 +560,23 @@ export async function authorsDirectory(params: {
         last: Date;
         sections: string[];
       }>([
-        { $match: { publishedAt: { $lte: new Date() }, $and: [RELEASED()] } },
+        { $match: creditMatch },
+        {
+          $set: {
+            _creditIds: {
+              $cond: [
+                { $isArray: "$authorIds" },
+                { $concatArrays: [["$authorId"], "$authorIds"] },
+                ["$authorId"],
+              ],
+            },
+          },
+        },
+        { $unwind: "$_creditIds" },
+        { $match: { _creditIds: { $ne: null } } },
         {
           $group: {
-            _id: "$authorId",
+            _id: "$_creditIds",
             n: { $sum: 1 },
             last: { $max: "$publishedAt" },
             sections: { $addToSet: "$section" },
@@ -567,10 +588,11 @@ export async function authorsDirectory(params: {
       .find({ parent: null }, { projection: { slug: 1, name: 1 } })
       .toArray(),
   ]);
-  // Byline-based stats for writers whose stories don't carry an authorId.
+  // Byline-based stats for writers whose stories don't carry an authorId —
+  // legacy docs only; flagged mismatches and external/desk bylines excluded.
   const byName = await collections.articles
     .aggregate<{ _id: string; n: number; last: Date; sections: string[] }>([
-      { $match: { publishedAt: { $lte: new Date() }, $and: [RELEASED()] } },
+      { $match: creditMatch },
       {
         $group: {
           _id: "$author",
@@ -709,10 +731,21 @@ export async function authorAudience(userId: string): Promise<{
         { $sort: { _id: 1 } },
       ])
       .toArray(),
+    // Published count joins on the stored author ids only — byline text
+    // would miscredit external/desk stories and migration-flagged ones.
     collections.articles.countDocuments({
       publishedAt: { $lte: new Date() },
       $and: [RELEASED()],
-      $or: [{ authorId: userId }, { authorIds: userId }, { author: user.name }, { authors: user.name }],
+      attributionFlagged: { $ne: true },
+      authorType: { $nin: ["external", "desk"] },
+      $or: [
+        { authorId: userId },
+        { authorIds: userId },
+        // Pre-migration docs only carried names — a registered account still
+        // owns a legacy byline that exactly matches its display name.
+        { author: user.name, authorType: { $exists: false } },
+        { authors: user.name, authorType: { $exists: false } },
+      ],
     }),
     collections.notifications
       .find({ "meta.kind": "author-follow", "meta.authorSlug": slug }, { projection: { _id: 1, articleSlug: 1, body: 1 } })

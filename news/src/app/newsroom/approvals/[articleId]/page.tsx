@@ -99,8 +99,12 @@ export default async function ReviewPage({
                 {(authorName ?? content.author ?? "?").slice(0, 2).toUpperCase()}
               </span>
               <div className="by-info">
-                <p className="by-name">By {authorName ?? content.author}</p>
+                <p className="by-name">By {content.author}</p>
                 <p className="by-meta">
+                  {content.authorType && content.authorType !== "registered"
+                    ? `${content.authorType} byline · `
+                    : ""}
+                  {authorName && authorName !== content.author ? `Filed by ${authorName} · ` : ""}
                   {content.city ? `${content.city} · ` : ""}
                   {content.wordCount ? `${content.wordCount.toLocaleString()} words · ` : ""}
                   {content.readMinutes ? `${content.readMinutes} min read` : ""}

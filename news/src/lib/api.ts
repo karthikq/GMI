@@ -94,6 +94,9 @@ export type Article = {
   subsection?: string;
   subsectionName?: string;
   title: string;
+  // Optional editorial display headline (stored under seo.title); `title`
+  // always remains the canonical/original source title.
+  seoTitle?: string;
   dek: string;
   author: string;
   city: string;
@@ -114,11 +117,21 @@ export type Article = {
   sources?: { label: string; url: string }[];
   authorRole?: string;
   authorBio?: string;
+  // Attribution model — registered authors get a public slug; desk bylines
+  // get the desk's section URL; external authors are plain text unless an
+  // editor supplied an explicit external profile URL.
+  authorType?: "registered" | "external" | "desk";
   caption?: string;
   tags?: string[];
   // Everyone credited on the byline (full article views only): primary writer
-  // first, then co-authors — each with their public /author slug.
-  credits?: { name: string; slug: string }[];
+  // first, then co-authors. `slug` → internal /author page; `url` → desk
+  // section page or an explicit external profile URL; neither → plain text.
+  credits?: {
+    name: string;
+    slug?: string;
+    url?: string;
+    kind?: "registered" | "external" | "desk";
+  }[];
   // Editorial flags surfaced to layout blocks.
   featured?: boolean;
   premium?: boolean;
@@ -148,10 +161,10 @@ export type Edition = {
   updated: string;
   stories: number;
   weather: Weather | null;
-  market: { name: string; change: number; value?: string } | null;
+  market: { name: string; change: number | null; value?: string; stale?: boolean } | null;
 };
 
-export type TickerItem = { slug: string; title: string; time: string };
+export type TickerItem = { slug: string; title: string; time: string; live?: boolean };
 
 export type EditableArticle = {
   slug: string;
@@ -177,6 +190,13 @@ export type EditableArticle = {
   series?: string;
   sponsored?: boolean;
   author: string;
+  // Attribution picks as the editor made them — the server re-derives the
+  // byline and links on save; `author` is only a display fallback.
+  authorType?: string;
+  authorId?: string;
+  externalAuthors?: { name: string; organisation?: string; profileUrl?: string }[];
+  editorialDeskId?: string;
+  editorialDeskSlug?: string;
   city: string;
   tags: string[];
   sources: { label: string; url: string }[];
@@ -213,7 +233,7 @@ export type CategoryPage = {
   articles: Article[];
 };
 
-export type Market = { name: string; value: string; change: number };
+export type Market = { name: string; value: string; change: number | null; stale?: boolean };
 
 // The market shapes live beside the data service that produces them.
 export type { MarketView } from "./marketData";
@@ -228,6 +248,9 @@ export type {
 export type HomeData = {
   lead: Article | undefined;
   briefs: Article[];
+  // true when `briefs` fell back to recent stories (world desk was empty) —
+  // the page renames the column "Latest news" and links /latest.
+  briefsFallback: boolean;
   top: Article[];
   across: Article[];
   desks: { section: Section; feature: Article; list: Article[] }[];

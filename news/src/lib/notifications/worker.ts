@@ -80,7 +80,7 @@ async function executeArticleNotify(job: NotificationJobDoc, now: Date): Promise
   if ("error" in clean) return { error: clean.error };
   const created = await createCampaign(
     clean,
-    { id: String(article.authorId ?? ""), email: "", name: "Publish flow" },
+    { id: String(article.createdBy ?? article.authorId ?? ""), email: "", name: "Publish flow" },
     { source: "article", articleSlug: slug },
   );
   if ("error" in created) return { error: created.error };

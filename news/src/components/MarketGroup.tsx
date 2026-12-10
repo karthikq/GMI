@@ -13,14 +13,18 @@ export default function MarketGroup({ title, markets }: { title: string; markets
       </div>
       <div className="market-grid">
         {markets.map((market) => {
-          const up = market.change >= 0;
+          const up = (market.change ?? 0) >= 0;
           return (
             <Link key={market.slug} href={`/markets/${market.slug}`} className="market-card">
               <div className="market-card-head">
                 <span className="market-card-name">{market.name}</span>
-                <span className={up ? "market-change up" : "market-change down"}>
-                  {up ? "▲" : "▼"} {Math.abs(market.change).toFixed(2)}%
-                </span>
+                {market.change == null ? (
+                  <span className="market-change">—</span>
+                ) : (
+                  <span className={up ? "market-change up" : "market-change down"}>
+                    {up ? "▲" : "▼"} {Math.abs(market.change).toFixed(2)}%
+                  </span>
+                )}
               </div>
               <strong className="market-card-value">{market.value}</strong>
               <MarketChart points={market.points} height={90} />

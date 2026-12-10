@@ -4,7 +4,6 @@
 // /edition/[id] route for real deliveries and by the format picker's web
 // preview via the same component, so what subscribers see is identical.
 
-import type { CSSProperties } from "react";
 import type { EditionContent, EditionStory } from "@/lib/editionContent";
 import { normalizeFormatId } from "@/lib/newsletterFormats";
 
@@ -216,9 +215,8 @@ const Markets = ({ c }: WP) =>
         <div key={m.name}>
           <div className="we-kick">{m.name}</div>
           <b>{m.value}</b>
-          <div style={{ color: m.change >= 0 ? "#0f7a4d" : "#c8102e", fontWeight: 700 }}>
-            {m.change >= 0 ? "+" : ""}
-            {m.change.toFixed(2)}%
+          <div style={{ color: m.change == null ? "#7a808a" : m.change >= 0 ? "#0f7a4d" : "#c8102e", fontWeight: 700 }}>
+            {m.change == null ? "—" : `${m.change >= 0 ? "+" : ""}${m.change.toFixed(2)}%`}
           </div>
         </div>
       ))}

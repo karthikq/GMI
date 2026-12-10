@@ -23,6 +23,7 @@ import { uploadArticleImage } from "@/lib/image";
 import type { ImageMeta } from "@/lib/queries";
 import { ARTICLE_TYPES, DEFAULT_ARTICLE_TYPE } from "@/lib/taxonomy";
 import { staticLocationOptions, type LocationOptions } from "@/lib/locations";
+import { joinByline } from "@/lib/attribution";
 import {
   ACCESS_LEVELS,
   EARLY_ACCESS_FINAL_LEVELS,
@@ -53,6 +54,18 @@ type FieldName =
   | "related";
 
 type Source = { label: string; url: string };
+type ExternalAuthorPick = { name: string; organisation: string; profileUrl: string };
+type AuthorTypePick = "registered" | "external" | "desk";
+
+// A registered account the story can be credited to — the picker's option
+// shape (the same one lib/queries.ts listRegisteredAuthors returns).
+type FormAuthor = {
+  userId: string;
+  name: string;
+  slug: string;
+  designation?: string;
+  photo?: string;
+};
 
 // Editor picks — sections and subsection slugs, locations as catalogue ids.
 // The server resolves them into canonical references on save.
@@ -81,6 +94,11 @@ type Snapshot = {
 type Draft = Snapshot & {
   slug: string;
   slugTouched: boolean;
+  authorType?: AuthorTypePick;
+  authorId?: string;
+  externalAuthors?: ExternalAuthorPick[];
+  editorialDeskId?: string;
+  coAuthors?: string[];
   publishAt: string;
   breaking: boolean;
   premium: boolean;
@@ -181,6 +199,8 @@ export default function ArticleForm({
   canPublish = false,
   seriesList = [],
   locationOptions = staticLocationOptions(),
+  me,
+  registeredAuthors = [],
 }: {
   sections: Section[];
   initial?: EditableArticle;
@@ -190,6 +210,12 @@ export default function ArticleForm({
   canPublish?: boolean;
   seriesList?: { slug: string; name: string }[];
   locationOptions?: LocationOptions;
+  // The signed-in filer — shown as Created By (internal accountability) and
+  // the default registered author.
+  me: { id: string; name: string; role?: string };
+  // Registered accounts an admin may credit the story to (empty for other
+  // roles — they can only file under themselves).
+  registeredAuthors?: FormAuthor[];
 }) {
   const seed = initial ?? prefill;
   const editing = Boolean(initial);
@@ -229,7 +255,22 @@ export default function ArticleForm({
   const [previewBlocks, setPreviewBlocks] = useState(
     seed?.previewBlocks !== undefined ? String(seed.previewBlocks) : "",
   );
-  const [author, setAuthor] = useState(seed?.author ?? "");
+  // Attribution — the derived byline shown in the preview only; the server
+  // re-derives it from these picks on save.
+  const [authorType, setAuthorType] = useState<AuthorTypePick>(
+    seed?.authorType === "external" || seed?.authorType === "desk"
+      ? seed.authorType
+      : "registered",
+  );
+  const [authorId, setAuthorId] = useState(seed?.authorId ?? "");
+  const [externalAuthors, setExternalAuthors] = useState<ExternalAuthorPick[]>(
+    (seed?.externalAuthors ?? []).map((a) => ({
+      name: a.name ?? "",
+      organisation: a.organisation ?? "",
+      profileUrl: a.profileUrl ?? "",
+    })),
+  );
+  const [editorialDeskId, setEditorialDeskId] = useState(seed?.editorialDeskId ?? "");
   const [coAuthors, setCoAuthors] = useState<string[]>(seed?.coAuthors ?? []);
   const [city, setCity] = useState(seed?.city ?? "");
   const [tags, setTags] = useState<string[]>(seed?.tags ?? []);
@@ -303,8 +344,20 @@ export default function ArticleForm({
   const restoredOnce = useRef(false);
   const lastSnapshot = useRef(0);
 
-  const currentDraft = (): Draft => ({
-    savedAt: Date.now(),
+  // The byline the public page will show — preview only; the server derives
+  // the real one from the same picks on save.
+  const pickedAuthor = registeredAuthors.find((a) => a.userId === (authorId || me.id));
+  const authorCard = pickedAuthor ?? { userId: me.id, name: me.name, slug: "" };
+  const deskByline = sections.find((s) => s.id === editorialDeskId)?.name ?? "";
+  const bylinePreview =
+    authorType === "external"
+      ? joinByline(externalAuthors.map((a) => a.name))
+      : authorType === "desk"
+        ? deskByline
+        : authorCard.name;
+
+  const currentDraft = (savedAt: number): Draft => ({
+    savedAt,
     title,
     dek,
     lead,
@@ -312,7 +365,12 @@ export default function ArticleForm({
     section,
     subsection,
     tags,
-    author,
+    author: bylinePreview,
+    authorType,
+    authorId,
+    externalAuthors,
+    editorialDeskId,
+    coAuthors,
     city,
     slug,
     slugTouched,
@@ -373,7 +431,17 @@ export default function ArticleForm({
         setBlocks(saved.body ?? []);
         setSection(saved.section);
         setSubsection(saved.subsection ?? "");
-        setAuthor(saved.author);
+        if (
+          saved.authorType === "external" ||
+          saved.authorType === "desk" ||
+          saved.authorType === "registered"
+        ) {
+          setAuthorType(saved.authorType);
+        }
+        setAuthorId(saved.authorId ?? "");
+        setExternalAuthors(saved.externalAuthors ?? []);
+        setEditorialDeskId(saved.editorialDeskId ?? "");
+        setCoAuthors(saved.coAuthors ?? []);
         setCity(saved.city);
         setTags(saved.tags ?? []);
         setPublishAt(saved.publishAt ?? "");
@@ -433,7 +501,7 @@ export default function ArticleForm({
     if (!restoredOnce.current || editing || prefillConflict) return;
     const handle = setTimeout(() => {
       if (!title && !blocks.length && !dek && !lead) return;
-      const draft = currentDraft();
+      const draft = currentDraft(Date.now());
       const saved = writeJson(DRAFT_KEY, draft);
       setAutosavedAt(saved ? new Date() : null);
       setDraftFull(!saved);
@@ -448,14 +516,18 @@ export default function ArticleForm({
           section,
           subsection,
           tags,
-          author,
+          author: bylinePreview,
           city,
         });
       }
     }, 1200);
     return () => clearTimeout(handle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
+<<<<<<< Updated upstream
   }, [title, dek, lead, blocks, section, subsection, articleType, relatedSections, relatedSubs, locations, topics, series, sponsored, accessLevel, eaEnabled, eaStartAt, eaReleaseAt, eaFinalAccess, executiveSummary, keyTakeawaysText, previewBlocks, tags, author, city, slug, publishAt, breaking, premium, quoteMode, pullQuote, seoTitle, seoDesc, related, sources, imageData, imageAlt, imageCaption, imageCredit, imageMeta, prefillConflict]);
+=======
+  }, [title, dek, lead, blocks, section, subsection, articleType, relatedSections, relatedSubs, locations, topics, series, sponsored, accessLevel, eaEnabled, eaStartAt, eaReleaseAt, eaFinalAccess, executiveSummary, keyTakeawaysText, previewBlocks, tags, authorType, authorId, externalAuthors, editorialDeskId, coAuthors, city, slug, publishAt, breaking, premium, quoteMode, pullQuote, seoTitle, seoDesc, related, sources, imageData, imageAlt, prefillConflict]);
+>>>>>>> Stashed changes
 
   // Debounced related-article search.
   useEffect(() => {
@@ -518,7 +590,10 @@ export default function ArticleForm({
     setExecutiveSummary("");
     setKeyTakeawaysText("");
     setPreviewBlocks("");
-    setAuthor("");
+    setAuthorType("registered");
+    setAuthorId("");
+    setExternalAuthors([]);
+    setEditorialDeskId("");
     setCoAuthors([]);
     setCity("");
     setTags([]);
@@ -549,7 +624,6 @@ export default function ArticleForm({
     setSection(revision.section);
     setSubsection(revision.subsection ?? "");
     setTags(revision.tags);
-    setAuthor(revision.author);
     setCity(revision.city);
     setPreview(false);
   };
@@ -706,8 +780,12 @@ export default function ArticleForm({
     }
     if (dek.trim().length < MIN_DEK)
       problems.dek = `At least ${MIN_DEK} characters — ${dek.trim().length} so far.`;
-    if (!author.trim()) problems.author = "Add a byline.";
-    if (!city.trim()) problems.city = "Add a dateline city.";
+    if (authorType === "external" && !externalAuthors.some((a) => a.name.trim())) {
+      problems.author = "Add at least one author name.";
+    }
+    if (authorType === "desk" && !editorialDeskId) {
+      problems.author = "Choose an editorial desk.";
+    }
     if (lead.trim().length < MIN_LEAD)
       problems.lead = `At least ${MIN_LEAD} characters — ${lead.trim().length} so far.`;
     if (!blocks.length) problems.body = "Write at least one body block after the lead.";
@@ -843,8 +921,29 @@ export default function ArticleForm({
         .slice(0, MAX_KEY_TAKEAWAYS),
       previewBlocks: previewBlocks.trim() ? Number(previewBlocks) : undefined,
       dek: dek.trim(),
-      author: author.trim(),
-      coAuthors: coAuthors.map((name) => name.trim()).filter(Boolean),
+      author: bylinePreview,
+      authorType,
+      // authorId only rides along when an admin picked another account —
+      // otherwise the server credits the filer.
+      ...(authorType === "registered" && authorId && authorId !== me.id
+        ? { authorId }
+        : {}),
+      ...(authorType === "external"
+        ? {
+            externalAuthors: externalAuthors
+              .map((a) => ({
+                name: a.name.trim(),
+                organisation: a.organisation.trim(),
+                profileUrl: a.profileUrl.trim(),
+              }))
+              .filter((a) => a.name),
+          }
+        : {}),
+      ...(authorType === "desk" && editorialDeskId ? { editorialDeskId } : {}),
+      coAuthors:
+        authorType === "registered"
+          ? coAuthors.map((name) => name.trim()).filter(Boolean)
+          : [],
       city: city.trim(),
       lead: lead.trim(),
       body: blocks,
@@ -1991,70 +2090,228 @@ export default function ArticleForm({
           </Panel>
 
           <Panel title="Author">
-            <label className="cms-field small" data-invalid={fieldErrors.author || undefined}>
+            <p className="field-note">
+              Created by <strong>{me.name}</strong> — filed under your account for
+              internal editorial accountability, separate from the public byline.
+            </p>
+            <div className="cms-field small" data-invalid={fieldErrors.author || undefined}>
               <span>
-                Byline <Req />
+                Author type <Req />
               </span>
-              <input
-                type="text"
-                value={author}
-                maxLength={80}
-                required
-                autoComplete="name"
-                placeholder="Your name"
-                onChange={(event) => setAuthor(event.target.value)}
-              />
-              {fieldNote("author", author)}
-            </label>
-            <div className="cms-field small">
-              <span>Co-authors</span>
-              {coAuthors.map((name, index) => (
-                <div key={index} className="cms-inline">
-                  <input
-                    type="text"
-                    value={name}
-                    maxLength={80}
-                    placeholder="Co-author name"
-                    onChange={(event) =>
-                      setCoAuthors((names) =>
-                        names.map((n, i) => (i === index ? event.target.value : n)),
-                      )
-                    }
-                  />
+              <div className="cms-author-types" role="radiogroup" aria-label="Author type">
+                {(
+                  [
+                    ["registered", "Registered author"],
+                    ["external", "External author"],
+                    ["desk", "Editorial desk"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <label key={value} className={`cms-author-type${authorType === value ? " active" : ""}`}>
+                    <input
+                      type="radio"
+                      name="authorType"
+                      value={value}
+                      checked={authorType === value}
+                      onChange={() => setAuthorType(value)}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {authorType === "registered" && (
+              <div className="cms-field small">
+                <span>Credited author</span>
+                {canPublish && registeredAuthors.length > 1 ? (
+                  <select
+                    value={authorId || me.id}
+                    onChange={(event) => setAuthorId(event.target.value)}
+                  >
+                    {registeredAuthors.map((a) => (
+                      <option key={a.userId} value={a.userId}>
+                        {a.name}
+                        {a.designation ? ` — ${a.designation}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="cms-author-card">
+                    <span className="avatar" aria-hidden="true">
+                      {authorCard.photo ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img src={authorCard.photo} alt="" />
+                      ) : (
+                        authorCard.name.slice(0, 1)
+                      )}
+                    </span>
+                    <span>
+                      <strong>{authorCard.name}</strong>
+                      {authorCard.designation && <em>{authorCard.designation}</em>}
+                    </span>
+                  </div>
+                )}
+                <p className="field-note">
+                  The byline and the public author page come from this account — it
+                  can&apos;t be replaced with a typed name.
+                </p>
+              </div>
+            )}
+
+            {authorType === "external" && (
+              <div className="cms-field small">
+                <span>External authors</span>
+                {externalAuthors.map((pick, index) => (
+                  <div key={index} className="cms-external-author">
+                    <div className="cms-inline">
+                      <input
+                        type="text"
+                        value={pick.name}
+                        maxLength={80}
+                        placeholder="Author name"
+                        onChange={(event) =>
+                          setExternalAuthors((list) =>
+                            list.map((a, i) =>
+                              i === index ? { ...a, name: event.target.value } : a,
+                            ),
+                          )
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="button ghost small"
+                        aria-label={`Remove ${pick.name || "author"}`}
+                        onClick={() =>
+                          setExternalAuthors((list) => list.filter((_, i) => i !== index))
+                        }
+                      >
+                        ×
+                      </button>
+                    </div>
+                    <div className="cms-inline">
+                      <input
+                        type="text"
+                        value={pick.organisation}
+                        maxLength={120}
+                        placeholder="Organisation (optional)"
+                        onChange={(event) =>
+                          setExternalAuthors((list) =>
+                            list.map((a, i) =>
+                              i === index ? { ...a, organisation: event.target.value } : a,
+                            ),
+                          )
+                        }
+                      />
+                      <input
+                        type="url"
+                        value={pick.profileUrl}
+                        maxLength={500}
+                        placeholder="Profile URL (optional)"
+                        onChange={(event) =>
+                          setExternalAuthors((list) =>
+                            list.map((a, i) =>
+                              i === index ? { ...a, profileUrl: event.target.value } : a,
+                            ),
+                          )
+                        }
+                      />
+                    </div>
+                  </div>
+                ))}
+                {externalAuthors.length < 8 && (
                   <button
                     type="button"
                     className="button ghost small"
-                    aria-label={`Remove ${name || "co-author"}`}
-                    onClick={() => setCoAuthors((names) => names.filter((_, i) => i !== index))}
+                    onClick={() =>
+                      setExternalAuthors((list) => [
+                        ...list,
+                        { name: "", organisation: "", profileUrl: "" },
+                      ])
+                    }
                   >
-                    ×
+                    Add external author
                   </button>
-                </div>
-              ))}
-              {coAuthors.length < 4 && (
-                <button
-                  type="button"
-                  className="button ghost small"
-                  onClick={() => setCoAuthors((names) => [...names, ""])}
+                )}
+                <p className="field-note">
+                  Names render as plain text — a profile URL adds an external link.
+                  No account is created and no internal profile page is generated.
+                </p>
+              </div>
+            )}
+
+            {authorType === "desk" && (
+              <div className="cms-field small">
+                <span>Editorial desk</span>
+                <select
+                  value={editorialDeskId}
+                  onChange={(event) => setEditorialDeskId(event.target.value)}
                 >
-                  Add co-author
-                </button>
-              )}
-              <p className="field-note">Up to four additional writers sharing the byline and notifications.</p>
-            </div>
+                  <option value="">Choose a desk</option>
+                  {sections.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="field-note">
+                  The desk name is the byline and links to the desk&apos;s public page.
+                </p>
+              </div>
+            )}
+
+            <p className="cms-byline-preview" aria-live="polite">
+              Public byline: <strong>{bylinePreview || "—"}</strong>
+            </p>
+            {fieldErrors.author && <p className="field-note error">{fieldErrors.author}</p>}
+
+            {authorType === "registered" && (
+              <div className="cms-field small">
+                <span>Co-authors</span>
+                {coAuthors.map((name, index) => (
+                  <div key={index} className="cms-inline">
+                    <input
+                      type="text"
+                      value={name}
+                      maxLength={80}
+                      placeholder="Co-author name"
+                      onChange={(event) =>
+                        setCoAuthors((names) =>
+                          names.map((n, i) => (i === index ? event.target.value : n)),
+                        )
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="button ghost small"
+                      aria-label={`Remove ${name || "co-author"}`}
+                      onClick={() => setCoAuthors((names) => names.filter((_, i) => i !== index))}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+                {coAuthors.length < 4 && (
+                  <button
+                    type="button"
+                    className="button ghost small"
+                    onClick={() => setCoAuthors((names) => [...names, ""])}
+                  >
+                    Add co-author
+                  </button>
+                )}
+                <p className="field-note">Up to four additional writers sharing the byline and notifications.</p>
+              </div>
+            )}
             <label className="cms-field small" data-invalid={fieldErrors.city || undefined}>
-              <span>
-                Dateline <Req />
-              </span>
+              <span>Dateline</span>
               <input
                 type="text"
                 value={city}
                 maxLength={80}
-                required
-                placeholder="City"
+                placeholder="City (optional)"
                 onChange={(event) => setCity(event.target.value)}
               />
-              {fieldNote("city", city, "Where the story is reported from.")}
+              {fieldNote("city", city, "Where the story is reported from — optional.")}
             </label>
           </Panel>
 
@@ -2355,10 +2612,10 @@ export default function ArticleForm({
                 <p className="dek">{dek}</p>
                 <div className="byrow">
                   <span className="avatar" aria-hidden="true">
-                    {(author || "?").slice(0, 1)}
+                    {(bylinePreview || "?").slice(0, 1)}
                   </span>
                   <div className="by-info">
-                    <p className="by-name">By {author || "—"}</p>
+                    <p className="by-name">By {bylinePreview || "—"}</p>
                     <p className="by-meta">
                       {city} · {Math.max(1, Math.round((wordCount + lead.split(/\s+/).filter(Boolean).length) / 60))} min read
                     </p>

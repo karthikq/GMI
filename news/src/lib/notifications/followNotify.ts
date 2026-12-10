@@ -44,6 +44,9 @@ export type FanoutArticle = {
   authors?: string[];
   authorId?: string;
   authorIds?: string[];
+  authorType?: string;
+  authorSlug?: string;
+  createdBy?: string;
   image?: string;
   publishedAt?: Date;
   followNotifiedAt?: Date;
@@ -82,8 +85,38 @@ export async function notifyFollowers(
   }
 
   // ── Credited authors and the filing desk ────────────────────────────────
-  const bylineNames = [article.author, ...(article.authors ?? [])].filter(Boolean);
-  const slugs = [...new Set(bylineNames.map((name) => authorSlug(name)).filter(Boolean))];
+  // Author-follow notices only exist for registered authorship — external
+  // names and desk bylines have no followers. Legacy docs without an
+  // authorType keep the old name-derived behaviour; the stored slug wins
+  // whenever it's present.
+  const registeredType =
+    article.authorType === "registered" ||
+    (!article.authorType && Boolean(article.authorId));
+  const primarySlug = registeredType
+    ? (article.authorSlug ?? authorSlug(article.author))
+    : "";
+  // Registered co-authors resolve through their stored account ids — the
+  // canonical slug (username-first), not a re-derived name slug. Legacy
+  // name-only credits fall back to slugified names as before.
+  const coIds = registeredType ? (article.authorIds ?? []) : [];
+  const coDocs = coIds.length
+    ? await collections.users
+        .find({ _id: { $in: coIds.filter(ObjectId.isValid).map((id) => new ObjectId(id)) } })
+        .toArray()
+    : [];
+  const coSlugs = coDocs.map((u) =>
+    (typeof u.username === "string" && u.username.trim()
+      ? u.username.trim().toLowerCase()
+      : authorSlug(String(u.name ?? ""))) || "",
+  );
+  const slugs = [
+    ...new Set(
+      [
+        primarySlug,
+        ...(coSlugs.length ? coSlugs : (article.authors ?? []).map(authorSlug)),
+      ].filter(Boolean),
+    ),
+  ];
   const resolved = await resolveEditorialAuthors(slugs);
   // Only slugs tied to a live editorial account can generate author notices.
   const creditedUsers = new Set([...resolved.values()].map((a) => a.userId));
