@@ -351,20 +351,12 @@ async function ArticleContent({ params, searchParams }: Props) {
               )}
             </div>
           </div>
-          {isOwner && stats && <OwnerStats stats={stats} />}
         </header>
 
         <figure className="story-cover">
           <ArticleImage article={article} alt={article.imageAlt || article.title} />
           {article.caption && <figcaption className="figcap">{article.caption}</figcaption>}
         </figure>
-
-        {isEditorial(user?.role) && (
-          <AudioGenerateButton slug={article.slug} />
-        )}
-        <Suspense fallback={null}>
-          <ArticleAudioSlot slug={article.slug} />
-        </Suspense>
 
         <div className="story-body">
           <EmbedHydrator />
@@ -482,9 +474,16 @@ async function ArticleContent({ params, searchParams }: Props) {
               </div>
             </aside>
           )}
-
-          {isOwner && stats && <OwnerStats stats={stats} />}
         </div>
+
+        {isOwner && stats && <OwnerStats stats={stats} />}
+
+        {isEditorial(user?.role) && (
+          <AudioGenerateButton slug={article.slug} />
+        )}
+        <Suspense fallback={null}>
+          <ArticleAudioSlot slug={article.slug} />
+        </Suspense>
       </article>
 
       <AdSlot slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE ?? ""} />
