@@ -1,64 +1,86 @@
-"use client";
+import { cache, Suspense } from "react";
+import { getSessionUser } from "@/lib/auth";
+import { canShowAdsForAudience } from "@/lib/adEligibility";
+import { effectivePlan } from "@/lib/entitlements";
+import {
+  canServeRealAds,
+  getAdsConfig,
+  type AdPlacement,
+} from "@/lib/ads";
+import AdSlotView from "./AdSlotView";
 
-import { useEffect, useRef, useState } from "react";
-import { ADSENSE_CLIENT, ADSENSE_ENABLED } from "./AdsenseScript";
-import { readConsent } from "./CookieConsent";
+const requestUser = cache(getSessionUser);
 
-declare global {
-  interface Window {
-    adsbygoogle?: unknown[];
+export default async function AdSlot({ placement }: { placement: AdPlacement }) {
+  const user = await requestUser();
+  const plan = effectivePlan(user);
+  if (
+    !canShowAdsForAudience(
+      plan,
+      Boolean(user),
+      user?.role === "admin",
+      { anonymous: true, free: true },
+    )
+  ) {
+    return null;
   }
+  return (
+    <Suspense fallback={<AdSlotFallback placement={placement} />}>
+      <ConfiguredAdSlot placement={placement} />
+    </Suspense>
+  );
 }
 
-// Reserved-space ad slot. Renders nothing unless AdSense is configured
-// (NEXT_PUBLIC_ADSENSE_CLIENT) and the reader has consented to advertising
-// cookies — so it is inert in development and before approval.
-export default function AdSlot({
-  slot,
-  label = "Advertisement",
-  minHeight = 120,
-}: {
-  slot: string;
-  label?: string;
-  minHeight?: number;
-}) {
-  const [enabled, setEnabled] = useState(false);
-  const pushed = useRef(false);
+function AdSlotFallback({ placement }: { placement: AdPlacement }) {
+  return (
+    <aside
+      className={`ad-slot ad-slot-${placement}`}
+      aria-label="Advertisements"
+      data-ad-placement={placement}
+    >
+      <span className="ad-slot-label">Advertisements</span>
+    </aside>
+  );
+}
 
-  useEffect(() => {
-    if (!ADSENSE_ENABLED || !slot) return;
-    const check = () => setEnabled(readConsent()?.ads === true);
-    const timer = setTimeout(check, 0);
-    window.addEventListener("gmi-consent", check);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("gmi-consent", check);
-    };
-  }, [slot]);
+async function ConfiguredAdSlot({ placement }: { placement: AdPlacement }) {
+  let config;
+  try {
+    config = await getAdsConfig();
+  } catch (error) {
+    console.error(
+      "[ads] Could not load advertisement settings:",
+      error instanceof Error ? error.message : error,
+    );
+    return null;
+  }
+  const user = await requestUser();
+  const plan = effectivePlan(user);
+  const placementConfig = config.placements[placement];
+  if (
+    !placementConfig.enabled ||
+    (!placementConfig.desktopVisible && !placementConfig.mobileVisible) ||
+    !canShowAdsForAudience(
+      plan,
+      Boolean(user),
+      user?.role === "admin",
+      config.subscriptions,
+    )
+  ) {
+    return null;
+  }
 
-  useEffect(() => {
-    if (!enabled || pushed.current) return;
-    try {
-      pushed.current = true;
-      (window.adsbygoogle = window.adsbygoogle || []).push({});
-    } catch {
-      pushed.current = false;
-    }
-  }, [enabled]);
-
-  if (!enabled) return null;
+  const mock = process.env.NODE_ENV !== "production";
+  const live =
+    canServeRealAds(config) &&
+    Boolean(placementConfig.slotId);
+  if (!mock && !live) return null;
 
   return (
-    <aside className="ad-slot" aria-label={label} style={{ minHeight }}>
-      <span className="ad-slot-label">{label}</span>
-      <ins
-        className="adsbygoogle"
-        style={{ display: "block" }}
-        data-ad-client={ADSENSE_CLIENT}
-        data-ad-slot={slot}
-        data-ad-format="auto"
-        data-full-width-responsive="true"
-      />
-    </aside>
+    <AdSlotView
+      placement={placement}
+      config={config}
+      mode={mock ? "mock" : "live"}
+    />
   );
 }

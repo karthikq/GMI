@@ -26,8 +26,7 @@ export default function ContactUsPage() {
         <li><strong>Privacy requests</strong> — data access, export and deletion.</li>
       </ul>
       <p>
-        A delivery address for this inbox is configured by the publisher; messages are also kept
-        in the site database for follow-up.
+        Messages are sent to the newsroom/admin inboxes and kept in the site database for follow-up.
       </p>
       <h2>Send a message</h2>
       <ContactForm />

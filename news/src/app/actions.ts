@@ -1781,8 +1781,20 @@ export async function submitContactMessage(
     };
     const insert = await collections.contactMessages.insertOne(doc);
 
-    const inbox = process.env.CONTACT_INBOX_EMAIL;
-    if (!inbox) {
+    const configuredInboxes = (process.env.CONTACT_INBOX_EMAIL ?? "")
+      .split(/[,;\n]/)
+      .map((address) => address.trim())
+      .filter((address) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address));
+    const adminUsers = await collections.users
+      .find({ role: "admin" }, { projection: { email: 1 } })
+      .toArray();
+    const recipients = new Set(configuredInboxes);
+    for (const admin of adminUsers) {
+      const address = String(admin.email ?? "").trim();
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) recipients.add(address);
+    }
+
+    if (!recipients.size) {
       await collections.contactMessages.updateOne(
         { _id: insert.insertedId },
         { $set: { delivery: "skipped" } },
@@ -1794,7 +1806,14 @@ export async function submitContactMessage(
       };
     }
 
-    const result = await sendContactInboxEmail({ inbox, name, email, category, subject, message });
+    const result = await sendContactInboxEmail({
+      inboxes: [...recipients],
+      name,
+      email,
+      category,
+      subject,
+      message,
+    });
     await collections.contactMessages.updateOne(
       { _id: insert.insertedId },
       { $set: { delivery: result.outcome } },

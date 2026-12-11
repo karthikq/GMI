@@ -136,6 +136,10 @@ async function AdminContent({
           <Link href="/admin/site-health" className="more">
             Site health →
           </Link>
+          {" "}
+          <Link href="/admin/ads" className="more">
+            Advertisements →
+          </Link>
         </p>
       </header>
 

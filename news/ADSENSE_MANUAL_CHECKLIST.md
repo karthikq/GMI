@@ -1,44 +1,36 @@
-# AdSense readiness — manual checklist
+# AdSense setup and deployment checklist
 
-Everything below requires a human, credentials, or a live production deployment.
-Nothing here is claimed as done.
+Real ad requests are disabled by default. Local development renders non-clickable
+mock placements only; this application does not track or simulate clicks.
 
-## Owner information to supply
+## Account and publisher setup
 
-- [ ] Legal publisher name and jurisdiction (About Us + Terms are written around its absence)
-- [ ] Real contact inbox address → set `CONTACT_INBOX_EMAIL`
-- [ ] Confirm the footer "All stories on this demo site are fictional" — replace with an accurate statement only if production articles are real
-- [ ] Confirm refund stance in `/refund-policy` matches actual policy
-- [ ] AdSense publisher id (`ca-pub-…`) and ad-slot ids when the account exists
+- [ ] Apply for AdSense with the real production domain and complete Google's site review.
+- [ ] Copy the account's actual `ca-pub-…` publisher ID; do not generate or guess one.
+- [ ] Create ad units in AdSense and note the numeric slot ID for each placement.
+- [ ] Choose a Google-certified CMP for EEA/UK/Switzerland traffic where Google requires one.
+- [ ] Confirm the CMP exposes IAB TCF v2 `__tcfapi` consent and Google's consent signals.
 
-## Deployment (Hostinger)
+## Environment and admin settings
 
-- [ ] Set `SITE_URL=https://goodmorningindian.com`
-- [ ] Set `CONTACT_INBOX_EMAIL`, optionally `NEXT_PUBLIC_GA_MEASUREMENT_ID`
-- [ ] Finish or remove the uncommitted editorial-review WIP (`src/lib/review*.ts`, related `queries.ts`/`auth.ts` changes) — `next build` fails on it today
-- [ ] `npm run build`, restart the server (a stale `next start` was serving an old bundle on :3000)
-- [ ] Configure HTTP→HTTPS and hostname canonicalisation at the proxy
-- [ ] Investigate Hostinger-level causes of the reported intermittent 404s (the app-level cause — DB errors rendered as 404 — is fixed)
-- [ ] Watch CSP report-only output, then set `CSP_ENFORCE=true`
+- [ ] Set `NEXT_PUBLIC_ADSENSE_ENABLED=false` initially.
+- [ ] Set `NEXT_PUBLIC_ADSENSE_CLIENT_ID` to the actual `ca-pub-…` ID.
+- [ ] Keep `NEXT_PUBLIC_ADSENSE_TEST_MODE=true` while validating the site.
+- [ ] In `/admin/ads`, enable only after approval; configure the publisher ID, placement slot
+      IDs, visibility, free/anonymous policy and CMP requirement; keep test mode on for previews.
+- [ ] Verify `<meta name="google-adsense-account" content="ca-pub-…">` appears in the page head.
+- [ ] Verify `/ads.txt` contains `google.com, pub-…, DIRECT, f08c47fec0942fa0`.
+- [ ] Only after approval and CMP validation: set `NEXT_PUBLIC_ADSENSE_ENABLED=true`, turn test
+      mode off in `/admin/ads`, then rebuild/restart the Hostinger app.
 
-## Content
+## Before launch
 
-- [ ] Add alt text to existing featured images (see `/admin/site-health` for the list)
-- [ ] Review flagged articles: duplicates, thin content, placeholders, missing sources
-- [ ] Publish a base of real, original stories before applying to AdSense
-
-## Verification (post-deploy)
-
-- [ ] `node scripts/site-audit.mjs https://goodmorningindian.com --external`
-- [ ] Lighthouse mobile + desktop on: `/`, one article, one desk, `/author`, `/newsletters` — record LCP/CLS/INP, TBT, Speed Index
-- [ ] Rich Results Test on a few `/article/…` URLs (NewsArticle + Breadcrumb)
-- [ ] Submit `/privacy-policy` form → confirm email arrives and record lands in `contactMessages`
-- [ ] Verify consent banner: reject → no GA/ads requests; accept → they load
-- [ ] Check both light and dark modes on the new pages
-
-## Google
-
-- [ ] Search Console: verify domain, submit `sitemap.xml` + `news-sitemap.xml`, inspect key URLs
-- [ ] AdSense application; then set `ADSENSE_PUBLISHER_ID`/`NEXT_PUBLIC_ADSENSE_CLIENT`, confirm `/ads.txt` serves `google.com, pub-…, DIRECT, f08c47fec0942fa0`
-- [ ] EEA/UK traffic: decide whether a Google-certified CMP (IAB TCF) is required — the built-in banner may not satisfy Google's publisher consent rules in those regions
-- [ ] After approval: create ad units → set `NEXT_PUBLIC_ADSENSE_SLOT_HOME` / `NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE`
+- [ ] Keep placements off admin, authentication, checkout, error, empty-content and private pages.
+- [ ] Confirm rejecting optional cookies prevents AdSense requests.
+- [ ] Confirm valid TCF consent is required where configured; test consent withdrawal.
+- [ ] Test anonymous, Free, Premium and Premium Plus accounts; only anonymous/Free may see ads.
+- [ ] Test mobile/desktop visibility, client-side navigation, blocked scripts and populated slots.
+- [ ] Confirm a script failure leaves the page functional and does not create repeat requests.
+- [ ] Confirm article ads are rendered only between safe paragraphs; TipTap content stays unchanged.
+- [ ] Rebuild and restart using the existing Hostinger deployment configuration.
+- [ ] Never click production ads to test them; use the local mock previews.

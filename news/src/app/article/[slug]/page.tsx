@@ -17,6 +17,7 @@ import ReadingProgress from "@/components/ReadingProgress";
 import SaveButton from "@/components/SaveButton";
 import ShareButtons from "@/components/ShareButtons";
 import { PageSkeleton } from "@/components/States";
+import { articleAdInsertionIndex } from "@/lib/adContent";
 import { getArticle } from "@/lib/api";
 import { getViewer } from "@/lib/access";
 import { getFollowStatuses } from "@/lib/follows";
@@ -122,6 +123,9 @@ async function ArticleContent({ params, searchParams }: Props) {
     [...followableAuthors.keys()].map((slug) => ({ targetType: "author" as const, targetId: slug })),
   );
   const body = article.body ?? [];
+  const hasArticleContent = body.some((block) =>
+    block.replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").trim(),
+  );
   // Longer stories get a pull quote shown mid-story: the author's own line
   // when set, nothing when they turned it off, otherwise the opening
   // sentence of the closing paragraph.
@@ -153,6 +157,7 @@ async function ArticleContent({ params, searchParams }: Props) {
           }),
         )
       : body;
+  const articleAdIndex = articleAdInsertionIndex(displayBody);
   const sectionHref = `/${article.section}`;
   const articleUrl = canonical(`/article/${article.slug}`);
   const breadcrumbItems = [
@@ -358,7 +363,8 @@ async function ArticleContent({ params, searchParams }: Props) {
           {article.caption && <figcaption className="figcap">{article.caption}</figcaption>}
         </figure>
 
-        <div className="story-body">
+        <div className="story-content-layout">
+          <div className="story-body">
           <EmbedHydrator />
           {isDeepDive && (article.executiveSummary || article.keyTakeaways?.length || toc.length > 0) && (
             <aside className="deep-dive-brief" aria-label="Report brief">
@@ -405,6 +411,7 @@ async function ArticleContent({ params, searchParams }: Props) {
               {/* Body blocks are sanitized HTML from the newsroom editor;
                   visualization blocks swap in the rendered chart. */}
               <ArticleBodyBlock html={paragraph} />
+              {index === articleAdIndex && <AdSlot placement="article-body" />}
             </Fragment>
           ))}
           {gated && (
@@ -474,6 +481,13 @@ async function ArticleContent({ params, searchParams }: Props) {
               </div>
             </aside>
           )}
+          </div>
+
+          {hasArticleContent && displayBody.length >= 4 && (
+            <aside className="story-sidebar" aria-label="Article sidebar">
+              <AdSlot placement="article-sidebar" />
+            </aside>
+          )}
         </div>
 
         {isOwner && stats && <OwnerStats stats={stats} />}
@@ -486,9 +500,7 @@ async function ArticleContent({ params, searchParams }: Props) {
         </Suspense>
       </article>
 
-      <AdSlot slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE ?? ""} />
-
-      {related.length > 0 && (
+      {hasArticleContent && related.length > 0 && (
         <section className="band related" aria-labelledby="related-heading">
           <div className="sec-head">
             <h2 id="related-heading">More in {article.sectionName}</h2>
@@ -497,6 +509,7 @@ async function ArticleContent({ params, searchParams }: Props) {
               All {article.sectionName} →
             </Link>
           </div>
+          <AdSlot placement="related-stories" />
           <div className="grid">
             {related.map((item) => (
               <ArticleCard key={item.slug} article={item} showSection={false} />

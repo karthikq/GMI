@@ -21,31 +21,13 @@ export function LanguageProvider({
   initialLang?: LanguageCode;
 }) {
   const [lang, setLangState] = useState<LanguageCode>(initialLang);
-  const [t, setT] = useState<Translations>(() => getTranslations(initialLang));
-  const [mounted, setMounted] = useState(false);
+  const t: Translations = getTranslations(lang);
 
-  // Read cookie on mount and update language
+  // Keep the document language in sync with the English default or an explicit change.
   useEffect(() => {
-    const cookieMatch = document.cookie.match(/locale=([^;]+)/);
-    if (cookieMatch) {
-      const cookieLang = cookieMatch[1] as LanguageCode;
-      if (cookieLang !== lang) {
-        setLangState(cookieLang);
-        setT(getTranslations(cookieLang));
-      }
-    }
-    setMounted(true);
-  }, []);
-
-  // Update translations when language changes
-  useEffect(() => {
-    if (mounted) {
-      setT(getTranslations(lang));
-      // Update html lang attribute
-      document.documentElement.lang = lang;
-      document.documentElement.dataset.lang = lang;
-    }
-  }, [lang, mounted]);
+    document.documentElement.lang = lang;
+    document.documentElement.dataset.lang = lang;
+  }, [lang]);
 
   const setLang = (newLang: LanguageCode) => {
     setLangState(newLang);

@@ -1,4 +1,5 @@
 import { collections, connect } from "@/lib/db";
+import { getAdsConfig, type AdsConfig } from "@/lib/ads";
 
 // Real, measured site-readiness checks — no invented scores. Each check reads
 // the database or environment and reports pass / attention / fail / manual.
@@ -36,8 +37,20 @@ export async function runSiteAudit(): Promise<SiteHealth> {
   // ── Configuration / advertising readiness ─────────────────────────────
   const siteUrl = process.env.SITE_URL ?? "";
   const siteUrlOk = /^https:\/\/[^/]+/.test(siteUrl) && !siteUrl.includes("localhost");
-  const adsenseClient = process.env.NEXT_PUBLIC_ADSENSE_CLIENT?.trim();
-  const adsensePub = process.env.ADSENSE_PUBLISHER_ID?.trim();
+  let adsConfig: AdsConfig | null = null;
+  try {
+    adsConfig = await getAdsConfig();
+  } catch (error) {
+    console.error(
+      "[site-health] Could not load advertisement settings:",
+      error instanceof Error ? error.message : error,
+    );
+  }
+  const adsenseClient = adsConfig?.clientId ?? "";
+  const adsServingEnabled =
+    process.env.NEXT_PUBLIC_ADSENSE_ENABLED === "true" &&
+    adsConfig?.enabled === true &&
+    adsConfig.testMode === false;
   const gaId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim();
 
   groups.push({
@@ -54,19 +67,27 @@ export async function runSiteAudit(): Promise<SiteHealth> {
       ),
       check(
         "adsense-client",
-        "AdSense client id (NEXT_PUBLIC_ADSENSE_CLIENT)",
+        "AdSense publisher ID",
         adsenseClient ? "pass" : "attention",
         adsenseClient
-          ? `Loader will initialise for ${adsenseClient} once ads are consented to.`
-          : "Not configured — ad slots stay hidden. Set after AdSense approval, or keep the site ad-free.",
+          ? `${adsenseClient} is configured. Live serving still requires the production switch, a slot, test mode off and consent.`
+          : "No publisher ID configured — use the real ca-pub ID from AdSense in /admin/ads.",
       ),
       check(
         "ads-txt",
         "ads.txt publisher entry",
-        adsensePub || adsenseClient ? "pass" : "attention",
-        adsensePub || adsenseClient
-          ? "ads.txt will serve the configured publisher id."
-          : "No publisher id configured — /ads.txt returns 404. Set ADSENSE_PUBLISHER_ID (pub-…) from the AdSense dashboard.",
+        adsenseClient ? "pass" : "attention",
+        adsenseClient
+          ? "ads.txt and the AdSense verification meta tag use the configured publisher ID."
+          : "No publisher ID configured — /ads.txt returns 404 until a real account ID is added.",
+      ),
+      check(
+        "ads-serving",
+        "Ad serving safety switches",
+        adsServingEnabled ? "pass" : "attention",
+        adsServingEnabled
+          ? "Production serving is enabled; placement, subscription and consent checks still apply."
+          : "Live ads are disabled. Serving needs the environment switch and admin switch enabled with test mode off.",
       ),
       check(
         "ga",
@@ -110,7 +131,9 @@ export async function runSiteAudit(): Promise<SiteHealth> {
         "cmp",
         "Google-certified consent management",
         "manual",
-        "The built-in consent banner gates analytics and ads. Traffic from the EEA/UK may require a Google-certified CMP with the IAB TCF — confirm in the AdSense console.",
+        adsConfig?.requireCertifiedCmp
+          ? "The app requires a CMP with valid IAB TCF v2 consent by default. Select and configure a Google-certified CMP for regions where required."
+          : "Certified CMP enforcement is disabled in /admin/ads. Confirm this matches Google's requirements for your audience.",
       ),
     ],
   });

@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, Inter, JetBrains_Mono, Montserrat, Newsreader, Noto_Sans_Devanagari, Noto_Sans_Kannada, Noto_Serif_Devanagari, Noto_Serif_Kannada } from "next/font/google";
 import { Suspense } from "react";
-import AdsenseScript from "@/components/AdsenseScript";
+import AdsenseVerificationMeta from "@/components/AdsenseVerificationMeta";
 import Analytics from "@/components/Analytics";
 import CookieConsent from "@/components/CookieConsent";
 import Footer from "@/components/Footer";
@@ -78,19 +78,17 @@ export default function RootLayout({
       className={`${display2.variable} ${heading.variable} ${sans.variable} ${mono.variable} ${geometric.variable} ${hindiSans.variable} ${hindiSerif.variable} ${kannadaSans.variable} ${kannadaSerif.variable}`}
       suppressHydrationWarning
     >
+      <head>
+        <Suspense fallback={null}>
+          <AdsenseVerificationMeta />
+        </Suspense>
+      </head>
       <body id="top" suppressHydrationWarning>
         {/* Set the theme before paint to avoid a flash of the wrong colours. */}
         <script
           dangerouslySetInnerHTML={{
             __html:
               'try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch(e){document.documentElement.dataset.theme="light"}',
-          }}
-        />
-        {/* Set the language before paint to avoid a flash of the wrong language. */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html:
-              'try{var l=document.cookie.match(/locale=([^;]+)/);if(l){var lang=l[1];document.documentElement.lang=lang;document.documentElement.dataset.lang=lang}}catch(e){}',
           }}
         />
         <a href="#main" className="skip-link">
@@ -113,7 +111,6 @@ export default function RootLayout({
           <PushShell />
         </Suspense>
         <CookieConsent />
-        <AdsenseScript />
         <Analytics />
       </body>
     </html>

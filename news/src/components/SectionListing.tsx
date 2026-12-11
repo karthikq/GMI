@@ -1,4 +1,5 @@
 import Link from "next/link";
+import AdSlot from "@/components/AdSlot";
 import FollowButton from "@/components/FollowButton";
 import SectionRenderer from "@/components/editorial/SectionRenderer";
 import SubsectionNav from "@/components/SubsectionNav";
@@ -95,6 +96,10 @@ export default async function SectionListing({ section, subsection, items, bundl
         )}
       </header>
 
+      {(bundle.blocks.some((block) => block.articles.length > 0) ||
+        (bundle.feed?.articles.length ?? 0) > 0) && (
+        <AdSlot placement="desk-category" />
+      )}
       <SectionRenderer
         bundle={bundle}
         page={page}

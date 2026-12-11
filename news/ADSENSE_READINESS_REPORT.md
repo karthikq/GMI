@@ -5,6 +5,21 @@ Scope: Good Morning Indian Lite (Next.js 16.4.6 / React 19.3 / MongoDB / Express
 
 ---
 
+## Current advertisement-management implementation
+
+- The original two environment-only ad slots have been replaced by an admin-managed system at
+  `/admin/ads`, persisted in the existing MongoDB `settings` collection (`_id: "advertisements"`).
+- Real serving requires production mode, `NEXT_PUBLIC_ADSENSE_ENABLED=true`, the admin global
+  switch, a real publisher ID, a configured slot, test mode off, an eligible Free/anonymous user,
+  and the required consent.
+- Local development uses non-clickable mock placements. Premium and Premium Plus stay ad-free.
+- AdSense script loading is placement-driven and deduplicated. A supported TCF v2 CMP is required
+  by default; the exact certified CMP must still be selected and configured by the site owner.
+- The publisher ID independently drives the `google-adsense-account` verification meta tag and
+  `/ads.txt`. Article ads are inserted only between safe paragraphs at render time; stored TipTap
+  content is unchanged.
+- See `ADSENSE_MANUAL_CHECKLIST.md` for account setup and the production rollout sequence.
+
 ## 1. Original audit findings (third-party checker)
 
 - Automated approval estimate: **59%**; interactive readiness: **28%**
@@ -89,10 +104,19 @@ Shared layout: `src/components/LegalPage.tsx` + `.legal-*` CSS; footer gained a 
 
 ### AdSense readiness (Phase 8)
 
-- `AdsenseScript.tsx` — loads `adsbygoogle.js` only when `NEXT_PUBLIC_ADSENSE_CLIENT` is configured and ads consent was given; dev-only unless `NEXT_PUBLIC_ADSENSE_ENABLED=true`.
-- `AdSlot.tsx` — reserved-space, labelled `<ins>` slots; two placements wired (below the homepage content, above article related-stories) gated on `NEXT_PUBLIC_ADSENSE_SLOT_HOME` / `NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE`. Inert until configured — **no live ads without owner approval**.
-- `/ads.txt` — serves `google.com, <pub>, DIRECT, f08c47fec0942fa0` when `ADSENSE_PUBLISHER_ID` (or `NEXT_PUBLIC_ADSENSE_CLIENT`) is set; 404 otherwise. No placeholder id published.
-- The previously hardcoded loader id `ca-pub-4820958076016822` was removed from `layout.tsx`. If that is your real publisher id, set it as `NEXT_PUBLIC_ADSENSE_CLIENT`.
+- `/admin/ads` configures the global switch, actual publisher ID, test mode, subscription policy,
+  six placement slot IDs and device visibility. The settings are stored in MongoDB.
+- `/api/ads/config` exposes only safe publisher/placement settings; `/api/admin/ads` is
+  administrator-protected.
+- The reusable slot renderer reserves space, labels units “Advertisements”, supports responsive
+  visibility and prevents duplicate script/slot initialization. It never refreshes ads.
+- Homepage leaderboard/in-feed, desk/category, safe article-body boundaries, desktop article
+  sidebar and related-stories placements are wired at render time.
+- The AdSense verification meta tag and `/ads.txt` use the configured publisher ID independently
+  of ad serving. Both remain absent when no valid real publisher ID is configured.
+- The app supports IAB TCF v2 signals and Google Consent Mode. Choose a Google-certified CMP for
+  regions where Google requires one; the built-in cookie preferences alone are not certified.
+- See `ADSENSE_MANUAL_CHECKLIST.md` for exact account, environment and rollout steps.
 
 ### UX & accessibility (Phase 9)
 
@@ -162,10 +186,10 @@ next.config.ts                — security headers
 |---|---|---|
 | `SITE_URL` | `https://goodmorningindian.com` — canonicals, sitemaps, OG, JSON-LD | **Yes — currently unset** |
 | `CONTACT_INBOX_EMAIL` | Where contact-form messages are emailed | Recommended |
-| `NEXT_PUBLIC_ADSENSE_CLIENT` | `ca-pub-…` AdSense loader id | When ads approved |
-| `ADSENSE_PUBLISHER_ID` | `pub-…` for ads.txt (or derived from client id) | When ads approved |
-| `NEXT_PUBLIC_ADSENSE_SLOT_HOME` / `…_ARTICLE` | Slot ids for the two placements | When ads approved |
-| `NEXT_PUBLIC_ADSENSE_ENABLED` | Set `true` to test ads in development | Optional |
+| `NEXT_PUBLIC_ADSENSE_ENABLED` | Production serving safety switch; defaults to `false` | After approval |
+| `NEXT_PUBLIC_ADSENSE_CLIENT_ID` | Actual `ca-pub-…` ID; may also be set in `/admin/ads` | When approved |
+| `NEXT_PUBLIC_ADSENSE_TEST_MODE` | Defaults to `true`; local development renders mocks | Yes |
+| Admin `/admin/ads` | Placement slot IDs, visibility, serving and CMP settings | When approved |
 | `NEXT_PUBLIC_GA_MEASUREMENT_ID` | GA4 id (consent-gated) | Optional |
 | `CSP_ENFORCE` | `true` switches CSP from report-only to enforced | After review |
 | `BREVO_API_KEY` (existing) | Contact-form delivery + newsletters | Existing |
@@ -231,9 +255,9 @@ All eleven listed in section 4, plus HTML sitemap. None contain invented company
 - [ ] `SITE_URL` set; canonicals resolve to the production domain.
 - [ ] Sitemap + news sitemap submitted and processed.
 - [ ] Real, original articles published; demo/fictional disclaimer resolved.
-- [ ] Apply for AdSense; place the real `ca-pub-…` id in `NEXT_PUBLIC_ADSENSE_CLIENT`.
+- [ ] Apply for AdSense; configure the real publisher and slot IDs in `/admin/ads`.
 - [ ] Verify `https://goodmorningindian.com/ads.txt` serves the `google.com, pub-…, DIRECT` line.
 - [ ] Decide EEA/UK consent strategy — certified CMP if required by Google.
-- [ ] After approval: create ad units, set slot env vars, verify no CLS (slots reserve space).
+- [ ] After approval: enable production serving and turn test mode off; verify mobile/desktop CLS.
 
 **No AdSense approval is guaranteed; the third-party checker score was not re-run and no improvement is claimed.**

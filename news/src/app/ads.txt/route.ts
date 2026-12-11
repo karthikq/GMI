@@ -1,17 +1,15 @@
 import { notFound } from "next/navigation";
+import { getAdsConfig } from "@/lib/ads";
 
-// ads.txt — only published once a real AdSense publisher id is configured.
-// ADSENSE_PUBLISHER_ID takes a bare "pub-XXXX" value; otherwise the id is
-// derived from NEXT_PUBLIC_ADSENSE_CLIENT (the "ca-pub-XXXX" loader id).
-// Without either, the route returns 404 — the correct state for a site not
-// selling ads; a placeholder publisher id would be a policy violation.
-export function GET() {
-  const explicit = process.env.ADSENSE_PUBLISHER_ID?.trim();
-  const client = process.env.NEXT_PUBLIC_ADSENSE_CLIENT?.trim();
-  const publisher = explicit ?? (client?.startsWith("ca-pub-") ? client.slice(3) : client);
-  if (!publisher) notFound();
+export async function GET() {
+  const { clientId } = await getAdsConfig();
+  if (!/^ca-pub-\d{16}$/.test(clientId)) notFound();
+  const publisher = clientId.slice(3);
   const body = `google.com, ${publisher}, DIRECT, f08c47fec0942fa0\n`;
   return new Response(body, {
-    headers: { "Content-Type": "text/plain; charset=utf-8" },
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "public, max-age=3600",
+    },
   });
 }

@@ -319,7 +319,7 @@ async function sendViaBrevo(
 // Returns the Brevo outcome — the action records whether the note actually
 // left the server instead of claiming success blindly.
 export async function sendContactInboxEmail(input: {
-  inbox: string;
+  inboxes: string[];
   name: string;
   email: string;
   category: string;
@@ -334,14 +334,40 @@ export async function sendContactInboxEmail(input: {
 <p><strong>Subject:</strong> ${esc(input.subject)}</p>
 <hr>
 <p style="white-space:pre-wrap">${esc(input.message)}</p>`;
-  return sendViaBrevoDetailed(
-    input.inbox,
-    undefined,
-    `[Contact:${input.category}] ${input.subject}`,
-    html,
-    undefined,
-    { replyTo: { email: input.email, name: input.name }, tags: ["contact-form"] },
+  const results = await Promise.all(
+    input.inboxes.map((inbox) =>
+      sendViaBrevoDetailed(
+        inbox,
+        undefined,
+        `[Contact:${input.category}] ${input.subject}`,
+        html,
+        undefined,
+        { replyTo: { email: input.email, name: input.name }, tags: ["contact-form"] },
+      ),
+    ),
   );
+  const sentCount = results.filter((result) => result.outcome === "sent").length;
+  if (sentCount === results.length) return results[0];
+  if (results.some((result) => result.outcome === "ambiguous")) {
+    return {
+      outcome: "ambiguous",
+      detail: `${sentCount}/${results.length} admin recipients accepted the message.`,
+      retryable: false,
+    };
+  }
+  if (sentCount > 0) {
+    return {
+      outcome: "sent",
+      detail: `${sentCount}/${results.length} admin recipients accepted the message.`,
+      retryable: false,
+    };
+  }
+  if (results.every((result) => result.outcome === "skipped")) return results[0];
+  return {
+    outcome: "failed",
+    detail: `0/${results.length} admin recipients accepted the message.`,
+    retryable: results.some((result) => result.retryable),
+  };
 }
 
 export async function sendWelcomeEmail(to: string, name: string): Promise<void> {

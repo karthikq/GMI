@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import AdSlot from "@/components/AdSlot";
 import ArticleCard, { ArticleImage, Meta } from "@/components/ArticleCard";
 import EditorsPicks from "@/components/EditorsPicks";
@@ -138,6 +138,8 @@ async function HomeContent() {
         )}
       </section>
 
+      <AdSlot placement="home-leaderboard" />
+
       {picks?.enabled && <EditorsPicks articles={picks.articles} />}
 
       {followingStrip.length > 0 && (
@@ -178,55 +180,60 @@ async function HomeContent() {
 
       <div className="interior">
         <div className="desks">
-          {desks.map(({ section, feature, list }) => (
-            <section key={section.slug} id={section.slug} className="desk">
-              <div className="section-head">
-                <h2>{section.name}</h2>
-                <Link href={`/${section.slug}`} className="more">
-                  More {section.name.toLowerCase()} →
-                </Link>
-              </div>
-              <div className="desk-grid">
-                <article className="card desk-feature">
-                  <Link
-                    href={`/article/${feature.slug}`}
-                    className="card-image"
-                    tabIndex={-1}
-                    aria-hidden="true"
-                  >
-                    <ArticleImage article={feature} />
+          {desks.map(({ section, feature, list }, index) => (
+            <Fragment key={section.slug}>
+              {index === Math.floor(desks.length / 2) && desks.length > 1 && (
+                <AdSlot placement="home-in-feed" />
+              )}
+              <section id={section.slug} className="desk">
+                <div className="section-head">
+                  <h2>{section.name}</h2>
+                  <Link href={`/${section.slug}`} className="more">
+                    More {section.name.toLowerCase()} →
                   </Link>
-                  <div className="card-body">
-                    <span className="kicker">{feature.city}</span>
-                    <h3>
-                      <Link href={`/article/${feature.slug}`}>{feature.title}</Link>
-                    </h3>
-                    <p className="dek">{feature.dek}</p>
-                    <Meta article={feature} />
-                  </div>
-                </article>
-                <ul className="desk-list">
-                  {list.map((article) => (
-                    <li key={article.slug} className="card">
-                      <Link
-                        href={`/article/${article.slug}`}
-                        className="card-image"
-                        tabIndex={-1}
-                        aria-hidden="true"
-                      >
-                        <ArticleImage article={article} />
-                      </Link>
-                      <div>
-                        <span className="kicker muted">{article.city}</span>
-                        <h3>
-                          <Link href={`/article/${article.slug}`}>{article.title}</Link>
-                        </h3>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </section>
+                </div>
+                <div className="desk-grid">
+                  <article className="card desk-feature">
+                    <Link
+                      href={`/article/${feature.slug}`}
+                      className="card-image"
+                      tabIndex={-1}
+                      aria-hidden="true"
+                    >
+                      <ArticleImage article={feature} />
+                    </Link>
+                    <div className="card-body">
+                      <span className="kicker">{feature.city}</span>
+                      <h3>
+                        <Link href={`/article/${feature.slug}`}>{feature.title}</Link>
+                      </h3>
+                      <p className="dek">{feature.dek}</p>
+                      <Meta article={feature} />
+                    </div>
+                  </article>
+                  <ul className="desk-list">
+                    {list.map((article) => (
+                      <li key={article.slug} className="card">
+                        <Link
+                          href={`/article/${article.slug}`}
+                          className="card-image"
+                          tabIndex={-1}
+                          aria-hidden="true"
+                        >
+                          <ArticleImage article={article} />
+                        </Link>
+                        <div>
+                          <span className="kicker muted">{article.city}</span>
+                          <h3>
+                            <Link href={`/article/${article.slug}`}>{article.title}</Link>
+                          </h3>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </section>
+            </Fragment>
           ))}
         </div>
 
@@ -368,7 +375,6 @@ export default function Home() {
       <Suspense fallback={<PageSkeleton />}>
         <HomeContent />
       </Suspense>
-      <AdSlot slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_HOME ?? ""} />
     </>
   );
 }
