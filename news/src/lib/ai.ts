@@ -110,7 +110,7 @@ export class AiError extends Error {
 
 type Actor = { id?: string; name?: string; role?: string } | null | undefined;
 
-function apiBase() {
+export function apiBase() {
   return (
     process.env.DISCOVERY_API_URL ??
     process.env.NEWS_API_URL ??
@@ -118,7 +118,7 @@ function apiBase() {
   ).replace(/\/+$/, "");
 }
 
-function internalSecret() {
+export function internalSecret() {
   return process.env.DISCOVERY_INTERNAL_SECRET || process.env.PUSH_INTERNAL_SECRET || "";
 }
 

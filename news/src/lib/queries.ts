@@ -73,6 +73,9 @@ import {
   type LocationOptions,
 } from "./locations";
 import { authorSlug } from "./text";
+import type { LanguageCode } from "./languages";
+import { requestLang } from "./requestLang";
+import { localizeDocs, type ArticleTranslation } from "./translate";
 import { isDatavizBlock, rewriteDatavizBlocks } from "./dataviz.ts";
 
 export { authorSlug };
@@ -207,6 +210,9 @@ export type StoredArticle = {
   photoCount?: number;
   notifyOnPublish?: NotifyOnPublish;
   review?: ReviewBlock;
+  // Cached machine translations of the public headline/standfirst, keyed by
+  // language code — filled on demand via the newsroom translate endpoint.
+  translations?: Record<string, ArticleTranslation>;
   // Set once the follower notification fan-out has run for the live version.
   followNotifiedAt?: Date;
 };
@@ -308,8 +314,10 @@ export async function fetchMarketNews(slug: string, limit = 6): Promise<Article[
       .limit(limit)
       .toArray();
   }
-  const maps = await categoryMaps();
-  return (docs as unknown as StoredArticle[]).map((a) => present(a, maps));
+  const [maps, lang] = await Promise.all([categoryMaps(), requestLang()]);
+  const stored = docs as unknown as StoredArticle[];
+  await localizeDocs(stored, lang);
+  return stored.map((a) => present(a, maps, { lang }));
 }
 
 // Analysis = opinion and longform pieces touching this instrument or the
@@ -336,8 +344,10 @@ export async function fetchMarketAnalysis(slug: string, limit = 4): Promise<Arti
     .sort({ publishedAt: -1 })
     .limit(limit)
     .toArray();
-  const maps = await categoryMaps();
-  return (docs as unknown as StoredArticle[]).map((a) => present(a, maps));
+  const [maps, lang] = await Promise.all([categoryMaps(), requestLang()]);
+  const stored = docs as unknown as StoredArticle[];
+  await localizeDocs(stored, lang);
+  return stored.map((a) => present(a, maps, { lang }));
 }
 
 // Latest market-desk stories for the right sidebar.
@@ -349,8 +359,10 @@ export async function fetchMarketTrending(limit = 5): Promise<Article[]> {
     .sort({ publishedAt: -1 })
     .limit(limit)
     .toArray();
-  const maps = await categoryMaps();
-  return (docs as unknown as StoredArticle[]).map((a) => present(a, maps));
+  const [maps, lang] = await Promise.all([categoryMaps(), requestLang()]);
+  const stored = docs as unknown as StoredArticle[];
+  await localizeDocs(stored, lang);
+  return stored.map((a) => present(a, maps, { lang }));
 }
 
 const sectionNames = async () => new Map((await getSectionDocs()).map((s) => [s.slug, s.name]));
@@ -541,7 +553,7 @@ export function resolveArticleImage(image: unknown, slug: string): string {
 export function present(
   raw: StoredArticle,
   maps: CategoryMaps,
-  { full = false } = {},
+  { full = false, lang }: { full?: boolean; lang?: LanguageCode } = {},
 ): Article {
   const article = raw;
   const sectionName = maps.names.get(article.section) ?? article.section;
@@ -550,6 +562,9 @@ export function present(
   const articleType = isArticleType(article.articleType)
     ? article.articleType
     : DEFAULT_ARTICLE_TYPE;
+  // Cached translation for the request language — filled by localizeDocs
+  // before present() runs; absent entries fall back to the English source.
+  const tr = lang && lang !== "en" ? article.translations?.[lang] : undefined;
   return {
     slug: article.slug,
     section: article.section,
@@ -563,11 +578,11 @@ export function present(
       ? { seriesSlug: article.seriesSlug, seriesName: article.seriesName }
       : {}),
     ...(sub ? { subsection: sub.slug, subsectionName: sub.name } : {}),
-    title: article.title,
+    title: tr?.title ?? article.title,
     // Editorial display headline where the desk set one (≤70 chars); `title`
     // stays the canonical/original and is rendered when no override exists.
     ...(article.seo?.title ? { seoTitle: article.seo.title } : {}),
-    dek: article.dek,
+    dek: tr?.dek ?? article.dek,
     author: article.author,
     city: article.city,
     image,
@@ -889,16 +904,19 @@ export async function fetchCategoryArticles(params: {
   const offset = Math.max(params.offset || 0, 0);
   const filter = await categoryFilter(parent, child);
 
-  const [maps, total, found] = await Promise.all([
+  const [maps, total, found, lang] = await Promise.all([
     categoryMaps(),
     collections.articles.countDocuments(filter),
     collections.articles.find(filter, LIST).sort({ publishedAt: -1 }).skip(offset).limit(limit).toArray(),
+    requestLang(),
   ]);
+  const stored = found as unknown as StoredArticle[];
+  await localizeDocs(stored, lang);
   return {
     section: toSection(parent),
     ...(child ? { subsection: toSection(child, parent) } : {}),
     total,
-    articles: (found as unknown as StoredArticle[]).map((a) => present(a, maps)),
+    articles: stored.map((a) => present(a, maps, { lang })),
   };
 }
 
@@ -1452,9 +1470,11 @@ export async function fetchTicker(): Promise<TickerItem[]> {
   const items = await collections.articles
     .find(
       { $and: [PUBLISHED(), RELEASED(), { $or: [{ tickerOrder: { $exists: true } }, { breaking: true }] }] },
-      { projection: { slug: 1, title: 1, publishedAt: 1, tickerOrder: 1, breaking: 1 } },
+      { projection: { slug: 1, title: 1, dek: 1, translations: 1, publishedAt: 1, tickerOrder: 1, breaking: 1 } },
     )
     .toArray();
+  const lang = await requestLang();
+  await localizeDocs(items as unknown as StoredArticle[], lang);
   // Breaking stories pin to the front, newest first; curated items keep their set order.
   items.sort((a, b) =>
     Number(Boolean(b.breaking)) - Number(Boolean(a.breaking)) ||
@@ -1464,10 +1484,11 @@ export async function fetchTicker(): Promise<TickerItem[]> {
   return items.flatMap((a) => {
     if (seen.has(a.slug)) return [];
     seen.add(a.slug);
+    const tr = lang !== "en" ? (a as StoredArticle).translations?.[lang] : undefined;
     return [
       {
         slug: a.slug,
-        title: a.title,
+        title: tr?.title ?? a.title,
         time: timeFormat.format(a.publishedAt),
         // Only breaking-flagged stories make the strip a "live" strip.
         ...(a.breaking ? { live: true } : {}),
@@ -1479,45 +1500,78 @@ export async function fetchTicker(): Promise<TickerItem[]> {
 export async function fetchHome(): Promise<HomeData> {
   await connect();
   await io();
-  const [sections, newest, maps] = await Promise.all([
+  const [sections, newest, maps, lang] = await Promise.all([
     fetchSectionTree(),
     collections.articles.find(PUBLIC(), LIST).sort({ publishedAt: -1 }).toArray(),
     categoryMaps(),
+    requestLang(),
   ]);
   const used = new Set<StoredArticle>();
   // Takes the newest unused stories from a pool so nothing appears twice on the page.
   const take = (pool: StoredArticle[], count: number) => {
     const picked = pool.filter((a) => !used.has(a)).slice(0, count);
     picked.forEach((a) => used.add(a));
-    return picked.map((a) => present(a, maps));
+    return picked;
   };
   const docs = newest as unknown as StoredArticle[];
   const inSection = (slug: string) => docs.filter((a) => a.section === slug);
   const deskSections = sections.filter((s) => DESKS.includes(s.slug));
 
-  const lead = take(inSection("world"), 1)[0] ?? take(docs, 1)[0];
+  const leadDocs = take(inSection("world"), 1);
+  if (!leadDocs.length) leadDocs.push(...take(docs, 1));
   // World in brief — falls back to the freshest remaining stories when the
   // world desk is empty, so the column never renders a bare heading.
-  let briefs = take(inSection("world"), 4);
-  const briefsFallback = !briefs.length;
-  if (briefsFallback) briefs = take(docs, 4);
-  const opinion = take(inSection("opinion"), 4);
-  const pictures = take(inSection("in-pictures"), 5);
-  const top = take(inSection("longform"), 2);
-  top.push(...take(docs.filter((a) => a.section !== "world"), 4 - top.length));
-  const across = deskSections
+  let briefDocs = take(inSection("world"), 4);
+  const briefsFallback = !briefDocs.length;
+  if (briefsFallback) briefDocs = take(docs, 4);
+  const opinionDocs = take(inSection("opinion"), 4);
+  const picturesDocs = take(inSection("in-pictures"), 5);
+  const topDocs = take(inSection("longform"), 2);
+  topDocs.push(...take(docs.filter((a) => a.section !== "world"), 4 - topDocs.length));
+  const acrossDocs = deskSections
     .filter((s) => s.slug !== "world")
     .flatMap((s) => take(inSection(s.slug), 1));
   const desks = deskSections.flatMap((section) => {
     const [feature, ...list] = take(inSection(section.slug), 3);
     return feature ? [{ section, feature, list }] : [];
   });
-  const mostRead = [...docs]
+  const mostReadDocs = [...docs]
     .sort((a, b) => b.reads - a.reads)
-    .slice(0, 5)
-    .map((a) => present(a, maps));
+    .slice(0, 5);
 
-  return { lead, briefs, briefsFallback, top, across, desks, mostRead, markets: await marketViews(), opinion, pictures };
+  // Translate only the stories this page actually renders — the pool holds
+  // every published article, far more than the ~30 shown.
+  await localizeDocs(
+    [
+      ...leadDocs,
+      ...briefDocs,
+      ...topDocs,
+      ...acrossDocs,
+      ...desks.flatMap((desk) => [desk.feature, ...desk.list]),
+      ...mostReadDocs,
+      ...opinionDocs,
+      ...picturesDocs,
+    ],
+    lang,
+  );
+  const show = (a: StoredArticle) => present(a, maps, { lang });
+
+  return {
+    lead: leadDocs.map(show)[0],
+    briefs: briefDocs.map(show),
+    briefsFallback,
+    top: topDocs.map(show),
+    across: acrossDocs.map(show),
+    desks: desks.map((desk) => ({
+      section: desk.section,
+      feature: show(desk.feature),
+      list: desk.list.map(show),
+    })),
+    mostRead: mostReadDocs.map(show),
+    markets: await marketViews(),
+    opinion: opinionDocs.map(show),
+    pictures: picturesDocs.map(show),
+  };
 }
 
 export async function fetchArticles(params: {
@@ -1598,12 +1652,15 @@ export async function fetchArticles(params: {
       : params.sort === "most-read"
         ? { reads: -1, publishedAt: -1 }
         : { publishedAt: -1 };
-  const [maps, total, found] = await Promise.all([
+  const [maps, total, found, lang] = await Promise.all([
     categoryMaps(),
     collections.articles.countDocuments(filter),
     collections.articles.find(filter, LIST).sort(sort).skip(offset).limit(limit).toArray(),
+    requestLang(),
   ]);
-  return { total, articles: (found as unknown as StoredArticle[]).map((a) => present(a, maps)) };
+  const stored = found as unknown as StoredArticle[];
+  await localizeDocs(stored, lang);
+  return { total, articles: stored.map((a) => present(a, maps, { lang })) };
 }
 
 // Fetches articles for an explicit slug list (saved stories, reading history),
@@ -1612,19 +1669,21 @@ export async function fetchArticlesBySlugs(slugs: string[]): Promise<Article[]> 
   await io();
   if (!slugs.length) return [];
   await connect();
-  const [maps, docs] = await Promise.all([
+  const [maps, docs, lang] = await Promise.all([
     categoryMaps(),
     // Published + publicly released only — a slug stashed in a saved list or
     // history row must never hydrate an embargoed story.
     collections.articles
       .find({ slug: { $in: slugs }, ...PUBLISHED(), $and: [RELEASED()] }, LIST)
       .toArray(),
+    requestLang(),
   ]);
   const bySlug = new Map((docs as unknown as StoredArticle[]).map((a) => [a.slug, a]));
-  return slugs
+  const ordered = slugs
     .map((slug) => bySlug.get(slug))
-    .filter((a): a is StoredArticle => Boolean(a))
-    .map((a) => present(a, maps));
+    .filter((a): a is StoredArticle => Boolean(a));
+  await localizeDocs(ordered, lang);
+  return ordered.map((a) => present(a, maps, { lang }));
 }
 
 // ── Editor's picks ─────────────────────────────────────────────────────────
@@ -1678,15 +1737,17 @@ export async function fetchPicksArticles(slugs: string[]): Promise<Article[]> {
   await io();
   if (!slugs.length) return [];
   await connect();
-  const [maps, docs] = await Promise.all([
+  const [maps, docs, lang] = await Promise.all([
     categoryMaps(),
     collections.articles.find({ ...PUBLISHED(), $and: [RELEASED()], slug: { $in: slugs } }, LIST).toArray(),
+    requestLang(),
   ]);
   const bySlug = new Map((docs as unknown as StoredArticle[]).map((a) => [a.slug, a]));
-  return slugs
+  const ordered = slugs
     .map((slug) => bySlug.get(slug))
-    .filter((a): a is StoredArticle => Boolean(a))
-    .map((a) => present(a, maps));
+    .filter((a): a is StoredArticle => Boolean(a));
+  await localizeDocs(ordered, lang);
+  return ordered.map((a) => present(a, maps, { lang }));
 }
 
 export async function fetchEditorsPicks(): Promise<{ enabled: boolean; articles: Article[] }> {
@@ -1766,15 +1827,17 @@ export async function fetchArticle(
   const relatedQuery: Record<string, unknown> = found.related?.length
     ? { $and: [PUBLISHED(), RELEASED(), { slug: { $in: found.related } }] }
     : { $and: [PUBLISHED(), RELEASED()], section: found.section, slug: { $ne: found.slug } };
-  const [maps, relatedDocs] = await Promise.all([
+  const [maps, relatedDocs, lang] = await Promise.all([
     categoryMaps(),
     collections.articles
       .find(relatedQuery, LIST)
       .sort({ publishedAt: -1 })
       .limit(3)
       .toArray(),
+    requestLang(),
   ]);
   const related = relatedDocs as unknown as StoredArticle[];
+  await localizeDocs([found, ...related], lang);
   if (found.related?.length) {
     const order = new Map(found.related.map((s, i) => [s, i]));
     related.sort((a, b) => (order.get(a.slug) ?? 0) - (order.get(b.slug) ?? 0));
@@ -1801,8 +1864,8 @@ export async function fetchArticle(
       }
     : found;
   return {
-    article: present(shown, maps, { full: true }),
-    related: related.map((a) => present(a, maps)),
+    article: present(shown, maps, { full: true, lang }),
+    related: related.map((a) => present(a, maps, { lang })),
     ownerId: ownerId ?? null,
     stats,
     bodyGated,
@@ -3505,7 +3568,7 @@ export async function fetchSectionBundle(params: {
   if (!resolved) return null;
   const { parent, child } = resolved;
 
-  const [stored, filter, maps, children] = await Promise.all([
+  const [stored, filter, maps, children, lang] = await Promise.all([
     params.config ? Promise.resolve(null) : fetchLayoutConfig(parent.slug, child?.slug),
     categoryFilter(parent, child),
     categoryMaps(),
@@ -3513,6 +3576,7 @@ export async function fetchSectionBundle(params: {
       .find({ parent: parent._id, active: { $ne: false } }, { projection: { featured: 1, order: 1 } })
       .sort({ order: 1 })
       .toArray() as Promise<CategoryDoc[]>,
+    requestLang(),
   ]);
   const config = params.config ?? stored;
   if (!config) return null;
@@ -3545,7 +3609,7 @@ export async function fetchSectionBundle(params: {
   const manualBySlug = new Map(
     (manualDocs as unknown as StoredArticle[]).map((article) => [article.slug, article]),
   );
-  const presentDocs = (docs: StoredArticle[]) => docs.map((doc) => present(doc, maps));
+  const feedStored = feedDocs as unknown as StoredArticle[];
 
   // A story belongs to a subsection by id — primary or related — or, for
   // stories written before ids existed, by matching slug under the right
@@ -3604,14 +3668,21 @@ export async function fetchSectionBundle(params: {
     }
   };
 
-  const blocks: ResolvedBlock[] = [];
+  // Blocks resolve to stored docs first so translations can be filled for
+  // exactly the stories this page renders before present() runs.
+  const pending: {
+    block: LayoutBlock;
+    docs: StoredArticle[];
+    viewAll?: string;
+    collection?: boolean;
+  }[] = [];
   for (const block of [...config.blocks].sort((a, b) => a.displayOrder - b.displayOrder)) {
     if (block.enabled === false || block.source === "all") continue;
     // On a subsection page the pool is already scoped; subsection blocks
     // only make sense when they name the subsection being viewed.
     if (child && block.source === "subsection" && block.subsectionSlug !== child.slug) continue;
-    const articles = presentDocs(take(resolveBlock(block), block.articleCount));
-    if (articles.length) blocks.push({ block, articles });
+    const docs = take(resolveBlock(block), block.articleCount);
+    if (docs.length) pending.push({ block, docs });
   }
 
   // Generated collections: featured subsections first, each with its own
@@ -3623,11 +3694,12 @@ export async function fetchSectionBundle(params: {
       )
       .slice(0, config.collections.max);
     for (const sub of subs) {
-      const articles = presentDocs(
-        take(pool.filter((article) => matchesSub(article, sub)), config.collections.articleCount),
+      const docs = take(
+        pool.filter((article) => matchesSub(article, sub)),
+        config.collections.articleCount,
       );
-      if (!articles.length) continue;
-      blocks.push({
+      if (!docs.length) continue;
+      pending.push({
         block: {
           id: `collection-${sub.slug}`,
           title: sub.name,
@@ -3638,12 +3710,24 @@ export async function fetchSectionBundle(params: {
           displayOrder: config.collections.displayOrder,
           enabled: true,
         },
-        articles,
+        docs,
         viewAll: `/${parent.slug}/${sub.slug}`,
         collection: true,
       });
     }
   }
+
+  await localizeDocs(
+    [...pending.flatMap((entry) => entry.docs), ...feedStored],
+    lang,
+  );
+  const show = (doc: StoredArticle) => present(doc, maps, { lang });
+  const blocks: ResolvedBlock[] = pending.map((entry) => ({
+    block: entry.block,
+    articles: entry.docs.map(show),
+    ...(entry.viewAll ? { viewAll: entry.viewAll } : {}),
+    ...(entry.collection ? { collection: true } : {}),
+  }));
 
   blocks.sort((a, b) => a.block.displayOrder - b.block.displayOrder);
 
@@ -3658,7 +3742,7 @@ export async function fetchSectionBundle(params: {
     feed: feedBlock
       ? {
           block: { ...feedBlock, title: feedTitle },
-          articles: presentDocs(feedDocs as unknown as StoredArticle[]),
+          articles: feedStored.map(show),
           total: feedTotal,
         }
       : null,
@@ -3774,7 +3858,7 @@ export async function fetchAuthorPage(
   const sort: AuthorSort = opts.sort === "popular" ? "popular" : "latest";
   const filter = { ...PUBLISHED(), $and: [RELEASED()], ...authorFilter(author) };
 
-  const [maps, user, total, docs, stats] = await Promise.all([
+  const [maps, user, total, docs, stats, lang] = await Promise.all([
     categoryMaps(),
     author.authorId && ObjectId.isValid(author.authorId)
       ? collections.users.findOne({ _id: new ObjectId(author.authorId) })
@@ -3798,16 +3882,20 @@ export async function fetchAuthorPage(
         },
       ])
       .toArray(),
+    requestLang(),
   ]);
 
+  const authorDocs = docs as unknown as StoredArticle[];
+  await localizeDocs(authorDocs, lang);
+
   const block = (user?.profile ?? {}) as UserProfileBlock;
-  const articles = (docs as unknown as StoredArticle[]).map((a) => present(a, maps));
+  const articles = authorDocs.map((a) => present(a, maps, { lang }));
   const views = stats[0]?.totalViews;
   const since = stats[0]?.since;
   // Desks this writer files under, most-filed first — the "associated desks"
   // shown on the profile and in the directory.
   const deskCounts = new Map<string, number>();
-  for (const doc of docs as unknown as StoredArticle[]) {
+  for (const doc of authorDocs) {
     deskCounts.set(doc.section, (deskCounts.get(doc.section) ?? 0) + 1);
   }
   const desks = [...deskCounts.entries()]
@@ -3942,7 +4030,7 @@ export async function fetchArticlesFiltered(
   const page = Math.max(1, Math.floor(opts.page ?? 1));
   const pageSize = Math.min(Math.max(Math.floor(opts.pageSize ?? 12), 1), 50);
   const where = { ...PUBLISHED(), $and: [RELEASED()], ...filter };
-  const [maps, total, docs] = await Promise.all([
+  const [maps, total, docs, lang] = await Promise.all([
     categoryMaps(),
     collections.articles.countDocuments(where),
     collections.articles
@@ -3951,9 +4039,12 @@ export async function fetchArticlesFiltered(
       .skip((page - 1) * pageSize)
       .limit(pageSize)
       .toArray(),
+    requestLang(),
   ]);
+  const stored = docs as unknown as StoredArticle[];
+  await localizeDocs(stored, lang);
   return {
-    articles: (docs as unknown as StoredArticle[]).map((a) => present(a, maps)),
+    articles: stored.map((a) => present(a, maps, { lang })),
     total,
     page,
     pages: Math.max(1, Math.ceil(total / pageSize)),
@@ -4050,7 +4141,7 @@ export async function fetchDiscovery(
     }
   }
 
-  const [maps, total, docs] = await Promise.all([
+  const [maps, total, docs, lang] = await Promise.all([
     categoryMaps(),
     collections.articles.countDocuments(where),
     collections.articles
@@ -4059,10 +4150,13 @@ export async function fetchDiscovery(
       .skip((page - 1) * pageSize)
       .limit(pageSize)
       .toArray(),
+    requestLang(),
   ]);
+  const stored = docs as unknown as StoredArticle[];
+  await localizeDocs(stored, lang);
   return {
     kind,
-    articles: (docs as unknown as StoredArticle[]).map((a) => present(a, maps)),
+    articles: stored.map((a) => present(a, maps, { lang })),
     total,
     page,
     pages: Math.max(1, Math.ceil(total / pageSize)),
@@ -4079,7 +4173,7 @@ export async function fetchSeriesPage(
   const series = await collections.series.findOne({ slug, active: { $ne: false } });
   if (!series) return { series: null, articles: [], total: 0, pages: 0 };
   const where = { ...PUBLISHED(), $and: [RELEASED()], seriesId: series._id };
-  const [maps, total, docs] = await Promise.all([
+  const [maps, total, docs, lang] = await Promise.all([
     categoryMaps(),
     collections.articles.countDocuments(where),
     collections.articles
@@ -4088,10 +4182,13 @@ export async function fetchSeriesPage(
       .skip((page - 1) * DISCOVERY_PAGE_SIZE)
       .limit(DISCOVERY_PAGE_SIZE)
       .toArray(),
+    requestLang(),
   ]);
+  const stored = docs as unknown as StoredArticle[];
+  await localizeDocs(stored, lang);
   return {
     series: { slug: series.slug, name: series.name, description: series.description },
-    articles: (docs as unknown as StoredArticle[]).map((a) => present(a, maps)),
+    articles: stored.map((a) => present(a, maps, { lang })),
     total,
     pages: Math.max(1, Math.ceil(total / DISCOVERY_PAGE_SIZE)),
   };

@@ -34,6 +34,11 @@ export type SessionUser = {
   subscription?: { id?: string; cfId?: string; planId?: string; status?: string };
   // Desk slugs an editor is assigned to review; absent/empty = all desks.
   desks?: string[];
+  // Language preferences
+  preferredLanguage?: string;
+  detectedCountry?: string;
+  preferredNewsletterLanguage?: string;
+  preferredNotificationLanguage?: string;
 };
 
 // The NextAuth JWT only carries our Mongo user id; profile fields, role and
@@ -73,6 +78,11 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       desks: Array.isArray(user.desks)
         ? user.desks.filter((d): d is string => typeof d === "string")
         : undefined,
+      // Language preferences
+      preferredLanguage: user.preferredLanguage,
+      detectedCountry: user.detectedCountry,
+      preferredNewsletterLanguage: user.preferredNewsletterLanguage,
+      preferredNotificationLanguage: user.preferredNotificationLanguage,
     };
   } catch {
     return null;

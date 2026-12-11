@@ -12,6 +12,8 @@ import {
   type StoredArticle,
 } from "./queries";
 import { categoryMaps } from "./queries";
+import { requestLang } from "./requestLang";
+import { localizeDocs } from "./translate";
 import type { Article } from "./api";
 import { listArchiveCollections, type ArchiveCollection } from "./archives";
 import { getPremiumPlusFlags } from "./featureFlags";
@@ -49,7 +51,10 @@ export async function fetchEarlyAccessStories(limit = 6): Promise<Article[]> {
       .limit(limit)
       .toArray(),
   ]);
-  return (docs as unknown as StoredArticle[]).map((doc) => present(doc, maps));
+  const lang = await requestLang();
+  const stored = docs as unknown as StoredArticle[];
+  await localizeDocs(stored, lang);
+  return stored.map((doc) => present(doc, maps, { lang }));
 }
 
 // Most recent ready narrations joined back to their story cards.
@@ -111,7 +116,7 @@ export async function fetchPlusDashboard(userId: string): Promise<PlusDashboard>
 
 async function fetchArticlesByType(articleType: string, limit: number): Promise<Article[]> {
   await connect();
-  const [maps, docs] = await Promise.all([
+  const [maps, docs, lang] = await Promise.all([
     categoryMaps(),
     collections.articles
       // Published only — no RELEASED gate: this member-facing surface shows
@@ -120,6 +125,9 @@ async function fetchArticlesByType(articleType: string, limit: number): Promise<
       .sort({ publishedAt: -1 })
       .limit(limit)
       .toArray(),
+    requestLang(),
   ]);
-  return (docs as unknown as StoredArticle[]).map((doc) => present(doc, maps));
+  const stored = docs as unknown as StoredArticle[];
+  await localizeDocs(stored, lang);
+  return stored.map((doc) => present(doc, maps, { lang }));
 }

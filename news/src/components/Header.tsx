@@ -8,6 +8,7 @@ import { PLANS } from "@/lib/plans";
 import { pendingCount } from "@/lib/reviewService";
 import { isEditorial } from "@/lib/roles";
 import AccountMenu from "./AccountMenu";
+import LanguageSelector from "./LanguageSelector";
 import LiveWeather from "./LiveWeather";
 import MastheadLogo from "./MastheadLogo";
 import MobileMenu from "./MobileMenu";
@@ -165,6 +166,10 @@ async function MobileNav() {
   );
 }
 
+async function LanguageSlot() {
+  return <LanguageSelector />;
+}
+
 async function Ticker() {
   const items = await getTicker();
   if (!items?.length) return null;
@@ -292,6 +297,9 @@ export default function Header() {
           <div className="nav-actions">
             <Suspense>
               <MobileNav />
+            </Suspense>
+            <Suspense>
+              <LanguageSlot />
             </Suspense>
             <form action="/search" className="search" role="search">
               <input type="search" name="q" placeholder="Search" aria-label="Search stories" />

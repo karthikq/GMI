@@ -2132,3 +2132,15 @@ export async function saveChecklistConfigAction(
   }
 }
 
+
+// Set the locale cookie for guest users
+export async function setLocaleCookie(lang: string): Promise<{ ok: true }> {
+  const { cookies } = await import("next/headers");
+  const cookieStore = await cookies();
+  cookieStore.set("locale", lang, {
+    path: "/",
+    maxAge: 31536000, // 1 year
+    sameSite: "lax",
+  });
+  return { ok: true };
+}
