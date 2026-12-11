@@ -343,6 +343,7 @@ export default function ArticleForm({
   const fileInput = useRef<HTMLInputElement>(null);
   const restoredOnce = useRef(false);
   const lastSnapshot = useRef(0);
+  const lastDiscoveryId = useRef<string | undefined>(prefill?.discoveryId);
 
   // The byline the public page will show — preview only; the server derives
   // the real one from the same picks on save.
@@ -482,6 +483,90 @@ export default function ArticleForm({
     }, 0);
     return () => clearTimeout(handle);
   }, [editing, prefill]);
+
+  // When navigating to a different discovery/AI draft, clear the previous draft
+  // and re-initialize with the new prefill data.
+  useEffect(() => {
+    const currentDiscoveryId = prefill?.discoveryId;
+    if (currentDiscoveryId === undefined || currentDiscoveryId === lastDiscoveryId.current) {
+      return;
+    }
+    lastDiscoveryId.current = currentDiscoveryId;
+
+    // Clear the previous draft from localStorage
+    localStorage.removeItem(DRAFT_KEY);
+    localStorage.removeItem(REVISIONS_KEY);
+    setRevisions([]);
+    setRestored(null);
+    setAutosavedAt(null);
+    setDraftFull(false);
+    setPrefillConflict(null);
+
+    // Reset the restoredOnce flag so the form can be re-initialized
+    restoredOnce.current = false;
+
+    // Re-initialize form state with the new prefill
+    const seed = prefill;
+    setTitle(seed?.title ?? "");
+    setSlug(seed?.slug ?? "");
+    setSlugTouched(false);
+    setDek(seed?.dek ?? "");
+    setLead(seed?.lead ?? "");
+    setBlocks(seed?.body ?? []);
+    setSection(seed?.section ?? "");
+    setSubsection(seed?.subsection ?? "");
+    setArticleType(seed?.articleType ?? DEFAULT_ARTICLE_TYPE);
+    setRelatedSections(seed?.relatedSections ?? []);
+    setRelatedSubs(seed?.relatedSubsections ?? []);
+    setLocations(seed?.locations ?? []);
+    setTopics(seed?.topics ?? []);
+    setSeries(seed?.series ?? "");
+    setSponsored(Boolean(seed?.sponsored));
+    setAccessLevel(seed?.accessLevel ?? "public");
+    setEaEnabled(Boolean(seed?.earlyAccess?.enabled));
+    setEaStartAt(seed?.earlyAccess?.startAt ?? "");
+    setEaReleaseAt(seed?.earlyAccess?.releaseAt ?? "");
+    setEaFinalAccess(seed?.earlyAccess?.finalAccess ?? "public");
+    setExecutiveSummary(seed?.executiveSummary ?? "");
+    setKeyTakeawaysText((seed?.keyTakeaways ?? []).join("\n"));
+    setPreviewBlocks(
+      seed?.previewBlocks !== undefined ? String(seed.previewBlocks) : "",
+    );
+    setAuthorType(
+      seed?.authorType === "external" || seed?.authorType === "desk"
+        ? seed.authorType
+        : "registered",
+    );
+    setAuthorId(seed?.authorId ?? "");
+    setExternalAuthors(
+      (seed?.externalAuthors ?? []).map((a) => ({
+        name: a.name ?? "",
+        organisation: a.organisation ?? "",
+        profileUrl: a.profileUrl ?? "",
+      })),
+    );
+    setEditorialDeskId(seed?.editorialDeskId ?? "");
+    setCoAuthors([]);
+    setCity(seed?.city ?? "");
+    setTags(seed?.tags ?? []);
+    setPublishAt("");
+    setBreaking(Boolean(seed?.breaking));
+    setPremium(Boolean(seed?.premium));
+    setQuoteMode(
+      seed?.pullQuote === false ? "off" : typeof seed?.pullQuote === "string" ? "custom" : "auto",
+    );
+    setPullQuote(typeof seed?.pullQuote === "string" ? seed.pullQuote : "");
+    setImageData(seed?.image ?? null);
+    setImageAlt(seed?.imageAlt ?? "");
+    setImageCaption(seed?.imageCaption ?? "");
+    setImageCredit(seed?.imageCredit ?? "");
+    setImageMeta(seed?.imageMeta ?? null);
+    setSeoTitle(seed?.seo.title ?? "");
+    setSeoDesc(seed?.seo.description ?? "");
+    setRelated(seed?.related ?? []);
+    setSources(seed?.sources ?? []);
+    setDiscoveryId(currentDiscoveryId);
+  }, [prefill?.discoveryId, prefill]);
 
   // Drops the oldest snapshots until the list fits localStorage.
   const storeRevisions = (snapshot: Snapshot) =>
