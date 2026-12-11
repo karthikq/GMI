@@ -1,0 +1,35 @@
+{
+  "common": {
+    "skipToContent": "মূল বিষয়বস্তুতে যান",
+    "menu": "মেনু",
+    "openMenu": "মেনু খুলুন",
+    "closeMenu": "মেনু বন্ধ করুন",
+    "search": "খুঁজুন",
+    "save": "সংরক্ষণ করুন",
+    "cancel": "বাতিল করুন",
+    "close": "বন্ধ করুন"
+  },
+  "language": {
+    "english": "English",
+    "hindi": "हिन्दी",
+    "kannada": "ಕನ್ನಡ",
+    "tamil": "தமிழ்",
+    "telugu": "తెలుగు",
+    "malayalam": "മലയാളം",
+    "marathi": "मराठी",
+    "bengali": "বাংলা",
+    "gujarati": "ગુજરાતી",
+    "punjabi": "ਪੰਜਾਬੀ",
+    "odia": "ଓଡ଼ିଆ",
+    "assamese": "অসমীয়া",
+    "select": "ভাষা বেছে নিন",
+    "current": "বর্তমান ভাষা",
+    "apply": "প্রয়োগ করুন",
+    "preferReading": "আপনি কি {language} ভাষায় খবর পড়তে চান?",
+    "continueEnglish": "ইংরেজিতে চালিয়ে যান",
+    "switchTo": "{language} ভাষায় বদলান",
+    "recommended": "প্রস্তাবিত",
+    "searchLanguages": "ভাষা খুঁজুন",
+    "saveError": "ভাষার পছন্দ সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।"
+  }
+}

@@ -1,11 +1,12 @@
+"use client";
+
 import Link from "next/link";
+import { useTranslation } from "react-i18next";
 import type { Article } from "@/lib/api";
 
-const monthFormat = new Intl.DateTimeFormat("en-US", { month: "short" });
-
-const acrossDate = (value: string) => {
+const acrossDate = (value: string, locale: string) => {
   const date = new Date(value);
-  return `${monthFormat.format(date).toUpperCase()} ${date.getDate()}`;
+  return `${new Intl.DateTimeFormat(locale, { month: "short" }).format(date).toUpperCase()} ${date.getDate()}`;
 };
 
 export function ArticleImage({
@@ -26,12 +27,21 @@ export function ArticleImage({
   );
 }
 
-export function Meta({ article }: { article: Article }) {
+export function Meta({
+  article,
+  minReadLabel,
+  byLabel,
+}: {
+  article: Article;
+  minReadLabel?: string;
+  byLabel?: string;
+}) {
+  const { t } = useTranslation(["article", "common"]);
   return (
     <p className="meta">
-      <span>By {article.author}</span>
+      <span>{byLabel ?? t("article.by", { ns: "article" })} {article.author}</span>
       <span>{article.ago}</span>
-      <span>{article.readMinutes} min read</span>
+      <span>{article.readMinutes} {minReadLabel ?? t("chrome.minRead", { ns: "common" })}</span>
     </p>
   );
 }
@@ -43,16 +53,18 @@ type Props = {
 };
 
 export default function ArticleCard({ article, variant = "card", showSection = true }: Props) {
+  const { t, i18n } = useTranslation(["article", "common", "navigation"]);
+  const locale = i18n.resolvedLanguage ?? i18n.language;
   const href = `/article/${article.slug}`;
   // Plan labels only — a Premium Plus tag where the access level demands it
   // and the report type on deep-dives. No badge for ordinary stories.
   const labels = (
     <>
-      {article.articleType === "deep-dive" && <span className="tag type">Deep-dive</span>}
+      {article.articleType === "deep-dive" && <span className="tag type">{t("article.deepDive", { ns: "article" })}</span>}
       {article.accessLevel === "premium-plus" && (
-        <span className="tag premium-plus">Premium Plus</span>
+        <span className="tag premium-plus">{t("article.premium", { ns: "article" })} Plus</span>
       )}
-      {article.earlyAccess && <span className="tag early-access">Early</span>}
+      {article.earlyAccess && <span className="tag early-access">{t("common.early", { ns: "common" })}</span>}
     </>
   );
 
@@ -68,7 +80,7 @@ export default function ArticleCard({ article, variant = "card", showSection = t
           </h3>
           <p className="meta">
             <span>{article.ago}</span>
-            <span>{article.readMinutes} min read</span>
+            <span>{article.readMinutes} {t("chrome.minRead", { ns: "common" })}</span>
           </p>
         </div>
       </article>
@@ -84,17 +96,19 @@ export default function ArticleCard({ article, variant = "card", showSection = t
         <div className="across-body">
           <div className="across-meta">
             <Link href={`/${article.section}`} className="across-section">
-              {article.sectionName}
+              {i18n.exists(`sections.${article.section}`, { ns: "navigation" })
+                ? t(`sections.${article.section}`, { ns: "navigation" })
+                : article.sectionName}
             </Link>
             {labels}
-            <time dateTime={article.publishedAt}>{acrossDate(article.publishedAt)}</time>
+            <time dateTime={article.publishedAt}>{acrossDate(article.publishedAt, locale)}</time>
           </div>
           <h3>
             <Link href={href}>{article.title}</Link>
           </h3>
           <p className="across-dek">{article.dek}</p>
           <p className="across-byline">
-            By {article.author} <span aria-hidden="true">·</span> {article.readMinutes} min
+            {t("article.by", { ns: "article" })} {article.author} <span aria-hidden="true">·</span> {article.readMinutes} {t("chrome.minRead", { ns: "common" })}
           </p>
         </div>
       </article>
@@ -121,7 +135,10 @@ export default function ArticleCard({ article, variant = "card", showSection = t
         <p className="card-kicker">
           {showSection && (
             <Link href={`/${article.section}`} className="kicker">
-              {article.subsectionName ?? article.sectionName}
+              {article.subsectionName ??
+                (i18n.exists(`sections.${article.section}`, { ns: "navigation" })
+                  ? t(`sections.${article.section}`, { ns: "navigation" })
+                  : article.sectionName)}
             </Link>
           )}
           {labels}

@@ -1,0 +1,23 @@
+{
+  "newsletter": {
+    "subscribe": "ಚಂದಾದಾರರಾಗಿ",
+    "unsubscribe": "ಚಂದಾದಾರ unsubscribe",
+    "subscribed": "ಚಂದಾದಾರರಾಗಿ",
+    "unsubscribed": "ಚಂದಾದಾರ unsubscribe",
+    "manageSubscriptions": "ಚಂದಾದಾರ unsubscribe",
+    "selectNewsletters": "ನ್ಯೂಸ್‌ಲೆಟರ್‌ಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ",
+    "frequency": "ಆವೃತ್ತಿ",
+    "daily": "ದೈನಂದಿನ",
+    "weekly": "ಸಾಪ್ತಾಹಿಕ",
+    "monthly": "ಮಾಸಿಕ",
+    "morning": "ಬೆಳಿಗ್ಗೆ",
+    "evening": "ಸಂಜೆ",
+    "preview": "ಮುನ್ನೋಟ",
+    "latestIssue": "ಇತ್ತೀಚಿನ counsellor",
+    "archive": "ಸಂಗ್ರಹ",
+    "noNewsletters": "ಯಾವುದೇ ನ್ಯೂಸ್‌ಲೆಟರ್‌ಗಳು ಲಭ್ಯವಿಲ್ಲ",
+    "checkInbox": "ನಿಮ್ಮ ಇನ್‌ಬಾಕ್ಸ್ ಪರಿಶೀಲಿಸಿ",
+    "confirmSubscription": "ಚಂದಾದಾರ unsubscribe",
+    "subscriptionConfirmed": "ಚಂದಾದಾರ unsubscribe"
+  }
+}

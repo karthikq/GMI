@@ -39,6 +39,12 @@ export type SessionUser = {
   detectedCountry?: string;
   preferredNewsletterLanguage?: string;
   preferredNotificationLanguage?: string;
+  preferences?: {
+    language: string;
+    region: string | null;
+    country: string | null;
+    languagePromptDismissed: boolean;
+  };
 };
 
 // The NextAuth JWT only carries our Mongo user id; profile fields, role and
@@ -83,6 +89,12 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       detectedCountry: user.detectedCountry,
       preferredNewsletterLanguage: user.preferredNewsletterLanguage,
       preferredNotificationLanguage: user.preferredNotificationLanguage,
+      preferences: {
+        language: user.preferences?.language ?? user.preferredLanguage ?? "en",
+        region: user.preferences?.region ?? user.state ?? null,
+        country: user.preferences?.country ?? user.detectedCountry ?? user.country ?? null,
+        languagePromptDismissed: Boolean(user.preferences?.languagePromptDismissed),
+      },
     };
   } catch {
     return null;

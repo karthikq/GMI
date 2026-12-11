@@ -1,0 +1,13 @@
+{
+  "errors": {
+    "generic": "Something went wrong",
+    "notFound": "Page not found",
+    "unauthorized": "Unauthorized",
+    "forbidden": "Forbidden",
+    "serverError": "Server error",
+    "networkError": "Network error",
+    "timeout": "Request timed out",
+    "tryAgain": "Please try again",
+    "contactSupport": "Contact support"
+  }
+}

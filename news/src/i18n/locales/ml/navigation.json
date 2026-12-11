@@ -1,0 +1,26 @@
+{
+  "nav": {
+    "todayEdition": "ഇന്നത്തെ പതിപ്പ്",
+    "newsletters": "വാർത്താക്കുറിപ്പുകൾ",
+    "searchArchive": "ശേഖരത്തിൽ തിരയുക",
+    "yourProfile": "നിങ്ങളുടെ പ്രൊഫൈൽ",
+    "writeStory": "വാർത്ത എഴുതുക",
+    "signIn": "സൈൻ ഇൻ",
+    "subscribe": "വരിക്കാരാകുക",
+    "live": "തത്സമയം",
+    "latest": "പുതിയത്",
+    "markets": "വിപണികൾ",
+    "moreSections": "കൂടുതൽ വിഭാഗങ്ങൾ"
+  },
+  "sections": {
+    "india": "ഇന്ത്യ",
+    "world": "ലോകം",
+    "politics": "രാഷ്ട്രീയം",
+    "business": "ബിസിനസ്",
+    "markets": "വിപണികൾ",
+    "technology": "സാങ്കേതികവിദ്യ",
+    "sports": "കായികം",
+    "entertainment": "വിനോദം",
+    "opinion": "അഭിപ്രായം"
+  }
+}

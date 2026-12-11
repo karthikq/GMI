@@ -1,0 +1,35 @@
+{
+  "common": {
+    "skipToContent": "ਮੁੱਖ ਸਮੱਗਰੀ 'ਤੇ ਜਾਓ",
+    "menu": "ਮੀਨੂ",
+    "openMenu": "ਮੀਨੂ ਖੋਲ੍ਹੋ",
+    "closeMenu": "ਮੀਨੂ ਬੰਦ ਕਰੋ",
+    "search": "ਖੋਜੋ",
+    "save": "ਸੰਭਾਲੋ",
+    "cancel": "ਰੱਦ ਕਰੋ",
+    "close": "ਬੰਦ ਕਰੋ"
+  },
+  "language": {
+    "english": "English",
+    "hindi": "हिन्दी",
+    "kannada": "ಕನ್ನಡ",
+    "tamil": "தமிழ்",
+    "telugu": "తెలుగు",
+    "malayalam": "മലയാളം",
+    "marathi": "मराठी",
+    "bengali": "বাংলা",
+    "gujarati": "ગુજરાતી",
+    "punjabi": "ਪੰਜਾਬੀ",
+    "odia": "ଓଡ଼ିଆ",
+    "assamese": "অসমীয়া",
+    "select": "ਭਾਸ਼ਾ ਚੁਣੋ",
+    "current": "ਮੌਜੂਦਾ ਭਾਸ਼ਾ",
+    "apply": "ਲਾਗੂ ਕਰੋ",
+    "preferReading": "ਕੀ ਤੁਸੀਂ ਖ਼ਬਰਾਂ {language} ਵਿੱਚ ਪੜ੍ਹਨਾ ਚਾਹੋਗੇ?",
+    "continueEnglish": "ਅੰਗਰੇਜ਼ੀ ਵਿੱਚ ਜਾਰੀ ਰੱਖੋ",
+    "switchTo": "{language} ਵਿੱਚ ਬਦਲੋ",
+    "recommended": "ਸਿਫ਼ਾਰਸ਼ੀ",
+    "searchLanguages": "ਭਾਸ਼ਾਵਾਂ ਖੋਜੋ",
+    "saveError": "ਭਾਸ਼ਾ ਦੀ ਪਸੰਦ ਸੰਭਾਲੀ ਨਹੀਂ ਜਾ ਸਕੀ। ਮੁੜ ਕੋਸ਼ਿਸ਼ ਕਰੋ।"
+  }
+}

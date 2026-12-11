@@ -1,0 +1,26 @@
+{
+  "nav": {
+    "todayEdition": "ಇಂದಿನ ಆವೃತ್ತಿ",
+    "newsletters": "ನ್ಯೂಸ್‌ಲೆಟರ್‌ಗಳು",
+    "searchArchive": "ಸಂಗ್ರಹ ಹುಡುಕಿ",
+    "yourProfile": "ನಿಮ್ಮ ಪ್ರೊಫೈಲ್",
+    "writeStory": "ಕಥೆ ಬರೆಯಿರಿ",
+    "signIn": "ಸೈನ್ ಇನ್",
+    "subscribe": "ಚಂದಾದಾರರಾಗಿ",
+    "live": "ಲೈವ್",
+    "latest": "ಇತ್ತೀಚಿನ",
+    "markets": "ಮಾರುಕಟ್ಟೆಗಳು",
+    "moreSections": "ಇನ್ನಷ್ಟು ವಿಭಾಗಗಳು"
+  },
+  "sections": {
+    "india": "ಭಾರತ",
+    "world": "ವಿಶ್ವ",
+    "politics": "ರಾಜಕೀಯ",
+    "business": "ವ್ಯವಹಾರ",
+    "markets": "ಮಾರುಕಟ್ಟೆಗಳು",
+    "technology": "ತಂತ್ರಜ್ಞಾನ",
+    "sports": "ಕ್ರೀಡೆ",
+    "entertainment": "ಮನರಂಜನೆ",
+    "opinion": "ಅಭಿಪ್ರಾಯ"
+  }
+}

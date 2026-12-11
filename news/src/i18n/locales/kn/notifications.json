@@ -1,0 +1,21 @@
+{
+  "notifications": {
+    "title": "ಅಧಿಸೂಚನೆಗಳು",
+    "markAllRead": "ಎಲ್ಲವನ್ನೂ ಓದಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಿ",
+    "noNotifications": "ಅಧಿಸೂಚನೆಗಳಿಲ್ಲ",
+    "settings": "ಸೆಟ್ಟಿಂಗ್‌ಗಳು",
+    "pushNotifications": "ಪುಷ್ ಅಧಿಸೂಚನೆಗಳು",
+    "emailNotifications": "ಇಮೇಲ್ ಅಧಿಸೂಚನೆಗಳು",
+    "inAppNotifications": "ಇನ್-ಆ್ಯಪ್ ಅಧಿಸೂಚನೆಗಳು",
+    "enablePush": "ಪುಷ್ ಅಧಿಸೂಚನೆಗಳನ್ನು ಸಕ್ರಿಯಗೊಳಿಸಿ",
+    "disablePush": "ಪುಷ್ ಅಧಿಸೂಚನೆಗಳನ್ನು ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಿ",
+    "pushEnabled": "ಪುಷ್ ಅಧಿಸೂಚನೆಗಳು ಸಕ್ರಿಯ",
+    "pushDisabled": "ಪುಷ್ ಅಧಿಸೂಚನೆಗಳು ನಿಷ್ಕ್ರಿಯ",
+    "quietHours": "ಮೌನ ಗಂಟೆಗಳು",
+    "quietHoursEnabled": "ಮೌನ ಗಂಟೆಗಳನ್ನು ಸಕ್ರಿಯಗೊಳಿಸಿ",
+    "quietHoursDisabled": "ಮೌನ ಗಂಟೆಗಳನ್ನು ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಿ",
+    "startTime": "ಪ್ರಾರಂಭ ಸಮಯ",
+    "endTime": "ಅಂತಿಮ ಸಮಯ",
+    "timeZone": "ಸಮಯ ವಲಯ"
+  }
+}

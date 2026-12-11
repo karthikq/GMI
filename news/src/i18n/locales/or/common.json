@@ -1,0 +1,35 @@
+{
+  "common": {
+    "skipToContent": "ମୁଖ୍ୟ ବିଷୟବସ୍ତୁକୁ ଯାଆନ୍ତୁ",
+    "menu": "ମେନୁ",
+    "openMenu": "ମେନୁ ଖୋଲନ୍ତୁ",
+    "closeMenu": "ମେନୁ ବନ୍ଦ କରନ୍ତୁ",
+    "search": "ଖୋଜନ୍ତୁ",
+    "save": "ସଂରକ୍ଷଣ କରନ୍ତୁ",
+    "cancel": "ବାତିଲ କରନ୍ତୁ",
+    "close": "ବନ୍ଦ କରନ୍ତୁ"
+  },
+  "language": {
+    "english": "English",
+    "hindi": "हिन्दी",
+    "kannada": "ಕನ್ನಡ",
+    "tamil": "தமிழ்",
+    "telugu": "తెలుగు",
+    "malayalam": "മലയാളം",
+    "marathi": "मराठी",
+    "bengali": "বাংলা",
+    "gujarati": "ગુજરાતી",
+    "punjabi": "ਪੰਜਾਬੀ",
+    "odia": "ଓଡ଼ିଆ",
+    "assamese": "অসমীয়া",
+    "select": "ଭାଷା ବାଛନ୍ତୁ",
+    "current": "ବର୍ତ୍ତମାନର ଭାଷା",
+    "apply": "ପ୍ରୟୋଗ କରନ୍ତୁ",
+    "preferReading": "ଆପଣ ଖବର {language} ଭାଷାରେ ପଢ଼ିବାକୁ ଚାହାଁନ୍ତି କି?",
+    "continueEnglish": "ଇଂରାଜୀରେ ଜାରି ରଖନ୍ତୁ",
+    "switchTo": "{language}କୁ ବଦଳାନ୍ତୁ",
+    "recommended": "ସୁପାରିଶ କରାଯାଇଛି",
+    "searchLanguages": "ଭାଷା ଖୋଜନ୍ତୁ",
+    "saveError": "ଭାଷା ପସନ୍ଦ ସଂରକ୍ଷଣ ହୋଇପାରିଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।"
+  }
+}

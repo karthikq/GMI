@@ -1,0 +1,26 @@
+{
+  "nav": {
+    "todayEdition": "આજની આવૃત્તિ",
+    "newsletters": "ન્યૂઝલેટર",
+    "searchArchive": "આર્કાઇવમાં શોધો",
+    "yourProfile": "તમારી પ્રોફાઇલ",
+    "writeStory": "સમાચાર લખો",
+    "signIn": "સાઇન ઇન કરો",
+    "subscribe": "સબ્સ્ક્રાઇબ કરો",
+    "live": "લાઇવ",
+    "latest": "તાજા સમાચાર",
+    "markets": "બજારો",
+    "moreSections": "વધુ વિભાગો"
+  },
+  "sections": {
+    "india": "ભારત",
+    "world": "વિશ્વ",
+    "politics": "રાજકારણ",
+    "business": "વ્યવસાય",
+    "markets": "બજારો",
+    "technology": "ટેક્નોલોજી",
+    "sports": "રમતગમત",
+    "entertainment": "મનોરંજન",
+    "opinion": "અભિપ્રાય"
+  }
+}

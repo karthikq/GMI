@@ -61,7 +61,7 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
-  serverExternalPackages: ["mongodb", "web-push", "kokoro-js", "@huggingface/transformers", "onnxruntime-node", "sharp"],
+  serverExternalPackages: ["mongodb", "web-push", "kokoro-js", "sharp"],
 };
 
 export default nextConfig;

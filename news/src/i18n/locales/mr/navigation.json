@@ -1,0 +1,26 @@
+{
+  "nav": {
+    "todayEdition": "आजची आवृत्ती",
+    "newsletters": "वृत्तपत्रिका",
+    "searchArchive": "संग्रहात शोधा",
+    "yourProfile": "तुमचे प्रोफाइल",
+    "writeStory": "बातमी लिहा",
+    "signIn": "साइन इन करा",
+    "subscribe": "सदस्यता घ्या",
+    "live": "थेट",
+    "latest": "ताज्या बातम्या",
+    "markets": "बाजार",
+    "moreSections": "अधिक विभाग"
+  },
+  "sections": {
+    "india": "भारत",
+    "world": "जग",
+    "politics": "राजकारण",
+    "business": "व्यवसाय",
+    "markets": "बाजार",
+    "technology": "तंत्रज्ञान",
+    "sports": "क्रीडा",
+    "entertainment": "मनोरंजन",
+    "opinion": "मत"
+  }
+}

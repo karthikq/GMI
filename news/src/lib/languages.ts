@@ -15,8 +15,7 @@ export type LanguageCode =
   | "gu"
   | "pa"
   | "or"
-  | "as"
-  | "ur";
+  | "as";
 
 export type LanguageConfig = {
   code: LanguageCode;
@@ -27,6 +26,7 @@ export type LanguageConfig = {
   fontUrl?: string;
   enabled: boolean;
   regional: boolean; // Show in language selector for Indian visitors
+  indicTransCode: string;
   defaultForCountry?: string; // ISO country code this language defaults to
 };
 
@@ -44,6 +44,7 @@ export const LANGUAGES: Record<LanguageCode, LanguageConfig> = {
     fontFamily: "var(--font-sans)",
     enabled: true,
     regional: false,
+    indicTransCode: "eng_Latn",
   },
   hi: {
     code: "hi",
@@ -54,6 +55,7 @@ export const LANGUAGES: Record<LanguageCode, LanguageConfig> = {
     fontUrl: "https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@400;500;600;700&display=swap",
     enabled: true,
     regional: true,
+    indicTransCode: "hin_Deva",
   },
   kn: {
     code: "kn",
@@ -64,6 +66,7 @@ export const LANGUAGES: Record<LanguageCode, LanguageConfig> = {
     fontUrl: "https://fonts.googleapis.com/css2?family=Noto+Sans+Kannada:wght@400;500;600;700&family=Noto+Serif+Kannada:wght@400;500;600;700&display=swap",
     enabled: true,
     regional: true,
+    indicTransCode: "kan_Knda",
   },
   ta: {
     code: "ta",
@@ -72,8 +75,9 @@ export const LANGUAGES: Record<LanguageCode, LanguageConfig> = {
     dir: "ltr",
     fontFamily: "var(--font-tamil)",
     fontUrl: "https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;500;600;700&family=Noto+Serif+Tamil:wght@400;500;600;700&display=swap",
-    enabled: false,
-    regional: false,
+    enabled: true,
+    regional: true,
+    indicTransCode: "tam_Taml",
   },
   te: {
     code: "te",
@@ -82,8 +86,9 @@ export const LANGUAGES: Record<LanguageCode, LanguageConfig> = {
     dir: "ltr",
     fontFamily: "var(--font-telugu)",
     fontUrl: "https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;500;600;700&family=Noto+Serif+Telugu:wght@400;500;600;700&display=swap",
-    enabled: false,
-    regional: false,
+    enabled: true,
+    regional: true,
+    indicTransCode: "tel_Telu",
   },
   ml: {
     code: "ml",
@@ -92,8 +97,9 @@ export const LANGUAGES: Record<LanguageCode, LanguageConfig> = {
     dir: "ltr",
     fontFamily: "var(--font-malayalam)",
     fontUrl: "https://fonts.googleapis.com/css2?family=Noto+Sans+Malayalam:wght@400;500;600;700&family=Noto+Serif+Malayalam:wght@400;500;600;700&display=swap",
-    enabled: false,
-    regional: false,
+    enabled: true,
+    regional: true,
+    indicTransCode: "mal_Mlym",
   },
   mr: {
     code: "mr",
@@ -102,8 +108,9 @@ export const LANGUAGES: Record<LanguageCode, LanguageConfig> = {
     dir: "ltr",
     fontFamily: "var(--font-marathi)",
     fontUrl: "https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@400;500;600;700&display=swap",
-    enabled: false,
-    regional: false,
+    enabled: true,
+    regional: true,
+    indicTransCode: "mar_Deva",
   },
   bn: {
     code: "bn",
@@ -112,8 +119,9 @@ export const LANGUAGES: Record<LanguageCode, LanguageConfig> = {
     dir: "ltr",
     fontFamily: "var(--font-bengali)",
     fontUrl: "https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@400;500;600;700&display=swap",
-    enabled: false,
-    regional: false,
+    enabled: true,
+    regional: true,
+    indicTransCode: "ben_Beng",
   },
   gu: {
     code: "gu",
@@ -122,8 +130,9 @@ export const LANGUAGES: Record<LanguageCode, LanguageConfig> = {
     dir: "ltr",
     fontFamily: "var(--font-gujarati)",
     fontUrl: "https://fonts.googleapis.com/css2?family=Noto+Sans+Gujarati:wght@400;500;600;700&family=Noto+Serif+Gujarati:wght@400;500;600;700&display=swap",
-    enabled: false,
-    regional: false,
+    enabled: true,
+    regional: true,
+    indicTransCode: "guj_Gujr",
   },
   pa: {
     code: "pa",
@@ -132,8 +141,9 @@ export const LANGUAGES: Record<LanguageCode, LanguageConfig> = {
     dir: "ltr",
     fontFamily: "var(--font-punjabi)",
     fontUrl: "https://fonts.googleapis.com/css2?family=Noto+Sans+Gurmukhi:wght@400;500;600;700&family=Noto+Serif+Gurmukhi:wght@400;500;600;700&display=swap",
-    enabled: false,
-    regional: false,
+    enabled: true,
+    regional: true,
+    indicTransCode: "pan_Guru",
   },
   or: {
     code: "or",
@@ -142,8 +152,9 @@ export const LANGUAGES: Record<LanguageCode, LanguageConfig> = {
     dir: "ltr",
     fontFamily: "var(--font-odia)",
     fontUrl: "https://fonts.googleapis.com/css2?family=Noto+Sans+Oriya:wght@400;500;600;700&family=Noto+Serif+Oriya:wght@400;500;600;700&display=swap",
-    enabled: false,
-    regional: false,
+    enabled: true,
+    regional: true,
+    indicTransCode: "ory_Orya",
   },
   as: {
     code: "as",
@@ -152,18 +163,9 @@ export const LANGUAGES: Record<LanguageCode, LanguageConfig> = {
     dir: "ltr",
     fontFamily: "var(--font-assamese)",
     fontUrl: "https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@400;500;600;700&display=swap",
-    enabled: false,
-    regional: false,
-  },
-  ur: {
-    code: "ur",
-    name: "Urdu",
-    nativeName: "اردو",
-    dir: "rtl",
-    fontFamily: "var(--font-urdu)",
-    fontUrl: "https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700&family=Noto+Serif+Arabic:wght@400;500;600;700&display=swap",
-    enabled: false,
-    regional: false,
+    enabled: true,
+    regional: true,
+    indicTransCode: "asm_Beng",
   },
 };
 
@@ -179,8 +181,8 @@ export function getLanguage(code: string): LanguageConfig | undefined {
 }
 
 /** Check if a language code is enabled */
-export function isLanguageEnabled(code: string): boolean {
-  const lang = getLanguage(code);
+export function isLanguageEnabled(code: string | undefined): code is LanguageCode {
+  const lang = code ? getLanguage(code) : undefined;
   return lang?.enabled ?? false;
 }
 
@@ -193,7 +195,7 @@ export const STATE_TO_LANGUAGE: Record<string, LanguageCode[]> = {
   "Delhi": ["hi"],
   "Haryana": ["hi"],
   "Himachal Pradesh": ["hi"],
-  "Jammu and Kashmir": ["ur", "hi"],
+  "Jammu and Kashmir": ["hi"],
   "Punjab": ["pa"],
   "Rajasthan": ["hi"],
   "Uttar Pradesh": ["hi"],

@@ -25,6 +25,7 @@ import {
 import { isEditorial } from "./roles";
 import { isAuthorType, storyOwnerFilter, storyOwnerId } from "./attribution";
 import { DEFAULT_ARTICLE_TYPE, isArticleType } from "./taxonomy";
+import { markOutdatedArticleTranslations } from "./translationStore";
 import {
   cleanKeyTakeaways,
   cleanPreviewBlocks,
@@ -1122,6 +1123,7 @@ export async function approveSubmission(
   if (!result.modifiedCount) {
     return { error: "This revision was already decided by another reviewer — refresh the queue." };
   }
+  await markOutdatedArticleTranslations(doc._id);
 
   await collections.articleRevisions.updateOne(
     { articleId: doc._id, rev },

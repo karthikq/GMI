@@ -1,6 +1,26 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, Inter, JetBrains_Mono, Montserrat, Newsreader, Noto_Sans_Devanagari, Noto_Sans_Kannada, Noto_Serif_Devanagari, Noto_Serif_Kannada } from "next/font/google";
+import {
+  Archivo,
+  Inter,
+  JetBrains_Mono,
+  Montserrat,
+  Newsreader,
+  Noto_Sans_Bengali,
+  Noto_Sans_Devanagari,
+  Noto_Sans_Gujarati,
+  Noto_Sans_Kannada,
+  Noto_Sans_Malayalam,
+  Noto_Sans_Oriya,
+  Noto_Sans_Tamil,
+  Noto_Sans_Telugu,
+  Noto_Sans_Gurmukhi,
+  Noto_Serif_Devanagari,
+  Noto_Serif_Kannada,
+} from "next/font/google";
 import { Suspense } from "react";
+import I18nProvider from "@/i18n/provider";
+import { clientNamespaces } from "@/i18n/config";
+import { getI18nResources, getServerI18n } from "@/i18n/server";
 import AdsenseScript from "@/components/AdsenseScript";
 import Analytics from "@/components/Analytics";
 import CookieConsent from "@/components/CookieConsent";
@@ -11,9 +31,11 @@ import PushRegistrar from "@/components/PushRegistrar";
 import QueryProvider from "@/components/QueryProvider";
 import ScrollToArticleStart from "@/components/ScrollToArticleStart";
 import { getSessionUser } from "@/lib/auth";
-import { LanguageProvider } from "@/components/LanguageProvider";
+import { requestLang } from "@/lib/requestLang";
 import { siteUrl } from "@/lib/seo";
 import "./globals.css";
+
+export const instant = false;
 
 const display2 = Newsreader({ variable: "--font-display", subsets: ["latin"] });
 const heading = Archivo({ variable: "--font-heading", subsets: ["latin"] });
@@ -26,6 +48,13 @@ const hindiSans = Noto_Sans_Devanagari({ variable: "--font-hindi-sans", subsets:
 const hindiSerif = Noto_Serif_Devanagari({ variable: "--font-hindi-serif", subsets: ["devanagari"] });
 const kannadaSans = Noto_Sans_Kannada({ variable: "--font-kannada-sans", subsets: ["kannada"] });
 const kannadaSerif = Noto_Serif_Kannada({ variable: "--font-kannada-serif", subsets: ["kannada"] });
+const tamilSans = Noto_Sans_Tamil({ variable: "--font-tamil-sans", subsets: ["tamil"] });
+const teluguSans = Noto_Sans_Telugu({ variable: "--font-telugu-sans", subsets: ["telugu"] });
+const malayalamSans = Noto_Sans_Malayalam({ variable: "--font-malayalam-sans", subsets: ["malayalam"] });
+const bengaliSans = Noto_Sans_Bengali({ variable: "--font-bengali-sans", subsets: ["bengali"] });
+const gujaratiSans = Noto_Sans_Gujarati({ variable: "--font-gujarati-sans", subsets: ["gujarati"] });
+const punjabiSans = Noto_Sans_Gurmukhi({ variable: "--font-punjabi-sans", subsets: ["gurmukhi"] });
+const odiaSans = Noto_Sans_Oriya({ variable: "--font-odia-sans", subsets: ["oriya"] });
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
@@ -64,19 +93,26 @@ async function PushShell() {
   );
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
   modal,
 }: {
   children: React.ReactNode;
   modal: React.ReactNode;
 }) {
+  const locale = await requestLang();
+  const [resources, serverI18n] = await Promise.all([
+    getI18nResources(locale, clientNamespaces),
+    getServerI18n(["common"], locale),
+  ]);
+  const t = serverI18n.i18n.getFixedT(locale, "common");
   return (
     <html
-      lang="en"
+      lang={locale}
       data-scroll-behavior="smooth"
-      className={`${display2.variable} ${heading.variable} ${sans.variable} ${mono.variable} ${geometric.variable} ${hindiSans.variable} ${hindiSerif.variable} ${kannadaSans.variable} ${kannadaSerif.variable}`}
+      className={`${display2.variable} ${heading.variable} ${sans.variable} ${mono.variable} ${geometric.variable} ${hindiSans.variable} ${hindiSerif.variable} ${kannadaSans.variable} ${kannadaSerif.variable} ${tamilSans.variable} ${teluguSans.variable} ${malayalamSans.variable} ${bengaliSans.variable} ${gujaratiSans.variable} ${punjabiSans.variable} ${odiaSans.variable}`}
       suppressHydrationWarning
+      data-lang={locale}
     >
       <body id="top" suppressHydrationWarning>
         {/* Set the theme before paint to avoid a flash of the wrong colours. */}
@@ -86,29 +122,22 @@ export default function RootLayout({
               'try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch(e){document.documentElement.dataset.theme="light"}',
           }}
         />
-        {/* Set the language before paint to avoid a flash of the wrong language. */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html:
-              'try{var l=document.cookie.match(/locale=([^;]+)/);if(l){var lang=l[1];document.documentElement.lang=lang;document.documentElement.dataset.lang=lang}}catch(e){}',
-          }}
-        />
         <a href="#main" className="skip-link">
-          Skip to content
+          {t("common.skipToContent")}
         </a>
         <Suspense fallback={null}>
           <ScrollToArticleStart />
         </Suspense>
-        <QueryProvider>
-          <LanguageProvider>
+        <I18nProvider language={locale} resources={resources}>
+          <QueryProvider>
             <Header />
             <main id="main" className="container main">
               {children}
             </main>
-          </LanguageProvider>
-        </QueryProvider>
-        <Footer />
-        {modal}
+          </QueryProvider>
+          <Footer />
+          {modal}
+        </I18nProvider>
         <Suspense fallback={null}>
           <PushShell />
         </Suspense>

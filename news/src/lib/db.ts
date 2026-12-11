@@ -82,6 +82,11 @@ export type CategoryDoc = Document & {
   archived?: boolean;
   seoTitle?: string;
   seoDescription?: string;
+  imageAlt?: string;
+  caption?: string;
+  imageCaptions?: unknown;
+  poll?: unknown;
+  quiz?: unknown;
   createdAt?: Date;
   updatedAt?: Date;
 };
@@ -358,6 +363,60 @@ export type ArchiveCollectionDoc = Document & {
   updatedAt: Date;
 };
 
+// ── Regional article translations ──────────────────────────────────────────
+export type ArticleTranslationStatus =
+  | "pending"
+  | "processing"
+  | "translated"
+  | "awaiting_review"
+  | "reviewed"
+  | "published"
+  | "failed"
+  | "outdated";
+
+export type ArticleTranslationDoc = Document & {
+  articleId: ObjectId;
+  language: string;
+  sourceLanguage: string;
+  sourceVersion: string;
+  title: string;
+  standfirst?: string;
+  lead?: string;
+  summary?: string;
+  content?: object;
+  seoTitle?: string;
+  seoDescription?: string;
+  imageAlt?: string;
+  imageCaption?: string;
+  imageCaptions?: unknown;
+  pullQuote?: string;
+  poll?: unknown;
+  quiz?: unknown;
+  status: ArticleTranslationStatus;
+  provider: string;
+  reviewedBy: ObjectId | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export type TranslationJobDoc = Document & {
+  articleId: ObjectId;
+  language: string;
+  sourceVersion: string;
+  status: "pending" | "processing" | "completed" | "failed" | "cancelled";
+  attempts: number;
+  priority?: number;
+  nextAttemptAt: Date;
+  leaseExpiresAt?: Date;
+  leaseToken?: string;
+  workerId?: string;
+  startedAt?: Date;
+  durationMs?: number;
+  lastError?: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
 // ── Editorial approval workflow ────────────────────────────────────────────
 // The articles document carries a `review` block with the current state (see
 // StoredArticle.review in queries.ts and the state machine in review.ts).
@@ -524,6 +583,9 @@ export const collections = {
   articleAudio: db.collection<ArticleAudioDoc>("articleAudio"),
   listens: db.collection<ListenDoc>("listens"),
   archiveCollections: db.collection<ArchiveCollectionDoc>("archiveCollections"),
+  articleTranslations: db.collection<ArticleTranslationDoc>("articleTranslations"),
+  translationJobs: db.collection<TranslationJobDoc>("translationJobs"),
+  translationWorkers: db.collection("translationWorkers"),
 };
 
 // Replaces sections with the sample data. Articles and subscribers are kept
@@ -927,6 +989,21 @@ export async function connect(): Promise<void> {
       collections.articleAudio.createIndex({ slug: 1 }, { unique: true }),
       collections.articleAudio.createIndex({ status: 1, updatedAt: -1 }),
       collections.articleAudio.createIndex({ generatedAt: -1 }, { sparse: true }),
+      collections.articleTranslations.createIndex(
+        { articleId: 1, language: 1 },
+        { unique: true },
+      ),
+      collections.articleTranslations.createIndex({ language: 1, status: 1, updatedAt: -1 }),
+      collections.articleTranslations.createIndex({ status: 1, updatedAt: -1 }),
+      collections.translationJobs.createIndex(
+        { articleId: 1, language: 1, sourceVersion: 1 },
+        { unique: true },
+      ),
+      collections.translationJobs.createIndex(
+        { status: 1, priority: -1, nextAttemptAt: 1, leaseExpiresAt: 1 },
+      ),
+      collections.translationWorkers.createIndex({ workerId: 1 }, { unique: true }),
+      collections.translationWorkers.createIndex({ lastSeenAt: -1 }),
       collections.listens.createIndex({ userId: 1, slug: 1 }, { unique: true }),
       collections.listens.createIndex({ userId: 1, listenedAt: -1 }),
       collections.archiveCollections.createIndex({ slug: 1 }, { unique: true }),

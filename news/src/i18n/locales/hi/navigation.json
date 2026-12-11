@@ -1,0 +1,26 @@
+{
+  "nav": {
+    "todayEdition": "आज का संस्करण",
+    "newsletters": "न्यूज़लेटर",
+    "searchArchive": "अभिलेख खोजें",
+    "yourProfile": "आपकी प्रोफ़ाइल",
+    "writeStory": "कहानी लिखें",
+    "signIn": "साइन इन करें",
+    "subscribe": "सदस्यता लें",
+    "live": "लाइव",
+    "latest": "नवीनतम",
+    "markets": "बाज़ार",
+    "moreSections": "और सेक्शन"
+  },
+  "sections": {
+    "india": "भारत",
+    "world": "विश्व",
+    "politics": "राजनीति",
+    "business": "व्यापार",
+    "markets": "बाज़ार",
+    "technology": "प्रौद्योगिकी",
+    "sports": "खेल",
+    "entertainment": "मनोरंजन",
+    "opinion": "राय"
+  }
+}

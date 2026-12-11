@@ -1,97 +1,111 @@
-import { apiBase, internalSecret } from "./ai";
+import "server-only";
+import { ObjectId } from "mongodb";
+import { collections, connect } from "./db";
+import { articleSourceVersion } from "./articleTranslations";
 import type { LanguageCode } from "./languages";
 
-/**
- * Cached machine translation of an article's public headline/standfirst,
- * keyed by language code on the stored document (`translations.<lang>`).
- * Filled on demand by the newsroom translate endpoint — see server/src/ai.js.
- */
 export type ArticleTranslation = {
   title?: string;
   dek?: string;
+  lead?: string;
+  summary?: string;
+  content?: unknown;
+  seoTitle?: string;
+  seoDescription?: string;
+  imageAlt?: string;
+  caption?: string;
+  imageCaptions?: unknown;
+  pullQuote?: string;
+  poll?: unknown;
+  quiz?: unknown;
   translatedAt?: Date | string;
-  model?: string;
 };
 
-/** Minimal shape localizeDocs needs — StoredArticle satisfies this. */
 export type TranslatableDoc = {
+  _id?: ObjectId | string;
   slug: string;
   title: string;
   dek?: string;
+  lead?: string;
+  body?: unknown;
+  updatedAt?: Date;
   translations?: Record<string, ArticleTranslation>;
 };
 
-// Matches the endpoint's per-call cap; two chunks bounds the added latency
-// of a cold-cache page to roughly two provider round-trips.
-const BATCH = 30;
-const MAX_CHUNKS = 2;
-
-/**
- * Fills `doc.translations[lang]` for every doc missing one, via the internal
- * translate endpoint (which also persists them, so later requests are free).
- * Mutates the docs in place; failures leave the English fields untouched.
- * No-op for English or when the internal secret isn't configured.
- */
 export async function localizeDocs<T extends TranslatableDoc>(
   docs: T[],
   lang: LanguageCode,
 ): Promise<void> {
-  if (lang === "en" || !docs.length || !internalSecret()) return;
+  if (lang === "en" || !docs.length) return;
+  await connect();
+  const ids = docs
+    .map((doc) =>
+      doc._id instanceof ObjectId
+        ? doc._id
+        : typeof doc._id === "string" && ObjectId.isValid(doc._id)
+          ? new ObjectId(doc._id)
+          : null,
+    )
+    .filter((id): id is ObjectId => id !== null);
+  if (!ids.length) return;
 
-  const seen = new Set<string>();
-  const missing: T[] = [];
+  const translations = await collections.articleTranslations
+    .find({ articleId: { $in: ids }, language: lang, status: "published" })
+    .toArray();
+  const byId = new Map(translations.map((translation) => [String(translation.articleId), translation]));
+  const sourceArticles = await collections.articles
+    .find({ _id: { $in: ids } })
+    .project({
+      title: 1,
+      dek: 1,
+      lead: 1,
+      summary: 1,
+      body: 1,
+      seo: 1,
+      seoTitle: 1,
+      seoDescription: 1,
+      poll: 1,
+      quiz: 1,
+      image: 1,
+      imageAlt: 1,
+      imageCaption: 1,
+      images: 1,
+      imageCaptions: 1,
+      pullQuote: 1,
+      updatedAt: 1,
+    })
+    .toArray();
+  const sourceVersionById = new Map(
+    sourceArticles.map((article) => [
+      String(article._id),
+      articleSourceVersion(article),
+    ]),
+  );
+
   for (const doc of docs) {
-    if (seen.has(doc.slug)) continue;
-    seen.add(doc.slug);
-    if (!doc.translations?.[lang]?.title) missing.push(doc);
-  }
-  if (!missing.length) return;
-
-  const chunks = [];
-  for (let i = 0; i < Math.min(missing.length, BATCH * MAX_CHUNKS); i += BATCH) {
-    chunks.push(missing.slice(i, i + BATCH));
-  }
-
-  for (const chunk of chunks) {
-    try {
-      const response = await fetch(`${apiBase()}/api/internal/news-ai/translate`, {
-        method: "POST",
-        cache: "no-store",
-        signal: AbortSignal.timeout(30_000),
-        headers: {
-          accept: "application/json",
-          authorization: `Bearer ${internalSecret()}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          lang,
-          items: chunk.map((doc) => ({ slug: doc.slug, title: doc.title, dek: doc.dek ?? "" })),
-        }),
-      });
-      if (!response.ok) {
-        console.error(`[i18n] translate ${lang} responded ${response.status}`);
-        continue;
-      }
-      const payload = (await response.json()) as {
-        translations?: Record<string, { title?: string; dek?: string }>;
-        model?: string;
-      };
-      const map = payload.translations ?? {};
-      for (const doc of chunk) {
-        const translated = map[doc.slug];
-        if (!translated?.title) continue;
-        doc.translations = {
-          ...(doc.translations ?? {}),
-          [lang]: {
-            title: translated.title,
-            dek: translated.dek || doc.dek,
-            translatedAt: new Date(),
-            ...(payload.model ? { model: payload.model } : {}),
-          },
-        };
-      }
-    } catch (error) {
-      console.error(`[i18n] translate ${lang} failed:`, error);
-    }
+    doc.translations = {};
+    const id = doc._id instanceof ObjectId ? String(doc._id) : doc._id;
+    if (!id) continue;
+    const translation = byId.get(id);
+    if (!translation || translation.sourceVersion !== sourceVersionById.get(id)) continue;
+    doc.translations = {
+      ...(doc.translations ?? {}),
+      [lang]: {
+        title: translation.title,
+        dek: translation.standfirst,
+        lead: translation.lead,
+        summary: translation.summary,
+        content: translation.content,
+        seoTitle: translation.seoTitle,
+        seoDescription: translation.seoDescription,
+        imageAlt: translation.imageAlt,
+        caption: translation.imageCaption ?? translation.caption,
+        imageCaptions: translation.imageCaptions,
+        pullQuote: translation.pullQuote,
+        poll: translation.poll,
+        quiz: translation.quiz,
+        translatedAt: translation.updatedAt,
+      },
+    };
   }
 }

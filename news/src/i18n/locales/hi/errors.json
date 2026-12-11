@@ -1,0 +1,13 @@
+{
+  "errors": {
+    "generic": "कुछ गलत हो गया",
+    "notFound": "पृष्ठ नहीं मिला",
+    "unauthorized": "अनधिकृत",
+    "forbidden": "निषिद्ध",
+    "serverError": "सर्वर त्रुटि",
+    "networkError": "नेटवर्क त्रुटि",
+    "timeout": "अनुरोध समय समाप्त",
+    "tryAgain": "कृपया पुनः प्रयास करें",
+    "contactSupport": "सहायता से संपर्क करें"
+  }
+}

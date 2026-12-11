@@ -1,0 +1,19 @@
+{
+  "search": {
+    "placeholder": "Search stories",
+    "results": "results",
+    "noResults": "No results found",
+    "tryDifferent": "Try different keywords",
+    "recentSearches": "Recent searches",
+    "clearHistory": "Clear history",
+    "suggestions": "Suggestions",
+    "filterBy": "Filter by",
+    "dateRange": "Date range",
+    "anyTime": "Any time",
+    "pastHour": "Past hour",
+    "pastDay": "Past day",
+    "pastWeek": "Past week",
+    "pastMonth": "Past month",
+    "pastYear": "Past year"
+  }
+}

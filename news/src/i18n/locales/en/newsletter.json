@@ -1,0 +1,23 @@
+{
+  "newsletter": {
+    "subscribe": "Subscribe",
+    "unsubscribe": "Unsubscribe",
+    "subscribed": "Subscribed",
+    "unsubscribed": "Unsubscribed",
+    "manageSubscriptions": "Manage subscriptions",
+    "selectNewsletters": "Select newsletters",
+    "frequency": "Frequency",
+    "daily": "Daily",
+    "weekly": "Weekly",
+    "monthly": "Monthly",
+    "morning": "Morning",
+    "evening": "Evening",
+    "preview": "Preview",
+    "latestIssue": "Latest issue",
+    "archive": "Archive",
+    "noNewsletters": "No newsletters available",
+    "checkInbox": "Check your inbox",
+    "confirmSubscription": "Confirm subscription",
+    "subscriptionConfirmed": "Subscription confirmed"
+  }
+}

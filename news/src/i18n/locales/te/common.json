@@ -1,0 +1,35 @@
+{
+  "common": {
+    "skipToContent": "ప్రధాన విషయానికి వెళ్లండి",
+    "menu": "మెనూ",
+    "openMenu": "మెనూను తెరవండి",
+    "closeMenu": "మెనూను మూసివేయండి",
+    "search": "వెతకండి",
+    "save": "సేవ్ చేయండి",
+    "cancel": "రద్దు చేయండి",
+    "close": "మూసివేయండి"
+  },
+  "language": {
+    "english": "English",
+    "hindi": "हिन्दी",
+    "kannada": "ಕನ್ನಡ",
+    "tamil": "தமிழ்",
+    "telugu": "తెలుగు",
+    "malayalam": "മലയാളം",
+    "marathi": "मराठी",
+    "bengali": "বাংলা",
+    "gujarati": "ગુજરાતી",
+    "punjabi": "ਪੰਜਾਬੀ",
+    "odia": "ଓଡ଼ିଆ",
+    "assamese": "অসমীয়া",
+    "select": "భాషను ఎంచుకోండి",
+    "current": "ప్రస్తుత భాష",
+    "apply": "వర్తింపజేయండి",
+    "preferReading": "వార్తలను {language}లో చదవాలనుకుంటున్నారా?",
+    "continueEnglish": "ఆంగ్లంలో కొనసాగండి",
+    "switchTo": "{language}కు మారండి",
+    "recommended": "సిఫార్సు చేయబడింది",
+    "searchLanguages": "భాషలను వెతకండి",
+    "saveError": "మీ భాషా అభిరుచిని సేవ్ చేయలేకపోయాం. మళ్లీ ప్రయత్నించండి."
+  }
+}

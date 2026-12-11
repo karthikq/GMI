@@ -1,0 +1,26 @@
+{
+  "nav": {
+    "todayEdition": "இன்றைய பதிப்பு",
+    "newsletters": "செய்திமடல்கள்",
+    "searchArchive": "காப்பகத்தில் தேடவும்",
+    "yourProfile": "உங்கள் சுயவிவரம்",
+    "writeStory": "செய்தி எழுதவும்",
+    "signIn": "உள்நுழைக",
+    "subscribe": "சந்தா செலுத்தவும்",
+    "live": "நேரலை",
+    "latest": "சமீபத்தியவை",
+    "markets": "சந்தைகள்",
+    "moreSections": "மேலும் பிரிவுகள்"
+  },
+  "sections": {
+    "india": "இந்தியா",
+    "world": "உலகம்",
+    "politics": "அரசியல்",
+    "business": "வணிகம்",
+    "markets": "சந்தைகள்",
+    "technology": "தொழில்நுட்பம்",
+    "sports": "விளையாட்டு",
+    "entertainment": "பொழுதுபோக்கு",
+    "opinion": "கருத்துகள்"
+  }
+}

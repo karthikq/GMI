@@ -1,0 +1,26 @@
+{
+  "nav": {
+    "todayEdition": "ਅੱਜ ਦਾ ਅੰਕ",
+    "newsletters": "ਨਿਊਜ਼ਲੈਟਰ",
+    "searchArchive": "ਪੁਰਾਣੀਆਂ ਖ਼ਬਰਾਂ ਖੋਜੋ",
+    "yourProfile": "ਤੁਹਾਡੀ ਪ੍ਰੋਫ਼ਾਈਲ",
+    "writeStory": "ਖ਼ਬਰ ਲਿਖੋ",
+    "signIn": "ਸਾਈਨ ਇਨ ਕਰੋ",
+    "subscribe": "ਗਾਹਕ ਬਣੋ",
+    "live": "ਲਾਈਵ",
+    "latest": "ਤਾਜ਼ਾ",
+    "markets": "ਬਾਜ਼ਾਰ",
+    "moreSections": "ਹੋਰ ਭਾਗ"
+  },
+  "sections": {
+    "india": "ਭਾਰਤ",
+    "world": "ਦੁਨੀਆ",
+    "politics": "ਸਿਆਸਤ",
+    "business": "ਕਾਰੋਬਾਰ",
+    "markets": "ਬਾਜ਼ਾਰ",
+    "technology": "ਤਕਨਾਲੋਜੀ",
+    "sports": "ਖੇਡਾਂ",
+    "entertainment": "ਮਨੋਰੰਜਨ",
+    "opinion": "ਵਿਚਾਰ"
+  }
+}

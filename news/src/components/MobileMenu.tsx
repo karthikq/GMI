@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { signOutUser } from "@/app/actions";
 import { unclaimSubscription } from "@/lib/pushClient";
 import type { Section } from "@/lib/api";
@@ -21,6 +22,7 @@ export default function MobileMenu({
 }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const { t, i18n } = useTranslation(["common", "navigation", "search", "auth", "notifications"]);
   const closeRef = useRef<HTMLButtonElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
 
@@ -59,7 +61,7 @@ export default function MobileMenu({
         ref={toggleRef}
         type="button"
         className="menu-button"
-        aria-label="Open menu"
+        aria-label={t("common.openMenu", { ns: "common" })}
         aria-expanded={open}
         aria-controls="mobile-menu"
         onClick={() => setOpen(true)}
@@ -73,7 +75,7 @@ export default function MobileMenu({
         <button
           type="button"
           className="drawer-scrim"
-          aria-label="Close menu"
+          aria-label={t("common.closeMenu", { ns: "common" })}
           tabIndex={-1}
           onClick={() => setOpen(false)}
         />
@@ -82,7 +84,7 @@ export default function MobileMenu({
           className="drawer-panel"
           role="dialog"
           aria-modal="true"
-          aria-label="Menu"
+          aria-label={t("common.menu", { ns: "common" })}
           onClick={closeOnNavigate}
         >
           <div className="drawer-head">
@@ -96,7 +98,7 @@ export default function MobileMenu({
               ref={closeRef}
               type="button"
               className="drawer-close"
-              aria-label="Close menu"
+              aria-label={t("common.closeMenu", { ns: "common" })}
               onClick={() => setOpen(false)}
             >
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
@@ -106,8 +108,8 @@ export default function MobileMenu({
           </div>
 
           <form action="/search" className="search drawer-search" role="search" onSubmit={() => setOpen(false)}>
-            <input type="search" name="q" placeholder="Search stories" aria-label="Search stories" />
-            <button type="submit" aria-label="Search">
+            <input type="search" name="q" placeholder={t("search.placeholder", { ns: "search" })} aria-label={t("search.placeholder", { ns: "search" })} />
+            <button type="submit" aria-label={t("common.search", { ns: "common" })}>
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" />
                 <path d="m16.5 16.5 4.5 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -115,11 +117,11 @@ export default function MobileMenu({
             </button>
           </form>
 
-          <p className="drawer-label">Sections</p>
+          <p className="drawer-label">{t("chrome.sections", { ns: "common" })}</p>
           <ul className="drawer-links">
             <li>
               <Link href="/" aria-current={pathname === "/" ? "page" : undefined}>
-                Front page
+                {t("chrome.frontPage", { ns: "common" })}
               </Link>
             </li>
             {sections
@@ -130,7 +132,9 @@ export default function MobileMenu({
                 return (
                   <li key={section.slug}>
                     <Link href={href} aria-current={current ? "page" : undefined}>
-                      {section.name}
+                      {i18n.exists(`sections.${section.slug}`, { ns: "navigation" })
+                        ? t(`sections.${section.slug}`, { ns: "navigation" })
+                        : section.name}
                     </Link>
                   </li>
                 );
@@ -170,7 +174,9 @@ export default function MobileMenu({
                         return (
                           <li key={section.slug}>
                             <Link href={href} aria-current={current ? "page" : undefined}>
-                              {section.name}
+                              {i18n.exists(`sections.${section.slug}`, { ns: "navigation" })
+                                ? t(`sections.${section.slug}`, { ns: "navigation" })
+                                : section.name}
                             </Link>
                           </li>
                         );
@@ -186,14 +192,14 @@ export default function MobileMenu({
             })()}
           </div>
 
-          <p className="drawer-label">Explore</p>
+          <p className="drawer-label">{t("chrome.explore", { ns: "common" })}</p>
           <ul className="drawer-links">
             <li>
-              <Link href="/">Today&apos;s edition</Link>
+              <Link href="/">{t("nav.todayEdition", { ns: "navigation" })}</Link>
             </li>
             <li>
               <Link href="/newsletters" aria-current={pathname === "/newsletters" ? "page" : undefined}>
-                Newsletters
+                {t("nav.newsletters", { ns: "navigation" })}
               </Link>
             </li>
             {NAV_EXPLORE.links.filter((l) => l.href !== "/newsletters").map((link) => (
@@ -205,42 +211,42 @@ export default function MobileMenu({
             ))}
             <li>
               <Link href="/search" aria-current={pathname === "/search" ? "page" : undefined}>
-                Search the archive
+                {t("nav.searchArchive", { ns: "navigation" })}
               </Link>
             </li>
             <li>
               <Link href="/author" aria-current={pathname === "/author" ? "page" : undefined}>
-                Journalists &amp; editors
+                {t("common.journalistsEditors", { ns: "common" })}
               </Link>
             </li>
             {signedIn && (
               <>
                 <li>
                   <Link href="/feed" aria-current={pathname === "/feed" ? "page" : undefined}>
-                    Your following feed
+                    {t("common.followingFeed", { ns: "common" })}
                   </Link>
                 </li>
                 <li>
                   <Link href="/following" aria-current={pathname === "/following" ? "page" : undefined}>
-                    Following
+                    {t("common.following", { ns: "common" })}
                   </Link>
                 </li>
               </>
             )}
             <li>
               <Link href="/notifications" aria-current={pathname === "/notifications" ? "page" : undefined}>
-                Notifications
+                {t("notifications.title", { ns: "notifications" })}
               </Link>
             </li>
             <li>
               <Link href="/profile" aria-current={pathname === "/profile" ? "page" : undefined}>
-                Your profile
+                {t("nav.yourProfile", { ns: "navigation" })}
               </Link>
             </li>
             {canWrite && (
               <li>
                 <Link href="/write" aria-current={pathname === "/write" ? "page" : undefined}>
-                  Write a story
+                  {t("nav.writeStory", { ns: "navigation" })}
                 </Link>
               </li>
             )}
@@ -255,17 +261,17 @@ export default function MobileMenu({
                 }}
               >
                 <button type="submit" className="button outline">
-                  Sign out
+                  {t("auth.signOut", { ns: "auth" })}
                 </button>
               </form>
             ) : (
               <Link href="/signin" className="button outline">
-                Sign in
+                {t("nav.signIn", { ns: "navigation" })}
               </Link>
             )}
             {!subscribed && (
               <Link href="/subscribe" className="button">
-                Subscribe
+                {t("nav.subscribe", { ns: "navigation" })}
               </Link>
             )}
           </div>

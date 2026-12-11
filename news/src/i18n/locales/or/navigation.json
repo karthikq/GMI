@@ -1,0 +1,26 @@
+{
+  "nav": {
+    "todayEdition": "ଆଜିର ସଂସ୍କରଣ",
+    "newsletters": "ସମ୍ବାଦପତ୍ର",
+    "searchArchive": "ଆର୍କାଇଭ୍‌ରେ ଖୋଜନ୍ତୁ",
+    "yourProfile": "ଆପଣଙ୍କ ପ୍ରୋଫାଇଲ୍",
+    "writeStory": "ଖବର ଲେଖନ୍ତୁ",
+    "signIn": "ସାଇନ୍ ଇନ୍ କରନ୍ତୁ",
+    "subscribe": "ସଦସ୍ୟ ହୁଅନ୍ତୁ",
+    "live": "ସିଧା ପ୍ରସାରଣ",
+    "latest": "ସଦ୍ୟତମ",
+    "markets": "ବଜାର",
+    "moreSections": "ଅଧିକ ବିଭାଗ"
+  },
+  "sections": {
+    "india": "ଭାରତ",
+    "world": "ବିଶ୍ୱ",
+    "politics": "ରାଜନୀତି",
+    "business": "ବ୍ୟବସାୟ",
+    "markets": "ବଜାର",
+    "technology": "ପ୍ରଯୁକ୍ତିବିଦ୍ୟା",
+    "sports": "କ୍ରୀଡ଼ା",
+    "entertainment": "ମନୋରଞ୍ଜନ",
+    "opinion": "ମତାମତ"
+  }
+}

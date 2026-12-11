@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { Section } from "@/lib/api";
 import { NAV_EXPLORE, NAV_GROUPS } from "@/lib/taxonomy";
 
@@ -77,6 +78,7 @@ function MenuIcon({ name }: { name: string }) {
 
 export default function NavLinks({ sections }: { sections: Section[] }) {
   const pathname = usePathname();
+  const { t, i18n } = useTranslation(["common", "navigation"]);
   const wrapRef = useRef<HTMLDivElement>(null);
   const sizerRef = useRef<HTMLUListElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
@@ -147,7 +149,9 @@ export default function NavLinks({ sections }: { sections: Section[] }) {
 
   const sectionLink = (section: Section) => (
     <Link href={`/${section.slug}`} aria-current={isCurrent(section) ? "page" : undefined}>
-      {section.name}
+      {i18n.exists(`sections.${section.slug}`, { ns: "navigation" })
+        ? t(`sections.${section.slug}`, { ns: "navigation" })
+        : section.name}
     </Link>
   );
 
@@ -175,7 +179,11 @@ export default function NavLinks({ sections }: { sections: Section[] }) {
       <ul className="nav-links nav-links-sizer" ref={sizerRef} aria-hidden="true">
         {sections.map((section) => (
           <li key={section.slug}>
-            <span>{section.name}</span>
+            <span>
+              {i18n.exists(`sections.${section.slug}`, { ns: "navigation" })
+                ? t(`sections.${section.slug}`, { ns: "navigation" })
+                : section.name}
+            </span>
           </li>
         ))}
       </ul>
@@ -191,7 +199,7 @@ export default function NavLinks({ sections }: { sections: Section[] }) {
           aria-current={moreCurrent ? "true" : undefined}
           onClick={() => setOpenedOn(open ? null : pathname)}
         >
-          More
+          {t("chrome.more", { ns: "common" })}
           <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
             <path
               d="m6 9 6 6 6-6"
@@ -207,7 +215,7 @@ export default function NavLinks({ sections }: { sections: Section[] }) {
       {open && overflow.length > 0 && (
         <nav
           className="nav-more-panel nav-mega"
-          aria-label="More sections"
+          aria-label={t("nav.moreSections", { ns: "navigation" })}
           onClick={(event) => {
             if ((event.target as HTMLElement).closest("a")) setOpenedOn(null);
           }}
@@ -222,7 +230,9 @@ export default function NavLinks({ sections }: { sections: Section[] }) {
                       href={`/${section.slug}`}
                       aria-current={isCurrent(section) ? "page" : undefined}
                     >
-                      {section.name}
+                      {i18n.exists(`sections.${section.slug}`, { ns: "navigation" })
+                        ? t(`sections.${section.slug}`, { ns: "navigation" })
+                        : section.name}
                     </Link>
                   </li>
                 ))}

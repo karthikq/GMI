@@ -1,0 +1,35 @@
+{
+  "common": {
+    "skipToContent": "મુખ્ય સામગ્રી પર જાઓ",
+    "menu": "મેનૂ",
+    "openMenu": "મેનૂ ખોલો",
+    "closeMenu": "મેનૂ બંધ કરો",
+    "search": "શોધો",
+    "save": "સાચવો",
+    "cancel": "રદ કરો",
+    "close": "બંધ કરો"
+  },
+  "language": {
+    "english": "English",
+    "hindi": "हिन्दी",
+    "kannada": "ಕನ್ನಡ",
+    "tamil": "தமிழ்",
+    "telugu": "తెలుగు",
+    "malayalam": "മലയാളം",
+    "marathi": "मराठी",
+    "bengali": "বাংলা",
+    "gujarati": "ગુજરાતી",
+    "punjabi": "ਪੰਜਾਬੀ",
+    "odia": "ଓଡ଼ିଆ",
+    "assamese": "অসমীয়া",
+    "select": "ભાષા પસંદ કરો",
+    "current": "વર્તમાન ભાષા",
+    "apply": "લાગુ કરો",
+    "preferReading": "શું તમે સમાચાર {language}માં વાંચવા ઇચ્છો છો?",
+    "continueEnglish": "અંગ્રેજીમાં ચાલુ રાખો",
+    "switchTo": "{language}માં બદલો",
+    "recommended": "ભલામણ કરેલ",
+    "searchLanguages": "ભાષાઓ શોધો",
+    "saveError": "ભાષાની પસંદગી સાચવી શકાઈ નથી. ફરી પ્રયાસ કરો."
+  }
+}

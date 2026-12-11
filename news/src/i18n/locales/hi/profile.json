@@ -1,0 +1,31 @@
+{
+  "profile": {
+    "title": "प्रोफ़ाइल",
+    "settings": "सेटिंग्स",
+    "notifications": "सूचनाएं",
+    "security": "सुरक्षा",
+    "subscriptions": "सदस्यताएं",
+    "bookmarks": "बुकमार्क",
+    "readingHistory": "पठन इतिहास",
+    "myArticles": "मेरे लेख",
+    "submissions": "सबमिशन",
+    "accountSettings": "खाता सेटिंग्स",
+    "personalInfo": "व्यक्तिगत जानकारी",
+    "name": "नाम",
+    "username": "उपयोगकर्ता नाम",
+    "email": "ईमेल",
+    "phone": "फ़ोन",
+    "location": "स्थान",
+    "bio": "जीवनी",
+    "changePassword": "पासवर्ड बदलें",
+    "currentPassword": "वर्तमान पासवर्ड",
+    "newPassword": "नया पासवर्ड",
+    "confirmNewPassword": "नए पासवर्ड की पुष्टि करें",
+    "deleteAccount": "खाता हटाएं",
+    "deleteAccountWarning": "यह क्रिया पूर्ववत नहीं की जा सकती",
+    "saveChanges": "परिवर्तन सहेजें",
+    "profileUpdated": "प्रोफ़ाइल अपडेट हुआ",
+    "passwordChanged": "पासवर्ड बदला गया",
+    "accountDeleted": "खाता हटाया गया"
+  }
+}

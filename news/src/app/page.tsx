@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { getServerI18n } from "@/i18n/server";
 import AdSlot from "@/components/AdSlot";
 import ArticleCard, { ArticleImage, Meta } from "@/components/ArticleCard";
 import EditorsPicks from "@/components/EditorsPicks";
@@ -10,6 +11,7 @@ import { getArticles, getEditorsPicks, getHome, type Article } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { followingFeed, myFollows } from "@/lib/follows";
 import { marketSlug } from "@/lib/markets";
+import { requestLang } from "@/lib/requestLang";
 import { canonical, pageMeta, publisherJsonLd, SITE_NAME } from "@/lib/seo";
 
 export const metadata = pageMeta({
@@ -41,13 +43,21 @@ function Columnist({ article }: { article: Article }) {
 }
 
 async function HomeContent() {
-  const [home, archive, picks, user] = await Promise.all([
+  const [home, archive, picks, user, lang] = await Promise.all([
     getHome(),
     getArticles({ newerThanDays: 7, limit: 4 }),
     getEditorsPicks(),
     getSessionUser(),
+    requestLang(),
   ]);
   if (!home) return <Offline />;
+  const { i18n } = await getServerI18n(["navigation", "common", "home", "article"], lang);
+  const tNav = i18n.getFixedT(lang, "navigation");
+  const tCommon = i18n.getFixedT(lang, "common");
+  const tHome = i18n.getFixedT(lang, "home");
+  const tArticle = i18n.getFixedT(lang, "article");
+  const sectionName = (slug: string, fallback: string) =>
+    tNav(`sections.${slug}`, { defaultValue: fallback });
   const { lead, briefs, briefsFallback, top, across, desks, mostRead, markets, opinion, pictures } = home;
   if (!lead) return <Empty />;
 
@@ -63,7 +73,7 @@ async function HomeContent() {
   const showTop = top.length > 0;
   // Editorial display headline where one exists; the stored title stays the
   // canonical fallback and is never overwritten.
-  const leadTitle = lead.seoTitle?.trim() || lead.title;
+  const leadTitle = lang === "en" ? lead.seoTitle?.trim() || lead.title : lead.title;
   const leadLocation = lead.locations?.[0]?.trim() || lead.city.trim();
 
   return (
@@ -73,7 +83,7 @@ async function HomeContent() {
       >
         {showBriefs && (
           <aside className="front-briefs">
-            <h2 className="rule-heading">{briefsFallback ? "Latest news" : "World in brief"}</h2>
+            <h2 className="rule-heading">{briefsFallback ? tHome("home.latestNews") : tCommon("chrome.worldInBrief")}</h2>
             {briefs.map((article) => (
               <article key={article.slug} className="brief">
                 <h3>
@@ -81,12 +91,12 @@ async function HomeContent() {
                 </h3>
                 <p className="meta">
                   <span>{article.publishedTime}</span>
-                  <span>{article.readMinutes} min read</span>
+                  <span>{article.readMinutes} {tCommon("chrome.minRead")}</span>
                 </p>
               </article>
             ))}
             <Link href={briefsFallback ? "/latest" : "/world"} className="more">
-              {briefsFallback ? "Latest stories →" : "All world stories →"}
+              {briefsFallback ? `${tCommon("chrome.latestStories")} →` : `${tCommon("chrome.allWorldStories")} →`}
             </Link>
           </aside>
         )}
@@ -96,19 +106,19 @@ async function HomeContent() {
             <ArticleImage article={lead} />
           </Link>
           <Link href={`/${lead.section}`} className="kicker">
-            {lead.sectionName}
+            {sectionName(lead.section, lead.sectionName)}
             {leadLocation ? ` · ${leadLocation}` : ""}
           </Link>
           <h1>
             <Link href={`/article/${lead.slug}`}>{leadTitle}</Link>
           </h1>
           <p className="dek">{lead.dek}</p>
-          <Meta article={lead} />
+          <Meta article={lead} minReadLabel={tCommon("chrome.minRead")} byLabel={tArticle("article.by")} />
         </article>
 
         {showTop && (
           <aside id="longform" className="front-top">
-            <h2 className="rule-heading">More top stories</h2>
+            <h2 className="rule-heading">{tCommon("chrome.moreTopStories")}</h2>
             {topFeature && <ArticleCard article={topFeature} />}
             {topRest.map((article) => (
               <article key={article.slug} className="top-row">
@@ -122,14 +132,14 @@ async function HomeContent() {
                 </Link>
                 <div>
                   <Link href={`/${article.section}`} className="kicker">
-                    {article.sectionName}
+                    {sectionName(article.section, article.sectionName)}
                   </Link>
                   <h3>
                     <Link href={`/article/${article.slug}`}>{article.title}</Link>
                   </h3>
                   <p className="meta">
                     <span>{article.ago}</span>
-                    <span>{article.readMinutes} min read</span>
+                    <span>{article.readMinutes} {tCommon("chrome.minRead")}</span>
                   </p>
                 </div>
               </article>
@@ -143,10 +153,10 @@ async function HomeContent() {
       {followingStrip.length > 0 && (
         <section className="band following-band">
           <div className="across-head">
-            <h2>From your following</h2>
+            <h2>{tCommon("chrome.fromFollowing")}</h2>
             <span className="across-rule" aria-hidden="true" />
             <Link href="/feed" className="across-more">
-              View all →
+              {tCommon("chrome.viewAll")} →
             </Link>
           </div>
           <div className="across-grid">
@@ -160,10 +170,10 @@ async function HomeContent() {
       {across.length > 0 && (
         <section className="band across-band">
           <div className="across-head">
-            <h2>Across the desks</h2>
+            <h2>{tHome("home.acrossTheDesk")}</h2>
             <span className="across-rule" aria-hidden="true" />
             <Link href="/archive" className="across-more">
-              Full front page →
+              {tCommon("chrome.fullFrontPage")} →
             </Link>
           </div>
           <div className="across-grid">
@@ -181,9 +191,9 @@ async function HomeContent() {
           {desks.map(({ section, feature, list }) => (
             <section key={section.slug} id={section.slug} className="desk">
               <div className="section-head">
-                <h2>{section.name}</h2>
+                <h2>{sectionName(section.slug, section.name)}</h2>
                 <Link href={`/${section.slug}`} className="more">
-                  More {section.name.toLowerCase()} →
+                  {tCommon("chrome.more")} {sectionName(section.slug, section.name).toLowerCase()} →
                 </Link>
               </div>
               <div className="desk-grid">
@@ -232,7 +242,7 @@ async function HomeContent() {
 
         <aside className="sidebar">
           <section className="side-block">
-            <h2 className="rule-heading">Most read</h2>
+            <h2 className="rule-heading">{tHome("home.mostRead")}</h2>
             <ol className="trend">
               {mostRead.map((article, index) => (
                 <li key={article.slug}>
@@ -242,7 +252,7 @@ async function HomeContent() {
                       <Link href={`/article/${article.slug}`}>{article.title}</Link>
                     </h3>
                     <span className="kicker muted">
-                      {article.sectionName} · {article.readMinutes} min
+                      {sectionName(article.section, article.sectionName)} · {article.readMinutes} {tCommon("chrome.minRead")}
                     </span>
                   </div>
                 </li>
@@ -251,7 +261,7 @@ async function HomeContent() {
           </section>
 
           <section className="side-block">
-            <h2 className="rule-heading">Markets</h2>
+            <h2 className="rule-heading">{tHome("home.markets")}</h2>
             <ul className="markets">
               {markets.map((market) => (
                 <li key={market.name}>
@@ -269,16 +279,16 @@ async function HomeContent() {
             </ul>
             <p className="side-note">
               {markets.some((m) => m.stale)
-                ? "Delayed data — showing last available quotes."
-                : "Latest available quotes."}
+                ? tCommon("chrome.marketDelayed")
+                : tCommon("chrome.marketLatest")}
             </p>
           </section>
 
           <section className="side-block promo">
-            <h2 className="rule-heading">The morning briefing</h2>
-            <p>Five stories that matter, in your inbox before 7am.</p>
+            <h2 className="rule-heading">{tCommon("chrome.briefingTitle")}</h2>
+            <p>{tCommon("chrome.briefingBlurb")}</p>
             <a href="#subscribe" className="more">
-              Sign up free →
+              {tCommon("chrome.signUpFree")} →
             </a>
           </section>
         </aside>
@@ -287,9 +297,9 @@ async function HomeContent() {
       {opinionLead && (
         <section id="opinion" className="band dark">
           <div className="section-head">
-            <h2>Opinion &amp; ideas</h2>
+            <h2>{tCommon("chrome.opinionIdeas")}</h2>
             <Link href="/opinion" className="more">
-              All columns →
+              {tCommon("chrome.allColumns")} →
             </Link>
           </div>
           <div className="op-grid">
@@ -324,9 +334,9 @@ async function HomeContent() {
       {pictures.length > 0 && (
         <section id="in-pictures" className="section-block">
           <div className="section-head">
-            <h2>In pictures</h2>
+            <h2>{tHome("home.pictures")}</h2>
             <Link href="/in-pictures" className="more">
-              Photo desk →
+              {tCommon("chrome.photoDesk")} →
             </Link>
           </div>
           <div className="gallery">

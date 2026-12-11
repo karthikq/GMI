@@ -1,0 +1,35 @@
+{
+  "common": {
+    "skipToContent": "मुख्य मजकुराकडे जा",
+    "menu": "मेनू",
+    "openMenu": "मेनू उघडा",
+    "closeMenu": "मेनू बंद करा",
+    "search": "शोधा",
+    "save": "जतन करा",
+    "cancel": "रद्द करा",
+    "close": "बंद करा"
+  },
+  "language": {
+    "english": "English",
+    "hindi": "हिन्दी",
+    "kannada": "ಕನ್ನಡ",
+    "tamil": "தமிழ்",
+    "telugu": "తెలుగు",
+    "malayalam": "മലയാളം",
+    "marathi": "मराठी",
+    "bengali": "বাংলা",
+    "gujarati": "ગુજરાતી",
+    "punjabi": "ਪੰਜਾਬੀ",
+    "odia": "ଓଡ଼ିଆ",
+    "assamese": "অসমীয়া",
+    "select": "भाषा निवडा",
+    "current": "सध्याची भाषा",
+    "apply": "लागू करा",
+    "preferReading": "तुम्हाला बातम्या {language}मध्ये वाचायला आवडतील का?",
+    "continueEnglish": "इंग्रजीत सुरू ठेवा",
+    "switchTo": "{language}मध्ये बदला",
+    "recommended": "शिफारस केलेले",
+    "searchLanguages": "भाषा शोधा",
+    "saveError": "भाषेची पसंती जतन करता आली नाही. पुन्हा प्रयत्न करा."
+  }
+}

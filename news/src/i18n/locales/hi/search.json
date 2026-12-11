@@ -1,0 +1,19 @@
+{
+  "search": {
+    "placeholder": "कहानियाँ खोजें",
+    "results": "परिणाम",
+    "noResults": "कोई परिणाम नहीं मिला",
+    "tryDifferent": "अलग कीवर्ड आज़माएं",
+    "recentSearches": "हाल की खोजें",
+    "clearHistory": "इतिहास साफ़ करें",
+    "suggestions": "सुझाव",
+    "filterBy": "फ़िल्टर करें",
+    "dateRange": "तिथि सीमा",
+    "anyTime": "कभी भी",
+    "pastHour": "पिछला घंटा",
+    "pastDay": "पिछला दिन",
+    "pastWeek": "पिछला सप्ताह",
+    "pastMonth": "पिछला महीना",
+    "pastYear": "पिछला वर्ष"
+  }
+}

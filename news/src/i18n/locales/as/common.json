@@ -1,0 +1,35 @@
+{
+  "common": {
+    "skipToContent": "মূল বিষয়বস্তুলৈ যাওক",
+    "menu": "মেনু",
+    "openMenu": "মেনু খোলক",
+    "closeMenu": "মেনু বন্ধ কৰক",
+    "search": "সন্ধান কৰক",
+    "save": "সংৰক্ষণ কৰক",
+    "cancel": "বাতিল কৰক",
+    "close": "বন্ধ কৰক"
+  },
+  "language": {
+    "english": "English",
+    "hindi": "हिन्दी",
+    "kannada": "ಕನ್ನಡ",
+    "tamil": "தமிழ்",
+    "telugu": "తెలుగు",
+    "malayalam": "മലയാളം",
+    "marathi": "मराठी",
+    "bengali": "বাংলা",
+    "gujarati": "ગુજરાતી",
+    "punjabi": "ਪੰਜਾਬੀ",
+    "odia": "ଓଡ଼ିଆ",
+    "assamese": "অসমীয়া",
+    "select": "ভাষা বাছনি কৰক",
+    "current": "বৰ্তমানৰ ভাষা",
+    "apply": "প্ৰয়োগ কৰক",
+    "preferReading": "আপুনি {language} ভাষাত বাতৰি পঢ়িবলৈ বিচাৰে নেকি?",
+    "continueEnglish": "ইংৰাজীত আগবাঢ়ক",
+    "switchTo": "{language}লৈ সলনি কৰক",
+    "recommended": "পৰামৰ্শ দিয়া হৈছে",
+    "searchLanguages": "ভাষা বিচাৰক",
+    "saveError": "ভাষাৰ পছন্দ সংৰক্ষণ কৰিব পৰা নগ'ল। পুনৰ চেষ্টা কৰক।"
+  }
+}

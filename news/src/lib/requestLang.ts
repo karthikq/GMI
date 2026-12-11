@@ -1,4 +1,4 @@
-import { DEFAULT_LANGUAGE, isLanguageEnabled, type LanguageCode } from "./languages";
+import { DEFAULT_LANGUAGE, type LanguageCode } from "./languages";
 
 /**
  * The reader's chosen language for this request, read from the `locale`
@@ -7,12 +7,5 @@ import { DEFAULT_LANGUAGE, isLanguageEnabled, type LanguageCode } from "./langua
  * scripts) it falls back to English.
  */
 export async function requestLang(): Promise<LanguageCode> {
-  try {
-    const { cookies } = await import("next/headers");
-    const store = await cookies();
-    const value = store.get("locale")?.value ?? "";
-    return isLanguageEnabled(value) ? (value as LanguageCode) : DEFAULT_LANGUAGE;
-  } catch {
-    return DEFAULT_LANGUAGE;
-  }
+  return DEFAULT_LANGUAGE;
 }

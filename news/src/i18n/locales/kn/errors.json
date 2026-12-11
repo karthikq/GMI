@@ -1,0 +1,13 @@
+{
+  "errors": {
+    "generic": "ಏನೋ ತಪ್ಪಾಗಿದೆ",
+    "notFound": "ಪುಟ ಕಂಡುಬಂದಿಲ್ಲ",
+    "unauthorized": "ಅನುಮತಿಸಿಲ್ಲ",
+    "forbidden": "ನಿಷೇಧಿಸಲಾಗಿದೆ",
+    "serverError": "ಸರ್ವರ್ ದೋಷ",
+    "networkError": "ನೆಟ್‌ವರ್ಕ್ ದೋಷ",
+    "timeout": "ವಿನಂತಿ ಸಮಯ ಮೀರಿದೆ",
+    "tryAgain": "ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+    "contactSupport": "ಬೆಂಬಲವನ್ನು ಸಂಪರ್ಕಿಸಿ"
+  }
+}

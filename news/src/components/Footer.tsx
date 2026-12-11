@@ -1,23 +1,31 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { getServerI18n } from "@/i18n/server";
 import { getNavSections } from "@/lib/api";
 import NewsletterBanner from "./NewsletterBanner";
 import CookiePrefsLink from "./CookiePrefsLink";
 
 async function FooterSections() {
   const sections = await getNavSections();
+  const { language, i18n } = await getServerI18n(["navigation"]);
+  const t = i18n.getFixedT(language, "navigation");
   return (
     <ul className="footer-links two">
       {(sections ?? []).map((section) => (
         <li key={section.slug}>
-          <Link href={`/${section.slug}`}>{section.name}</Link>
+          <Link href={`/${section.slug}`}>
+            {t(`sections.${section.slug}`, { defaultValue: section.name })}
+          </Link>
         </li>
       ))}
     </ul>
   );
 }
 
-export default function Footer() {
+export default async function Footer() {
+  const { language, i18n } = await getServerI18n(["common", "navigation"]);
+  const tCommon = i18n.getFixedT(language, "common");
+  const tNav = i18n.getFixedT(language, "navigation");
   return (
     <>
       <Suspense fallback={null}>
@@ -30,65 +38,64 @@ export default function Footer() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo-dark.png" alt="Good Morning Indian" className="brand-logo" />
             <p>
-              An independent daily covering the world, business, technology and culture. All stories
-              on this demo site are fictional.
+              {tCommon("chrome.brandBlurb")}
             </p>
           </div>
           <div>
-            <h3 className="footer-heading">Sections</h3>
+            <h3 className="footer-heading">{tCommon("chrome.sections")}</h3>
             <Suspense>
               <FooterSections />
             </Suspense>
           </div>
           <div>
-            <h3 className="footer-heading">Explore</h3>
+            <h3 className="footer-heading">{tCommon("chrome.explore")}</h3>
             <ul className="footer-links">
               <li>
-                <Link href="/">Front page</Link>
+                <Link href="/">{tCommon("chrome.frontPage")}</Link>
               </li>
               <li>
-                <Link href="/search">Search the archive</Link>
+                <Link href="/search">{tNav("nav.searchArchive")}</Link>
               </li>
               <li>
-                <Link href="/newsletters">All newsletters</Link>
+                <Link href="/newsletters">{tCommon("chrome.allNewsletters")}</Link>
               </li>
               <li>
-                <a href="#top">Back to top</a>
+                <a href="#top">{tCommon("chrome.backToTop")}</a>
               </li>
             </ul>
           </div>
           <div>
-            <h3 className="footer-heading">Policies</h3>
+            <h3 className="footer-heading">{tCommon("chrome.policies")}</h3>
             <ul className="footer-links">
               <li>
-                <Link href="/about-us">About us</Link>
+                <Link href="/about-us">{tCommon("footer.about")}</Link>
               </li>
               <li>
-                <Link href="/contact-us">Contact us</Link>
+                <Link href="/contact-us">{tCommon("footer.contact")}</Link>
               </li>
               <li>
-                <Link href="/privacy-policy">Privacy policy</Link>
+                <Link href="/privacy-policy">{tCommon("footer.privacy")}</Link>
               </li>
               <li>
-                <Link href="/terms-and-conditions">Terms and conditions</Link>
+                <Link href="/terms-and-conditions">{tCommon("footer.terms")}</Link>
               </li>
               <li>
-                <Link href="/disclaimer">Disclaimer</Link>
+                <Link href="/disclaimer">{tCommon("footer.disclaimer")}</Link>
               </li>
               <li>
-                <Link href="/editorial-policy">Editorial policy</Link>
+                <Link href="/editorial-policy">{tCommon("footer.editorialPolicy")}</Link>
               </li>
               <li>
-                <Link href="/corrections-policy">Corrections policy</Link>
+                <Link href="/corrections-policy">{tCommon("footer.corrections")}</Link>
               </li>
               <li>
-                <Link href="/cookie-policy">Cookie policy</Link>
+                <Link href="/cookie-policy">{tCommon("footer.cookiePolicy")}</Link>
               </li>
               <li>
-                <Link href="/refund-policy">Refund policy</Link>
+                <Link href="/refund-policy">{tCommon("footer.refundPolicy")}</Link>
               </li>
               <li>
-                <Link href="/sitemap">Sitemap</Link>
+                <Link href="/sitemap">{tCommon("chrome.sitemap")}</Link>
               </li>
             </ul>
           </div>
@@ -96,7 +103,7 @@ export default function Footer() {
         <div className="container footer-bottom">
           <span>© Good Morning Indian</span>
           <CookiePrefsLink />
-          <span>Photos: picsum.photos · Market figures are samples · Weather by WeatherAPI.com</span>
+          <span>{tCommon("chrome.credits")}</span>
         </div>
       </footer>
     </>

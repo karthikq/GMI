@@ -18,12 +18,15 @@ import SaveButton from "@/components/SaveButton";
 import ShareButtons from "@/components/ShareButtons";
 import { PageSkeleton } from "@/components/States";
 import { getArticle } from "@/lib/api";
+import { articleSourceVersion } from "@/lib/articleTranslations";
+import { collections, connect } from "@/lib/db";
 import { getViewer } from "@/lib/access";
 import { getFollowStatuses } from "@/lib/follows";
 import { isEditorial } from "@/lib/roles";
 import { resolveEditorialAuthors } from "@/lib/queries";
 import { isBookmarked } from "@/lib/reading";
 import { canonical, pageMeta, publisherJsonLd } from "@/lib/seo";
+import { requestLang } from "@/lib/requestLang";
 import {
   ARTICLE_TYPE_LABELS,
   ARTICLE_TYPE_SCHEMA,
@@ -39,18 +42,56 @@ type Props = {
 
 export async function generateMetadata({ params }: Props) {
   const { slug } = await params;
-  const data = await getArticle(slug);
+  const [data, locale] = await Promise.all([getArticle(slug), requestLang()]);
   if (!data) return {};
   const { article } = data;
+  await connect();
+  const source = await collections.articles.findOne(
+    { slug },
+    {
+      projection: {
+        title: 1, dek: 1, lead: 1, summary: 1, body: 1, seo: 1,
+        seoTitle: 1, seoDescription: 1, poll: 1, quiz: 1, image: 1,
+        imageAlt: 1, imageCaption: 1, images: 1, imageCaptions: 1,
+        pullQuote: 1, updatedAt: 1,
+      },
+    },
+  );
+  const publishedTranslations = source
+    ? await collections.articleTranslations
+        .find({ articleId: source._id, status: "published" })
+        .toArray()
+    : [];
+  const currentVersion = source ? articleSourceVersion(source) : "";
+  const currentLanguages = new Set(
+    publishedTranslations
+      .filter((translation) => translation.sourceVersion === currentVersion)
+      .map((translation) => translation.language),
+  );
+  const hasLocalizedArticle = locale === "en" || currentLanguages.has(locale);
+  const englishUrl = canonical(`/article/${article.slug}`);
+  const languages: Record<string, string> = {
+    en: englishUrl,
+    "x-default": englishUrl,
+  };
+  for (const language of currentLanguages) {
+    languages[language] = canonical(`/${language}/india/${article.slug}`);
+  }
+  const canonicalUrl =
+    locale !== "en" && hasLocalizedArticle
+      ? canonical(`/${locale}/india/${article.slug}`)
+      : englishUrl;
   const meta = pageMeta({
     title: article.seo?.title ?? article.title,
     description: article.seo?.description ?? article.dek,
-    path: `/article/${article.slug}`,
+    path: canonicalUrl.replace(/^https?:\/\/[^/]+/, ""),
     type: "article",
     image: article.image,
   });
   return {
     ...meta,
+    alternates: { canonical: canonicalUrl, languages },
+    ...(hasLocalizedArticle ? {} : { robots: { index: false, follow: true } }),
     openGraph: {
       ...meta.openGraph,
       publishedTime: article.publishedAt,

@@ -1,0 +1,31 @@
+{
+  "profile": {
+    "title": "ಪ್ರೊಫೈಲ್",
+    "settings": "ಸೆಟ್ಟಿಂಗ್‌ಗಳು",
+    "notifications": "ಅಧಿಸೂಚನೆಗಳು",
+    "security": "ಭದ್ರತೆ",
+    "subscriptions": "ಚಂದಾದಾರರು",
+    "bookmarks": "ಬುಕ್‌ಮಾರ್ಕ್‌ಗಳು",
+    "readingHistory": "ಓದುವ ಇತಿಹಾಸ",
+    "myArticles": "ನನ್ನ ಲೇಖನಗಳು",
+    "submissions": "ಸಲ್ಲಿಕೆಗಳು",
+    "accountSettings": "ಖಾತೆ ಸೆಟ್ಟಿಂಗ್‌ಗಳು",
+    "personalInfo": "ವೈಯಕ್ತಿಕ ಮಾಹಿತಿ",
+    "name": "ಹೆಸರು",
+    "username": "ಬಳಕೆದಾರ ಹೆಸರು",
+    "email": "ಇಮೇಲ್",
+    "phone": "ಫೋನ್",
+    "location": "ಸ್ಥಳ",
+    "bio": "ಜೀವನ ಚರಿತ್ರೆ",
+    "changePassword": "ಪಾಸ್‌ವರ್ಡ್ ಬದಲಾಯಿಸಿ",
+    "currentPassword": "ಪ್ರಸ್ತುತ ಪಾಸ್‌ವರ್ಡ್",
+    "newPassword": "ಹೊಸ ಪಾಸ್‌ವರ್ಡ್",
+    "confirmNewPassword": "ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ದೃಢೀಕರಿಸಿ",
+    "deleteAccount": "ಖಾತೆ ಅಳಿಸಿ",
+    "deleteAccountWarning": "ಈ ಕ್ರಿಯೆಯನ್ನು ರದ್ದುಗೊಳಿಸಲಾಗುವುದಿಲ್ಲ",
+    "saveChanges": "ಬದಲಾವಣೆಗಳನ್ನು ಉಳಿಸಿ",
+    "profileUpdated": "ಪ್ರೊಫೈಲ್ ನವೀಕರಿಸಲಾಗಿದೆ",
+    "passwordChanged": "ಪಾಸ್‌ವರ್ಡ್ ಬದಲಾಯಿಸಲಾಗಿದೆ",
+    "accountDeleted": "ಖಾತೆ ಅಳಿಸಲಾಗಿದೆ"
+  }
+}

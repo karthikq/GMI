@@ -1,0 +1,19 @@
+{
+  "search": {
+    "placeholder": "ಕಥೆಗಳು ಹುಡುಕಿ",
+    "results": "ಫಲಿತಾಂಶಗಳು",
+    "noResults": "ಯಾವುದೇ ಫಲಿತಾಂಶಗಳು ಕಂಡುಬಂದಿಲ್ಲ",
+    "tryDifferent": "ಬೇರೆ ಕೀವರ್ಡ್‌ಗಳನ್ನು ಪ್ರಯತ್ನಿಸಿ",
+    "recentSearches": "ಇತ್ತೀಚಿನ ಹುಡುಕಾಟಗಳು",
+    "clearHistory": "ಇತಿಹಾಸ ತೆರವುಗೊಳಿಸಿ",
+    "suggestions": "ಸೂಚನೆಗಳು",
+    "filterBy": "ಫಿಲ್ಟರ್ ಮಾಡಿ",
+    "dateRange": "ದಿನಾಂಕ ಶ್ರೇಣಿ",
+    "anyTime": "ಯಾವಾಗ ಬೇಕಾದರೂ",
+    "pastHour": "ಕಳೆದ ಗಂಟೆ",
+    "pastDay": "ಕಳೆದ ದಿನ",
+    "pastWeek": "ಕಳೆದ ವಾರ",
+    "pastMonth": "ಕಳೆದ ತಿಂಗಳು",
+    "pastYear": "ಕಳೆದ ವರ್ಷ"
+  }
+}

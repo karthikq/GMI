@@ -1,0 +1,23 @@
+{
+  "newsletter": {
+    "subscribe": "सदस्यता लें",
+    "unsubscribe": "सदस्यता समाप्त करें",
+    "subscribed": "सदस्यता ली गई",
+    "unsubscribed": "सदस्यता समाप्त",
+    "manageSubscriptions": "सदस्यताएं प्रबंधित करें",
+    "selectNewsletters": "न्यूज़लेटर चुनें",
+    "frequency": "आवृत्ति",
+    "daily": "दैनिक",
+    "weekly": "साप्ताहिक",
+    "monthly": "मासिक",
+    "morning": "सुबह",
+    "evening": "शाम",
+    "preview": "पूर्वावलोकन",
+    "latestIssue": "नवीनतम मुद्दा",
+    "archive": "अभिलेख",
+    "noNewsletters": "कोई न्यूज़लेटर उपलब्ध नहीं",
+    "checkInbox": "अपना इनबॉक्स जांचें",
+    "confirmSubscription": "सदस्यता की पुष्टि करें",
+    "subscriptionConfirmed": "सदस्यता की पुष्टि हुई"
+  }
+}

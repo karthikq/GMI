@@ -1,0 +1,26 @@
+{
+  "nav": {
+    "todayEdition": "నేటి సంచిక",
+    "newsletters": "వార్తాపత్రికలు",
+    "searchArchive": "ఆర్కైవ్‌లో వెతకండి",
+    "yourProfile": "మీ ప్రొఫైల్",
+    "writeStory": "వార్త రాయండి",
+    "signIn": "సైన్ ఇన్",
+    "subscribe": "చందా పొందండి",
+    "live": "ప్రత్యక్షం",
+    "latest": "తాజా",
+    "markets": "మార్కెట్లు",
+    "moreSections": "మరిన్ని విభాగాలు"
+  },
+  "sections": {
+    "india": "భారతదేశం",
+    "world": "ప్రపంచం",
+    "politics": "రాజకీయాలు",
+    "business": "వ్యాపారం",
+    "markets": "మార్కెట్లు",
+    "technology": "సాంకేతికత",
+    "sports": "క్రీడలు",
+    "entertainment": "వినోదం",
+    "opinion": "అభిప్రాయాలు"
+  }
+}

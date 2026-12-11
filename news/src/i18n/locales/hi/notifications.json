@@ -1,0 +1,21 @@
+{
+  "notifications": {
+    "title": "सूचनाएं",
+    "markAllRead": "सभी को पढ़ा हुआ चिह्नित करें",
+    "noNotifications": "कोई सूचना नहीं",
+    "settings": "सेटिंग्स",
+    "pushNotifications": "पुश सूचनाएं",
+    "emailNotifications": "ईमेल सूचनाएं",
+    "inAppNotifications": "इन-ऐप सूचनाएं",
+    "enablePush": "पुश सूचनाएं सक्षम करें",
+    "disablePush": "पुश सूचनाएं अक्षम करें",
+    "pushEnabled": "पुश सूचनाएं सक्षम",
+    "pushDisabled": "पुश सूचनाएं अक्षम",
+    "quietHours": "शांत घंटे",
+    "quietHoursEnabled": "शांत घंटे सक्षम करें",
+    "quietHoursDisabled": "शांत घंटे अक्षम करें",
+    "startTime": "शुरुआती समय",
+    "endTime": "समाप्ति समय",
+    "timeZone": "समय क्षेत्र"
+  }
+}

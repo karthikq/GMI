@@ -1,0 +1,21 @@
+{
+  "notifications": {
+    "title": "Notifications",
+    "markAllRead": "Mark all as read",
+    "noNotifications": "No notifications",
+    "settings": "Settings",
+    "pushNotifications": "Push notifications",
+    "emailNotifications": "Email notifications",
+    "inAppNotifications": "In-app notifications",
+    "enablePush": "Enable push notifications",
+    "disablePush": "Disable push notifications",
+    "pushEnabled": "Push notifications enabled",
+    "pushDisabled": "Push notifications disabled",
+    "quietHours": "Quiet hours",
+    "quietHoursEnabled": "Enable quiet hours",
+    "quietHoursDisabled": "Disable quiet hours",
+    "startTime": "Start time",
+    "endTime": "End time",
+    "timeZone": "Time zone"
+  }
+}

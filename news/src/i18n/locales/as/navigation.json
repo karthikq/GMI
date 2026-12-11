@@ -1,0 +1,26 @@
+{
+  "nav": {
+    "todayEdition": "আজিৰ সংস্কৰণ",
+    "newsletters": "নিউজলেটাৰ",
+    "searchArchive": "আৰ্কাইভত বিচাৰক",
+    "yourProfile": "আপোনাৰ প্ৰ'ফাইল",
+    "writeStory": "বাতৰি লিখক",
+    "signIn": "ছাইন ইন কৰক",
+    "subscribe": "গ্ৰাহক হওক",
+    "live": "লাইভ",
+    "latest": "শেহতীয়া",
+    "markets": "বজাৰ",
+    "moreSections": "অধিক শাখা"
+  },
+  "sections": {
+    "india": "ভাৰত",
+    "world": "বিশ্ব",
+    "politics": "ৰাজনীতি",
+    "business": "ব্যৱসায়",
+    "markets": "বজাৰ",
+    "technology": "প্ৰযুক্তি",
+    "sports": "ক্ৰীড়া",
+    "entertainment": "মনোৰঞ্জন",
+    "opinion": "মতামত"
+  }
+}

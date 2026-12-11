@@ -1,0 +1,35 @@
+{
+  "common": {
+    "skipToContent": "പ്രധാന ഉള്ളടക്കത്തിലേക്ക് പോകുക",
+    "menu": "മെനു",
+    "openMenu": "മെനു തുറക്കുക",
+    "closeMenu": "മെനു അടയ്ക്കുക",
+    "search": "തിരയുക",
+    "save": "സംരക്ഷിക്കുക",
+    "cancel": "റദ്ദാക്കുക",
+    "close": "അടയ്ക്കുക"
+  },
+  "language": {
+    "english": "English",
+    "hindi": "हिन्दी",
+    "kannada": "ಕನ್ನಡ",
+    "tamil": "தமிழ்",
+    "telugu": "తెలుగు",
+    "malayalam": "മലയാളം",
+    "marathi": "मराठी",
+    "bengali": "বাংলা",
+    "gujarati": "ગુજરાતી",
+    "punjabi": "ਪੰਜਾਬੀ",
+    "odia": "ଓଡ଼ିଆ",
+    "assamese": "অসমীয়া",
+    "select": "ഭാഷ തിരഞ്ഞെടുക്കുക",
+    "current": "നിലവിലെ ഭാഷ",
+    "apply": "പ്രയോഗിക്കുക",
+    "preferReading": "വാർത്തകൾ {language} ഭാഷയിൽ വായിക്കാൻ താൽപ്പര്യമുണ്ടോ?",
+    "continueEnglish": "ഇംഗ്ലീഷിൽ തുടരുക",
+    "switchTo": "{language}യിലേക്ക് മാറുക",
+    "recommended": "ശുപാർശ ചെയ്യുന്നത്",
+    "searchLanguages": "ഭാഷകൾ തിരയുക",
+    "saveError": "ഭാഷാ മുൻഗണന സംരക്ഷിക്കാനായില്ല. വീണ്ടും ശ്രമിക്കുക."
+  }
+}

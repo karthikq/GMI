@@ -77,6 +77,7 @@ import type { LanguageCode } from "./languages";
 import { requestLang } from "./requestLang";
 import { localizeDocs, type ArticleTranslation } from "./translate";
 import { isDatavizBlock, rewriteDatavizBlocks } from "./dataviz.ts";
+import { markOutdatedArticleTranslations } from "./translationStore";
 
 export { authorSlug };
 
@@ -581,12 +582,13 @@ export function present(
     title: tr?.title ?? article.title,
     // Editorial display headline where the desk set one (≤70 chars); `title`
     // stays the canonical/original and is rendered when no override exists.
-    ...(article.seo?.title ? { seoTitle: article.seo.title } : {}),
+    ...(tr?.seoTitle || article.seo?.title ? { seoTitle: tr?.seoTitle ?? article.seo?.title } : {}),
     dek: tr?.dek ?? article.dek,
     author: article.author,
     city: article.city,
     image,
-    ...(article.imageAlt ? { imageAlt: article.imageAlt } : {}),
+    ...(tr?.imageAlt || article.imageAlt ? { imageAlt: tr?.imageAlt ?? article.imageAlt } : {}),
+    ...(tr?.caption || article.imageCaption ? { caption: tr?.caption ?? article.imageCaption } : {}),
     publishedAt: article.publishedAt.toISOString(),
     publishedTime: timeFormat.format(article.publishedAt),
     ago: timeAgo(article.publishedAt),
@@ -606,7 +608,13 @@ export function present(
     ...(article.photoCount ? { photoCount: article.photoCount } : {}),
     ...(full
       ? {
-          body: article.lead ? [`<p>${escapeHtml(article.lead)}</p>`, ...article.body] : article.body,
+          body: tr?.content && Array.isArray(tr.content)
+            ? tr.content.filter((block): block is string => typeof block === "string")
+            : tr?.lead
+              ? [`<p>${escapeHtml(tr.lead)}</p>`, ...article.body]
+              : article.lead
+                ? [`<p>${escapeHtml(article.lead)}</p>`, ...article.body]
+                : article.body,
           breaking: Boolean(article.breaking),
           // Only set by edits — fresh stories have nothing "updated" to show.
           ...(article.updatedAt
@@ -615,9 +623,13 @@ export function present(
                 updatedTime: timeFormat.format(article.updatedAt),
               }
             : {}),
-          seo: article.seo,
+          seo: tr?.seoTitle || tr?.seoDescription
+            ? { title: tr.seoTitle ?? article.seo?.title, description: tr.seoDescription ?? article.seo?.description }
+            : article.seo,
           sources: article.sources,
-          ...(article.pullQuote !== undefined ? { pullQuote: article.pullQuote } : {}),
+          ...(tr?.pullQuote || article.pullQuote !== undefined
+            ? { pullQuote: tr?.pullQuote ?? article.pullQuote }
+            : {}),
           // Deep-dive report extras — surfaced for every reader; the body
           // itself is truncated upstream when the viewer lacks access.
           ...(article.executiveSummary ? { executiveSummary: article.executiveSummary } : {}),
@@ -628,6 +640,7 @@ export function present(
           authorType: effectiveAuthorType(article),
           credits: articleCredits(article),
           ...details(article, sectionName, isRegisteredAttribution(article)),
+          ...(tr?.caption ? { caption: tr.caption } : {}),
         }
       : {}),
   };
@@ -2717,6 +2730,7 @@ export async function updateArticle(
       ...(Object.keys(unset).length ? { $unset: unset } : {}),
     },
   );
+  if (existing?._id) await markOutdatedArticleTranslations(existing._id);
   // An edited story makes existing narration stale — recompute the hash
   // against the new text and flag the audio doc when it no longer matches.
   import("./audio/service")

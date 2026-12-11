@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { getServerI18n } from "@/i18n/server";
 import { getEdition, getMarkets, getNavSections, getTicker } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { profileImage } from "@/lib/avatar";
@@ -8,7 +9,6 @@ import { PLANS } from "@/lib/plans";
 import { pendingCount } from "@/lib/reviewService";
 import { isEditorial } from "@/lib/roles";
 import AccountMenu from "./AccountMenu";
-import LanguageSelector from "./LanguageSelector";
 import LiveWeather from "./LiveWeather";
 import MastheadLogo from "./MastheadLogo";
 import MobileMenu from "./MobileMenu";
@@ -54,21 +54,21 @@ async function EditionRight() {
   );
 }
 
-function SignInLink() {
+function SignInLink({ label }: { label: string }) {
   return (
     <Link href="/signin" className="topbar-signin">
       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
         <circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" strokeWidth="2" />
         <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
       </svg>
-      Sign in
+      {label}
     </Link>
   );
 }
 
-async function AccountLink() {
+async function AccountLink({ signInLabel }: { signInLabel: string }) {
   const user = await getSessionUser();
-  if (!user) return <SignInLink />;
+  if (!user) return <SignInLink label={signInLabel} />;
   return (
     <AccountMenu
       name={user.name}
@@ -129,22 +129,22 @@ async function NavAccount() {
 
 const isPaidPlan = (plan?: string) => !!plan && plan !== "free";
 
-async function SubscribeLink() {
+async function SubscribeLink({ label }: { label: string }) {
   const user = await getSessionUser();
   if (isPaidPlan(user?.plan)) return null;
   return (
     <Link href="/subscribe" className="button">
-      Subscribe
+      {label}
     </Link>
   );
 }
 
-async function EditorialLink() {
+async function EditorialLink({ label }: { label: string }) {
   const user = await getSessionUser();
   if (!isEditorial(user?.role)) return null;
   return (
     <li>
-      <Link href="/write">Write a story</Link>
+      <Link href="/write">{label}</Link>
     </li>
   );
 }
@@ -166,11 +166,7 @@ async function MobileNav() {
   );
 }
 
-async function LanguageSlot() {
-  return <LanguageSelector />;
-}
-
-async function Ticker() {
+async function Ticker({ liveLabel, latestLabel }: { liveLabel: string; latestLabel: string }) {
   const items = await getTicker();
   if (!items?.length) return null;
   // "Live" only when a breaking-flagged story is in the strip.
@@ -181,7 +177,7 @@ async function Ticker() {
     <div className="ticker">
       <div className="container ticker-inner">
         <span className={`ticker-label${live ? "" : " latest"}`}>
-          {live && <i aria-hidden="true" />} {live ? "Live" : "Latest"}
+          {live && <i aria-hidden="true" />} {live ? liveLabel : latestLabel}
         </span>
         <div className="ticker-window">
           <ul className="ticker-track">
@@ -200,7 +196,7 @@ async function Ticker() {
   );
 }
 
-async function Markets() {
+async function Markets({ label, delayedLabel }: { label: string; delayedLabel: string }) {
   const markets = await getMarkets();
  
   
@@ -211,7 +207,7 @@ async function Markets() {
     <div className="ticker ticker-markets">
       <div className="container ticker-inner">
         <Link href="/markets" className="ticker-label">
-          Markets
+          {label}
         </Link>
         <div className="ticker-window">
           <ul className="ticker-track">
@@ -231,7 +227,7 @@ async function Markets() {
                       {market.change >= 0 ? "▲" : "▼"} {Math.abs(market.change).toFixed(2)}%
                     </span>
                   )}
-                  {market.stale && <span className="market-stale">delayed</span>}
+                  {market.stale && <span className="market-stale">{delayedLabel}</span>}
                 </Link>
               </li>
             ))}
@@ -242,7 +238,11 @@ async function Markets() {
   );
 }
 
-export default function Header() {
+export default async function Header() {
+  const { language, i18n } = await getServerI18n(["navigation", "common", "search"]);
+  const tNav = i18n.getFixedT(language, "navigation");
+  const tCommon = i18n.getFixedT(language, "common");
+  const tSearch = i18n.getFixedT(language, "search");
   return (
     <>
       <header>
@@ -250,23 +250,23 @@ export default function Header() {
           <div className="container topbar-inner">
             <ul className="topbar-links">
               <li>
-                <Link href="/">Today&apos;s edition</Link>
+                <Link href="/">{tNav("nav.todayEdition")}</Link>
               </li>
               <li>
-                <Link href="/newsletters">Newsletters</Link>
+                <Link href="/newsletters">{tNav("nav.newsletters")}</Link>
               </li>
               <li>
-                <Link href="/search">Search the archive</Link>
+                <Link href="/search">{tNav("nav.searchArchive")}</Link>
               </li>
               <li>
-                <Link href="/profile">Your profile</Link>
+                <Link href="/profile">{tNav("nav.yourProfile")}</Link>
               </li>
               <Suspense>
-                <EditorialLink />
+                <EditorialLink label={tNav("nav.writeStory")} />
               </Suspense>
             </ul>
-            <Suspense fallback={<SignInLink />}>
-              <AccountLink />
+            <Suspense fallback={<SignInLink label={tNav("nav.signIn")} />}>
+              <AccountLink signInLabel={tNav("nav.signIn")} />
             </Suspense>
           </div>
         </div>
@@ -279,7 +279,7 @@ export default function Header() {
           </div>
           <Link href="/" className="brand" aria-label="Good Morning Indian, home">
             <MastheadLogo />
-            <span className="brand-tag">World · Business · Culture · Reported with care</span>
+            <span className="brand-tag">{tCommon("chrome.tagline")}</span>
           </Link>
           <div className="masthead-meta right">
             <Suspense>
@@ -289,7 +289,7 @@ export default function Header() {
         </div>
       </header>
 
-      <nav className="nav" aria-label="Sections">
+      <nav className="nav" aria-label={tCommon("chrome.sections")}>
         <div className="container nav-inner">
           <Suspense fallback={<ul className="nav-links" />}>
             <Sections />
@@ -298,12 +298,9 @@ export default function Header() {
             <Suspense>
               <MobileNav />
             </Suspense>
-            <Suspense>
-              <LanguageSlot />
-            </Suspense>
             <form action="/search" className="search" role="search">
-              <input type="search" name="q" placeholder="Search" aria-label="Search stories" />
-              <button type="submit" aria-label="Search">
+              <input type="search" name="q" placeholder={tSearch("search.placeholder")} aria-label={tSearch("search.placeholder")} />
+              <button type="submit" aria-label={tCommon("common.search")}>
                 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
                   <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" />
                   <path d="m16.5 16.5 4.5 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -312,7 +309,7 @@ export default function Header() {
             </form>
             <ThemeToggle />
             <Suspense>
-              <SubscribeLink />
+              <SubscribeLink label={tNav("nav.subscribe")} />
             </Suspense>
             <Suspense>
               <BellSlot />
@@ -325,10 +322,10 @@ export default function Header() {
       </nav>
 
       <Suspense>
-        <Ticker />
+        <Ticker liveLabel={tNav("nav.live")} latestLabel={tNav("nav.latest")} />
       </Suspense>
       <Suspense>
-        <Markets />
+        <Markets label={tNav("nav.markets")} delayedLabel={tCommon("chrome.delayed")} />
       </Suspense>
     </>
   );

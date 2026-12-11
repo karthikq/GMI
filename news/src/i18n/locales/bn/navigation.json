@@ -1,0 +1,26 @@
+{
+  "nav": {
+    "todayEdition": "আজকের সংস্করণ",
+    "newsletters": "নিউজলেটার",
+    "searchArchive": "আর্কাইভে খুঁজুন",
+    "yourProfile": "আপনার প্রোফাইল",
+    "writeStory": "খবর লিখুন",
+    "signIn": "সাইন ইন",
+    "subscribe": "সদস্যতা নিন",
+    "live": "সরাসরি",
+    "latest": "সর্বশেষ",
+    "markets": "বাজার",
+    "moreSections": "আরও বিভাগ"
+  },
+  "sections": {
+    "india": "ভারত",
+    "world": "বিশ্ব",
+    "politics": "রাজনীতি",
+    "business": "ব্যবসা",
+    "markets": "বাজার",
+    "technology": "প্রযুক্তি",
+    "sports": "খেলাধুলা",
+    "entertainment": "বিনোদন",
+    "opinion": "মতামত"
+  }
+}

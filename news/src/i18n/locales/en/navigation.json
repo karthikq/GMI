@@ -1,0 +1,26 @@
+{
+  "nav": {
+    "todayEdition": "Today's edition",
+    "newsletters": "Newsletters",
+    "searchArchive": "Search the archive",
+    "yourProfile": "Your profile",
+    "writeStory": "Write a story",
+    "signIn": "Sign in",
+    "subscribe": "Subscribe",
+    "live": "Live",
+    "latest": "Latest",
+    "markets": "Markets",
+    "moreSections": "More sections"
+  },
+  "sections": {
+    "india": "India",
+    "world": "World",
+    "politics": "Politics",
+    "business": "Business",
+    "markets": "Markets",
+    "technology": "Technology",
+    "sports": "Sports",
+    "entertainment": "Entertainment",
+    "opinion": "Opinion"
+  }
+}

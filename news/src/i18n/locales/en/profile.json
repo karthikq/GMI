@@ -1,0 +1,31 @@
+{
+  "profile": {
+    "title": "Profile",
+    "settings": "Settings",
+    "notifications": "Notifications",
+    "security": "Security",
+    "subscriptions": "Subscriptions",
+    "bookmarks": "Bookmarks",
+    "readingHistory": "Reading history",
+    "myArticles": "My articles",
+    "submissions": "Submissions",
+    "accountSettings": "Account settings",
+    "personalInfo": "Personal information",
+    "name": "Name",
+    "username": "Username",
+    "email": "Email",
+    "phone": "Phone",
+    "location": "Location",
+    "bio": "Bio",
+    "changePassword": "Change password",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "confirmNewPassword": "Confirm new password",
+    "deleteAccount": "Delete account",
+    "deleteAccountWarning": "This action cannot be undone",
+    "saveChanges": "Save changes",
+    "profileUpdated": "Profile updated",
+    "passwordChanged": "Password changed",
+    "accountDeleted": "Account deleted"
+  }
+}

@@ -5,6 +5,8 @@ import { POLICY_PAGES, canonical } from "@/lib/seo";
 import { authorsDirectory } from "@/lib/follows";
 import { RELEASED, fetchSectionTree, fetchSeries } from "@/lib/queries";
 import { DISCOVERY_PAGES } from "@/lib/taxonomy";
+import { articleSourceVersion } from "@/lib/articleTranslations";
+import { ENABLED_LANGUAGES } from "@/lib/languages";
 
 // Public static destinations that aren't content items: desk directory,
 // newsletters, markets, archive and the subscription page.
@@ -42,7 +44,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           // Members-first embargo — early-access stories are indexed from
           // their public release instant, never before.
           { publishedAt: { $lte: new Date() }, $and: [RELEASED()] },
-          { projection: { slug: 1, publishedAt: 1, updatedAt: 1 } },
+          {
+            projection: {
+              slug: 1, publishedAt: 1, updatedAt: 1, title: 1, dek: 1, lead: 1,
+              summary: 1, body: 1, seo: 1, seoTitle: 1, seoDescription: 1,
+              poll: 1, quiz: 1, image: 1, imageAlt: 1, imageCaption: 1,
+              images: 1, imageCaptions: 1, pullQuote: 1,
+            },
+          },
         )
         .sort({ publishedAt: -1 })
         .limit(ARTICLE_LIMIT)
@@ -50,6 +59,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       authorsDirectory({ per: 200 }).then((result) => result.authors).catch(() => []),
       fetchSeries().catch(() => []),
     ]);
+    const translations = await collections.articleTranslations
+      .find({
+        articleId: { $in: articles.map((article) => article._id) },
+        language: { $in: ENABLED_LANGUAGES.filter((language) => language.code !== "en").map((language) => language.code) },
+        status: "published",
+      })
+      .toArray();
+    const articlesById = new Map(articles.map((article) => [String(article._id), article]));
+    const translationsByArticle = new Map<string, Map<string, string>>();
+    for (const translation of translations) {
+      const source = articlesById.get(String(translation.articleId));
+      if (!source || translation.sourceVersion !== articleSourceVersion(source)) continue;
+      const languages = translationsByArticle.get(String(translation.articleId)) ?? new Map<string, string>();
+      languages.set(translation.language, canonical(`/${translation.language}/india/${source.slug}`));
+      translationsByArticle.set(String(translation.articleId), languages);
+    }
 
     // Discovery destinations — the stable editorial surfaces that aggregate
     // by article type and engagement rather than forming new desks.
@@ -78,12 +103,31 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
     for (const article of articles) {
       const modified = article.updatedAt ?? article.publishedAt;
+      const englishUrl = canonical(`/article/${article.slug}`);
+      const localizedUrls = translationsByArticle.get(String(article._id));
+      const alternateLanguages = localizedUrls
+        ? { en: englishUrl, "x-default": englishUrl, ...Object.fromEntries(localizedUrls) }
+        : undefined;
       entries.push({
-        url: canonical(`/article/${article.slug}`),
+        url: englishUrl,
         lastModified: modified instanceof Date ? modified : new Date(modified),
         changeFrequency: "daily",
         priority: 0.7,
+        ...(alternateLanguages ? { alternates: { languages: alternateLanguages } } : {}),
       });
+      if (localizedUrls) {
+        for (const [language, url] of localizedUrls) {
+          entries.push({
+            url,
+            lastModified: modified instanceof Date ? modified : new Date(modified),
+            changeFrequency: "daily",
+            priority: 0.7,
+            alternates: {
+              languages: alternateLanguages ?? { en: englishUrl, "x-default": englishUrl },
+            },
+          });
+        }
+      }
     }
 
     for (const author of authors) {
