@@ -22,6 +22,8 @@ import {
   resolveEditorialAuthors,
   type StoredArticle,
 } from "./queries";
+import { requestLang } from "./requestLang";
+import { localizeDocs } from "./translate";
 
 // ── Search state ────────────────────────────────────────────────────────────
 
@@ -452,10 +454,11 @@ export async function searchArticleDocs(
     docs = found as unknown as StoredArticle[];
   }
 
-  const maps = await categoryMaps();
+  const [maps, lang] = await Promise.all([categoryMaps(), requestLang()]);
+  await localizeDocs(docs, lang);
   const terms = highlightTerms(state.q);
-  const items = (docs as StoredArticle[]).map((doc) => ({
-    ...present(doc, maps),
+  const items = docs.map((doc) => ({
+    ...present(doc, maps, { lang }),
     excerpt: excerptFor(doc, terms),
     ...(scores.has(doc.slug) ? { score: scores.get(doc.slug) } : {}),
   }));

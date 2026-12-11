@@ -634,13 +634,28 @@ function buildPrompt(story, options, material) {
 
 function extractJson(content) {
   const raw = text(content, 200_000);
-  const start = raw.indexOf("{");
-  const end = raw.lastIndexOf("}");
-  if (start < 0 || end <= start) throw error("OpenRouter returned non-JSON content.", 502);
+  let jsonText = raw;
+
+  // Handle markdown code blocks: ```json ... ``` or ``` ... ```
+  const codeBlockMatch = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (codeBlockMatch) {
+    jsonText = codeBlockMatch[1].trim();
+  } else {
+    // Fallback: find first { and last }
+    const start = raw.indexOf("{");
+    const end = raw.lastIndexOf("}");
+    if (start < 0 || end <= start) {
+      const preview = clipText(raw, 300);
+      throw error(`OpenRouter returned non-JSON content. Response preview: "${preview}"`, 502);
+    }
+    jsonText = raw.slice(start, end + 1);
+  }
+
   try {
-    return JSON.parse(raw.slice(start, end + 1));
-  } catch {
-    throw error("OpenRouter returned malformed JSON.", 502);
+    return JSON.parse(jsonText);
+  } catch (cause) {
+    const preview = clipText(jsonText, 300);
+    throw error(`OpenRouter returned malformed JSON. Parse error: ${cause?.message || cause}. Content preview: "${preview}"`, 502);
   }
 }
 
@@ -661,6 +676,7 @@ export async function callOpenRouter({
   model,
   prompt,
   options,
+  maxTokens,
   fetchImpl = fetch,
   usageCollection = collections.aiUsage,
   apiKey = process.env.OPENROUTER_API_KEY,
@@ -683,7 +699,9 @@ export async function callOpenRouter({
         body: JSON.stringify({
           model,
           temperature: 0.25,
-          max_tokens: options.length === "detailed" ? 3600 : options.length === "standard" ? 2600 : 1600,
+          max_tokens:
+            maxTokens ??
+            (options.length === "detailed" ? 3600 : options.length === "standard" ? 2600 : 1600),
           messages: [
             { role: "system", content: prompt.system },
             { role: "user", content: prompt.user },
@@ -933,6 +951,128 @@ export async function suggestImageKeywords(story) {
   }
 }
 
+// ── Article translation ──────────────────────────────────────────────────
+// Public readers can view headlines and standfirsts in Hindi or Kannada.
+// Translations are produced on demand through the same verified-free
+// OpenRouter model and daily quota as drafting, then cached on the article
+// document (translations.<lang>) so each story is only translated once.
+
+const TRANSLATABLE_LANGUAGES = new Set(["hi", "kn"]);
+const LANGUAGE_NAMES = { hi: "Hindi", kn: "Kannada" };
+const TRANSLATE_BATCH = 30;
+
+// Serialize translation calls per language: a second request for the same
+// language queues behind the first, then finds the fresh cache instead of
+// spending another provider call.
+const translateQueues = new Map();
+function enqueueTranslation(lang, fn) {
+  const previous = translateQueues.get(lang) ?? Promise.resolve();
+  const run = previous.then(fn, fn);
+  translateQueues.set(
+    lang,
+    run.catch(() => {}),
+  );
+  return run;
+}
+
+async function translateBatch(req) {
+  const lang = text(req.body?.lang, 10);
+  if (!TRANSLATABLE_LANGUAGES.has(lang)) {
+    throw error("Unsupported translation language.", 400);
+  }
+  const items = (Array.isArray(req.body?.items) ? req.body.items : [])
+    .slice(0, TRANSLATE_BATCH)
+    .map((item) => ({
+      slug: text(item?.slug, 140),
+      title: text(item?.title, 300),
+      dek: text(item?.dek, 500),
+    }))
+    .filter((item) => item.slug && item.title);
+  if (!items.length) throw error("No articles to translate.", 400);
+
+  return enqueueTranslation(lang, async () => {
+    const docs = await collections.articles
+      .find(
+        { slug: { $in: items.map((item) => item.slug) } },
+        { projection: { slug: 1, dek: 1, [`translations.${lang}`]: 1 } },
+      )
+      .toArray();
+    const bySlug = new Map(docs.map((doc) => [doc.slug, doc]));
+    const cached = {};
+    const todo = [];
+    for (const item of items) {
+      const doc = bySlug.get(item.slug);
+      const stored = doc?.translations?.[lang];
+      if (stored?.title) {
+        cached[item.slug] = { title: stored.title, dek: stored.dek || doc.dek || item.dek };
+      } else {
+        todo.push({ ...item, dek: item.dek || doc?.dek || "" });
+      }
+    }
+    if (!todo.length) return { translations: cached, model: "", cached: true };
+
+    const { model, modelName } = await selectedModel();
+    const language = LANGUAGE_NAMES[lang];
+    const prompt = {
+      system: [
+        `You are a professional translator for Good Morning Indian, translating news headlines and standfirsts into ${language}.`,
+        "Translate accurately and naturally, preserving meaning, names, places, numbers, dates and quotations.",
+        "Do not add commentary, notes, explanations or markdown — only the translated fields.",
+        "Return only one valid JSON object.",
+      ].join(" "),
+      user: [
+        `Target language: ${language} (code: ${lang}).`,
+        'Translate each item\'s "title" and "dek" fields. Return {"translations":[{"slug":"...","title":"...","dek":"..."}]} with exactly one entry per input item and the same slugs.',
+        "",
+        "ITEMS:",
+        JSON.stringify(todo),
+      ].join("\n"),
+    };
+    let response;
+    try {
+      response = await callOpenRouter({ model, prompt, options: { length: "short" }, maxTokens: 4000 });
+    } catch (cause) {
+      await recordUsage("failure", {
+        prompt_tokens: cause?.usage?.prompt,
+        completion_tokens: cause?.usage?.completion,
+        total_tokens: cause?.usage?.total,
+      }).catch(() => {});
+      throw cause;
+    }
+    await recordUsage("success", {
+      prompt_tokens: response.usage.prompt,
+      completion_tokens: response.usage.completion,
+      total_tokens: response.usage.total,
+    }).catch(() => {});
+
+    const raw = Array.isArray(response.article?.translations)
+      ? response.article.translations
+      : Array.isArray(response.article)
+        ? response.article
+        : [];
+    const wanted = new Set(todo.map((item) => item.slug));
+    const now = new Date();
+    const modelLabel = modelName || model;
+    const translations = { ...cached };
+    for (const entry of raw) {
+      const slug = text(entry?.slug, 140);
+      const title = text(entry?.title, 300);
+      const dek = text(entry?.dek, 500);
+      if (!slug || !title || !wanted.has(slug)) continue;
+      translations[slug] = { title, dek };
+      await collections.articles.updateOne(
+        { slug },
+        {
+          $set: {
+            [`translations.${lang}`]: { title, dek, model: modelLabel, translatedAt: now },
+          },
+        },
+      );
+    }
+    return { translations, model: modelLabel, cached: false };
+  });
+}
+
 async function history() {
   const docs = await collections.aiArticleGenerations
     .find({}, { projection: { draft: 0 } })
@@ -1008,4 +1148,7 @@ export function registerAiRoutes(app) {
   app.patch(`${base}/settings`, requireAdmin, route(updateSettings));
   app.post(`${base}/generate`, requireEditorial, route(generateForStory));
   app.get(`${base}/generations/:id`, requireEditorial, route(getGeneration));
+  // Called by the public site backend for reader-facing translations — the
+  // shared internal secret is the only gate, no editorial actor required.
+  app.post(`${base}/translate`, route(translateBatch));
 }

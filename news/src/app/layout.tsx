@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, Inter, JetBrains_Mono, Montserrat, Newsreader } from "next/font/google";
+import { Archivo, Inter, JetBrains_Mono, Montserrat, Newsreader, Noto_Sans_Devanagari, Noto_Sans_Kannada, Noto_Serif_Devanagari, Noto_Serif_Kannada } from "next/font/google";
 import { Suspense } from "react";
 import AdsenseScript from "@/components/AdsenseScript";
 import Analytics from "@/components/Analytics";
@@ -11,6 +11,7 @@ import PushRegistrar from "@/components/PushRegistrar";
 import QueryProvider from "@/components/QueryProvider";
 import ScrollToArticleStart from "@/components/ScrollToArticleStart";
 import { getSessionUser } from "@/lib/auth";
+import { LanguageProvider } from "@/components/LanguageProvider";
 import { siteUrl } from "@/lib/seo";
 import "./globals.css";
 
@@ -20,6 +21,11 @@ const sans = Inter({ variable: "--font-sans", subsets: ["latin"] });
 const mono = JetBrains_Mono({ variable: "--font-mono", subsets: ["latin"] });
 // Geometric sans for the Corporate Report / Skyline Dispatch email formats.
 const geometric = Montserrat({ variable: "--font-geometric", subsets: ["latin"] });
+// Regional fonts for Hindi and Kannada
+const hindiSans = Noto_Sans_Devanagari({ variable: "--font-hindi-sans", subsets: ["devanagari"] });
+const hindiSerif = Noto_Serif_Devanagari({ variable: "--font-hindi-serif", subsets: ["devanagari"] });
+const kannadaSans = Noto_Sans_Kannada({ variable: "--font-kannada-sans", subsets: ["kannada"] });
+const kannadaSerif = Noto_Serif_Kannada({ variable: "--font-kannada-serif", subsets: ["kannada"] });
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
@@ -69,7 +75,7 @@ export default function RootLayout({
     <html
       lang="en"
       data-scroll-behavior="smooth"
-      className={`${display2.variable} ${heading.variable} ${sans.variable} ${mono.variable} ${geometric.variable}`}
+      className={`${display2.variable} ${heading.variable} ${sans.variable} ${mono.variable} ${geometric.variable} ${hindiSans.variable} ${hindiSerif.variable} ${kannadaSans.variable} ${kannadaSerif.variable}`}
       suppressHydrationWarning
     >
       <body id="top" suppressHydrationWarning>
@@ -80,6 +86,13 @@ export default function RootLayout({
               'try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch(e){document.documentElement.dataset.theme="light"}',
           }}
         />
+        {/* Set the language before paint to avoid a flash of the wrong language. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              'try{var l=document.cookie.match(/locale=([^;]+)/);if(l){var lang=l[1];document.documentElement.lang=lang;document.documentElement.dataset.lang=lang}}catch(e){}',
+          }}
+        />
         <a href="#main" className="skip-link">
           Skip to content
         </a>
@@ -87,10 +100,12 @@ export default function RootLayout({
           <ScrollToArticleStart />
         </Suspense>
         <QueryProvider>
-          <Header />
-          <main id="main" className="container main">
-            {children}
-          </main>
+          <LanguageProvider>
+            <Header />
+            <main id="main" className="container main">
+              {children}
+            </main>
+          </LanguageProvider>
         </QueryProvider>
         <Footer />
         {modal}
