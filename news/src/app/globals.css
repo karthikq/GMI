@@ -929,7 +929,7 @@ button.nav-avatar {
 /* The logo is transparent; logo-dark.png is the light-text variant for dark surfaces. */
 .brand-logo {
   display: block;
-  width: 620px;
+  width: clamp(260px, 50vw, 620px);
   max-width: 100%;
   height: auto;
 }
@@ -14949,17 +14949,23 @@ a.srch-f-reset {
 .ads-preview small { font-size: 11px; }
 .story-content-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 250px);
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   max-width: 1000px;
   margin: 0 auto;
   align-items: start;
 }
-.story-content-layout .story-body { margin: 0; }
+.story-content-layout .story-body {
+  width: 100%;
+  margin: 0 auto;
+}
 .story-sidebar {
   position: sticky;
   top: 24px;
   min-width: 0;
+  width: 100%;
+  max-width: 250px;
+  justify-self: end;
 }
 .story-sidebar .ad-slot { margin-top: 0; }
 .ads-admin-form .pp-section { margin-top: 28px; }
