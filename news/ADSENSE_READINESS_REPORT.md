@@ -32,7 +32,7 @@ Scope: Good Morning Indian Lite (Next.js 16.4.6 / React 19.3 / MongoDB / Express
 ## 2. Findings confirmed in the actual codebase
 
 - **No legal pages existed** — no privacy policy, terms, about, contact, or any policy routes. Confirmed; this was the single biggest gap.
-- **Footer claimed "All stories on this demo site are fictional"** (`src/components/Footer.tsx`). On a real publication this is a content-compliance red flag. **Not rewritten** — needs owner confirmation that production content is real (see section 15).
+- **Footer claimed ""** (`src/components/Footer.tsx`). On a real publication this is a content-compliance red flag. **Not rewritten** — needs owner confirmation that production content is real (see section 15).
 - **`SITE_URL` was not configured** — canonicals, sitemap and `metadataBase` would have resolved to `http://localhost:3000` in production. Confirmed as the largest SEO defect.
 - **Transient failures rendered 404s** — `getArticle` in `src/lib/api.ts` routed every error (including MongoDB outages) through `notFound()`. A reachable article could serve a 404 page during a DB blip — matching the reported "intermittent 404" symptom.
 - **No robots.txt, no ads.txt, sitemap lacked articles/authors/policies**, no Google News sitemap.

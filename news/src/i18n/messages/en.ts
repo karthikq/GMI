@@ -283,7 +283,7 @@ export const en = {
     backToTop: "Back to top",
     sitemap: "Sitemap",
     brandBlurb:
-      "An independent daily covering the world, business, technology and culture. All stories on this demo site are fictional.",
+      "An independent daily covering the world, business, technology and culture.",
     credits: "Photos: picsum.photos · Market figures are samples · Weather by WeatherAPI.com",
     tagline: "World · Business · Culture · Reported with care",
     moreTopStories: "More top stories",

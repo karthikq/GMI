@@ -30,8 +30,7 @@ export default function Footer() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo-dark.png" alt="Good Morning Indian" className="brand-logo" />
             <p>
-              An independent daily covering the world, business, technology and culture. All stories
-              on this demo site are fictional.
+              An independent daily covering the world, business, technology and culture.
             </p>
           </div>
           <div>
