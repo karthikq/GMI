@@ -655,7 +655,11 @@ function extractJson(content) {
     return JSON.parse(jsonText);
   } catch (cause) {
     const preview = clipText(jsonText, 300);
-    throw error(`OpenRouter returned malformed JSON. Parse error: ${cause?.message || cause}. Content preview: "${preview}"`, 502);
+    throw error(
+      `OpenRouter returned malformed JSON. Parse error: ${cause?.message || cause}. Content preview: "${preview}"`,
+      502,
+      { retryable: true },
+    );
   }
 }
 
@@ -683,9 +687,24 @@ export async function callOpenRouter({
 }) {
   if (!apiKey) throw error("OpenRouter is not configured on the backend.", 503);
   let lastError = null;
+  let malformedContent = null;
   for (let attempt = 1; attempt <= PROVIDER_ATTEMPTS; attempt += 1) {
     await reserveAiRequest(usageCollection);
     try {
+      const messages = [
+        { role: "system", content: prompt.system },
+        { role: "user", content: prompt.user },
+      ];
+      if (malformedContent !== null) {
+        messages.push(
+          { role: "assistant", content: malformedContent },
+          {
+            role: "user",
+            content:
+              "Your previous response was not valid JSON. Correct its syntax and return the complete article as one valid JSON object. Preserve the article's content and required fields. Do not include markdown or commentary.",
+          },
+        );
+      }
       const response = await fetchImpl(COMPLETIONS_URL, {
         method: "POST",
         signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
@@ -702,10 +721,7 @@ export async function callOpenRouter({
           max_tokens:
             maxTokens ??
             (options.length === "detailed" ? 3600 : options.length === "standard" ? 2600 : 1600),
-          messages: [
-            { role: "system", content: prompt.system },
-            { role: "user", content: prompt.user },
-          ],
+          messages,
         }),
       });
       const payload = await response.json().catch(() => ({}));
@@ -714,7 +730,13 @@ export async function callOpenRouter({
       const content = Array.isArray(message)
         ? message.map((part) => (typeof part === "string" ? part : part?.text ?? "")).join("\n")
         : message;
-      const article = extractJson(content);
+      let article;
+      try {
+        article = extractJson(content);
+      } catch (cause) {
+        if (cause?.retryable) malformedContent = text(content, 200_000);
+        throw cause;
+      }
       return {
         article,
         usage: {

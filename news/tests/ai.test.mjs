@@ -212,6 +212,39 @@ test("array-form message content is flattened before parsing", async (t) => {
   assert.equal(result.article.headline.startsWith("RBI holds"), true);
 });
 
+test("malformed article JSON gets one repair attempt", async (t) => {
+  process.env.AI_DAILY_GENERATION_LIMIT = "5";
+  t.after(() => delete process.env.AI_DAILY_GENERATION_LIMIT);
+  const usage = fakeUsageCollection();
+  const seen = [];
+  const result = await callOpenRouter({
+    model: "vendor/free-model",
+    prompt: { system: "system", user: "user" },
+    options: normalizeGenerationOptions({}),
+    apiKey: "sk-or-test",
+    usageCollection: usage,
+    fetchImpl: async (_url, init) => {
+      seen.push(JSON.parse(init.body));
+      return okResponse({
+        choices: [
+          {
+            message: {
+              content: seen.length === 1 ? '{"body":[{"text":"unfinished"} {"text":"item"}]}' : ARTICLE_JSON,
+            },
+          },
+        ],
+        usage: {},
+      });
+    },
+  });
+  assert.equal(result.article.headline.startsWith("RBI holds"), true);
+  assert.equal(result.attempts, 2);
+  assert.equal(seen.length, 2);
+  assert.equal(seen[1].messages[2].content.includes("unfinished"), true);
+  assert.match(seen[1].messages[3].content, /not valid JSON/i);
+  assert.equal(usage.docs.get(today()).requests, 2);
+});
+
 test("a retryable provider error consumes a second quota slot", async (t) => {
   process.env.AI_DAILY_GENERATION_LIMIT = "5";
   t.after(() => delete process.env.AI_DAILY_GENERATION_LIMIT);
