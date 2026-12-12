@@ -758,24 +758,57 @@ export async function callOpenRouter({
 }
 
 async function acquireStoryLock(storyId, generationId) {
-  const now = new Date();
-  try {
-    const result = await collections.aiGenerationLocks.findOneAndUpdate(
-      { _id: String(storyId), $or: [{ expiresAt: { $lte: now } }, { expiresAt: { $exists: false } }] },
-      {
-        $set: {
-          expiresAt: new Date(now.getTime() + LOCK_TTL_MS),
-          generationId,
-          acquiredAt: now,
+  const lockId = String(storyId);
+  for (let retry = 0; retry < 2; retry += 1) {
+    const now = new Date();
+    try {
+      const result = await collections.aiGenerationLocks.findOneAndUpdate(
+        { _id: lockId, $or: [{ expiresAt: { $lte: now } }, { expiresAt: { $exists: false } }] },
+        {
+          $set: {
+            expiresAt: new Date(now.getTime() + LOCK_TTL_MS),
+            generationId,
+            acquiredAt: now,
+          },
         },
-      },
-      { upsert: true, returnDocument: "after" },
-    );
-    if (result) return true;
-  } catch (cause) {
-    if (cause?.code !== 11000) throw cause;
+        { upsert: true, returnDocument: "after" },
+      );
+      if (result) return true;
+    } catch (cause) {
+      if (cause?.code !== 11000) throw cause;
+    }
+
+    const lock = await collections.aiGenerationLocks.findOne({ _id: lockId });
+    if (!lock) continue;
+    const generation = lock.generationId
+      ? await collections.aiArticleGenerations.findOne({ _id: lock.generationId })
+      : null;
+    const expired = lock.expiresAt && new Date(lock.expiresAt) <= now;
+    const finished = generation && generation.status !== "processing";
+    if (!expired && !finished) break;
+
+    if (expired && generation?.status === "processing") {
+      await collections.aiArticleGenerations.updateOne(
+        { _id: lock.generationId, status: "processing" },
+        {
+          $set: {
+            status: "failed",
+            error: "Generation expired before it could finish. You can try again.",
+            completedAt: now,
+            updatedAt: now,
+          },
+        },
+      );
+    }
+    const staleLockFilter = { _id: lockId, expiresAt: lock.expiresAt };
+    if (lock.generationId) staleLockFilter.generationId = lock.generationId;
+    const removed = await collections.aiGenerationLocks.deleteOne(staleLockFilter);
+    if (removed.deletedCount !== 1) break;
   }
-  throw error("An AI draft is already being generated for this story.", 409);
+  throw error(
+    "An AI draft is already being generated for this story. You can open a regular draft while it finishes.",
+    409,
+  );
 }
 
 const releaseStoryLock = (storyId, generationId) =>
@@ -828,10 +861,9 @@ async function generateForStory(req) {
     createdAt: now,
     updatedAt: now,
   };
-  await collections.aiArticleGenerations.insertOne(generation);
-
   let providerUsage = null;
   try {
+    await collections.aiArticleGenerations.insertOne(generation);
     const material = await retrieveSourceMaterial(story);
     const prompt = buildPrompt(story, options, material);
     const response = await callOpenRouter({ model, prompt, options });

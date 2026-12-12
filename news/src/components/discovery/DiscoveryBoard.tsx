@@ -613,6 +613,11 @@ export default function DiscoveryBoard({
             )}
 
             <div className="modal-confirm-actions">
+              {aiError && aiStory && (
+                <Link href={`/write?discovery=${aiStory.id}`} className="button outline">
+                  Open regular draft
+                </Link>
+              )}
               <button type="button" className="button outline" onClick={closeGenerate} disabled={aiBusy}>
                 Cancel
               </button>
