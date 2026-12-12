@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { choosePlan } from "@/app/actions";
 import ClearStatusParam from "@/components/ClearStatusParam";
@@ -111,7 +112,15 @@ async function Plans({ searchParams }: { searchParams: Promise<{ status?: string
       <header className="page-head">
         <p className="kicker">Membership</p>
         <h1>Recommended subscription plans</h1>
-        <p>Pick the plan that fits how you read. Change or cancel any time.</p>
+        <p>
+          Digital news subscriptions with premium articles, ad-free reading and other plan
+          benefits. All prices are in Indian rupees (INR); paid plans renew monthly through
+          Cashfree autopay. Change or cancel any time.
+        </p>
+        <p>
+          Review our <Link href="/terms-and-conditions">Terms and Conditions</Link> and{" "}
+          <Link href="/refund-policy">Refund Policy</Link> before subscribing.
+        </p>
         {notice && <p className={`form-note ${notice.kind}`}>{notice.text}</p>}
       </header>
       <div className="plans">
