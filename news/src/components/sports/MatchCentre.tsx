@@ -212,7 +212,7 @@ export default function MatchCentre({
           {visibleMatches.map((match) => <MatchCard key={match.id} match={match} />)}
         </div>
       ) : null}
-      {visibleMatches?.length && footerMessage && <p className="side-note">{footerMessage}</p>}
+      {visibleMatches?.length && footerMessage ? <p className="side-note">{footerMessage}</p> : null}
       {!hideWhenNoData && (feed?.totalPages ?? 0) > 1 && (
         <nav className="sports-pagination" aria-label="Match pages">
           <button type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</button>
