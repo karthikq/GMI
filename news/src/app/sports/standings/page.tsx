@@ -1,0 +1,21 @@
+import type { Metadata } from "next";
+import SportsNav from "@/components/sports/SportsNav";
+import SportsStandings from "@/components/sports/SportsStandings";
+import { getSportsConfig } from "@/lib/sports/service";
+import { DEFAULT_SPORTS_CONFIG } from "@/lib/sports/types";
+
+export const metadata: Metadata = {
+  title: "Football Standings",
+  description: "League tables calculated from completed OpenFootball match results.",
+};
+
+export default async function StandingsPage() {
+  const config = await getSportsConfig().catch(() => DEFAULT_SPORTS_CONFIG);
+  return (
+    <>
+      <header className="sports-page-head"><p className="kicker">Sports</p><h1>Standings</h1><p>Tables calculated from completed results in the imported open-data datasets.</p></header>
+      <SportsNav enabledSports={config.enabledSports} />
+      <SportsStandings />
+    </>
+  );
+}

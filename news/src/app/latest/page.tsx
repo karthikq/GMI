@@ -3,10 +3,11 @@ import { redirect } from "next/navigation";
 import JsonLd from "@/components/JsonLd";
 import LatestNews from "@/components/LatestNews";
 import { Offline } from "@/components/States";
-import { getDiscovery, getLatestPage, getSavedSlugs, getSections } from "@/lib/api";
+import { getDiscovery, getLatestPage, getPageLayout, getSavedSlugs, getSections } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { canonical } from "@/lib/seo";
 import { discoveryMetadata } from "@/components/DiscoveryRoute";
+import { defaultPageConfig } from "@/lib/layouts";
 
 export const metadata = discoveryMetadata("latest");
 
@@ -39,11 +40,13 @@ function LatestSkeleton() {
 }
 
 async function LatestContent({ searchParams }: Props) {
-  const [{ desk: requestedDesk, page: rawPage }, sections, user] = await Promise.all([
+  const [{ desk: requestedDesk, page: rawPage }, sections, user, savedLayout] = await Promise.all([
     searchParams,
     getSections(),
     getSessionUser(),
+    getPageLayout("latest"),
   ]);
+  const layout = savedLayout ?? defaultPageConfig("latest");
   if (!sections) return <Offline />;
 
   const desk = sections.some((section) => section.slug === requestedDesk)
@@ -51,8 +54,10 @@ async function LatestContent({ searchParams }: Props) {
     : undefined;
   const requestedPage = Number.parseInt(rawPage ?? "1", 10);
   const page = Number.isFinite(requestedPage) ? Math.max(1, requestedPage) : 1;
+  const feedBlock = layout.blocks.find((block) => block.enabled && block.source === "all");
+  const pageSize = feedBlock?.pageSize ?? feedBlock?.articleCount ?? 10;
   const [result, mostRead] = await Promise.all([
-    getLatestPage({ desk, page }),
+    getLatestPage({ desk, page, pageSize }),
     getDiscovery("most-read", 1),
   ]);
   if (!result) return <Offline />;
@@ -98,6 +103,7 @@ async function LatestContent({ searchParams }: Props) {
         mostRead={mostRead?.articles.slice(0, 5) ?? null}
         signedIn={Boolean(user)}
         savedSlugs={new Set(savedSlugs ?? [])}
+        layoutBlock={feedBlock}
       />
     </>
   );

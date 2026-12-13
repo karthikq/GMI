@@ -1,10 +1,13 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+  previewPageLayout,
   previewSectionLayout,
+  resetPageLayout,
   resetSectionLayout,
+  savePageLayout,
   saveSectionLayout,
 } from "@/app/actions";
 import SectionBlock from "@/components/editorial/SectionBlock";
@@ -14,13 +17,18 @@ import {
   BLOCK_SORTS,
   LAYOUT_TYPES,
   LAYOUTS,
+  SPORTS_WIDGET_TYPES,
+  defaultPageConfig,
   defaultSectionConfig,
   type CollectionsConfig,
   type LayoutBlock,
   type LayoutType,
+  type PageLayoutSlug,
   type SectionLayoutConfig,
 } from "@/lib/layouts";
 import type { SectionBundle } from "@/lib/queries";
+import type { Article } from "@/lib/api";
+import type { Sport } from "@/lib/sports/types";
 
 const SOURCE_LABELS: Record<string, string> = {
   featured: "Featured / editors' picks",
@@ -34,6 +42,7 @@ const SOURCE_LABELS: Record<string, string> = {
 
 let seq = 0;
 const newId = () => `b${Date.now().toString(36)}${(seq += 1).toString(36)}`;
+type SportsTeamOption = { id: string; name: string };
 
 // Tiny wireframe sketch of a layout's structure for the picker.
 function LayoutThumb({ layout }: { layout: LayoutType }) {
@@ -99,6 +108,12 @@ function LayoutThumb({ layout }: { layout: LayoutType }) {
           <i /> <i /> <i />
         </span>
       );
+    case "adaptive":
+      return (
+        <span className="lthumb adaptive">
+          <b /> <i /> <i /> <i />
+        </span>
+      );
     default:
       return cell;
   }
@@ -116,8 +131,10 @@ export default function LayoutManager({
 
   // Flattened scope list: each section, then each of its subsections.
   const scopes = useMemo(
-    () =>
-      sections.flatMap((section) => [
+    () => [
+      { key: "page:home", label: "Homepage", page: "home" as const },
+      { key: "page:latest", label: "Latest News", page: "latest" as const },
+      ...sections.flatMap((section) => [
         { key: section.slug, label: section.name, section, subsection: undefined as Section | undefined },
         ...(section.children ?? []).map((child) => ({
           key: `${section.slug}/${child.slug}`,
@@ -126,16 +143,26 @@ export default function LayoutManager({
           subsection: child as Section | undefined,
         })),
       ]),
+    ],
     [sections],
   );
 
   const configFor = (key: string): SectionLayoutConfig => {
     const stored = docs?.[key];
     if (stored) return structuredClone(stored);
+    if (key === "page:home" || key === "page:latest") {
+      return defaultPageConfig(key.slice(5) as PageLayoutSlug);
+    }
     const scope = scopes.find((item) => item.key === key);
-    const name = scope?.subsection?.name ?? scope?.section.name ?? key;
-    const config = defaultSectionConfig(scope?.section.slug ?? key, name);
-    if (scope?.subsection) config.subsectionSlug = scope.subsection.slug;
+    const name =
+      scope && "subsection" in scope
+        ? scope.subsection?.name ?? scope.section.name
+        : key;
+    const sectionSlug = scope && "section" in scope ? scope.section.slug : key;
+    const config = defaultSectionConfig(sectionSlug, name);
+    if (scope && "subsection" in scope && scope.subsection) {
+      config.subsectionSlug = scope.subsection.slug;
+    }
     return config;
   };
 
@@ -145,18 +172,48 @@ export default function LayoutManager({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<SectionBundle | null>(null);
+  const [pagePreview, setPagePreview] = useState<{
+    page: PageLayoutSlug;
+    blocks: LayoutBlock[];
+    articles: Article[];
+  } | null>(null);
+  const [previewCount, setPreviewCount] = useState(6);
   const [viewport, setViewport] = useState<"desktop" | "tablet" | "mobile">("desktop");
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [pending, startTransition] = useTransition();
+  const [sportsTeams, setSportsTeams] = useState<Partial<Record<Sport, SportsTeamOption[]>>>({});
+  const [sportsTeamsError, setSportsTeamsError] = useState("");
 
   const scope = scopes.find((item) => item.key === key);
-  const subOptions = scope?.section.children ?? [];
+  const sportsScope = Boolean(scope && "section" in scope && scope.section?.slug === "sports");
+  const subOptions = scope && "section" in scope ? scope.section?.children ?? [] : [];
+  const page = scope && "page" in scope ? scope.page : undefined;
+
+  useEffect(() => {
+    if (!sportsScope) return;
+    let active = true;
+    Promise.all((["cricket", "football"] as const).map(async (sport) => {
+      const response = await fetch(`/api/admin/sports/teams?sport=${sport}`);
+      const data = await response.json() as { teams?: SportsTeamOption[]; error?: string };
+      if (!response.ok) throw new Error(data.error ?? "Could not load sports teams.");
+      return [sport, data.teams ?? []] as const;
+    })).then((entries) => {
+      if (active) {
+        setSportsTeams(Object.fromEntries(entries));
+        setSportsTeamsError("");
+      }
+    }).catch((reason: unknown) => {
+      if (active) setSportsTeamsError(reason instanceof Error ? reason.message : "Could not load sports teams.");
+    });
+    return () => { active = false; };
+  }, [sportsScope]);
 
   const pickScope = (next: string) => {
     setKey(next);
     setDraft(configFor(next));
     setDirty(false);
     setPreview(null);
+    setPagePreview(null);
     setMessage(null);
     setError(null);
   };
@@ -184,10 +241,11 @@ export default function LayoutManager({
     update((config) => {
       config.blocks.push({
         id: newId(),
-        title: "New block",
-        layout: "three-column",
+        title: page === "home" ? "New homepage block" : "New block",
+        layout: page === "home" ? "adaptive" : "three-column",
         source: "latest",
-        articleCount: 3,
+        articleCount: page === "home" ? 4 : 3,
+        ...(page === "home" ? { homepageBlockType: "latest-news" as const } : {}),
         sort: "newest",
         displayOrder: config.blocks.length + 1,
         enabled: true,
@@ -212,9 +270,23 @@ export default function LayoutManager({
     startTransition(async () => {
       setError(null);
       setMessage(null);
+      if (page) {
+        const result = await savePageLayout({
+          page,
+          blocks: draft.blocks,
+          collections: draft.collections,
+        });
+        if ("error" in result) setError(result.error);
+        else {
+          setMessage("Layout saved.");
+          setDirty(false);
+          router.refresh();
+        }
+        return;
+      }
       const result = await saveSectionLayout({
-        sectionSlug: scope?.section.slug ?? "",
-        subsectionSlug: scope?.subsection?.slug ?? null,
+        sectionSlug: scope && "section" in scope ? scope.section?.slug ?? "" : "",
+        subsectionSlug: scope && "subsection" in scope ? scope.subsection?.slug ?? null : null,
         blocks: draft.blocks,
         collections: draft.collections,
       });
@@ -230,14 +302,28 @@ export default function LayoutManager({
     startTransition(async () => {
       setError(null);
       setMessage(null);
+      if (page) {
+        const result = await resetPageLayout({ page });
+        if ("error" in result) setError(result.error);
+        else {
+          setDraft(defaultPageConfig(page));
+          setDirty(false);
+          setPreview(null);
+          setPagePreview(null);
+          setMessage("Back to the default layout.");
+          router.refresh();
+        }
+        return;
+      }
       const result = await resetSectionLayout({
-        sectionSlug: scope?.section.slug ?? "",
-        subsectionSlug: scope?.subsection?.slug ?? null,
+        sectionSlug: scope && "section" in scope ? scope.section?.slug ?? "" : "",
+        subsectionSlug: scope && "subsection" in scope ? scope.subsection?.slug ?? null : null,
       });
       if ("error" in result) setError(result.error);
       else {
         setDraft(configFor(key));
         setDirty(false);
+        setPagePreview(null);
         setMessage("Back to the default layout.");
         router.refresh();
       }
@@ -246,22 +332,55 @@ export default function LayoutManager({
   const runPreview = () =>
     startTransition(async () => {
       setError(null);
+      if (page) {
+        setPreview(null);
+        const result = await previewPageLayout({
+          page,
+          blocks: draft.blocks,
+          collections: draft.collections,
+          articleCount: previewCount,
+        });
+        if ("error" in result) setError(result.error);
+        else {
+          setPreview(null);
+          setPagePreview({ page, ...result });
+        }
+        return;
+      }
+      setPagePreview(null);
       const result = await previewSectionLayout({
-        sectionSlug: scope?.section.slug ?? "",
-        subsectionSlug: scope?.subsection?.slug ?? null,
+        sectionSlug: scope && "section" in scope ? scope.section?.slug ?? "" : "",
+        subsectionSlug: scope && "subsection" in scope ? scope.subsection?.slug ?? null : null,
         blocks: draft.blocks,
         collections: draft.collections,
+        articleCount: previewCount,
       });
       if (result && "error" in result) setError(result.error);
-      else setPreview(result);
+      else {
+        setPagePreview(null);
+        setPreview(result);
+      }
     });
 
   // Draft blocks that resolved to zero stories in the latest preview run —
   // they stay hidden on the live page too, so name them for the admin.
-  const previewShown = new Set(preview?.blocks.map(({ block }) => block.id) ?? []);
-  const emptyPreviewBlocks = preview
-    ? draft.blocks.filter(
-        (block) => block.enabled && block.source !== "all" && !previewShown.has(block.id),
+  const previewShown = new Set(
+    pagePreview
+      ? pagePreview.articles.length
+        ? pagePreview.blocks
+            .filter((block) => block.homepageBlockType !== "markets" && block.homepageBlockType !== "morning-briefing")
+            .map((block) => block.id)
+        : []
+      : preview?.blocks.filter(({ articles }) => articles.length > 0).map(({ block }) => block.id) ?? [],
+  );
+  const emptyPreviewBlocks = preview || pagePreview
+    ? draft.blocks.filter((block) =>
+        block.enabled &&
+        block.source !== "all" &&
+        !block.sportsWidgetType &&
+        block.homepageBlockType !== "markets" &&
+        block.homepageBlockType !== "morning-briefing" &&
+        !previewShown.has(block.id),
       )
     : [];
 
@@ -288,7 +407,7 @@ export default function LayoutManager({
     <div className="lm">
       <div className="lm-toolbar">
         <label className="cms-field small">
-          <span>Section or subsection</span>
+          <span>Page, section or subsection</span>
           <select value={key} onChange={(event) => pickScope(event.target.value)}>
             {scopes.map((item) => (
               <option key={item.key} value={item.key}>
@@ -301,6 +420,12 @@ export default function LayoutManager({
           <button type="button" className="button outline" onClick={reset} disabled={pending}>
             Reset to default
           </button>
+          <label className="cms-field small lm-preview-count">
+            <span>Preview article count</span>
+            <select value={previewCount} onChange={(event) => setPreviewCount(Number(event.target.value))}>
+              {[0, 1, 2, 3, 4, 5, 6].map((count) => <option key={count} value={count}>{count}</option>)}
+            </select>
+          </label>
           <button type="button" className="button outline" onClick={runPreview} disabled={pending}>
             Preview
           </button>
@@ -384,7 +509,112 @@ export default function LayoutManager({
             </div>
 
             <div className="lm-block-body">
-              {layoutPicker(block.layout, (layout) =>
+              {page === "home" && (
+                <label className="cms-field small">
+                  <span>Homepage component</span>
+                  <select
+                    value={block.homepageBlockType ?? "latest-news"}
+                    onChange={(event) => {
+                      const type = event.target.value as NonNullable<LayoutBlock["homepageBlockType"]>;
+                      const label = type.split("-").map((part) => part[0].toUpperCase() + part.slice(1)).join(" ");
+                      setBlock(index, { homepageBlockType: type, title: label });
+                    }}
+                  >
+                    {[
+                      ["main-hero", "Main Hero"],
+                      ["latest-news", "Latest News"],
+                      ["more-top-stories", "More Top Stories"],
+                      ["following", "From Your Following"],
+                      ["across-desks", "Across the Desks"],
+                      ["news-this-week", "News This Week"],
+                      ["desk-collections", "Desk Collections"],
+                      ["most-read", "Most Read"],
+                      ["markets", "Markets"],
+                      ["morning-briefing", "Morning Briefing"],
+                    ].map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {sportsScope && page !== "home" && (
+                <label className="cms-field small lm-sports-widget">
+                  <span>Sports component</span>
+                  <select
+                    value={block.sportsWidgetType ?? ""}
+                    onChange={(event) => {
+                      const type = event.target.value as LayoutBlock["sportsWidgetType"];
+                      const title = type ? type.split("-").map((part) => part[0].toUpperCase() + part.slice(1)).join(" ") : block.title;
+                      setBlock(index, { sportsWidgetType: type || undefined, title });
+                    }}
+                  >
+                    <option value="">Article block</option>
+                    {SPORTS_WIDGET_TYPES.map((type) => (
+                      <option key={type} value={type}>{type.split("-").map((part) => part[0].toUpperCase() + part.slice(1)).join(" ")}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {block.sportsWidgetType && (
+                <div className="lm-fields lm-sports-fields">
+                  <label className="cms-field small">
+                    <span>Sport</span>
+                    <select value={block.sport ?? "cricket"} onChange={(event) => setBlock(index, { sport: event.target.value as LayoutBlock["sport"] })}>
+                      <option value="cricket">Cricket</option><option value="football">Football</option>
+                      <option value="tennis">Tennis</option><option value="formula-1">Formula 1</option>
+                      <option value="badminton">Badminton</option><option value="kabaddi">Kabaddi</option>
+                    </select>
+                  </label>
+                  <label className="cms-field small">
+                    <span>Competition ID (optional)</span>
+                    <input type="text" maxLength={100} value={block.competitionId ?? ""} onChange={(event) => setBlock(index, { competitionId: event.target.value || undefined })} />
+                  </label>
+                  <label className="cms-field small">
+                    <span>Maximum matches</span>
+                    <input type="number" min={1} max={50} value={block.maximumMatches ?? 12} onChange={(event) => setBlock(index, { maximumMatches: Number(event.target.value) })} />
+                  </label>
+                  <label className="cms-field small">
+                    <span>Refresh interval (seconds)</span>
+                    <input type="number" min={15} max={3600} step={15} value={block.refreshIntervalSeconds ?? 30} onChange={(event) => setBlock(index, { refreshIntervalSeconds: Number(event.target.value) })} />
+                  </label>
+                  <label className="cms-field small">
+                    <span>Sports layout</span>
+                    <select value={block.sportsLayout ?? "expanded"} onChange={(event) => setBlock(index, { sportsLayout: event.target.value as LayoutBlock["sportsLayout"] })}>
+                      <option value="compact">Compact</option><option value="expanded">Expanded</option>
+                    </select>
+                  </label>
+                </div>
+              )}
+              {block.sportsWidgetType === "head-to-head" && (
+                <div className="lm-fields lm-sports-fields">
+                  {[0, 1].map((teamIndex) => {
+                    const selectedSport = block.sport ?? "cricket";
+                    const currentTeamId = block.teamIds?.[teamIndex] ?? "";
+                    const options = sportsTeams[selectedSport] ?? [];
+                    const selectedTeamExists = options.some((team) => team.id === currentTeamId);
+                    return (
+                      <label className="cms-field small" key={teamIndex}>
+                        <span>{teamIndex === 0 ? "First team" : "Second team"}</span>
+                        <select
+                          value={currentTeamId}
+                          onChange={(event) => {
+                            const teamIds = [block.teamIds?.[0] ?? "", block.teamIds?.[1] ?? ""];
+                            teamIds[teamIndex] = event.target.value;
+                            setBlock(index, { teamIds });
+                          }}
+                        >
+                          <option value="">Select a team</option>
+                          {!selectedTeamExists && currentTeamId && <option value={currentTeamId}>{currentTeamId}</option>}
+                          {options.map((team) => <option value={team.id} key={team.id}>{team.name}</option>)}
+                        </select>
+                      </label>
+                    );
+                  })}
+                  {sportsTeamsError && <p className="form-note error">{sportsTeamsError}</p>}
+                </div>
+              )}
+              {block.homepageBlockType !== "markets" && block.homepageBlockType !== "morning-briefing" &&
+                layoutPicker(block.layout, (layout) =>
                 // Raise the count to the arrangement's ideal — a short count
                 // would degrade to the fallback table at render time and the
                 // picked layout would never show.
@@ -394,6 +624,7 @@ export default function LayoutManager({
                 }),
               )}
               <div className="lm-fields">
+                {page !== "home" && (
                 <label className="cms-field small">
                   <span>Source</span>
                   <select
@@ -409,6 +640,7 @@ export default function LayoutManager({
                     ))}
                   </select>
                 </label>
+                )}
                 {block.source === "subsection" && (
                   <label className="cms-field small">
                     <span>Subsection</span>
@@ -429,7 +661,7 @@ export default function LayoutManager({
                   <span>Max articles</span>
                   <input
                     type="number"
-                    min={1}
+                    min={block.homepageBlockType === "markets" || block.homepageBlockType === "morning-briefing" ? 0 : 1}
                     max={24}
                     value={block.articleCount}
                     onChange={(event) =>
@@ -485,6 +717,84 @@ export default function LayoutManager({
                       }
                     />
                   </label>
+                )}
+                <label className="cms-field small">
+                  <span>Minimum article count</span>
+                  <input type="number" min={0} max={24} value={block.minArticleCount ?? 0}
+                    onChange={(event) => setBlock(index, { minArticleCount: Number(event.target.value) })} />
+                </label>
+                <label className="cms-switch">
+                  <input type="checkbox" checked={block.adaptiveFallback ?? false}
+                    onChange={(event) => setBlock(index, { adaptiveFallback: event.target.checked })} />
+                  <span className="switch" aria-hidden="true" /><span>Adaptive fallback</span>
+                </label>
+                <label className="cms-switch">
+                  <input type="checkbox" checked={block.hideEmptyBlocks !== false}
+                    onChange={(event) => setBlock(index, { hideEmptyBlocks: event.target.checked })} />
+                  <span className="switch" aria-hidden="true" /><span>Hide empty blocks</span>
+                </label>
+                <label className="cms-switch">
+                  <input type="checkbox" checked={block.excludePreviouslyDisplayedArticles !== false}
+                    onChange={(event) => setBlock(index, { excludePreviouslyDisplayedArticles: event.target.checked })} />
+                  <span className="switch" aria-hidden="true" /><span>Exclude articles shown earlier</span>
+                </label>
+                <label className="cms-field small">
+                  <span>Image aspect ratio</span>
+                  <select value={block.imageAspectRatio ?? "auto"} onChange={(event) => setBlock(index, { imageAspectRatio: event.target.value as LayoutBlock["imageAspectRatio"] })}>
+                    <option value="auto">Theme default</option><option value="16/9">16:9</option><option value="4/3">4:3</option><option value="3/2">3:2</option><option value="1/1">1:1</option>
+                  </select>
+                </label>
+                <label className="cms-switch">
+                  <input type="checkbox" checked={block.showDescription !== false}
+                    onChange={(event) => setBlock(index, { showDescription: event.target.checked })} />
+                  <span className="switch" aria-hidden="true" /><span>Show description</span>
+                </label>
+                <label className="cms-field small">
+                  <span>Description line clamp</span>
+                  <input type="number" min={1} max={8} value={block.descriptionLineClamp ?? ""}
+                    onChange={(event) => setBlock(index, { descriptionLineClamp: event.target.value ? Number(event.target.value) : undefined })} />
+                </label>
+                <label className="cms-switch">
+                  <input type="checkbox" checked={block.showAuthor !== false}
+                    onChange={(event) => setBlock(index, { showAuthor: event.target.checked })} />
+                  <span className="switch" aria-hidden="true" /><span>Show author</span>
+                </label>
+                <label className="cms-switch">
+                  <input type="checkbox" checked={block.showReadingTime !== false}
+                    onChange={(event) => setBlock(index, { showReadingTime: event.target.checked })} />
+                  <span className="switch" aria-hidden="true" /><span>Show reading time</span>
+                </label>
+                <label className="cms-field small">
+                  <span>Section background</span>
+                  <select value={block.sectionBackground ?? "default"} onChange={(event) => setBlock(index, { sectionBackground: event.target.value as LayoutBlock["sectionBackground"] })}>
+                    <option value="default">Theme default</option><option value="surface">Surface</option><option value="muted">Muted</option><option value="crimson">Crimson</option><option value="dark">Dark</option>
+                  </select>
+                </label>
+                <label className="cms-field small">
+                  <span>Section spacing</span>
+                  <select value={block.sectionSpacing ?? "normal"} onChange={(event) => setBlock(index, { sectionSpacing: event.target.value as LayoutBlock["sectionSpacing"] })}>
+                    <option value="compact">Compact</option><option value="normal">Normal</option><option value="relaxed">Relaxed</option>
+                  </select>
+                </label>
+                <label className="cms-field small">
+                  <span>Device visibility</span>
+                  <select value={block.deviceVisibility ?? "all"} onChange={(event) => setBlock(index, { deviceVisibility: event.target.value as LayoutBlock["deviceVisibility"] })}>
+                    <option value="all">All devices</option><option value="desktop">Desktop only</option><option value="tablet">Tablet only</option><option value="mobile">Mobile only</option>
+                  </select>
+                </label>
+                {block.source === "all" && (
+                  <>
+                    <label className="cms-switch">
+                      <input type="checkbox" checked={block.paginationEnabled !== false}
+                        onChange={(event) => setBlock(index, { paginationEnabled: event.target.checked })} />
+                      <span className="switch" aria-hidden="true" /><span>Enable pagination</span>
+                    </label>
+                    <label className="cms-field small">
+                      <span>Page size</span>
+                      <input type="number" min={1} max={50} value={block.pageSize ?? block.articleCount}
+                        onChange={(event) => setBlock(index, { pageSize: Number(event.target.value) })} />
+                    </label>
+                  </>
                 )}
               </div>
             </div>
@@ -580,37 +890,54 @@ export default function LayoutManager({
             ))}
           </div>
         </div>
-        {preview ? (
+        {preview || pagePreview ? (
           <>
             <div
               className={`lm-preview lm-${viewport}`}
               style={{ maxWidth: viewport === "mobile" ? 400 : viewport === "tablet" ? 780 : "none" }}
             >
-              {preview.blocks.map(({ block, articles, viewAll }) => (
-                <SectionBlock
-                  key={block.id}
-                  title={block.title}
-                  viewAll={viewAll}
-                  layout={block.layout}
-                  articles={articles}
-                />
+              {pagePreview ? pagePreview.blocks.map((block) => {
+                if (block.homepageBlockType === "markets" || block.homepageBlockType === "morning-briefing") {
+                  return <div key={block.id} className="section-block"><h2>{block.title}</h2><p className="side-note">Specialized homepage component preview.</p></div>;
+                }
+                const count = Math.min(previewCount, block.articleCount || previewCount);
+                return (
+                  <SectionBlock key={block.id} title={block.title} layout={block.layout}
+                    articles={pagePreview.articles.slice(0, count)}
+                    block={{ ...block, hideEmptyBlocks: false }} />
+                );
+              }              ) : preview?.blocks.map(({ block, articles, viewAll }) => (
+                block.sportsWidgetType ? (
+                  <div key={block.id} className="section-block"><h2>{block.title}</h2><p className="side-note">Sports component preview · {block.sportsWidgetType}</p></div>
+                ) : (
+                  <SectionBlock
+                    key={block.id}
+                    title={block.title}
+                    viewAll={viewAll}
+                    layout={block.layout}
+                    articles={articles}
+                    block={{ ...block, hideEmptyBlocks: false }}
+                  />
+                )
               ))}
-              {preview.feed && (
+              {preview?.feed && (
                 <SectionBlock
                   title={preview.feed.block.title}
                   layout={preview.feed.block.layout}
                   articles={preview.feed.articles}
+                  block={{ ...preview.feed.block, hideEmptyBlocks: false }}
                 />
               )}
-              {!preview.blocks.length && !preview.feed?.articles.length && (
+              {preview && !preview.blocks.length && !preview.feed?.articles.length && (
                 <p className="side-note">No published stories to preview yet.</p>
               )}
+              {pagePreview && previewCount === 0 && <p className="side-note">No published stories to preview yet.</p>}
             </div>
             {emptyPreviewBlocks.length > 0 && (
               <p className="side-note">
                 {emptyPreviewBlocks.length === 1 ? "1 block has" : `${emptyPreviewBlocks.length} blocks have`}{" "}
-                no stories ({emptyPreviewBlocks.map((block) => block.title).join(", ")}) — it stays
-                hidden on the live page until its source has stories or earlier blocks leave some.
+                no stories ({emptyPreviewBlocks.map((block) => block.title).join(", ")}). Check its
+                minimum article count and empty-block setting.
               </p>
             )}
           </>

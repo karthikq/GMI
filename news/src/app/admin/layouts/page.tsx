@@ -8,7 +8,7 @@ import { getSectionTree } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { fetchLayoutDocs } from "@/lib/queries";
 
-export const metadata: Metadata = { title: "Section layouts", robots: { index: false } };
+export const metadata: Metadata = { title: "Page layouts", robots: { index: false } };
 
 async function LayoutsContent() {
   const user = await getSessionUser();
@@ -17,7 +17,7 @@ async function LayoutsContent() {
     return (
       <section className="compose">
         <p className="kicker">Newsroom</p>
-        <h1>Section layouts</h1>
+        <h1>Page layouts</h1>
         <p className="form-note error" role="status">
           Layout management is only available to admins.
         </p>
@@ -32,10 +32,13 @@ async function LayoutsContent() {
     <>
       <header className="page-head">
         <p className="kicker">Admin</p>
-        <h1>Section layouts</h1>
+        <h1>Page layouts</h1>
         <p>
-          Pick a section or subsection and arrange its content blocks — top stories,
-          latest, subsection collections and the archive feed.{" "}
+          Configure the Homepage, Latest News, sections and subsections using their
+          existing editorial layouts. Sports widgets use this same layout editor.{" "}
+          <Link href="/admin/sports" className="more">
+            Sports Data →
+          </Link>{" "}
           <Link href="/admin/categories" className="more">
             Manage categories →
           </Link>

@@ -50,6 +50,15 @@ export async function requireAdmin(): Promise<SessionUser | Response> {
   return user;
 }
 
+export async function requireSportsEditor(): Promise<SessionUser | Response> {
+  const user = await getSessionUser();
+  if (!user) return err("Sign in to continue.", 401);
+  if (user.role !== "admin" && user.role !== "editor") {
+    return err("Sports match management is only available to editors and admins.", 403);
+  }
+  return user;
+}
+
 export async function requirePermission(
   permission: NotifyPermission,
 ): Promise<SessionUser | Response> {

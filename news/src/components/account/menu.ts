@@ -30,6 +30,7 @@ export type AccountPermissions = {
   canViewAnalytics?: boolean;
   canViewSubscribers?: boolean;
   canManageLayouts?: boolean;
+  canManageSports?: boolean;
   canManageNewsletters?: boolean;
   canNotifyCentre?: boolean;
   isEditorial?: boolean;
@@ -84,6 +85,12 @@ export function editorialItems(perms: AccountPermissions): AccountMenuItem[] {
       icon: ShieldIcon,
       badge: perms.pendingApprovals,
     },
+    perms.canManageSports && {
+      id: "sports-live",
+      label: "Manual Match Manager",
+      href: "/admin/sports/live",
+      icon: ShieldIcon,
+    },
     perms.canReview && {
       id: "discovery",
       label: "News discovery",
@@ -98,7 +105,7 @@ export function editorialItems(perms: AccountPermissions): AccountMenuItem[] {
     },
     perms.canManageLayouts && {
       id: "layouts",
-      label: "Section layouts",
+      label: "Page layouts",
       href: "/admin/layouts",
       icon: PenIcon,
     },

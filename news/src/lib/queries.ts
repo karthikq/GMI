@@ -14,9 +14,11 @@ import {
 } from "./marketData";
 import {
   defaultSectionConfig,
+  defaultPageConfig,
   FEED_PAGE_SIZE,
   type CollectionsConfig,
   type LayoutBlock,
+  type PageLayoutSlug,
   type SectionLayoutConfig,
 } from "./layouts";
 import { EMAIL_FORMATS, NEWSLETTERS } from "./newsletters";
@@ -1500,44 +1502,96 @@ export async function fetchTicker(): Promise<TickerItem[]> {
 export async function fetchHome(): Promise<HomeData> {
   await connect();
   await io();
-  const [sections, newest, maps, lang] = await Promise.all([
+  const [sections, newest, maps, lang, layout] = await Promise.all([
     fetchSectionTree(),
     collections.articles.find(PUBLIC(), LIST).sort({ publishedAt: -1 }).toArray(),
     categoryMaps(),
     requestLang(),
+    fetchPageLayoutConfig("home"),
   ]);
   const used = new Set<StoredArticle>();
   // Takes the newest unused stories from a pool so nothing appears twice on the page.
-  const take = (pool: StoredArticle[], count: number) => {
-    const picked = pool.filter((a) => !used.has(a)).slice(0, count);
-    picked.forEach((a) => used.add(a));
+  const take = (pool: StoredArticle[], count: number, excludePreviouslyDisplayed = true) => {
+    const picked = (excludePreviouslyDisplayed ? pool.filter((a) => !used.has(a)) : pool).slice(0, count);
+    if (excludePreviouslyDisplayed) picked.forEach((a) => used.add(a));
     return picked;
   };
   const docs = newest as unknown as StoredArticle[];
   const inSection = (slug: string) => docs.filter((a) => a.section === slug);
   const deskSections = sections.filter((s) => DESKS.includes(s.slug));
+  const selected = (block: LayoutBlock) =>
+    (block.selectedArticles ?? []).flatMap((slug) => docs.filter((article) => article.slug === slug));
+  const takeBlock = (block: LayoutBlock, pool: StoredArticle[], count: number) => {
+    const priority = [...pool].sort((a, b) => {
+      if (block.sort === "oldest") return a.publishedAt.getTime() - b.publishedAt.getTime();
+      if (block.sort === "most-read") return b.reads - a.reads;
+      return Number(Boolean(b.breaking || b.featured)) - Number(Boolean(a.breaking || a.featured)) ||
+        b.publishedAt.getTime() - a.publishedAt.getTime();
+    });
+    return take([...selected(block), ...priority], count, block.excludePreviouslyDisplayedArticles !== false);
+  };
+  const blockCount = (block: LayoutBlock, fallback: number) => block.articleCount || fallback;
+  const orderedBlocks = [...layout.blocks]
+    .filter((block) => block.enabled)
+    .sort((a, b) => a.displayOrder - b.displayOrder);
 
-  const leadDocs = take(inSection("world"), 1);
-  if (!leadDocs.length) leadDocs.push(...take(docs, 1));
-  // World in brief — falls back to the freshest remaining stories when the
-  // world desk is empty, so the column never renders a bare heading.
-  let briefDocs = take(inSection("world"), 4);
-  const briefsFallback = !briefDocs.length;
-  if (briefsFallback) briefDocs = take(docs, 4);
+  let leadDocs: StoredArticle[] = [];
+  let briefDocs: StoredArticle[] = [];
+  let briefsFallback = false;
+  let topDocs: StoredArticle[] = [];
+  let acrossDocs: StoredArticle[] = [];
+  let weekDocs: StoredArticle[] = [];
+  let desks: { section: Section; feature: StoredArticle; list: StoredArticle[] }[] = [];
+  let mostReadDocs: StoredArticle[] = [];
+
+  for (const block of orderedBlocks) {
+    const count = blockCount(block, 5);
+    switch (block.homepageBlockType) {
+      case "main-hero":
+        leadDocs = takeBlock(block, inSection("world"), 1);
+        if (!leadDocs.length) leadDocs = takeBlock(block, docs, 1);
+        break;
+      case "latest-news":
+        briefDocs = takeBlock(block, inSection("world"), count);
+        briefsFallback = !briefDocs.length;
+        if (briefsFallback) briefDocs = takeBlock(block, docs, count);
+        break;
+      case "more-top-stories":
+        topDocs = takeBlock(block, [
+          ...inSection("longform"),
+          ...docs.filter((article) => article.section !== "world" && article.section !== "longform"),
+        ], count);
+        break;
+      case "across-desks":
+        acrossDocs = deskSections
+          .filter((section) => section.slug !== "world")
+          .flatMap((section) => takeBlock(block, inSection(section.slug), 1))
+          .slice(0, count);
+        break;
+      case "news-this-week": {
+        const cutoff = Date.now() - 7 * 24 * HOUR;
+        weekDocs = takeBlock(block, docs.filter((article) => article.publishedAt.getTime() >= cutoff), count);
+        break;
+      }
+      case "desk-collections":
+        desks = deskSections.slice(0, count).flatMap((section) => {
+          const [feature, ...list] = takeBlock(block, inSection(section.slug), 3);
+          return feature ? [{ section, feature, list }] : [];
+        });
+        break;
+      case "most-read": {
+        const ranked = [...docs].sort((a, b) => b.reads - a.reads);
+        mostReadDocs = block.excludePreviouslyDisplayedArticles === true
+          ? take([...selected(block), ...ranked], count, true)
+          : [...selected(block), ...ranked.filter((article) => !(block.selectedArticles ?? []).includes(article.slug))]
+              .slice(0, count);
+        break;
+      }
+    }
+  }
+  if (!leadDocs.length) leadDocs = take(docs, 1);
   const opinionDocs = take(inSection("opinion"), 4);
   const picturesDocs = take(inSection("in-pictures"), 5);
-  const topDocs = take(inSection("longform"), 2);
-  topDocs.push(...take(docs.filter((a) => a.section !== "world"), 4 - topDocs.length));
-  const acrossDocs = deskSections
-    .filter((s) => s.slug !== "world")
-    .flatMap((s) => take(inSection(s.slug), 1));
-  const desks = deskSections.flatMap((section) => {
-    const [feature, ...list] = take(inSection(section.slug), 3);
-    return feature ? [{ section, feature, list }] : [];
-  });
-  const mostReadDocs = [...docs]
-    .sort((a, b) => b.reads - a.reads)
-    .slice(0, 5);
 
   // Translate only the stories this page actually renders — the pool holds
   // every published article, far more than the ~30 shown.
@@ -1547,6 +1601,7 @@ export async function fetchHome(): Promise<HomeData> {
       ...briefDocs,
       ...topDocs,
       ...acrossDocs,
+      ...weekDocs,
       ...desks.flatMap((desk) => [desk.feature, ...desk.list]),
       ...mostReadDocs,
       ...opinionDocs,
@@ -1562,6 +1617,7 @@ export async function fetchHome(): Promise<HomeData> {
     briefsFallback,
     top: topDocs.map(show),
     across: acrossDocs.map(show),
+    week: weekDocs.map(show),
     desks: desks.map((desk) => ({
       section: desk.section,
       feature: show(desk.feature),
@@ -3453,6 +3509,14 @@ export async function fetchLayoutDocs(): Promise<Record<string, SectionLayoutCon
   const docs = await layoutDocs().find({}).toArray();
   const out: Record<string, SectionLayoutConfig> = {};
   for (const doc of docs) {
+    if (doc.pageSlug) {
+      out[`page:${doc.pageSlug}`] = {
+        sectionSlug: `page:${doc.pageSlug}`,
+        blocks: doc.blocks,
+        collections: doc.collections,
+      };
+      continue;
+    }
     const key = doc.subsectionSlug ? `${doc.sectionSlug}/${doc.subsectionSlug}` : doc.sectionSlug;
     out[key] = {
       sectionSlug: doc.sectionSlug,
@@ -3462,6 +3526,47 @@ export async function fetchLayoutDocs(): Promise<Record<string, SectionLayoutCon
     };
   }
   return out;
+}
+
+export async function fetchPageLayoutConfig(page: PageLayoutSlug): Promise<SectionLayoutConfig> {
+  await connect();
+  await io();
+  const doc = await layoutDocs().findOne({ pageSlug: page });
+  if (!doc) return defaultPageConfig(page);
+  return {
+    sectionSlug: `page:${page}`,
+    blocks: doc.blocks,
+    collections: doc.collections,
+  };
+}
+
+export async function savePageLayoutConfig(
+  page: PageLayoutSlug,
+  input: { blocks: LayoutBlock[]; collections: CollectionsConfig },
+): Promise<{ ok: true }> {
+  await connect();
+  await layoutDocs().updateOne(
+    { pageSlug: page },
+    {
+      $set: {
+        sectionSlug: `page:${page}`,
+        subsectionSlug: null,
+        pageSlug: page,
+        blocks: input.blocks,
+        collections: input.collections,
+        updatedAt: new Date(),
+      },
+      $setOnInsert: { createdAt: new Date() },
+    },
+    { upsert: true },
+  );
+  return { ok: true };
+}
+
+export async function resetPageLayoutConfig(page: PageLayoutSlug): Promise<{ ok: true }> {
+  await connect();
+  await layoutDocs().deleteOne({ pageSlug: page });
+  return { ok: true };
 }
 
 // The stored document for the admin editor — null means "on defaults".
@@ -3585,7 +3690,7 @@ export async function fetchSectionBundle(params: {
   // `enabled` may be absent on configs stored before the flag existed —
   // treat missing as enabled so older docs still render.
   const feedBlock = config.blocks.find((block) => block.enabled !== false && block.source === "all");
-  const perPage = feedBlock?.articleCount ?? FEED_PAGE_SIZE;
+  const perPage = feedBlock?.pageSize ?? feedBlock?.articleCount ?? FEED_PAGE_SIZE;
 
   const manualSlugs = config.blocks.flatMap((block) => block.selectedArticles ?? []);
 
@@ -3621,9 +3726,12 @@ export async function fetchSectionBundle(params: {
     (!article.subsectionId && !article.subsection && article.section === sub.slug);
 
   const used = new Set<string>();
-  const take = (candidates: StoredArticle[], count: number) => {
-    const picked = candidates.filter((article) => !used.has(article.slug)).slice(0, count);
-    picked.forEach((article) => used.add(article.slug));
+  const take = (candidates: StoredArticle[], count: number, excludePreviouslyDisplayed = true) => {
+    const picked = (excludePreviouslyDisplayed
+      ? candidates.filter((article) => !used.has(article.slug))
+      : candidates
+    ).slice(0, count);
+    if (excludePreviouslyDisplayed) picked.forEach((article) => used.add(article.slug));
     return picked;
   };
 
@@ -3676,17 +3784,15 @@ export async function fetchSectionBundle(params: {
     viewAll?: string;
     collection?: boolean;
   }[] = [];
-  for (const block of [...config.blocks].sort((a, b) => a.displayOrder - b.displayOrder)) {
-    if (block.enabled === false || block.source === "all") continue;
-    // On a subsection page the pool is already scoped; subsection blocks
-    // only make sense when they name the subsection being viewed.
-    if (child && block.source === "subsection" && block.subsectionSlug !== child.slug) continue;
-    const docs = take(resolveBlock(block), block.articleCount);
-    if (docs.length) pending.push({ block, docs });
-  }
+  const tasks: Array<{
+    block: LayoutBlock;
+    collectionSub?: CategoryDoc;
+  }> = [...config.blocks]
+    .filter((block) => block.enabled !== false && block.source !== "all")
+    .map((block) => ({ block }));
 
-  // Generated collections: featured subsections first, each with its own
-  // block — skipped entirely on subsection pages (no children to collect).
+  // Generated collections participate in the same display-order resolution
+  // pass so their article exclusions respect the configured block sequence.
   if (!child && config.collections.enabled) {
     const subs = [...children]
       .sort(
@@ -3694,12 +3800,7 @@ export async function fetchSectionBundle(params: {
       )
       .slice(0, config.collections.max);
     for (const sub of subs) {
-      const docs = take(
-        pool.filter((article) => matchesSub(article, sub)),
-        config.collections.articleCount,
-      );
-      if (!docs.length) continue;
-      pending.push({
+      tasks.push({
         block: {
           id: `collection-${sub.slug}`,
           title: sub.name,
@@ -3710,11 +3811,31 @@ export async function fetchSectionBundle(params: {
           displayOrder: config.collections.displayOrder,
           enabled: true,
         },
-        docs,
-        viewAll: `/${parent.slug}/${sub.slug}`,
-        collection: true,
+        collectionSub: sub,
       });
     }
+  }
+
+  for (const task of tasks.sort((a, b) => a.block.displayOrder - b.block.displayOrder)) {
+    const { block } = task;
+    const collectionSub = task.collectionSub;
+    if (collectionSub) {
+      const docs = take(pool.filter((article) => matchesSub(article, collectionSub)), block.articleCount);
+      if (docs.length) pending.push({
+        block,
+        docs,
+        viewAll: `/${parent.slug}/${collectionSub.slug}`,
+        collection: true,
+      });
+      continue;
+    }
+    // On a subsection page the pool is already scoped; subsection blocks
+    // only make sense when they name the subsection being viewed.
+    if (child && block.source === "subsection" && block.subsectionSlug !== child.slug) continue;
+    const deduplicate = block.excludePreviouslyDisplayedArticles !== false && block.source !== "most-read";
+    const docs = take(resolveBlock(block), block.articleCount, deduplicate);
+    if (docs.length < (block.minArticleCount ?? 0)) continue;
+    if (block.sportsWidgetType || docs.length || block.hideEmptyBlocks === false) pending.push({ block, docs });
   }
 
   await localizeDocs(
@@ -3739,7 +3860,7 @@ export async function fetchSectionBundle(params: {
     ...(child ? { subsection: toSection(child, parent) } : {}),
     config,
     blocks,
-    feed: feedBlock
+    feed: feedBlock && feedTotal >= (feedBlock.minArticleCount ?? 0)
       ? {
           block: { ...feedBlock, title: feedTitle },
           articles: feedStored.map(show),
@@ -4069,11 +4190,12 @@ export type DiscoveryResult = {
 export async function fetchLatestPage(params: {
   desk?: string;
   page?: number;
+  pageSize?: number;
 } = {}): Promise<DiscoveryResult | null> {
   await connect();
   await io();
   const requestedPage = Math.max(1, Math.floor(params.page ?? 1));
-  const pageSize = 10;
+  const pageSize = Math.max(1, Math.min(50, Math.floor(params.pageSize ?? 10)));
   let where: Record<string, unknown> = PUBLIC();
   if (params.desk) {
     const resolved = await resolveCategoryPath(params.desk);

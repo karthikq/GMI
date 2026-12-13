@@ -48,7 +48,7 @@ async function Content() {
           </Link>
           . Stories that are deleted or unscheduled drop out automatically.{" "}
           <Link href="/admin/layouts" className="more">
-            Section layouts →
+            Page layouts →
           </Link>
         </p>
       </header>

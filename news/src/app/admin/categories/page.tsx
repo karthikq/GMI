@@ -46,7 +46,7 @@ async function CategoriesContent() {
             Locations →
           </Link>{" "}
           <Link href="/admin/layouts" className="more">
-            Section layouts →
+            Page layouts →
           </Link>
         </p>
       </header>

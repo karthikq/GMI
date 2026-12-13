@@ -14,7 +14,7 @@ import PremiumCollectionLayout from "./layouts/PremiumCollectionLayout";
 import ThreeColumnLayout from "./layouts/ThreeColumnLayout";
 import VisualMosaicLayout from "./layouts/VisualMosaicLayout";
 
-const REGISTRY: Record<LayoutType, ComponentType<LayoutProps>> = {
+const REGISTRY: Record<Exclude<LayoutType, "adaptive">, ComponentType<LayoutProps>> = {
   "lead-story": LeadStoryLayout,
   "balanced-editorial": BalancedEditorialLayout,
   "three-column": ThreeColumnLayout,
@@ -35,10 +35,12 @@ export default function ArticleLayoutRenderer({
   articles,
   signedIn,
   savedSlugs,
+  adaptiveFallback,
 }: {
   layout: LayoutType;
+  adaptiveFallback?: boolean;
 } & LayoutProps) {
-  const effective = resolveLayout(layout, articles.length);
+  const effective = resolveLayout(layout, articles.length, adaptiveFallback);
   if (!effective) return null;
 
   if (effective.id === "single") {

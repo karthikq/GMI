@@ -47,6 +47,18 @@
       }
     },
     {
+      "source": "/api/admin/sports(.*)",
+      "destination": {
+        "service": "news"
+      }
+    },
+    {
+      "source": "/api/sports(.*)",
+      "destination": {
+        "service": "news"
+      }
+    },
+    {
       "source": "/api/push/(.*)",
       "destination": {
         "service": "news"

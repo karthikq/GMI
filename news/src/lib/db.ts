@@ -16,6 +16,7 @@ import type {
   PushSubscriptionDoc,
   UserNotificationDoc,
 } from "./notifications/types";
+import type { SportsMatch, SportsConfig, ProviderName, Sport } from "./sports/types";
 
 // The shared client/pool lives in ./mongodb — re-exported here so existing
 // imports keep working.
@@ -443,6 +444,7 @@ export type ApprovalEventDoc = Document & {
 export type LayoutDoc = Document & {
   sectionSlug: string;
   subsectionSlug: string | null;
+  pageSlug?: "home" | "latest";
   blocks: LayoutBlock[];
   collections: CollectionsConfig;
   createdAt?: Date;
@@ -469,11 +471,118 @@ export type MarketAlertDoc = Document & {
   triggeredAt?: Date;
 };
 
+export type SportsCacheDoc = Document & {
+  _id: string;
+  matches: SportsMatch[];
+  updatedAt: Date;
+  provider: ProviderName;
+};
+
+export type ImportedSportsMatchDoc = Document & {
+  _id: string;
+  sport: Sport;
+  provider: ProviderName;
+  competitionId: string;
+  season?: string;
+  state: string;
+  scheduledAt: Date;
+  match: SportsMatch;
+  manualData?: Record<string, unknown>;
+  datasetHash?: string;
+  updatedAt: Date;
+};
+
+export type SportsTeamDoc = Document & {
+  _id: string;
+  sport: Sport;
+  name: string;
+  source: ProviderName;
+  updatedAt: Date;
+};
+
+export type SportsPlayerDoc = Document & {
+  _id: string;
+  sport: Sport;
+  name: string;
+  registryId?: string;
+  updatedAt: Date;
+};
+
+export type SportsPlayerPerformanceDoc = Document & {
+  _id: string;
+  playerId: string;
+  playerName: string;
+  teamId: string;
+  matchId: string;
+  sport: "cricket";
+  scheduledAt: Date;
+  batting?: { runs: number; balls: number; fours: number; sixes: number; dismissal?: string };
+  bowling?: { legalBalls: number; runs: number; wickets: number };
+};
+
+export type SportsSyncStateDoc = Document & {
+  _id: string;
+  lastAttemptAt?: Date;
+  lastSuccessfulAt?: Date;
+  status?: "running" | "success" | "error";
+  importedMatches?: number;
+  availableCompetitions?: string[];
+  importedSeasons?: string[];
+  treeSha?: string;
+  datasetHashes?: Record<string, string>;
+  fullImportCompletedAt?: Date;
+  error?: string;
+  updatedAt: Date;
+};
+
+export type SportsSettingsDoc = Document & {
+  _id: string;
+  value: SportsConfig;
+  updatedAt?: Date;
+  lastSync?: { at: Date; synchronized: number; errors: string[] };
+};
+
+export type SportsUsageDoc = Document & {
+  _id: string;
+  provider: ProviderName;
+  date: string;
+  requests: number;
+};
+
+export type SportsPredictionDoc = Document & {
+  userId: ObjectId;
+  userName: string;
+  matchId: string;
+  sport: string;
+  teamId: string;
+  teamName: string;
+  createdAt: Date;
+  correct?: boolean;
+  settledAt?: Date;
+};
+
+export type SportsLockDoc = Document & {
+  _id: string;
+  token: string;
+  leaseExpiresAt: Date;
+  createdAt: Date;
+};
+
 export const collections = {
   sections: db.collection<CategoryDoc>("sections"),
   articles: db.collection("articles"),
   marketWatchlist: db.collection<MarketWatchDoc>("marketWatchlist"),
   marketAlerts: db.collection<MarketAlertDoc>("marketAlerts"),
+  sportsData: db.collection<SportsCacheDoc>("sportsData"),
+  sportsMatches: db.collection<ImportedSportsMatchDoc>("sportsMatches"),
+  sportsTeams: db.collection<SportsTeamDoc>("sportsTeams"),
+  sportsPlayers: db.collection<SportsPlayerDoc>("sportsPlayers"),
+  sportsPlayerPerformances: db.collection<SportsPlayerPerformanceDoc>("sportsPlayerPerformances"),
+  sportsSyncStates: db.collection<SportsSyncStateDoc>("sportsSyncStates"),
+  sportsSettings: db.collection<SportsSettingsDoc>("sportsSettings"),
+  sportsUsage: db.collection<SportsUsageDoc>("sportsUsage"),
+  sportsPredictions: db.collection<SportsPredictionDoc>("sportsPredictions"),
+  sportsLocks: db.collection<SportsLockDoc>("sportsLocks"),
   subscribers: db.collection<SubscriberDoc>("subscribers"),
   deliveries: db.collection<DeliveryDoc>("deliveries"),
   users: db.collection("users"),
@@ -914,6 +1023,21 @@ export async function connect(): Promise<void> {
       // ── Market watchlist + price alerts ─────────────────────────────
       collections.marketWatchlist.createIndex({ userId: 1, slug: 1 }, { unique: true }),
       collections.marketAlerts.createIndex({ userId: 1, slug: 1 }),
+      collections.sportsData.createIndex({ updatedAt: 1 }),
+      collections.sportsMatches.createIndex({ sport: 1, state: 1, scheduledAt: 1 }),
+      collections.sportsMatches.createIndex({ sport: 1, competitionId: 1, scheduledAt: 1 }),
+      collections.sportsMatches.createIndex({ sport: 1, "match.teams.id": 1, scheduledAt: -1 }),
+      collections.sportsMatches.createIndex({ provider: 1, competitionId: 1, season: 1 }),
+      collections.sportsTeams.createIndex({ sport: 1, name: 1 }),
+      collections.sportsPlayers.createIndex({ sport: 1, name: 1 }),
+      collections.sportsPlayerPerformances.createIndex({ playerId: 1, matchId: 1 }, { unique: true }),
+      collections.sportsPlayerPerformances.createIndex({ playerId: 1, sport: 1 }),
+      collections.sportsPlayerPerformances.createIndex({ teamId: 1, matchId: 1 }),
+      collections.sportsSyncStates.createIndex({ updatedAt: -1 }),
+      collections.sportsUsage.createIndex({ date: 1, provider: 1 }),
+      collections.sportsPredictions.createIndex({ userId: 1, matchId: 1 }, { unique: true }),
+      collections.sportsPredictions.createIndex({ matchId: 1, teamId: 1 }),
+      collections.sportsPredictions.createIndex({ userId: 1, createdAt: -1 }),
       // Alert evaluation looks up pending alerts by symbol.
       collections.marketAlerts.createIndex({ symbol: 1, triggeredAt: 1 }),
       // ── Premium Plus ──────────────────────────────────────────────

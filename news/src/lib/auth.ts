@@ -39,6 +39,7 @@ export type SessionUser = {
   detectedCountry?: string;
   preferredNewsletterLanguage?: string;
   preferredNotificationLanguage?: string;
+  sportsPredictionBadges?: string[];
 };
 
 // The NextAuth JWT only carries our Mongo user id; profile fields, role and
@@ -83,6 +84,9 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       detectedCountry: user.detectedCountry,
       preferredNewsletterLanguage: user.preferredNewsletterLanguage,
       preferredNotificationLanguage: user.preferredNotificationLanguage,
+      sportsPredictionBadges: Array.isArray(user.sportsPredictionBadges)
+        ? user.sportsPredictionBadges.filter((badge): badge is string => typeof badge === "string")
+        : [],
     };
   } catch {
     return null;

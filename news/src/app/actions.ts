@@ -28,10 +28,11 @@ import {
   createCashfreeSubscription,
 } from "@/lib/cashfree";
 import { clearReadHistory, recordRead, recordView, toggleBookmark } from "@/lib/reading";
-import { sanitizeLayoutInput } from "@/lib/layouts";
+import { sanitizeLayoutInput, type LayoutBlock, type PageLayoutSlug } from "@/lib/layouts";
 import {
   deleteArticle,
   deleteCategory,
+  fetchArticles,
   fetchPicksArticles,
   fetchSectionBundle,
   fetchSectionTree,
@@ -42,8 +43,10 @@ import {
   insertSubscriber,
   moveCategory,
   resetLayoutConfig,
+  resetPageLayoutConfig,
   saveEditorsPicksConfig,
   saveLayoutConfig,
+  savePageLayoutConfig,
   searchArticles as searchArticleDocs,
   setNewsletterSubscription,
   setSubscriberFormat,
@@ -1230,6 +1233,77 @@ async function layoutScope(
   return { section, subsectionSlug };
 }
 
+const isPageLayoutSlug = (value: unknown): value is PageLayoutSlug =>
+  value === "home" || value === "latest";
+
+export async function savePageLayout(input: {
+  page: PageLayoutSlug;
+  blocks: unknown;
+  collections: unknown;
+}): Promise<{ ok: true } | { error: string }> {
+  const user = await getSessionUser();
+  if (!layoutRole(user?.role)) return { error: "Only admins can manage layouts." };
+  if (!isPageLayoutSlug(input.page)) return { error: "Unknown page." };
+  const clean = sanitizeLayoutInput({ blocks: input.blocks, collections: input.collections }, []);
+  if ("error" in clean) return clean;
+  if (clean.blocks.some((block) => block.sportsWidgetType)) {
+    return { error: "Sports components are only available on the Sports section." };
+  }
+  if (input.page === "home" && clean.blocks.some((block) => !block.homepageBlockType)) {
+    return { error: "Homepage blocks must use a supported homepage component." };
+  }
+  try {
+    await savePageLayoutConfig(input.page, clean);
+    revalidatePath(input.page === "home" ? "/" : "/latest");
+    return { ok: true };
+  } catch {
+    return { error: "Couldn't save the page layout. Try again." };
+  }
+}
+
+export async function resetPageLayout(input: {
+  page: PageLayoutSlug;
+}): Promise<{ ok: true } | { error: string }> {
+  const user = await getSessionUser();
+  if (!layoutRole(user?.role)) return { error: "Only admins can manage layouts." };
+  if (!isPageLayoutSlug(input.page)) return { error: "Unknown page." };
+  try {
+    await resetPageLayoutConfig(input.page);
+    revalidatePath(input.page === "home" ? "/" : "/latest");
+    return { ok: true };
+  } catch {
+    return { error: "Couldn't reset the page layout. Try again." };
+  }
+}
+
+export async function previewPageLayout(input: {
+  page: PageLayoutSlug;
+  blocks: unknown;
+  collections: unknown;
+  articleCount: number;
+}): Promise<{ error: string } | { blocks: LayoutBlock[]; articles: Awaited<ReturnType<typeof fetchArticles>>["articles"] }> {
+  const user = await getSessionUser();
+  if (!layoutRole(user?.role)) return { error: "Only admins can manage layouts." };
+  if (!isPageLayoutSlug(input.page)) return { error: "Unknown page." };
+  const clean = sanitizeLayoutInput({ blocks: input.blocks, collections: input.collections }, []);
+  if ("error" in clean) return clean;
+  if (clean.blocks.some((block) => block.sportsWidgetType)) {
+    return { error: "Sports components are only available on the Sports section." };
+  }
+  if (input.page === "home" && clean.blocks.some((block) => !block.homepageBlockType)) {
+    return { error: "Homepage blocks must use a supported homepage component." };
+  }
+  const requestedCount = Number.isFinite(input.articleCount)
+    ? Math.max(0, Math.min(24, Math.floor(input.articleCount)))
+    : 6;
+  try {
+    const result = await fetchArticles({ limit: 24 });
+    return { blocks: clean.blocks, articles: result.articles.slice(0, requestedCount) };
+  } catch {
+    return { error: "Couldn't load the preview." };
+  }
+}
+
 export async function saveSectionLayout(input: {
   sectionSlug: string;
   subsectionSlug?: string | null;
@@ -1250,6 +1324,9 @@ export async function saveSectionLayout(input: {
     validSubs,
   );
   if ("error" in clean) return clean;
+  if (sectionSlug !== "sports" && clean.blocks.some((block) => block.sportsWidgetType)) {
+    return { error: "Sports components are only available on the Sports section." };
+  }
   try {
     const result = await saveLayoutConfig(sectionSlug, subsectionSlug, clean);
     if ("ok" in result) {
@@ -1294,6 +1371,7 @@ export async function previewSectionLayout(input: {
   subsectionSlug?: string | null;
   blocks?: unknown;
   collections?: unknown;
+  articleCount?: number;
 }): Promise<{ error: string } | Awaited<ReturnType<typeof fetchSectionBundle>>> {
   const user = await getSessionUser();
   if (!layoutRole(user?.role)) return { error: "Only admins can manage layouts." };
@@ -1311,12 +1389,21 @@ export async function previewSectionLayout(input: {
         validSubs,
       );
       if ("error" in clean) return clean;
-      return await fetchSectionBundle({
+      const bundle = await fetchSectionBundle({
         sectionSlug,
         subsectionSlug,
         page: 1,
         config: { sectionSlug, ...(subsectionSlug ? { subsectionSlug } : {}), ...clean },
       });
+      if (!bundle || input.articleCount === undefined) return bundle;
+      const count = Math.max(0, Math.min(24, Math.floor(input.articleCount)));
+      return {
+        ...bundle,
+        blocks: bundle.blocks.map((entry) => ({ ...entry, articles: entry.articles.slice(0, count) })),
+        feed: bundle.feed
+          ? { ...bundle.feed, articles: bundle.feed.articles.slice(0, count) }
+          : null,
+      };
     }
     return await fetchSectionBundle({ sectionSlug, subsectionSlug, page: 1 });
   } catch {

@@ -497,7 +497,7 @@ async function Body({ searchParams }: Props) {
             Subscriptions admin →
           </Link>{" "}
           <Link href="/admin/layouts" className="more">
-            Section layouts →
+            Page layouts →
           </Link>
         </p>
       </header>

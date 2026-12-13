@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Article } from "@/lib/api";
 import SaveCard from "./SaveCard";
+import PredictionHistory from "@/components/sports/PredictionHistory";
 
 // The Overview tab's main column: a short preview of saved stories and the
 // five most recent reads. The full lists live behind their own tabs — they
@@ -60,6 +61,7 @@ export default function ProfileOverview({
           <p className="side-note">Stories you open will show up here.</p>
         )}
       </section>
+      <PredictionHistory />
     </div>
   );
 }

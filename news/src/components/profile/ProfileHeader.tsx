@@ -46,6 +46,16 @@ const STAT_ICONS = {
       />
     </svg>
   ),
+  sports: (
+    <path
+      d="M8 21h8m-4-4v4M7 4h10v5a5 5 0 0 1-10 0Zm0 2H4v2a4 4 0 0 0 4 4m9-6h3v2a4 4 0 0 1-4 4"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  ),
 };
 
 export function ReadingStatistics({
@@ -53,17 +63,20 @@ export function ReadingStatistics({
   saved,
   streak,
   desks,
+  sportsBadges = 0,
 }: {
   storiesRead: number;
   saved: number;
   streak: number;
   desks: number;
+  sportsBadges?: number;
 }) {
   const stats = [
     { label: "Stories read", value: storiesRead, icon: STAT_ICONS.read },
     { label: "Saved stories", value: saved, icon: STAT_ICONS.saved },
     { label: "Reading streak", value: streak, icon: STAT_ICONS.streak },
     { label: "Desks followed", value: desks, icon: STAT_ICONS.desks },
+    { label: "Sports prediction badges", value: sportsBadges, icon: STAT_ICONS.sports },
   ];
   return (
     <dl className="profile-stats">

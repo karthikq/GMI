@@ -1,6 +1,7 @@
 // Editorial layout system — layout registry, per-section defaults, the
 // article-count fallback table and validation for admin-submitted configs.
 // Kept free of database imports so the admin client bundle can use it too.
+import type { Sport } from "./sports/types";
 
 export type LayoutType =
   | "lead-story" // A — big feature left, two stacked right
@@ -12,7 +13,8 @@ export type LayoutType =
   | "visual-mosaic" // G — image-led mosaic
   | "magazine" // H — two equal large editorial cards
   | "opinion-columns" // I — columnist cards in a row
-  | "premium-collection"; // J — dark band of premium/longform cards
+  | "premium-collection" // J — dark band of premium/longform cards
+  | "adaptive"; // Automatically selects a layout based on article count.
 
 // Which card family a layout renders. Drives the small-count fallbacks so
 // specialised cards (opinion, visual, premium) survive downsizing.
@@ -27,6 +29,65 @@ export type LayoutMeta = {
   blurb: string;
 };
 
+export type PageLayoutSlug = "home" | "latest";
+
+const HOME_BLOCKS: Array<{
+  id: HomepageBlockType;
+  title: string;
+  source: ArticleSource;
+  count: number;
+  layout: LayoutType;
+}> = [
+  { id: "main-hero", title: "Main Hero", source: "featured", count: 1, layout: "adaptive" },
+  { id: "latest-news", title: "World in Brief", source: "latest", count: 4, layout: "adaptive" },
+  { id: "more-top-stories", title: "More Top Stories", source: "featured", count: 4, layout: "adaptive" },
+  { id: "following", title: "From Your Following", source: "latest", count: 6, layout: "adaptive" },
+  { id: "across-desks", title: "Across the Desks", source: "latest", count: 5, layout: "adaptive" },
+  { id: "news-this-week", title: "News This Week", source: "latest", count: 4, layout: "adaptive" },
+  { id: "desk-collections", title: "Desk Collections", source: "latest", count: 5, layout: "adaptive" },
+  { id: "most-read", title: "Most Read", source: "most-read", count: 5, layout: "adaptive" },
+  { id: "markets", title: "Markets", source: "latest", count: 0, layout: "adaptive" },
+  { id: "morning-briefing", title: "Morning Briefing", source: "latest", count: 0, layout: "adaptive" },
+];
+
+export function defaultPageConfig(page: PageLayoutSlug): SectionLayoutConfig {
+  if (page === "latest") {
+    return {
+      sectionSlug: "page:latest",
+      blocks: [{
+        id: "latest-feed",
+        title: "Latest News",
+        layout: "horizontal-feed",
+        source: "all",
+        articleCount: 10,
+        pageSize: 10,
+        paginationEnabled: true,
+        showAuthor: false,
+        displayOrder: 1,
+        enabled: true,
+      }],
+      collections: { enabled: false, layout: "three-column", articleCount: 3, max: 1, displayOrder: 2 },
+    };
+  }
+  return {
+    sectionSlug: "page:home",
+    blocks: HOME_BLOCKS.map((item, index) => ({
+      id: item.id,
+      title: item.title,
+      homepageBlockType: item.id,
+      layout: item.layout,
+      source: item.source,
+      articleCount: item.count,
+      displayOrder: index + 1,
+      enabled: true,
+      ...(item.id === "following" || item.id === "most-read"
+        ? { excludePreviouslyDisplayedArticles: false }
+        : {}),
+    })),
+    collections: { enabled: false, layout: "three-column", articleCount: 3, max: 1, displayOrder: 99 },
+  };
+}
+
 export const LAYOUTS: Record<LayoutType, LayoutMeta> = {
   "lead-story": { name: "Lead story", ideal: 3, kind: "standard", blurb: "One large feature, two stories stacked beside it." },
   "balanced-editorial": { name: "Balanced editorial", ideal: 5, kind: "standard", blurb: "One large feature beside a 2×2 grid." },
@@ -38,6 +99,7 @@ export const LAYOUTS: Record<LayoutType, LayoutMeta> = {
   magazine: { name: "Magazine", ideal: 2, kind: "standard", blurb: "Two equal large editorial stories." },
   "opinion-columns": { name: "Opinion columns", ideal: 3, kind: "opinion", blurb: "Columnists in a row with author credit." },
   "premium-collection": { name: "Premium collection", ideal: 3, kind: "premium", blurb: "Dark band for premium and longform pieces." },
+  adaptive: { name: "Adaptive layout", ideal: 1, kind: "standard", blurb: "Adapts the story arrangement to the available article count." },
 };
 
 export const LAYOUT_TYPES = Object.keys(LAYOUTS) as LayoutType[];
@@ -64,6 +126,40 @@ export const ARTICLE_SOURCES: ArticleSource[] = [
 export type BlockSort = "newest" | "oldest" | "most-read";
 export const BLOCK_SORTS: BlockSort[] = ["newest", "oldest", "most-read"];
 
+export type HomepageBlockType =
+  | "main-hero"
+  | "latest-news"
+  | "more-top-stories"
+  | "following"
+  | "across-desks"
+  | "news-this-week"
+  | "desk-collections"
+  | "most-read"
+  | "markets"
+  | "morning-briefing";
+
+export type ImageAspectRatio = "auto" | "16/9" | "4/3" | "1/1" | "3/2";
+export type SectionBackground = "default" | "surface" | "muted" | "crimson" | "dark";
+export type SectionSpacing = "compact" | "normal" | "relaxed";
+export type DeviceVisibility = "all" | "desktop" | "tablet" | "mobile";
+export const SPORTS_WIDGET_TYPES = [
+  "live-score-ticker",
+  "match-centre",
+  "cricket-scorecard",
+  "football-match-centre",
+  "upcoming-fixtures",
+  "recent-results",
+  "league-standings",
+  "cricket-statistics",
+  "football-statistics",
+  "head-to-head",
+  "fan-predictions",
+  "favourite-teams",
+  "player-rankings",
+] as const;
+export type SportsWidgetType = (typeof SPORTS_WIDGET_TYPES)[number];
+export type SportsLayout = "compact" | "expanded";
+
 export type LayoutBlock = {
   id: string;
   title: string;
@@ -77,6 +173,31 @@ export type LayoutBlock = {
   sort?: BlockSort;
   // Optional window for "most-read" blocks; unset means all time.
   timeRangeDays?: number;
+  // Adaptive resolution and presentation controls. Missing values retain
+  // the legacy rendering defaults.
+  adaptiveFallback?: boolean;
+  minArticleCount?: number;
+  hideEmptyBlocks?: boolean;
+  excludePreviouslyDisplayedArticles?: boolean;
+  imageAspectRatio?: ImageAspectRatio;
+  showDescription?: boolean;
+  descriptionLineClamp?: number;
+  showAuthor?: boolean;
+  showReadingTime?: boolean;
+  sectionBackground?: SectionBackground;
+  sectionSpacing?: SectionSpacing;
+  deviceVisibility?: DeviceVisibility;
+  paginationEnabled?: boolean;
+  pageSize?: number;
+  // Homepage-only block renderer; specialized modules are not article grids.
+  homepageBlockType?: HomepageBlockType;
+  sportsWidgetType?: SportsWidgetType;
+  sport?: Sport;
+  competitionId?: string;
+  teamIds?: string[];
+  maximumMatches?: number;
+  refreshIntervalSeconds?: number;
+  sportsLayout?: SportsLayout;
   displayOrder: number;
   enabled: boolean;
 };
@@ -146,6 +267,7 @@ const blockId = () => `b${Date.now().toString(36)}${(blockSeq += 1).toString(36)
 // collections of featured subsections, then the paginated archive feed.
 export function defaultSectionConfig(sectionSlug: string, sectionName?: string): SectionLayoutConfig {
   const pick = SECTION_DEFAULTS[sectionSlug] ?? GENERIC_DEFAULT;
+  const sports = sectionSlug === "sports";
   return {
     sectionSlug,
     blocks: [
@@ -169,6 +291,40 @@ export function defaultSectionConfig(sectionSlug: string, sectionName?: string):
         displayOrder: 2,
         enabled: true,
       },
+      ...(sports
+        ? [
+            {
+              id: "sports-live-score-ticker",
+              title: "Live Score Ticker",
+              layout: "adaptive" as const,
+              source: "latest" as const,
+              articleCount: 1,
+              sportsWidgetType: "live-score-ticker" as const,
+              sport: "cricket" as const,
+              maximumMatches: 6,
+              refreshIntervalSeconds: 30,
+              sportsLayout: "compact" as const,
+              hideEmptyBlocks: true,
+              displayOrder: 3,
+              enabled: true,
+            },
+            {
+              id: "sports-match-centre",
+              title: "Match Centre",
+              layout: "adaptive" as const,
+              source: "latest" as const,
+              articleCount: 1,
+              sportsWidgetType: "match-centre" as const,
+              sport: "cricket" as const,
+              maximumMatches: 12,
+              refreshIntervalSeconds: 30,
+              sportsLayout: "expanded" as const,
+              hideEmptyBlocks: true,
+              displayOrder: 4,
+              enabled: true,
+            },
+          ]
+        : []),
       {
         id: "all-articles",
         title: `All ${sectionName ?? "Section"} News`,
@@ -176,7 +332,7 @@ export function defaultSectionConfig(sectionSlug: string, sectionName?: string):
         source: "all",
         articleCount: FEED_PAGE_SIZE,
         sort: "newest",
-        displayOrder: 4,
+        displayOrder: sports ? 6 : 4,
         enabled: true,
       },
     ],
@@ -185,7 +341,7 @@ export function defaultSectionConfig(sectionSlug: string, sectionName?: string):
       layout: pick.collections,
       articleCount: LAYOUTS[pick.collections].ideal,
       max: COLLECTION_MAX,
-      displayOrder: 3,
+      displayOrder: sports ? 5 : 3,
     },
   };
 }
@@ -197,17 +353,29 @@ export function defaultSectionConfig(sectionSlug: string, sectionName?: string):
 // layouts — "single" shows one big card, "row" shows n cards of the kind.
 
 export type EffectiveLayout =
-  | { id: LayoutType }
+  | { id: Exclude<LayoutType, "adaptive"> }
   | { id: "single" | "row"; kind: CardKind };
 
-const STANDARD_FALLBACK: Record<number, LayoutType> = {
+const STANDARD_FALLBACK: Record<number, Exclude<LayoutType, "adaptive">> = {
   3: "three-column",
   4: "four-column",
   5: "balanced-editorial",
 };
 
-export function resolveLayout(configured: LayoutType, count: number): EffectiveLayout | null {
+export function resolveLayout(
+  configured: LayoutType,
+  count: number,
+  adaptiveFallback = false,
+): EffectiveLayout | null {
   if (count <= 0) return null;
+  if (configured === "adaptive" || adaptiveFallback) {
+    if (count === 1) return { id: "horizontal-feed" };
+    if (count === 2) return { id: "magazine" };
+    if (count === 3) return { id: "lead-story" };
+    if (count === 4) return { id: "four-column" };
+    if (count === 5) return { id: "balanced-editorial" };
+    return { id: "three-column" };
+  }
   const meta = LAYOUTS[configured];
   const kind = meta.kind;
 
@@ -229,6 +397,8 @@ const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
 export function sanitizeBlock(input: unknown, validSubSlugs: string[]): LayoutBlock | null {
   if (!input || typeof input !== "object") return null;
   const raw = input as Record<string, unknown>;
+  const enumValue = <T extends string>(value: unknown, values: readonly T[]): T | undefined =>
+    values.includes(value as T) ? (value as T) : undefined;
   const layout = String(raw.layout ?? "") as LayoutType;
   const source = String(raw.source ?? "") as ArticleSource;
   if (!LAYOUT_TYPES.includes(layout) || !ARTICLE_SOURCES.includes(source)) return null;
@@ -237,11 +407,46 @@ export function sanitizeBlock(input: unknown, validSubSlugs: string[]): LayoutBl
   if (source === "subsection" && (!subsectionSlug || !validSubSlugs.includes(subsectionSlug))) {
     return null;
   }
-  const articleCount = Math.min(Math.max(Math.floor(Number(raw.articleCount)) || 0, 1), 24);
+  const homepageBlockType = enumValue(raw.homepageBlockType, HOME_BLOCKS.map(({ id }) => id));
+  const parsedCount = Math.floor(Number(raw.articleCount));
+  const articleCount = Math.min(
+    Math.max(Number.isFinite(parsedCount) ? parsedCount : 0, homepageBlockType === "markets" || homepageBlockType === "morning-briefing" ? 0 : 1),
+    24,
+  );
   const sort = BLOCK_SORTS.includes(raw.sort as BlockSort) ? (raw.sort as BlockSort) : "newest";
   const timeRangeDays =
     typeof raw.timeRangeDays === "number" && raw.timeRangeDays > 0 && raw.timeRangeDays <= 365
       ? Math.floor(raw.timeRangeDays)
+      : undefined;
+  const imageAspectRatio = enumValue(raw.imageAspectRatio, ["auto", "16/9", "4/3", "1/1", "3/2"]);
+  const sectionBackground = enumValue(raw.sectionBackground, ["default", "surface", "muted", "crimson", "dark"]);
+  const sectionSpacing = enumValue(raw.sectionSpacing, ["compact", "normal", "relaxed"]);
+  const deviceVisibility = enumValue(raw.deviceVisibility, ["all", "desktop", "tablet", "mobile"]);
+  const sportsWidgetType = enumValue(raw.sportsWidgetType, SPORTS_WIDGET_TYPES);
+  const sport = enumValue(raw.sport, ["cricket", "football", "tennis", "formula-1", "badminton", "kabaddi"]);
+  const maximumMatches =
+    typeof raw.maximumMatches === "number" && raw.maximumMatches >= 1 && raw.maximumMatches <= 50
+      ? Math.floor(raw.maximumMatches)
+      : undefined;
+  const refreshIntervalSeconds =
+    typeof raw.refreshIntervalSeconds === "number" && raw.refreshIntervalSeconds >= 15 && raw.refreshIntervalSeconds <= 3600
+      ? Math.floor(raw.refreshIntervalSeconds)
+      : undefined;
+  const sportsLayout = enumValue(raw.sportsLayout, ["compact", "expanded"]);
+  const teamIds = Array.isArray(raw.teamIds)
+    ? raw.teamIds.slice(0, 2).map((id) => typeof id === "string" ? id.trim().slice(0, 160) : "")
+    : undefined;
+  const descriptionLineClamp =
+    typeof raw.descriptionLineClamp === "number" && raw.descriptionLineClamp >= 1 && raw.descriptionLineClamp <= 8
+      ? Math.floor(raw.descriptionLineClamp)
+      : undefined;
+  const minArticleCount =
+    typeof raw.minArticleCount === "number" && raw.minArticleCount >= 0 && raw.minArticleCount <= 24
+      ? Math.floor(raw.minArticleCount)
+      : undefined;
+  const pageSize =
+    typeof raw.pageSize === "number" && raw.pageSize >= 1 && raw.pageSize <= 50
+      ? Math.floor(raw.pageSize)
       : undefined;
 
   return {
@@ -257,6 +462,32 @@ export function sanitizeBlock(input: unknown, validSubSlugs: string[]): LayoutBl
       .slice(0, 24),
     sort,
     ...(timeRangeDays ? { timeRangeDays } : {}),
+    ...(typeof raw.adaptiveFallback === "boolean" ? { adaptiveFallback: raw.adaptiveFallback } : {}),
+    ...(minArticleCount !== undefined ? { minArticleCount } : {}),
+    ...(typeof raw.hideEmptyBlocks === "boolean" ? { hideEmptyBlocks: raw.hideEmptyBlocks } : {}),
+    ...(typeof raw.excludePreviouslyDisplayedArticles === "boolean"
+      ? { excludePreviouslyDisplayedArticles: raw.excludePreviouslyDisplayedArticles }
+      : {}),
+    ...(imageAspectRatio ? { imageAspectRatio } : {}),
+    ...(typeof raw.showDescription === "boolean" ? { showDescription: raw.showDescription } : {}),
+    ...(descriptionLineClamp !== undefined ? { descriptionLineClamp } : {}),
+    ...(typeof raw.showAuthor === "boolean" ? { showAuthor: raw.showAuthor } : {}),
+    ...(typeof raw.showReadingTime === "boolean" ? { showReadingTime: raw.showReadingTime } : {}),
+    ...(sectionBackground ? { sectionBackground } : {}),
+    ...(sectionSpacing ? { sectionSpacing } : {}),
+    ...(deviceVisibility ? { deviceVisibility } : {}),
+    ...(typeof raw.paginationEnabled === "boolean" ? { paginationEnabled: raw.paginationEnabled } : {}),
+    ...(pageSize !== undefined ? { pageSize } : {}),
+    ...(homepageBlockType ? { homepageBlockType } : {}),
+    ...(sportsWidgetType ? { sportsWidgetType } : {}),
+    ...(sport ? { sport } : {}),
+    ...(typeof raw.competitionId === "string" && raw.competitionId.trim()
+      ? { competitionId: raw.competitionId.trim().slice(0, 100) }
+      : {}),
+    ...(teamIds?.some(Boolean) ? { teamIds } : {}),
+    ...(maximumMatches !== undefined ? { maximumMatches } : {}),
+    ...(refreshIntervalSeconds !== undefined ? { refreshIntervalSeconds } : {}),
+    ...(sportsLayout ? { sportsLayout } : {}),
     displayOrder: Math.min(Math.max(Math.floor(Number(raw.displayOrder)) || 0, 0), 99),
     enabled: raw.enabled !== false,
   };

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import type { LayoutType } from "@/lib/layouts";
+import type { CSSProperties } from "react";
+import type { LayoutBlock, LayoutType } from "@/lib/layouts";
 import ArticleLayoutRenderer from "./ArticleLayoutRenderer";
 import type { LayoutProps } from "./layouts/shared";
 
@@ -13,13 +14,25 @@ export default function SectionBlock({
   articles,
   signedIn,
   savedSlugs,
+  block,
 }: {
   title: string;
   viewAll?: string;
   layout: LayoutType;
+  block?: Partial<LayoutBlock>;
 } & LayoutProps) {
-  if (!articles.length) return null;
+  if (!articles.length && block?.hideEmptyBlocks !== false) return null;
 
+  const classes = [
+    "section-block",
+    block?.sectionBackground && `bg-${block.sectionBackground}`,
+    block?.sectionSpacing && `space-${block.sectionSpacing}`,
+    block?.deviceVisibility && `visible-${block.deviceVisibility}`,
+    block?.imageAspectRatio && `ratio-${block.imageAspectRatio.replace("/", "-")}`,
+  ].filter(Boolean).join(" ");
+  const style = block?.descriptionLineClamp
+    ? ({ "--ed-description-lines": block.descriptionLineClamp } as CSSProperties)
+    : undefined;
   const head = (
     <div className="section-head">
       <h2>{title}</h2>
@@ -36,21 +49,22 @@ export default function SectionBlock({
       articles={articles}
       signedIn={signedIn}
       savedSlugs={savedSlugs}
+      adaptiveFallback={block?.adaptiveFallback}
     />
   );
 
   if (layout === "premium-collection") {
     return (
-      <section className="band dark ed-block">
+      <section className={`band dark ed-block ${classes}`} style={style} data-description={block?.showDescription === false ? "hidden" : "shown"} data-author={block?.showAuthor === false ? "hidden" : "shown"} data-reading-time={block?.showReadingTime === false ? "hidden" : "shown"}>
         {head}
-        {body}
+        {articles.length ? body : <p className="side-note">No stories available yet.</p>}
       </section>
     );
   }
   return (
-    <section className="section-block">
+    <section className={`ed-block ${classes}`} style={style} data-description={block?.showDescription === false ? "hidden" : "shown"} data-author={block?.showAuthor === false ? "hidden" : "shown"} data-reading-time={block?.showReadingTime === false ? "hidden" : "shown"}>
       {head}
-      {body}
+      {articles.length ? body : <p className="side-note">No stories available yet.</p>}
     </section>
   );
 }

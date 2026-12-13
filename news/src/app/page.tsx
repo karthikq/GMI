@@ -1,15 +1,16 @@
 import Link from "next/link";
-import { Fragment, Suspense } from "react";
+import { Fragment, Suspense, type CSSProperties } from "react";
 import AdSlot from "@/components/AdSlot";
 import ArticleCard, { ArticleImage, Meta } from "@/components/ArticleCard";
 import EditorsPicks from "@/components/EditorsPicks";
 import JsonLd from "@/components/JsonLd";
 import { Empty, Offline, PageSkeleton } from "@/components/States";
 import ArchiveSection from "@/components/ArchiveSection";
-import { getArticles, getEditorsPicks, getHome, type Article } from "@/lib/api";
+import { getEditorsPicks, getHome, getPageLayout, type Article } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { followingFeed, myFollows } from "@/lib/follows";
 import { marketSlug } from "@/lib/markets";
+import { defaultPageConfig, type LayoutBlock } from "@/lib/layouts";
 import { canonical, pageMeta, publisherJsonLd, SITE_NAME } from "@/lib/seo";
 
 export const metadata = pageMeta({
@@ -41,13 +42,14 @@ function Columnist({ article }: { article: Article }) {
 }
 
 async function HomeContent() {
-  const [home, archive, picks, user] = await Promise.all([
+  const [home, picks, user, savedHomeLayout] = await Promise.all([
     getHome(),
-    getArticles({ newerThanDays: 7, limit: 4 }),
     getEditorsPicks(),
     getSessionUser(),
+    getPageLayout("home"),
   ]);
   if (!home) return <Offline />;
+  const homeLayout = savedHomeLayout ?? defaultPageConfig("home");
   const { lead, briefs, briefsFallback, top, across, desks, mostRead, markets, opinion, pictures } = home;
   if (!lead) return <Empty />;
 
@@ -57,241 +59,224 @@ async function HomeContent() {
     followed && (followed.desks.length || followed.authors.length)
       ? (await followingFeed(user!.id, { pageSize: 6 })).articles
       : [];
-  const [topFeature, ...topRest] = top;
   const [opinionLead, ...columns] = opinion;
-  const showBriefs = briefs.length > 0;
-  const showTop = top.length > 0;
   // Editorial display headline where one exists; the stored title stays the
   // canonical fallback and is never overwritten.
   const leadTitle = lead.seoTitle?.trim() || lead.title;
   const leadLocation = lead.locations?.[0]?.trim() || lead.city.trim();
+  const blocks = [...homeLayout.blocks].sort((a, b) => a.displayOrder - b.displayOrder);
+  const frontTypes = new Set(["main-hero", "latest-news", "more-top-stories"]);
+  const frontOrder = blocks
+    .filter((block) => frontTypes.has(block.homepageBlockType ?? ""))
+    .map((block) => block.homepageBlockType);
+  const stockFrontOrder =
+    frontOrder.join(",") === "main-hero,latest-news,more-top-stories";
+  const frontStyle = (block: LayoutBlock) => {
+    if (!stockFrontOrder) return { order: block.displayOrder };
+    return undefined;
+  };
+  const limited = (block: LayoutBlock, articles: Article[]) =>
+    block.articleCount > 0 ? articles.slice(0, block.articleCount) : articles;
+  const meetsMinimum = (block: LayoutBlock, count: number) => count >= (block.minArticleCount ?? 0);
 
-  return (
-    <div className="home">
-      <section
-        className={`front${showBriefs ? "" : " no-briefs"}${showTop ? "" : " no-top"}`}
-      >
-        {showBriefs && (
-          <aside className="front-briefs">
-            <h2 className="rule-heading">{briefsFallback ? "Latest news" : "World in brief"}</h2>
-            {briefs.map((article) => (
+  const renderHomeBlock = (block: LayoutBlock) => {
+    if (!block.enabled) return null;
+    switch (block.homepageBlockType) {
+      case "main-hero":
+        if (!meetsMinimum(block, 1)) return null;
+        return (
+          <article key={block.id} className="lead" style={frontStyle(block)}>
+            <Link href={`/article/${lead.slug}`} className="card-image" tabIndex={-1} aria-hidden="true">
+              <ArticleImage article={lead} />
+            </Link>
+            <Link href={`/${lead.section}`} className="kicker">
+              {lead.sectionName}{leadLocation ? ` · ${leadLocation}` : ""}
+            </Link>
+            <h1><Link href={`/article/${lead.slug}`}>{leadTitle}</Link></h1>
+            <p className="dek">{lead.dek}</p>
+            <Meta article={lead} />
+          </article>
+        );
+      case "latest-news": {
+        const items = limited(block, briefs);
+        if (!meetsMinimum(block, items.length)) return null;
+        if (!items.length && block.hideEmptyBlocks !== false) return null;
+        return (
+          <aside key={block.id} className="front-briefs" style={frontStyle(block)}>
+            <h2 className="rule-heading">{briefsFallback ? "Latest news" : block.title}</h2>
+            {items.map((article) => (
               <article key={article.slug} className="brief">
-                <h3>
-                  <Link href={`/article/${article.slug}`}>{article.title}</Link>
-                </h3>
-                <p className="meta">
-                  <span>{article.publishedTime}</span>
-                  <span>{article.readMinutes} min read</span>
-                </p>
+                <h3><Link href={`/article/${article.slug}`}>{article.title}</Link></h3>
+                <p className="meta"><span>{article.publishedTime}</span><span>{article.readMinutes} min read</span></p>
               </article>
             ))}
             <Link href={briefsFallback ? "/latest" : "/world"} className="more">
               {briefsFallback ? "Latest stories →" : "All world stories →"}
             </Link>
           </aside>
-        )}
-
-        <article className="lead">
-          <Link href={`/article/${lead.slug}`} className="card-image" tabIndex={-1} aria-hidden="true">
-            <ArticleImage article={lead} />
-          </Link>
-          <Link href={`/${lead.section}`} className="kicker">
-            {lead.sectionName}
-            {leadLocation ? ` · ${leadLocation}` : ""}
-          </Link>
-          <h1>
-            <Link href={`/article/${lead.slug}`}>{leadTitle}</Link>
-          </h1>
-          <p className="dek">{lead.dek}</p>
-          <Meta article={lead} />
-        </article>
-
-        {showTop && (
-          <aside id="longform" className="front-top">
-            <h2 className="rule-heading">More top stories</h2>
+        );
+      }
+      case "more-top-stories": {
+        const items = limited(block, top);
+        if (!meetsMinimum(block, items.length)) return null;
+        if (!items.length && block.hideEmptyBlocks !== false) return null;
+        const [topFeature, ...topRest] = items;
+        return (
+          <aside key={block.id} id="longform" className="front-top" style={frontStyle(block)}>
+            <h2 className="rule-heading">{block.title}</h2>
             {topFeature && <ArticleCard article={topFeature} />}
             {topRest.map((article) => (
               <article key={article.slug} className="top-row">
-                <Link
-                  href={`/article/${article.slug}`}
-                  className="top-thumb"
-                  tabIndex={-1}
-                  aria-hidden="true"
-                >
+                <Link href={`/article/${article.slug}`} className="top-thumb" tabIndex={-1} aria-hidden="true">
                   <ArticleImage article={article} />
                 </Link>
                 <div>
-                  <Link href={`/${article.section}`} className="kicker">
-                    {article.sectionName}
-                  </Link>
-                  <h3>
-                    <Link href={`/article/${article.slug}`}>{article.title}</Link>
-                  </h3>
-                  <p className="meta">
-                    <span>{article.ago}</span>
-                    <span>{article.readMinutes} min read</span>
-                  </p>
+                  <Link href={`/${article.section}`} className="kicker">{article.sectionName}</Link>
+                  <h3><Link href={`/article/${article.slug}`}>{article.title}</Link></h3>
+                  <p className="meta"><span>{article.ago}</span><span>{article.readMinutes} min read</span></p>
                 </div>
               </article>
             ))}
           </aside>
-        )}
-      </section>
-
-      <AdSlot placement="home-leaderboard" />
-
-      {picks?.enabled && <EditorsPicks articles={picks.articles} />}
-
-      {followingStrip.length > 0 && (
-        <section className="band following-band">
-          <div className="across-head">
-            <h2>From your following</h2>
-            <span className="across-rule" aria-hidden="true" />
-            <Link href="/feed" className="across-more">
-              View all →
-            </Link>
-          </div>
-          <div className="across-grid">
-            {followingStrip.map((article) => (
-              <ArticleCard key={article.slug} article={article} variant="across" />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {across.length > 0 && (
-        <section className="band across-band">
-          <div className="across-head">
-            <h2>Across the desks</h2>
-            <span className="across-rule" aria-hidden="true" />
-            <Link href="/archive" className="across-more">
-              Full front page →
-            </Link>
-          </div>
-          <div className="across-grid">
-            {across.map((article) => (
-              <ArticleCard key={article.slug} article={article} variant="across" />
-            ))}
-          </div>
-        </section>
-      )}
-
-      <ArchiveSection initial={archive?.articles ?? []} />
-
-      <div className="interior">
-        <div className="desks">
-          {desks.map(({ section, feature, list }, index) => (
-            <Fragment key={section.slug}>
-              {index === Math.floor(desks.length / 2) && desks.length > 1 && (
-                <AdSlot placement="home-in-feed" />
-              )}
-              <section id={section.slug} className="desk">
-                <div className="section-head">
-                  <h2>{section.name}</h2>
-                  <Link href={`/${section.slug}`} className="more">
-                    More {section.name.toLowerCase()} →
-                  </Link>
-                </div>
-                <div className="desk-grid">
-                  <article className="card desk-feature">
-                    <Link
-                      href={`/article/${feature.slug}`}
-                      className="card-image"
-                      tabIndex={-1}
-                      aria-hidden="true"
-                    >
-                      <ArticleImage article={feature} />
-                    </Link>
-                    <div className="card-body">
-                      <span className="kicker">{feature.city}</span>
-                      <h3>
-                        <Link href={`/article/${feature.slug}`}>{feature.title}</Link>
-                      </h3>
-                      <p className="dek">{feature.dek}</p>
-                      <Meta article={feature} />
+        );
+      }
+      case "following":
+        if (!meetsMinimum(block, followingStrip.length)) return null;
+        if (!followingStrip.length && block.hideEmptyBlocks !== false) return null;
+        return (
+          <section key={block.id} className="band following-band">
+            <div className="across-head"><h2>{block.title}</h2><span className="across-rule" aria-hidden="true" />
+              <Link href="/feed" className="across-more">View all →</Link></div>
+            {followingStrip.length
+              ? <div className="across-grid">{limited(block, followingStrip).map((article) => <ArticleCard key={article.slug} article={article} variant="across" />)}</div>
+              : <p className="side-note">Follow desks or authors to see their latest stories here.</p>}
+          </section>
+        );
+      case "across-desks":
+        if (!meetsMinimum(block, across.length)) return null;
+        if (!across.length && block.hideEmptyBlocks !== false) return null;
+        return (
+          <section key={block.id} className="band across-band">
+            <div className="across-head"><h2>{block.title}</h2><span className="across-rule" aria-hidden="true" />
+              <Link href="/archive" className="across-more">Full front page →</Link></div>
+            {across.length
+              ? <div className="across-grid">{limited(block, across).map((article) => <ArticleCard key={article.slug} article={article} variant="across" />)}</div>
+              : <p className="side-note">No stories available yet.</p>}
+          </section>
+        );
+      case "news-this-week":
+        if (!meetsMinimum(block, home.week.length)) return null;
+        if (!home.week.length && block.hideEmptyBlocks !== false) return null;
+        return <ArchiveSection key={block.id} initial={limited(block, home.week)} />;
+      case "desk-collections":
+        if (!meetsMinimum(block, desks.reduce((count, desk) => count + 1 + desk.list.length, 0))) return null;
+        return (
+          <div key={block.id} className="home-desk-collections">
+            <div className="desks">
+              {desks.slice(0, block.articleCount || desks.length).map(({ section, feature, list }, index) => (
+                <Fragment key={section.slug}>
+                  {index === Math.floor(desks.length / 2) && desks.length > 1 && <AdSlot placement="home-in-feed" />}
+                  <section id={section.slug} className="desk">
+                    <div className="section-head"><h2>{section.name}</h2><Link href={`/${section.slug}`} className="more">More {section.name.toLowerCase()} →</Link></div>
+                    <div className="desk-grid">
+                      <article className="card desk-feature">
+                        <Link href={`/article/${feature.slug}`} className="card-image" tabIndex={-1} aria-hidden="true"><ArticleImage article={feature} /></Link>
+                        <div className="card-body"><span className="kicker">{feature.city}</span><h3><Link href={`/article/${feature.slug}`}>{feature.title}</Link></h3>
+                          <p className="dek">{feature.dek}</p><Meta article={feature} /></div>
+                      </article>
+                      <ul className="desk-list">{list.map((article) => (
+                        <li key={article.slug} className="card">
+                          <Link href={`/article/${article.slug}`} className="card-image" tabIndex={-1} aria-hidden="true"><ArticleImage article={article} /></Link>
+                          <div><span className="kicker muted">{article.city}</span><h3><Link href={`/article/${article.slug}`}>{article.title}</Link></h3></div>
+                        </li>
+                      ))}</ul>
                     </div>
-                  </article>
-                  <ul className="desk-list">
-                    {list.map((article) => (
-                      <li key={article.slug} className="card">
-                        <Link
-                          href={`/article/${article.slug}`}
-                          className="card-image"
-                          tabIndex={-1}
-                          aria-hidden="true"
-                        >
-                          <ArticleImage article={article} />
-                        </Link>
-                        <div>
-                          <span className="kicker muted">{article.city}</span>
-                          <h3>
-                            <Link href={`/article/${article.slug}`}>{article.title}</Link>
-                          </h3>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </section>
-            </Fragment>
-          ))}
-        </div>
-
-        <aside className="sidebar">
-          <section className="side-block">
-            <h2 className="rule-heading">Most read</h2>
-            <ol className="trend">
-              {mostRead.map((article, index) => (
-                <li key={article.slug}>
-                  <span className="rank">{index + 1}</span>
-                  <div>
-                    <h3>
-                      <Link href={`/article/${article.slug}`}>{article.title}</Link>
-                    </h3>
-                    <span className="kicker muted">
-                      {article.sectionName} · {article.readMinutes} min
-                    </span>
-                  </div>
-                </li>
+                  </section>
+                </Fragment>
               ))}
-            </ol>
+            </div>
+          </div>
+        );
+      case "most-read":
+        if (!meetsMinimum(block, mostRead.length)) return null;
+        return (
+          <section key={block.id} className="side-block">
+            <h2 className="rule-heading">{block.title}</h2>
+            <ol className="trend">{limited(block, mostRead).map((article, index) => (
+              <li key={article.slug}><span className="rank">{index + 1}</span><div><h3><Link href={`/article/${article.slug}`}>{article.title}</Link></h3>
+                <span className="kicker muted">{article.sectionName} · {article.readMinutes} min</span></div></li>
+            ))}</ol>
           </section>
+        );
+      case "markets":
+        return (
+          <section key={block.id} className="side-block">
+            <h2 className="rule-heading">{block.title}</h2>
+            <ul className="markets">{markets.map((market) => (
+              <li key={market.name}><Link href={`/markets/${marketSlug(market.name)}`}>{market.name}</Link>
+                <span className="market-value">{market.value}</span>
+                {market.change == null ? <span className="market-change">—</span> : <span className={market.change >= 0 ? "market-change up" : "market-change down"}>{market.change >= 0 ? "▲" : "▼"} {Math.abs(market.change).toFixed(2)}%</span>}
+              </li>
+            ))}</ul>
+            <p className="side-note">{markets.some((market) => market.stale) ? "Delayed data — showing last available quotes." : "Latest available quotes."}</p>
+          </section>
+        );
+      case "morning-briefing":
+        return (
+          <section key={block.id} className="side-block promo">
+            <h2 className="rule-heading">{block.title}</h2><p>Five stories that matter, in your inbox before 7am.</p>
+            <a href="#subscribe" className="more">Sign up free →</a>
+          </section>
+        );
+      default:
+        return null;
+    }
+  };
 
-          <section className="side-block">
-            <h2 className="rule-heading">Markets</h2>
-            <ul className="markets">
-              {markets.map((market) => (
-                <li key={market.name}>
-                  <Link href={`/markets/${marketSlug(market.name)}`}>{market.name}</Link>
-                  <span className="market-value">{market.value}</span>
-                  {market.change == null ? (
-                    <span className="market-change">—</span>
-                  ) : (
-                    <span className={market.change >= 0 ? "market-change up" : "market-change down"}>
-                      {market.change >= 0 ? "▲" : "▼"} {Math.abs(market.change).toFixed(2)}%
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-            <p className="side-note">
-              {markets.some((m) => m.stale)
-                ? "Delayed data — showing last available quotes."
-                : "Latest available quotes."}
-            </p>
-          </section>
-
-          <section className="side-block promo">
-            <h2 className="rule-heading">The morning briefing</h2>
-            <p>Five stories that matter, in your inbox before 7am.</p>
-            <a href="#subscribe" className="more">
-              Sign up free →
-            </a>
-          </section>
-        </aside>
+  const primaryBlocks = blocks.filter((block) => frontTypes.has(block.homepageBlockType ?? ""));
+  const remainingBlocks = blocks.filter((block) => !frontTypes.has(block.homepageBlockType ?? ""));
+  const hasBriefs = primaryBlocks.some((block) => block.enabled && block.homepageBlockType === "latest-news") && briefs.length > 0;
+  const hasTop = primaryBlocks.some((block) => block.enabled && block.homepageBlockType === "more-top-stories") && top.length > 0;
+  const renderConfiguredBlock = (block: LayoutBlock) => {
+    const content = renderHomeBlock(block);
+    if (!content) return null;
+    const blockStyle = {
+      order: block.displayOrder,
+      ...(block.descriptionLineClamp ? { "--ed-description-lines": block.descriptionLineClamp } : {}),
+    } as CSSProperties;
+    return (
+      <div
+        key={block.id}
+        className={[
+          "ed-block",
+          block.sectionBackground && `bg-${block.sectionBackground}`,
+          block.sectionSpacing && `space-${block.sectionSpacing}`,
+          block.deviceVisibility && `visible-${block.deviceVisibility}`,
+          block.imageAspectRatio && `ratio-${block.imageAspectRatio.replace("/", "-")}`,
+        ].filter(Boolean).join(" ")}
+        style={blockStyle}
+        data-description={block.showDescription === false ? "hidden" : "shown"}
+        data-author={block.showAuthor === false ? "hidden" : "shown"}
+        data-reading-time={block.showReadingTime === false ? "hidden" : "shown"}
+      >
+        {content}
       </div>
+    );
+  };
+
+  return (
+    <div className="home">
+      <div className="home-front-stage" style={{ order: primaryBlocks.length ? Math.min(...primaryBlocks.map((block) => block.displayOrder)) : 1 }}>
+        <section className={`front${hasBriefs ? "" : " no-briefs"}${hasTop ? "" : " no-top"}`}>
+          {primaryBlocks.map(renderConfiguredBlock)}
+        </section>
+        <AdSlot placement="home-leaderboard" />
+        {picks?.enabled && <EditorsPicks articles={picks.articles} />}
+      </div>
+      {remainingBlocks.map(renderConfiguredBlock)}
 
       {opinionLead && (
+        <div className="home-fixed-block" style={{ order: 100 }}>
         <section id="opinion" className="band dark">
           <div className="section-head">
             <h2>Opinion &amp; ideas</h2>
@@ -326,9 +311,11 @@ async function HomeContent() {
             ))}
           </div>
         </section>
+        </div>
       )}
 
       {pictures.length > 0 && (
+        <div className="home-fixed-block" style={{ order: 101 }}>
         <section id="in-pictures" className="section-block">
           <div className="section-head">
             <h2>In pictures</h2>
@@ -348,6 +335,7 @@ async function HomeContent() {
             ))}
           </div>
         </section>
+        </div>
       )}
 
     </div>

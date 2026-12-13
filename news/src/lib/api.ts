@@ -29,6 +29,7 @@ import {
   fetchMarketViews,
   fetchMarkets,
   fetchNavSections,
+  fetchPageLayoutConfig,
   fetchSavedSlugs,
   fetchSectionBundle,
   fetchSections,
@@ -254,6 +255,7 @@ export type HomeData = {
   briefsFallback: boolean;
   top: Article[];
   across: Article[];
+  week: Article[];
   desks: { section: Section; feature: Article; list: Article[] }[];
   mostRead: Article[];
   markets: Market[];
@@ -339,8 +341,10 @@ export async function getArticle(
 export const getEditableArticle = (slug: string, userId: string) => get(() => fetchEditableArticle(slug, userId));
 export const getDiscovery = (kind: import("./taxonomy").DiscoveryKind, page = 1) =>
   get(() => fetchDiscovery(kind, page));
-export const getLatestPage = (params: { desk?: string; page?: number }) =>
+export const getLatestPage = (params: { desk?: string; page?: number; pageSize?: number }) =>
   get(() => fetchLatestPage(params));
+export const getPageLayout = (page: import("./layouts").PageLayoutSlug) =>
+  get(() => fetchPageLayoutConfig(page));
 export const getSeriesPage = (slug: string, page = 1) => get(() => fetchSeriesPage(slug, page));
 export const getSeries = (includeInactive = false) => get(() => fetchSeries(includeInactive));
 export const getLocationOptions = () => get(fetchLocationOptions);

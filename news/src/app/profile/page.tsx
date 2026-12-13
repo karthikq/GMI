@@ -186,6 +186,7 @@ async function ProfileContent({ searchParams }: Props) {
         saved={stats.saved}
         streak={stats.streak}
         desks={mine.desks.length}
+        sportsBadges={user.sportsPredictionBadges?.length ?? 0}
       />
 
       <ProfileTabs active={tab} canPublish={editorial} isPlus={isPlus} />

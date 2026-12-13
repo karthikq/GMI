@@ -5,6 +5,9 @@ import SaveButton from "@/components/SaveButton";
 import SubscribeForm from "@/components/SubscribeForm";
 import type { Article, Section } from "@/lib/api";
 import type { DiscoveryResult } from "@/lib/queries";
+import type { CSSProperties } from "react";
+import type { LayoutBlock } from "@/lib/layouts";
+import ArticleLayoutRenderer from "@/components/editorial/ArticleLayoutRenderer";
 
 const TIME_ZONE = "Asia/Kolkata";
 const dateKeyFormat = new Intl.DateTimeFormat("en-CA", {
@@ -59,10 +62,12 @@ function ArticleRow({
   article,
   signedIn,
   saved,
+  showAuthor,
 }: {
   article: Article;
   signedIn: boolean;
   saved: boolean;
+  showAuthor: boolean;
 }) {
   const title = article.seoTitle ?? article.title;
   const href = `/article/${article.slug}`;
@@ -86,6 +91,7 @@ function ArticleRow({
         </h2>
         {article.dek && <p className="latest-row-dek">{article.dek}</p>}
         <div className="latest-row-meta">
+          {showAuthor && <span className="latest-row-author">By {article.author}</span>}
           <time dateTime={article.publishedAt} title={publishedAt.toLocaleString("en-IN", { timeZone: TIME_ZONE })}>
             {timeFormat.format(publishedAt)}
           </time>
@@ -128,6 +134,7 @@ export default function LatestNews({
   mostRead,
   signedIn,
   savedSlugs,
+  layoutBlock,
 }: {
   sections: Section[];
   desk?: string;
@@ -135,6 +142,7 @@ export default function LatestNews({
   mostRead: Article[] | null;
   signedIn: boolean;
   savedSlugs: Set<string>;
+  layoutBlock?: LayoutBlock;
 }) {
   const groups = groupedArticles(result.articles);
   const today = new Date();
@@ -142,6 +150,21 @@ export default function LatestNews({
   yesterday.setDate(yesterday.getDate() - 1);
   const todayKey = dateKey(today);
   const yesterdayKey = dateKey(yesterday);
+  const minimumReached = result.articles.length >= (layoutBlock?.minArticleCount ?? 0);
+  const ratioClass = layoutBlock?.imageAspectRatio
+    ? `ratio-${layoutBlock.imageAspectRatio.replace("/", "-")}`
+    : "";
+  const blockStyle = layoutBlock?.descriptionLineClamp
+    ? ({ "--ed-description-lines": layoutBlock.descriptionLineClamp } as CSSProperties)
+    : undefined;
+  const feedClasses = [
+    "ed-block",
+    "latest-feed",
+    layoutBlock?.sectionBackground && `bg-${layoutBlock.sectionBackground}`,
+    layoutBlock?.sectionSpacing && `space-${layoutBlock.sectionSpacing}`,
+    layoutBlock?.deviceVisibility && `visible-${layoutBlock.deviceVisibility}`,
+    ratioClass,
+  ].filter(Boolean).join(" ");
 
   return (
     <section className="latest-page">
@@ -168,13 +191,23 @@ export default function LatestNews({
       </nav>
 
       <div className="latest-layout">
-        <section className="latest-feed" aria-label="Latest published stories">
+        <section
+          className={feedClasses}
+          aria-label="Latest published stories"
+          style={blockStyle}
+          data-description={layoutBlock?.showDescription === false ? "hidden" : "shown"}
+          data-author={layoutBlock?.showAuthor === false ? "hidden" : "shown"}
+          data-reading-time={layoutBlock?.showReadingTime === false ? "hidden" : "shown"}
+        >
           <div className="latest-feed-heading">
             <h2>{desk ? sections.find((section) => section.slug === desk)?.name : "Top stories"}</h2>
             <span>{result.total.toLocaleString("en-IN")} {result.total === 1 ? "story" : "stories"}</span>
           </div>
 
-          {result.articles.length ? (
+          {!layoutBlock?.enabled && (
+            <div className="latest-empty"><h2>Latest News is disabled</h2></div>
+          )}
+          {layoutBlock?.enabled !== false && result.articles.length > 0 && minimumReached ? (
             <>
               {groups.map(({ key, stories }) => (
                 <section className="latest-day" key={key} aria-label={`Stories from ${key}`}>
@@ -185,24 +218,31 @@ export default function LatestNews({
                         ? "Yesterday"
                         : dateLabelFormat.format(new Date(stories[0].publishedAt))}
                   </h3>
-                  <div>
-                    {stories.map((article) => (
-                      <ArticleRow
-                        key={article.slug}
-                        article={article}
-                        signedIn={signedIn}
-                        saved={savedSlugs.has(article.slug)}
-                      />
-                    ))}
-                  </div>
+                  {layoutBlock?.layout && layoutBlock.layout !== "horizontal-feed" ? (
+                    <ArticleLayoutRenderer layout={layoutBlock.layout} articles={stories}
+                      signedIn={signedIn} savedSlugs={savedSlugs}
+                      adaptiveFallback={layoutBlock.adaptiveFallback} />
+                  ) : (
+                    <div>
+                      {stories.map((article) => (
+                        <ArticleRow
+                          key={article.slug}
+                          article={article}
+                          signedIn={signedIn}
+                          saved={savedSlugs.has(article.slug)}
+                          showAuthor={layoutBlock?.showAuthor === true}
+                        />
+                      ))}
+                    </div>
+                  )}
                 </section>
               ))}
 
-              {result.pages > 1 && (
+              {result.pages > 1 && layoutBlock?.paginationEnabled !== false && (
                 <nav className="latest-pagination" aria-label="Latest news pages">
                   <p>
-                    Showing {(result.page - 1) * 10 + 1}–
-                    {Math.min(result.total, result.page * 10)} of {result.total}
+                    Showing {(result.page - 1) * (layoutBlock?.pageSize ?? layoutBlock?.articleCount ?? 10) + 1}–
+                    {Math.min(result.total, result.page * (layoutBlock?.pageSize ?? layoutBlock?.articleCount ?? 10))} of {result.total}
                   </p>
                   <div>
                     {result.page > 1 && (
@@ -216,7 +256,7 @@ export default function LatestNews({
                 </nav>
               )}
             </>
-          ) : (
+          ) : layoutBlock?.enabled !== false ? (
             <div className="latest-empty">
               <h2>No stories to show</h2>
               <p>
@@ -226,7 +266,7 @@ export default function LatestNews({
               </p>
               {desk && <Link href="/latest">Show stories from all desks</Link>}
             </div>
-          )}
+          ) : null}
         </section>
 
         <aside className="latest-sidebar" aria-label="More from Good Morning Indian">

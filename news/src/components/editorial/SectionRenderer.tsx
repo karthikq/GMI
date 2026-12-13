@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { SectionBundle } from "@/lib/queries";
 import SectionBlock from "./SectionBlock";
+import SportsLayoutBlock from "./SportsLayoutBlock";
 
 // The ordered block program of a section/subsection page. The "all" feed is
 // rendered last with its own pagination; editorial blocks only show on the
@@ -19,21 +20,27 @@ export default function SectionRenderer({
   savedSlugs?: ReadonlySet<string>;
 }) {
   const feed = bundle.feed;
-  const pages = feed ? Math.max(1, Math.ceil(feed.total / feed.block.articleCount)) : 1;
+  const pageSize = feed ? feed.block.pageSize ?? feed.block.articleCount : 1;
+  const pages = feed ? Math.max(1, Math.ceil(feed.total / pageSize)) : 1;
 
   return (
     <>
       {page === 1 &&
         bundle.blocks.map(({ block, articles, viewAll }) => (
-          <SectionBlock
-            key={block.id}
-            title={block.title}
-            viewAll={viewAll}
-            layout={block.layout}
-            articles={articles}
-            signedIn={signedIn}
-            savedSlugs={savedSlugs}
-          />
+          block.sportsWidgetType ? (
+            <SportsLayoutBlock key={block.id} block={block} />
+          ) : (
+            <SectionBlock
+              key={block.id}
+              title={block.title}
+              viewAll={viewAll}
+              layout={block.layout}
+              articles={articles}
+              signedIn={signedIn}
+              savedSlugs={savedSlugs}
+              block={block}
+            />
+          )
         ))}
 
       {feed && (
@@ -44,6 +51,7 @@ export default function SectionRenderer({
             articles={feed.articles}
             signedIn={signedIn}
             savedSlugs={savedSlugs}
+            block={feed.block}
           />
           {!feed.articles.length && page === 1 && !bundle.blocks.length && (
             <div className="notice">
@@ -63,7 +71,7 @@ export default function SectionRenderer({
               </Link>
             </div>
           )}
-          {pages > 1 && (
+          {pages > 1 && feed.block.paginationEnabled !== false && (
             <nav className="pager" aria-label="Pagination">
               {page > 1 ? (
                 <Link href={`${basePath}?page=${page - 1}`} className="button outline">

@@ -206,17 +206,31 @@ export async function getFollowStatuses(
   const map = new Map<string, FollowStatus>();
   if (!userId || !ObjectId.isValid(userId) || !targets.length) return map;
   await connect();
-  const docs = (await collections.follows
-    .find({
-      userId: new ObjectId(userId),
-      $or: targets.map((t) => ({ targetType: t.targetType, targetId: cleanSlug(t.targetId) })),
-    })
-    .toArray()) as unknown as FollowDoc[];
+  const oid = new ObjectId(userId);
+  const deskTargets = new Set(
+    targets.filter((target) => target.targetType === "desk").map((target) => cleanSlug(target.targetId)),
+  );
+  const [docs, preferences] = await Promise.all([
+    collections.follows
+      .find({
+        userId: oid,
+        $or: targets.map((t) => ({ targetType: t.targetType, targetId: cleanSlug(t.targetId) })),
+      })
+      .toArray() as unknown as Promise<FollowDoc[]>,
+    deskTargets.size ? getPreferences(prefKeyForUser(oid)) : Promise.resolve(null),
+  ]);
   for (const doc of docs) {
     map.set(`${doc.targetType}:${doc.targetId}`, {
       following: true,
       notifications: doc.notifications,
     });
+  }
+  for (const desk of preferences?.desks ?? []) {
+    const targetId = cleanSlug(desk);
+    const key = `desk:${targetId}`;
+    if (deskTargets.has(targetId) && !map.has(key)) {
+      map.set(key, { following: true, notifications: { inApp: true, push: true } });
+    }
   }
   return map;
 }
