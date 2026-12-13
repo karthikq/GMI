@@ -4066,6 +4066,45 @@ export type DiscoveryResult = {
   pages: number;
 };
 
+export async function fetchLatestPage(params: {
+  desk?: string;
+  page?: number;
+} = {}): Promise<DiscoveryResult | null> {
+  await connect();
+  await io();
+  const requestedPage = Math.max(1, Math.floor(params.page ?? 1));
+  const pageSize = 10;
+  let where: Record<string, unknown> = PUBLIC();
+  if (params.desk) {
+    const resolved = await resolveCategoryPath(params.desk);
+    if (!resolved) return null;
+    where = await categoryFilter(resolved.parent);
+  }
+
+  const total = await collections.articles.countDocuments(where);
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(requestedPage, pages);
+  const [maps, docs, lang] = await Promise.all([
+    categoryMaps(),
+    collections.articles
+      .find(where, LIST)
+      .sort({ publishedAt: -1 })
+      .skip((page - 1) * pageSize)
+      .limit(pageSize)
+      .toArray(),
+    requestLang(),
+  ]);
+  const stored = docs as unknown as StoredArticle[];
+  await localizeDocs(stored, lang);
+  return {
+    kind: "latest",
+    articles: stored.map((article) => present(article, maps, { lang })),
+    total,
+    page,
+    pages,
+  };
+}
+
 export async function fetchDiscovery(
   kind: DiscoveryKind,
   page = 1,

@@ -45,8 +45,29 @@ const securityHeaders = [
     : { key: "Content-Security-Policy-Report-Only", value: csp },
 ];
 
+const imageRemotePatterns: NonNullable<NextConfig["images"]>["remotePatterns"] = [
+  { protocol: "https", hostname: "res.cloudinary.com", pathname: "/**" },
+  { protocol: "https", hostname: "picsum.photos", pathname: "/**" },
+];
+if (process.env.NEWS_API_URL) {
+  try {
+    const apiUrl = new URL(process.env.NEWS_API_URL);
+    if (apiUrl.protocol === "http:" || apiUrl.protocol === "https:") {
+      imageRemotePatterns.push({
+        protocol: apiUrl.protocol.slice(0, -1) as "http" | "https",
+        hostname: apiUrl.hostname,
+        ...(apiUrl.port ? { port: apiUrl.port } : {}),
+        pathname: "/**",
+      });
+    }
+  } catch {
+    console.warn("[next] NEWS_API_URL is invalid; API-hosted images will not be optimized.");
+  }
+}
+
 const nextConfig: NextConfig = {
   /* config options here */
+  images: { remotePatterns: imageRemotePatterns },
   async rewrites() {
     return devPushProxy;
   },

@@ -20,6 +20,7 @@ import {
   fetchEditorsPicks,
   fetchEdition,
   fetchHome,
+  fetchLatestPage,
   fetchLocationOptions,
   fetchMarketAnalysis,
   fetchMarketDetail,
@@ -338,6 +339,8 @@ export async function getArticle(
 export const getEditableArticle = (slug: string, userId: string) => get(() => fetchEditableArticle(slug, userId));
 export const getDiscovery = (kind: import("./taxonomy").DiscoveryKind, page = 1) =>
   get(() => fetchDiscovery(kind, page));
+export const getLatestPage = (params: { desk?: string; page?: number }) =>
+  get(() => fetchLatestPage(params));
 export const getSeriesPage = (slug: string, page = 1) => get(() => fetchSeriesPage(slug, page));
 export const getSeries = (includeInactive = false) => get(() => fetchSeries(includeInactive));
 export const getLocationOptions = () => get(fetchLocationOptions);
