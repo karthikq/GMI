@@ -2,6 +2,8 @@ import { getSportsAdminStatus, saveSportsConfig, syncSportsData } from "@/lib/sp
 import { isResponse, readJson, requireAdmin } from "@/lib/notifications/http";
 import type { SportsConfig } from "@/lib/sports/types";
 
+export const maxDuration = 300;
+
 export async function GET() {
   const admin = await requireAdmin();
   if (isResponse(admin)) return admin;

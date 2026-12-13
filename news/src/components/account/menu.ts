@@ -29,6 +29,7 @@ export type PlanSummary = {
 export type AccountPermissions = {
   canViewAnalytics?: boolean;
   canViewSubscribers?: boolean;
+  canAdminSports?: boolean;
   canManageLayouts?: boolean;
   canManageSports?: boolean;
   canManageNewsletters?: boolean;
@@ -124,8 +125,15 @@ export function adminItems(perms: AccountPermissions): AccountMenuItem[] {
     },
     perms.canViewSubscribers && {
       id: "subscribers",
-      label: "Subscribers",
+      label: "Admin",
       href: "/admin",
+      icon: ShieldIcon,
+      match: "exact" as const,
+    },
+    perms.canAdminSports && {
+      id: "sports-data",
+      label: "Sports Data",
+      href: "/admin/sports",
       icon: ShieldIcon,
       match: "exact" as const,
     },

@@ -148,9 +148,24 @@ export default function MatchCentre({
   }, [feed, refreshIntervalSeconds, tab]);
 
   const competitions = feed?.competitions ?? [];
+  const noImportedCompetitions = competitions.length === 0;
   const emptyFavourites = favouritesFilter && favouriteTeams.length === 0 && favouriteCompetitions.length === 0;
   const filteredMatches = emptyFavourites ? [] : feed?.matches;
   const visibleMatches = maximumMatches ? filteredMatches?.slice(0, maximumMatches) : filteredMatches;
+  const emptyTitle = tab === "live"
+    ? "No live matches currently covered"
+    : noImportedCompetitions
+      ? "Sports data is not synchronized yet"
+      : tab === "upcoming"
+        ? "No upcoming fixtures found"
+        : "No results found";
+  const emptyDescription = noImportedCompetitions
+    ? "No imported competitions are available. An administrator can run synchronization from Admin → Sports Data."
+    : tab === "live"
+      ? "OpenFootball and Cricsheet provide historical data, not live coverage. Check Results for completed matches."
+      : date
+        ? "No imported matches were found for this date. Clear the date filter to browse all available matches."
+        : "Try a different sport or competition.";
   if (hideWhenNoData && feed && !feed.matches.length && !loading && !error) return null;
   const moveDate = (days: number) => {
     const base = date ? new Date(`${date}T12:00:00`) : new Date();
@@ -206,7 +221,10 @@ export default function MatchCentre({
       {loading && !feed && !error && <div className="sports-state" role="status"><span className="sports-loading-bar" />Loading scores…</div>}
       {!loading && !error && emptyFavourites && <div className="sports-state"><h3>No favourite teams yet</h3><p>Follow a team from a match card to see its fixtures here.</p></div>}
       {!loading && !error && feed && !feed.matches.length && !emptyFavourites &&
-        <div className="sports-state"><h3>{tab === "live" ? "No live matches currently covered" : tab === "upcoming" ? "No upcoming fixtures found" : "No results found"}</h3><p>Try a different sport, competition or date.</p></div>}
+        <div className="sports-state">
+          <h3>{emptyTitle}</h3>
+          <p>{emptyDescription}</p>
+        </div>}
       {visibleMatches?.length ? (
         <div className="sports-match-grid">
           {visibleMatches.map((match) => <MatchCard key={match.id} match={match} />)}

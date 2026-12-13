@@ -108,6 +108,7 @@ async function NavAccount() {
       pendingApprovals={pendingApprovals}
       canViewAnalytics={editorial}
       canViewSubscribers={user?.role === "admin"}
+      canAdminSports={user?.role === "admin"}
       canManageLayouts={user?.role === "admin"}
       canManageSports={user?.role === "admin" || user?.role === "editor"}
       canManageNewsletters={user?.role === "admin"}

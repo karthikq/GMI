@@ -15070,7 +15070,10 @@ a.srch-f-reset {
   gap: 20px;
   min-width: 0;
   overflow-x: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+}
+.sports-ticker-scroll::-webkit-scrollbar {
+  display: none;
 }
 .sports-ticker-card {
   flex: 0 0 auto;
