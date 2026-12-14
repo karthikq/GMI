@@ -5,6 +5,7 @@ import { Offline } from "@/components/States";
 import { getSavedSlugs, getSectionBundle, getSectionTree } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { canonical } from "@/lib/seo";
+import { fetchLayoutConfig } from "@/lib/queries";
 
 // Kept for the markets/[slug] fallback that sizes its feed the same way.
 export const CATEGORY_PAGE_SIZE = 25;
@@ -21,10 +22,13 @@ export default async function SubsectionPage({
   subsectionSlug: string;
   page: number;
 }) {
-  const [tree, bundle, user] = await Promise.all([
+  const [tree, bundle, user, layout] = await Promise.all([
     getSectionTree(),
     getSectionBundle({ sectionSlug, subsectionSlug, page }),
     getSessionUser(),
+    sectionSlug === "sports"
+      ? fetchLayoutConfig(sectionSlug, subsectionSlug)
+      : Promise.resolve(null),
   ]);
   if (!tree) return <Offline />;
   const section = tree.find((item) => item.slug === sectionSlug);
@@ -77,6 +81,7 @@ export default async function SubsectionPage({
       page={page}
       signedIn={Boolean(user)}
       savedSlugs={new Set(saved ?? [])}
+      sportsHeroBanner={layout?.heroBanner}
     />
     </>
   );

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import SportsNav from "@/components/sports/SportsNav";
 import SportsStandings from "@/components/sports/SportsStandings";
 import { getSportsConfig } from "@/lib/sports/service";
 import { DEFAULT_SPORTS_CONFIG } from "@/lib/sports/types";
+import { sportsDataEnabled } from "@/lib/sports/feature";
 
 export const metadata: Metadata = {
   title: "Football Standings",
@@ -10,6 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function StandingsPage() {
+  if (!sportsDataEnabled()) notFound();
   const config = await getSportsConfig().catch(() => DEFAULT_SPORTS_CONFIG);
   return (
     <>

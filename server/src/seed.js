@@ -114,7 +114,7 @@ export async function seedCategories() {
           $set: { order, updatedAt: now },
           $setOnInsert: {
             name: sub.name,
-            blurb: `Latest ${sub.name} news, analysis and updates.`,
+            blurb: sub.blurb ?? `Latest ${sub.name} news, analysis and updates.`,
             parent: parentId,
             group: sub.group ?? "topics",
             active: true,

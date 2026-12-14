@@ -13,9 +13,35 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sourcePath = path.resolve(here, "../../news/src/lib/data.ts");
+const sportsSourcePath = path.resolve(here, "../../news/src/lib/sports/sections.ts");
 const outPath = path.join(here, "categories.js");
 
-const source = await readFile(sourcePath, "utf8");
+let source = await readFile(sourcePath, "utf8");
+const sportsSource = await readFile(sportsSourcePath, "utf8");
+const namesMatch = sportsSource.match(/export const sportsSubsections = (\[[\s\S]*?\]) as const;/);
+if (!namesMatch) throw new Error("Could not read the canonical sports subsection names.");
+const sportsNames = JSON.parse(namesMatch[1].replace(/,\s*\]/, "]"));
+const descriptionsMatch = sportsSource.match(
+  /export const SPORTS_SUBSECTION_DESCRIPTIONS:[^{]+\{([\s\S]*?)\n\};/,
+);
+if (!descriptionsMatch) throw new Error("Could not read the sports subsection descriptions.");
+const descriptions = Object.fromEntries(
+  [...descriptionsMatch[1].matchAll(/^\s*(?:"([^"]+)"|([A-Za-z][A-Za-z ]*)): "([^"]*)",?\s*$/gm)]
+    .map((match) => [match[1] ?? match[2], match[3]]),
+);
+const sportsSeeds = sportsNames.map((name) => ({
+  name,
+  slug: name === "Motorsport"
+    ? "motorsports"
+    : name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
+  blurb: descriptions[name],
+}));
+source = source
+  .replace(/^import \{ SPORTS_SUBSECTIONS \} from "\.\/sports\/sections";\n/m, "")
+  .replace(
+    "export const sections = [",
+    `const SPORTS_SUBSECTIONS = ${JSON.stringify(sportsSeeds)};\n\nexport const sections = [`,
+  );
 
 // Remove the `export type SubsectionSeed = {...};` block and the
 // `Record<string, SubsectionSeed[]>` annotation — the only TypeScript the

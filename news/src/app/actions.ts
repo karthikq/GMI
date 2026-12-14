@@ -1309,6 +1309,8 @@ export async function saveSectionLayout(input: {
   subsectionSlug?: string | null;
   blocks: unknown;
   collections: unknown;
+  sportsExplore?: unknown;
+  heroBanner?: unknown;
 }): Promise<{ ok: true } | { error: string }> {
   const user = await getSessionUser();
   if (!layoutRole(user?.role)) {
@@ -1320,7 +1322,12 @@ export async function saveSectionLayout(input: {
   if ("error" in scope) return scope;
   const validSubs = (scope.section.children ?? []).map((child) => child.slug);
   const clean = sanitizeLayoutInput(
-    { blocks: input.blocks, collections: input.collections },
+    {
+      blocks: input.blocks,
+      collections: input.collections,
+      sportsExplore: input.sportsExplore,
+      heroBanner: input.heroBanner,
+    },
     validSubs,
   );
   if ("error" in clean) return clean;

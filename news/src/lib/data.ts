@@ -1,3 +1,5 @@
+import { SPORTS_SUBSECTIONS } from "./sports/sections";
+
 export const sections = [
   { slug: "india", name: "India", blurb: "National reporting from across the country." },
   { slug: "world", name: "World", blurb: "Reporting from our correspondents and partner wires around the world." },
@@ -33,6 +35,7 @@ export const sections = [
 export type SubsectionSeed = {
   name: string;
   slug?: string;
+  blurb?: string;
   group?: string;
   parentSub?: string;
 };
@@ -216,25 +219,7 @@ export const subsections: Record<string, SubsectionSeed[]> = {
     { name: "Archaeology" },
   ],
   sports: [
-    { name: "Cricket" },
-    { name: "International Cricket", parentSub: "cricket" },
-    { name: "IPL", slug: "ipl", parentSub: "cricket" },
-    { name: "WPL", slug: "wpl", parentSub: "cricket" },
-    { name: "Football" },
-    { name: "Tennis" },
-    { name: "Badminton" },
-    { name: "Hockey" },
-    { name: "Formula 1", slug: "formula-1" },
-    { name: "Motorsports" },
-    { name: "Basketball" },
-    { name: "Kabaddi" },
-    { name: "Athletics" },
-    { name: "Olympics" },
-    { name: "Chess" },
-    { name: "Wrestling" },
-    { name: "Boxing" },
-    { name: "Golf" },
-    { name: "Other Sports" },
+    ...SPORTS_SUBSECTIONS,
   ],
   entertainment: [
     { name: "Bollywood" },

@@ -716,67 +716,164 @@ export const subsections = {
   ],
   "sports": [
     {
-      "name": "Cricket"
+      "name": "Cricket",
+      "slug": "cricket",
+      "blurb": "Indian and international cricket news, reporting and analysis."
     },
     {
-      "name": "International Cricket",
-      "parentSub": "cricket"
+      "name": "Football",
+      "slug": "football",
+      "blurb": "Indian and global football news, reporting and analysis."
     },
     {
-      "name": "IPL",
-      "slug": "ipl",
-      "parentSub": "cricket"
+      "name": "Tennis",
+      "slug": "tennis",
+      "blurb": "Tennis news, tournament coverage and player stories."
     },
     {
-      "name": "WPL",
-      "slug": "wpl",
-      "parentSub": "cricket"
+      "name": "Badminton",
+      "slug": "badminton",
+      "blurb": "Badminton news, tournament coverage and player stories."
     },
     {
-      "name": "Football"
+      "name": "Hockey",
+      "slug": "hockey",
+      "blurb": "Indian and international hockey news and analysis."
     },
     {
-      "name": "Tennis"
+      "name": "Kabaddi",
+      "slug": "kabaddi",
+      "blurb": "Kabaddi leagues, teams and player coverage."
     },
     {
-      "name": "Badminton"
+      "name": "Chess",
+      "slug": "chess",
+      "blurb": "Chess tournaments, players and strategy stories."
     },
     {
-      "name": "Hockey"
+      "name": "Motorsport",
+      "slug": "motorsports",
+      "blurb": "Motor racing news, teams, drivers and technology."
     },
     {
-      "name": "Formula 1",
-      "slug": "formula-1"
+      "name": "Basketball",
+      "slug": "basketball",
+      "blurb": "Basketball news, leagues and player coverage."
     },
     {
-      "name": "Motorsports"
+      "name": "Athletics",
+      "slug": "athletics",
+      "blurb": "Track and field news, records and athlete stories."
     },
     {
-      "name": "Basketball"
+      "name": "Wrestling",
+      "slug": "wrestling",
+      "blurb": "Wrestling news, competition coverage and athlete stories."
     },
     {
-      "name": "Kabaddi"
+      "name": "Boxing",
+      "slug": "boxing",
+      "blurb": "Boxing news, bouts and athlete profiles."
     },
     {
-      "name": "Athletics"
+      "name": "Shooting",
+      "slug": "shooting",
+      "blurb": "Shooting sport news, events and athlete coverage."
     },
     {
-      "name": "Olympics"
+      "name": "Archery",
+      "slug": "archery",
+      "blurb": "Archery news, competitions and athlete stories."
     },
     {
-      "name": "Chess"
+      "name": "Swimming",
+      "slug": "swimming",
+      "blurb": "Swimming news, competitions and athlete stories."
     },
     {
-      "name": "Wrestling"
+      "name": "Table Tennis",
+      "slug": "table-tennis",
+      "blurb": "Table tennis news, events and player coverage."
     },
     {
-      "name": "Boxing"
+      "name": "Golf",
+      "slug": "golf",
+      "blurb": "Golf tournaments, players and course-side stories."
     },
     {
-      "name": "Golf"
+      "name": "Volleyball",
+      "slug": "volleyball",
+      "blurb": "Volleyball news, teams and competition coverage."
     },
     {
-      "name": "Other Sports"
+      "name": "Weightlifting",
+      "slug": "weightlifting",
+      "blurb": "Weightlifting news, records and athlete coverage."
+    },
+    {
+      "name": "Squash",
+      "slug": "squash",
+      "blurb": "Squash news, tournaments and player stories."
+    },
+    {
+      "name": "Kho Kho",
+      "slug": "kho-kho",
+      "blurb": "Kho Kho news, competitions and athlete coverage."
+    },
+    {
+      "name": "Cycling",
+      "slug": "cycling",
+      "blurb": "Cycling news, races and athlete stories."
+    },
+    {
+      "name": "Rugby",
+      "slug": "rugby",
+      "blurb": "Rugby news, teams and competition coverage."
+    },
+    {
+      "name": "Gymnastics",
+      "slug": "gymnastics",
+      "blurb": "Gymnastics news, events and athlete coverage."
+    },
+    {
+      "name": "Combat Sports",
+      "slug": "combat-sports",
+      "blurb": "News and reporting across combat sports."
+    },
+    {
+      "name": "Esports",
+      "slug": "esports",
+      "blurb": "Esports tournaments, teams and gaming competition coverage."
+    },
+    {
+      "name": "Olympics",
+      "slug": "olympics",
+      "blurb": "Olympic movement news, qualification and Games coverage."
+    },
+    {
+      "name": "Paralympics",
+      "slug": "paralympics",
+      "blurb": "Paralympic movement news, qualification and Games coverage."
+    },
+    {
+      "name": "Asian Games",
+      "slug": "asian-games",
+      "blurb": "Asian Games news, events and athlete coverage."
+    },
+    {
+      "name": "Commonwealth Games",
+      "slug": "commonwealth-games",
+      "blurb": "Commonwealth Games news and competition coverage."
+    },
+    {
+      "name": "Para Sports",
+      "slug": "para-sports",
+      "blurb": "News and reporting across para sports."
+    },
+    {
+      "name": "Other Sports",
+      "slug": "other-sports",
+      "blurb": "News and reporting from across the wider sporting world."
     }
   ],
   "entertainment": [

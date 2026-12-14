@@ -6,7 +6,34 @@ import { formatTeamScore } from "../src/lib/sports/format.ts";
 import { normalizeOpenFootballDataset } from "../src/lib/sports/providers/openfootball.ts";
 import { extractCricsheetJson, normalizeCricsheetMatch } from "../src/lib/sports/providers/cricsheet.ts";
 import { createManualMatch, updateManualMatch } from "../src/lib/sports/manual.ts";
-import { sanitizeBlock } from "../src/lib/layouts.ts";
+import { defaultSectionConfig, sanitizeBlock } from "../src/lib/layouts.ts";
+import {
+  SPORTS_SUBSECTIONS,
+  sportsSubsections,
+} from "../src/lib/sports/sections.ts";
+import { subsections } from "../../server/src/categories.js";
+
+test("keeps the canonical 32 sports subsections in order across the generated category tree", () => {
+  const expected = [
+    "Cricket", "Football", "Tennis", "Badminton", "Hockey", "Kabaddi", "Chess",
+    "Motorsport", "Basketball", "Athletics", "Wrestling", "Boxing", "Shooting",
+    "Archery", "Swimming", "Table Tennis", "Golf", "Volleyball", "Weightlifting",
+    "Squash", "Kho Kho", "Cycling", "Rugby", "Gymnastics", "Combat Sports",
+    "Esports", "Olympics", "Paralympics", "Asian Games", "Commonwealth Games",
+    "Para Sports", "Other Sports",
+  ];
+
+  assert.deepEqual(sportsSubsections, expected);
+  assert.deepEqual(SPORTS_SUBSECTIONS.map(({ name }) => name), expected);
+  assert.deepEqual(subsections.sports.map(({ name }) => name), expected);
+  assert.equal(SPORTS_SUBSECTIONS.find(({ name }) => name === "Motorsport")?.slug, "motorsports");
+  assert.ok(SPORTS_SUBSECTIONS.every(({ blurb }) => blurb.length > 0));
+  const layout = defaultSectionConfig("sports");
+  assert.deepEqual(layout.sportsExplore?.order, SPORTS_SUBSECTIONS.map(({ slug }) => slug));
+  assert.equal(layout.sportsExplore?.initiallyVisible, 9);
+  assert.equal(layout.blocks.find(({ source }) => source === "all")?.pageSize, 10);
+  assert.ok(layout.blocks.some(({ source }) => source === "most-read"));
+});
 
 test("normalizes CricketData fixtures and innings without inventing score fields", () => {
   const matches = normalizeCricketMatches({

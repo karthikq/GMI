@@ -3,7 +3,12 @@ import { io } from "next/cache";
 import { client, connectMongo, db } from "./mongodb";
 import { sections, subsections } from "./data";
 import { defaultSubsectionGroup, NAV_GROUPS, PRIMARY_NAV_SLUGS } from "./taxonomy";
-import { defaultSectionConfig, type CollectionsConfig, type LayoutBlock } from "./layouts";
+import {
+  defaultSectionConfig,
+  type CollectionsConfig,
+  type LayoutBlock,
+  type SportsExploreConfig,
+} from "./layouts";
 import type {
   NotificationCampaignDoc,
   NotificationDeliveryLogDoc,
@@ -447,8 +452,18 @@ export type LayoutDoc = Document & {
   pageSlug?: "home" | "latest";
   blocks: LayoutBlock[];
   collections: CollectionsConfig;
+  sportsExplore?: SportsExploreConfig;
+  heroBanner?: string;
   createdAt?: Date;
   updatedAt?: Date;
+};
+
+export type SportsAssetDoc = Document & {
+  _id: string;
+  contentType: "image/webp";
+  content: Buffer;
+  updatedAt: Date;
+  uploadedBy: string;
 };
 
 // A reader's saved instruments — one doc per user+market slug.
@@ -580,6 +595,7 @@ export const collections = {
   sportsPlayerPerformances: db.collection<SportsPlayerPerformanceDoc>("sportsPlayerPerformances"),
   sportsSyncStates: db.collection<SportsSyncStateDoc>("sportsSyncStates"),
   sportsSettings: db.collection<SportsSettingsDoc>("sportsSettings"),
+  sportsAssets: db.collection<SportsAssetDoc>("sportsAssets"),
   sportsUsage: db.collection<SportsUsageDoc>("sportsUsage"),
   sportsPredictions: db.collection<SportsPredictionDoc>("sportsPredictions"),
   sportsLocks: db.collection<SportsLockDoc>("sportsLocks"),
@@ -720,7 +736,7 @@ async function upsertCategoryTree() {
           $set: { order, updatedAt: now },
           $setOnInsert: {
             name: sub.name,
-            blurb: `Latest ${sub.name} news, analysis and updates.`,
+            blurb: sub.blurb ?? `Latest ${sub.name} news, analysis and updates.`,
             parent: parentId,
             group: sub.group ?? defaultSubsectionGroup(section.slug, sub.slug ?? slugify(sub.name)),
             active: true,

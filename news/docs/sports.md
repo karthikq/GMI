@@ -5,6 +5,26 @@ snapshots, request counts, configuration, follows, and predictions in the
 existing MongoDB database. Provider credentials are read only by the server.
 Do not use `NEXT_PUBLIC_` prefixes for sports credentials.
 
+`SPORTS_DATA_ENABLED` defaults to `false`. While it is unset or false, public
+score, fixture, result, standings, ranking, statistics, prediction, team and
+player-data pages and APIs stay hidden, sports widgets do not mount, and the
+scheduled sports sync is skipped. Set it to `true` only when these data
+features should be available; editorial sports stories and subsection pages
+remain available either way.
+
+The Sports editorial desk has 32 canonical subsections, configured in
+`src/lib/sports/sections.ts`. Apply the idempotent category migration from the
+server package after deployment with `npm run migrate:taxonomy`. It upserts
+missing categories, preserves legacy Formula 1 articles and routes the former
+`/sports/formula-1` URL to Motorsport, and hides obsolete sports-only
+categories without deleting articles.
+
+Explore Sports cards use original, locally bundled sport illustrations in
+`public/sports/*.webp`. Administrators can replace card art and subsection
+hero banners from **Admin → Page layouts**; uploaded images are converted to
+WebP and stored in MongoDB. Only upload artwork the newsroom owns or has
+permission to publish.
+
 ## Provider access and licensing gate
 
 Adapters are included for CricketData (`api.cricapi.com`) and API-Football

@@ -4,8 +4,10 @@ import { collections, connect } from "@/lib/db";
 import { isResponse, readJson, requireUser } from "@/lib/notifications/http";
 import { getSportsMatchById } from "@/lib/sports/service";
 import { isSport } from "@/lib/sports/types";
+import { sportsDataEnabled, sportsDataUnavailableResponse } from "@/lib/sports/feature";
 
 export async function GET(request: Request) {
+  if (!sportsDataEnabled()) return sportsDataUnavailableResponse();
   const url = new URL(request.url);
   const matchId = url.searchParams.get("matchId");
   await connect();
@@ -67,6 +69,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (!sportsDataEnabled()) return sportsDataUnavailableResponse();
   const user = await requireUser();
   if (isResponse(user)) return user;
   const body = await readJson(request);

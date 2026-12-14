@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import SportsNav from "@/components/sports/SportsNav";
 import { CricketPlayerProfile } from "@/components/sports/SportsProfile";
 import { getSportsConfig } from "@/lib/sports/service";
 import { DEFAULT_SPORTS_CONFIG } from "@/lib/sports/types";
+import { sportsDataEnabled } from "@/lib/sports/feature";
 
 export const metadata: Metadata = { title: "Cricket Player Profile" };
 
 export default async function PlayerPage({ params }: { params: Promise<{ id: string }> }) {
+  if (!sportsDataEnabled()) notFound();
   const [{ id }, config] = await Promise.all([
     params,
     getSportsConfig().catch(() => DEFAULT_SPORTS_CONFIG),

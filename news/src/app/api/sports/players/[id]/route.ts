@@ -1,6 +1,8 @@
 import { getCricketPlayerProfile } from "@/lib/sports/catalog";
+import { sportsDataEnabled, sportsDataUnavailableResponse } from "@/lib/sports/feature";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (!sportsDataEnabled()) return sportsDataUnavailableResponse();
   const { id } = await params;
   const page = Number(new URL(request.url).searchParams.get("page") ?? 1);
   if (!id || id.length > 160 || !Number.isInteger(page) || page < 1) {

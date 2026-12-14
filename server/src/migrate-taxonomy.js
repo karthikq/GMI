@@ -29,6 +29,7 @@
 
 import { sections as canonicalSections, subsections } from "./categories.js";
 import { client, collections, connect } from "./db.js";
+import { seedCategories } from "./seed.js";
 
 const DRY_RUN = process.argv.includes("--dry-run");
 
@@ -128,6 +129,8 @@ async function migrateCategories() {
     }
   }
 
+  await migrateSportsSubsections();
+
   // 5a. Section group/nav defaults for docs created before the flags existed.
   const flagFilter = { parent: null, navGroup: { $exists: false } };
   const flagCount = await collections.sections.countDocuments(flagFilter);
@@ -159,6 +162,166 @@ async function migrateCategories() {
           { $set: { group, updatedAt: new Date() } },
         );
       }
+    }
+  }
+}
+
+async function migrateSportsSubsections() {
+  const sports = await collections.sections.findOne(
+    { parent: null, slug: "sports" },
+    { projection: { _id: 1 } },
+  );
+  if (!sports) return;
+
+  const motorsport = await collections.sections.findOne(
+    { parent: sports._id, slug: "motorsports" },
+    { projection: { _id: 1, name: 1, slug: 1 } },
+  );
+  if (!motorsport) return;
+
+  const renameFilter = {
+    _id: motorsport._id,
+    name: "Motorsports",
+  };
+  const renamed = await collections.sections.countDocuments(renameFilter);
+  bump("sections", "rename sports/motorsports", renamed);
+  if (!DRY_RUN && renamed) {
+    await collections.sections.updateOne(renameFilter, {
+      $set: { name: "Motorsport", updatedAt: new Date() },
+    });
+  }
+
+  for (const subsection of subsections.sports ?? []) {
+    const slug = subsection.slug ?? slugify(subsection.name);
+    const inactiveFilter = { parent: sports._id, slug, active: false };
+    const inactiveCount = await collections.sections.countDocuments(inactiveFilter);
+    bump("sections", `activate sports/${slug}`, inactiveCount);
+    if (!DRY_RUN && inactiveCount) {
+      await collections.sections.updateMany(inactiveFilter, {
+        $set: { active: true, updatedAt: new Date() },
+      });
+    }
+
+    if (!subsection.blurb) continue;
+    const blurbFilter = {
+      parent: sports._id,
+      slug,
+      blurb: `Latest ${subsection.name} news, analysis and updates.`,
+    };
+    const oldDescriptionCount = await collections.sections.countDocuments(blurbFilter);
+    bump("sections", `sports description ${slug}`, oldDescriptionCount);
+    if (!DRY_RUN && oldDescriptionCount) {
+      await collections.sections.updateMany(blurbFilter, {
+        $set: { blurb: subsection.blurb, updatedAt: new Date() },
+      });
+    }
+  }
+
+  for (const legacySlug of ["formula-1", "international-cricket", "ipl", "wpl"]) {
+    const legacy = await collections.sections.findOne(
+      { parent: sports._id, slug: legacySlug },
+      { projection: { _id: 1, slug: 1 } },
+    );
+    if (!legacy) continue;
+
+    if (legacySlug === "formula-1") {
+      const primaryFilter = {
+        $or: [
+          { subsectionId: legacy._id },
+          { subsection: legacy.slug, section: "sports" },
+          { section: legacy.slug, sectionId: { $exists: false } },
+        ],
+      };
+      const primaryCount = await collections.articles.countDocuments(primaryFilter);
+      bump("articles", "formula-1 → motorsports", primaryCount);
+      if (!DRY_RUN && primaryCount) {
+        await collections.articles.updateMany(
+          primaryFilter,
+          {
+            $set: {
+              subsectionId: motorsport._id,
+              subsection: motorsport.slug,
+              section: "sports",
+              updatedAt: new Date(),
+            },
+          },
+        );
+      }
+
+      const relatedIdFilter = { relatedSubsectionIds: legacy._id };
+      const relatedIdCount = await collections.articles.countDocuments(relatedIdFilter);
+      bump("articles", "formula-1 related subsection ids", relatedIdCount);
+      if (!DRY_RUN && relatedIdCount) {
+        const cursor = collections.articles.find(
+          relatedIdFilter,
+          { projection: { relatedSubsectionIds: 1 } },
+        );
+        for await (const article of cursor) {
+          const ids = [];
+          const seen = new Set();
+          for (const id of article.relatedSubsectionIds ?? []) {
+            const resolved = String(id) === String(legacy._id) ? motorsport._id : id;
+            const key = String(resolved);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            ids.push(resolved);
+          }
+          await collections.articles.updateOne(
+            { _id: article._id, relatedSubsectionIds: legacy._id },
+            { $set: { relatedSubsectionIds: ids } },
+          );
+        }
+      }
+
+      const relatedFilter = {
+        relatedSubsections: { $elemMatch: { section: "sports", slug: legacy.slug } },
+      };
+      const relatedCount = await collections.articles.countDocuments(relatedFilter);
+      bump("articles", "formula-1 related subsection slugs", relatedCount);
+      if (!DRY_RUN && relatedCount) {
+        const cursor = collections.articles.find(
+          relatedFilter,
+          { projection: { relatedSubsections: 1 } },
+        );
+        for await (const article of cursor) {
+          const pairs = (article.relatedSubsections ?? []).map((item) =>
+            item && typeof item === "object" && item.section === "sports" && item.slug === legacy.slug
+              ? { ...item, slug: motorsport.slug }
+              : item,
+          );
+          const unique = [];
+          const seen = new Set();
+          for (const item of pairs) {
+            const key = typeof item === "string" ? item : `${item.section}:${item.slug}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            unique.push(item);
+          }
+          await collections.articles.updateOne(
+            { _id: article._id },
+            { $set: { relatedSubsections: unique } },
+          );
+        }
+      }
+    }
+
+    const hiddenFilter = { _id: legacy._id, $or: [
+      { active: { $ne: false } },
+      { showInNav: { $ne: false } },
+    ] };
+    const hiddenCount = await collections.sections.countDocuments(hiddenFilter);
+    bump("sections", `hide legacy sports/${legacySlug}`, hiddenCount);
+    if (!DRY_RUN && hiddenCount) {
+      await collections.sections.updateOne(hiddenFilter, {
+        $set: {
+          active: false,
+          showInNav: false,
+          showInMegaMenu: false,
+          showOnHomepage: false,
+          showInFooter: false,
+          updatedAt: new Date(),
+        },
+      });
     }
   }
 }
@@ -275,6 +438,11 @@ async function migrateArticles() {
 
 log(`Taxonomy migration ${DRY_RUN ? "DRY RUN — no writes" : "starting"}…`);
 await connect();
+if (DRY_RUN) {
+  log("Would upsert the canonical category tree before applying migrations.");
+} else {
+  await seedCategories();
+}
 await migrateCategories();
 await migrateArticles();
 log("\nAffected records:");

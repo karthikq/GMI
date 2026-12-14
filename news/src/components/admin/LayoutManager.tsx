@@ -11,6 +11,7 @@ import {
   saveSectionLayout,
 } from "@/app/actions";
 import SectionBlock from "@/components/editorial/SectionBlock";
+import SportsLayoutSettings from "@/components/admin/SportsLayoutSettings";
 import type { Section } from "@/lib/api";
 import {
   ARTICLE_SOURCES,
@@ -25,6 +26,7 @@ import {
   type LayoutType,
   type PageLayoutSlug,
   type SectionLayoutConfig,
+  type SportsExploreConfig,
 } from "@/lib/layouts";
 import type { SectionBundle } from "@/lib/queries";
 import type { Article } from "@/lib/api";
@@ -149,7 +151,19 @@ export default function LayoutManager({
 
   const configFor = (key: string): SectionLayoutConfig => {
     const stored = docs?.[key];
-    if (stored) return structuredClone(stored);
+    if (stored) {
+      const config = structuredClone(stored);
+      const selected = scopes.find((item) => item.key === key);
+      if (
+        selected &&
+        "section" in selected &&
+        selected.section?.slug === "sports" &&
+        (!("subsection" in selected) || !selected.subsection)
+      ) {
+        config.sportsExplore ??= defaultSectionConfig("sports").sportsExplore;
+      }
+      return config;
+    }
     if (key === "page:home" || key === "page:latest") {
       return defaultPageConfig(key.slice(5) as PageLayoutSlug);
     }
@@ -186,6 +200,9 @@ export default function LayoutManager({
 
   const scope = scopes.find((item) => item.key === key);
   const sportsScope = Boolean(scope && "section" in scope && scope.section?.slug === "sports");
+  const sportsSubsection = sportsScope && scope && "subsection" in scope
+    ? scope.subsection
+    : undefined;
   const subOptions = scope && "section" in scope ? scope.section?.children ?? [] : [];
   const page = scope && "page" in scope ? scope.page : undefined;
 
@@ -266,6 +283,12 @@ export default function LayoutManager({
       return config;
     });
 
+  const setSportsExplore = (sportsExplore: SportsExploreConfig) =>
+    update((config) => ({ ...config, sportsExplore }));
+
+  const setHeroBanner = (heroBanner: string) =>
+    update((config) => ({ ...config, heroBanner }));
+
   const save = () =>
     startTransition(async () => {
       setError(null);
@@ -289,6 +312,8 @@ export default function LayoutManager({
         subsectionSlug: scope && "subsection" in scope ? scope.subsection?.slug ?? null : null,
         blocks: draft.blocks,
         collections: draft.collections,
+        sportsExplore: draft.sportsExplore,
+        heroBanner: draft.heroBanner,
       });
       if ("error" in result) setError(result.error);
       else {
@@ -444,6 +469,18 @@ export default function LayoutManager({
         <p className="form-note" role="status">
           {message}
         </p>
+      )}
+
+      {sportsScope && (
+        <SportsLayoutSettings
+          subsection={sportsSubsection
+            ? { name: sportsSubsection.name, slug: sportsSubsection.slug }
+            : undefined}
+          heroBanner={draft.heroBanner}
+          explore={draft.sportsExplore ?? defaultSectionConfig("sports").sportsExplore!}
+          onExploreChange={setSportsExplore}
+          onHeroBannerChange={setHeroBanner}
+        />
       )}
 
       <div className="lm-blocks" aria-label="Content blocks">
