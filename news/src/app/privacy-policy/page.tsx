@@ -1,5 +1,6 @@
 import Link from "next/link";
 import LegalPage from "@/components/LegalPage";
+import { BUSINESS_DETAILS } from "@/lib/business";
 import { pageMeta } from "@/lib/seo";
 
 export const metadata = pageMeta({
@@ -161,7 +162,8 @@ export default function PrivacyPolicyPage() {
 
       <h2>Contact</h2>
       <p>
-        Questions about this policy or a privacy request can be sent through the{" "}
+        Questions about this policy or a privacy request can be sent to{" "}
+        <a href={`mailto:${BUSINESS_DETAILS.email}`}>{BUSINESS_DETAILS.email}</a> or through the{" "}
         <Link href="/contact-us">contact page</Link> — choose the “Privacy request” category.
       </p>
     </LegalPage>

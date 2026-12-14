@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { ObjectId } from "mongodb";
+import { BUSINESS_DETAILS } from "@/lib/business";
 import { createElement } from "react";
 import EditionEmail from "@/components/email/formats";
 import { RESPONSIVE_CSS } from "@/components/email/shared";
@@ -252,7 +253,7 @@ async function sendViaBrevoDetailed(
       body: JSON.stringify({
         sender: {
           name: process.env.BREVO_SENDER_NAME ?? "Good Morning Indian",
-          email: process.env.BREVO_SENDER_EMAIL ?? "jskarthik10@gmail.com",
+          email: process.env.BREVO_SENDER_EMAIL ?? BUSINESS_DETAILS.email,
         },
         to: [{ email: to, ...(name ? { name } : {}) }],
         subject,

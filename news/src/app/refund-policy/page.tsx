@@ -1,9 +1,10 @@
 import Link from "next/link";
 import LegalPage from "@/components/LegalPage";
+import { BUSINESS_DETAILS } from "@/lib/business";
 import { pageMeta } from "@/lib/seo";
 
 export const metadata = pageMeta({
-  title: "Refund policy",
+  title: "Refund and cancellation policy",
   description:
     "How subscription cancellations and payments already made are handled on Good Morning Indian.",
   path: "/refund-policy",
@@ -13,7 +14,7 @@ export default function RefundPolicyPage() {
   return (
     <LegalPage
       kicker="Policies"
-      title="Refund policy"
+      title="Refund and Cancellation Policy"
       intro="How subscription cancellations and payments are handled."
       updated="7 December 2026"
     >
@@ -34,7 +35,8 @@ export default function RefundPolicyPage() {
       <p>
         Payments already collected are generally non-refundable as the service was provided for that
         period. If you believe a debit was made in error — for example a charge after a confirmed
-        cancellation, or a duplicate debit — contact us through the{" "}
+        cancellation, or a duplicate debit — contact us at{" "}
+        <a href={`mailto:${BUSINESS_DETAILS.email}`}>{BUSINESS_DETAILS.email}</a> or through the{" "}
         <Link href="/contact-us">contact page</Link> with the transaction reference and we’ll
         investigate with the provider shown in your payment record.
       </p>

@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/States";
 import SubscriptionCheckout from "@/components/SubscriptionCheckout";
+import SubscriptionSupport from "@/components/SubscriptionSupport";
 import { getSessionUser } from "@/lib/auth";
 import { PLANS } from "@/lib/plans";
 
@@ -31,6 +32,7 @@ async function Checkout({ searchParams }: { searchParams: Promise<{ plan?: strin
         email={user.email}
         phone={user.phone}
       />
+      <SubscriptionSupport />
     </>
   );
 }

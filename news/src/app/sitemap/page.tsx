@@ -24,6 +24,7 @@ export default async function SitemapPage() {
       kicker="Site index"
       title="Sitemap"
       intro="Every public page, desk and recent story."
+      showBusinessInformation={false}
     >
       <h2>News desks</h2>
       <ul className="sitemap-list">
@@ -75,7 +76,7 @@ export default async function SitemapPage() {
         <li><Link href="/privacy-policy">Privacy policy</Link></li>
         <li><Link href="/terms-and-conditions">Terms and conditions</Link></li>
         <li><Link href="/cookie-policy">Cookie policy</Link></li>
-        <li><Link href="/refund-policy">Refund policy</Link></li>
+        <li><Link href="/refund-policy">Refund and cancellation policy</Link></li>
         <li><Link href="/disclaimer">Disclaimer</Link></li>
       </ul>
 

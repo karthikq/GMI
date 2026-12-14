@@ -5,6 +5,7 @@ import { choosePlan } from "@/app/actions";
 import ClearStatusParam from "@/components/ClearStatusParam";
 import Confetti from "@/components/Confetti";
 import PlanCheckoutButton from "@/components/PlanCheckoutButton";
+import SubscriptionSupport from "@/components/SubscriptionSupport";
 import { PageSkeleton } from "@/components/States";
 import { getSessionUser } from "@/lib/auth";
 import { getAudioConfig } from "@/lib/audio/config";
@@ -205,6 +206,7 @@ async function Plans({
       {!user && (
         <p className="plans-note">You&rsquo;ll be asked to sign in before your plan is saved.</p>
       )}
+      <SubscriptionSupport />
     </>
   );
 }

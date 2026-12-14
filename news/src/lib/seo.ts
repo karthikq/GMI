@@ -49,7 +49,7 @@ export const POLICY_PAGES: { path: string; title: string }[] = [
   { path: "/privacy-policy", title: "Privacy policy" },
   { path: "/cookie-policy", title: "Cookie policy" },
   { path: "/terms-and-conditions", title: "Terms and conditions" },
-  { path: "/refund-policy", title: "Refund policy" },
+  { path: "/refund-policy", title: "Refund and cancellation policy" },
   { path: "/disclaimer", title: "Disclaimer" },
   { path: "/sitemap", title: "Sitemap" },
 ];

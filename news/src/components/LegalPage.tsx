@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import BusinessInformation from "@/components/BusinessInformation";
 
 // Shared layout for the legal, editorial-policy and information pages: the
 // single-column interior with a kicker head — same shape as the directory
@@ -8,12 +9,14 @@ export default function LegalPage({
   title,
   intro,
   updated,
+  showBusinessInformation = true,
   children,
 }: {
   kicker: string;
   title: string;
   intro?: string;
   updated?: string;
+  showBusinessInformation?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -26,7 +29,10 @@ export default function LegalPage({
           <p className="side-note">Last updated {updated}.</p>
         ) : null}
       </header>
-      <div className="legal-body">{children}</div>
+      <div className="legal-body">
+        {children}
+        {showBusinessInformation && <BusinessInformation />}
+      </div>
     </div>
   );
 }
