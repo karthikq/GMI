@@ -61,12 +61,12 @@ export default function TermsPage() {
 
       <h2>Premium subscriptions</h2>
       <p>
-        Paid plans are billed through Cashfree as recurring autopay mandates (UPI, card or eNACH,
-        depending on what you choose at checkout). A paid plan unlocks premium stories and the other
-        benefits listed on the <Link href="/subscribe">subscription page</Link>. Cancelling the
-        mandate stops future debits — see the{" "}
-        <Link href="/refund-policy">refund policy</Link> for how cancellations and payments already
-        made are handled.
+        Paid plans are purchased through PayU Hosted Checkout as one-time payments and require
+        manual renewal; this application does not create recurring mandates. Previously created
+        Cashfree mandates are not managed or cancelled by this application and may continue to
+        debit. Cancel any such mandate directly through Cashfree or your bank/payment app before
+        purchasing a new plan. See the <Link href="/refund-policy">refund policy</Link> for how
+        cancellations and payments already made are handled.
       </p>
 
       <h2>Third-party links and services</h2>

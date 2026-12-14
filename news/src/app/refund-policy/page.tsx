@@ -19,9 +19,10 @@ export default function RefundPolicyPage() {
     >
       <h2>Cancelling your subscription</h2>
       <p>
-        Paid plans run on a Cashfree autopay mandate. You can cancel the mandate at any time — from
-        the <Link href="/subscribe">subscription page</Link> or through your bank/payment app’s
-        mandate controls — and no further debits will be taken.
+        New PayU purchases are one-time payments and renew manually; no recurring mandate is
+        created. This application no longer manages or cancels previously created Cashfree
+        mandates. Cancel any existing mandate directly with Cashfree or through your bank/payment
+        app, and verify that future debits have stopped.
       </p>
 
       <h2>After cancelling</h2>
@@ -36,15 +37,14 @@ export default function RefundPolicyPage() {
         period. If you believe a debit was made in error — for example a charge after a confirmed
         cancellation, or a duplicate debit — contact us through the{" "}
         <Link href="/contact-us">contact page</Link> with the transaction reference and we’ll
-        investigate with Cashfree.
+        investigate with the provider shown in your payment record.
       </p>
 
       <h2>Failed or pending payments</h2>
       <p>
-        A mandate can take a short time to move from initialised to active at your bank. If a debit
-        appears but your plan hasn’t updated, use the status check on the{" "}
-        <Link href="/subscribe">subscription page</Link> or contact us — the system reconciles
-        mandates automatically and we can review manually if needed.
+        A payment can take a short time to complete verification. If a debit appears but your plan
+        hasn’t updated, use the status check on the <Link href="/subscribe">subscription page</Link>
+        or contact us so we can reconcile the transaction with the payment provider.
       </p>
     </LegalPage>
   );

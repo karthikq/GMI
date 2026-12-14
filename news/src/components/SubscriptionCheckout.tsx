@@ -2,41 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { confirmPlan, startSubscription } from "@/app/actions";
 import type { Plan } from "@/lib/plans";
-
-type CashfreeInstance = {
-  subscriptionsCheckout: (opts: {
-    subsSessionId: string;
-    redirectTarget: string;
-  }) => Promise<{ error?: { message?: string } }>;
-};
-
-declare global {
-  interface Window {
-    Cashfree?: (opts: { mode: string }) => CashfreeInstance;
-  }
-}
-
-let sdkPromise: Promise<void> | null = null;
-function loadCashfreeSdk(): Promise<void> {
-  if (typeof window !== "undefined" && window.Cashfree) return Promise.resolve();
-  if (!sdkPromise) {
-    sdkPromise = new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
-      script.onload = () => resolve();
-      script.onerror = () => reject(new Error("Couldn't load the payment page."));
-      document.head.appendChild(script);
-    });
-  }
-  return sdkPromise;
-}
 
 export default function SubscriptionCheckout({
   plan,
   name,
   email,
+  phone: initialPhone,
 }: {
   plan: Plan;
   name: string;
@@ -45,39 +17,81 @@ export default function SubscriptionCheckout({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [checkingPending, setCheckingPending] = useState(false);
+  const [pendingTransactionId, setPendingTransactionId] = useState("");
   const [error, setError] = useState("");
+  const [phone, setPhone] = useState(initialPhone ?? "");
 
   async function pay() {
     setError("");
     setBusy(true);
     try {
-      const result = await startSubscription(plan.id);
-      console.log("result", result);
-      if ("error" in result) {
-        setError(result.error);
-        setBusy(false);
-        return;
-      }
-      await loadCashfreeSdk();
-      const cashfree = window.Cashfree!({ mode: result.mode });
-      // _self sends this tab to Cashfree's hosted checkout; on completion it
-      // returns through /subscribe/callback, which verifies the mandate and
-      // lands on /subscribe?status=…. (_modal silently falls back to a new
-      // tab, which would leave this screen hanging on "Connecting…".)
-      const out = await cashfree.subscriptionsCheckout({
-        subsSessionId: result.sessionId,
-        redirectTarget: "_self",
+      const response = await fetch("/api/payments/payu/initiate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ planId: plan.id, phone }),
       });
-      if (out.error?.message) {
-        setError(out.error.message);
-        setBusy(false);
-        return;
+      const result = (await response.json()) as {
+        transactionId?: string;
+        checkoutUrl?: string;
+        fields?: Record<string, string>;
+        error?: string;
+      };
+      if (!response.ok) {
+        if (result.transactionId) setPendingTransactionId(result.transactionId);
+        throw new Error(result.error ?? "Couldn't start this payment.");
       }
-      const done = await confirmPlan(result.subscriptionId);
-      router.push(`/subscribe?status=${done.status}`);
+      const allowedUrls = new Set([
+        "https://test.payu.in/_payment",
+        "https://secure.payu.in/_payment",
+      ]);
+      if (!result.checkoutUrl || !allowedUrls.has(result.checkoutUrl) || !result.fields) {
+        throw new Error("PayU returned an unapproved checkout destination.");
+      }
+      const form = document.createElement("form");
+      form.method = "POST";
+      form.action = result.checkoutUrl;
+      form.acceptCharset = "UTF-8";
+      for (const [key, value] of Object.entries(result.fields)) {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = key;
+        input.value = value;
+        form.appendChild(input);
+      }
+      document.body.appendChild(form);
+      form.submit();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't open the payment page.");
       setBusy(false);
+    }
+  }
+
+  async function checkAndClearPending() {
+    setCheckingPending(true);
+    setError("");
+    try {
+      const response = await fetch("/api/payments/payu/clear-pending", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ transactionId: pendingTransactionId }),
+      });
+      const result = (await response.json()) as { status?: string; error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Couldn't check the payment status.");
+      if (result.status === "success") {
+        router.push(`/subscribe?transactionId=${encodeURIComponent(pendingTransactionId)}`);
+        return;
+      }
+      if (result.status === "failed" || result.status === "cancelled") {
+        setPendingTransactionId("");
+        setError(`PayU confirmed the previous payment ${result.status}. You can try again.`);
+        return;
+      }
+      setError("PayU still reports this payment as pending. Check again in a little while.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't check the payment status.");
+    } finally {
+      setCheckingPending(false);
     }
   }
 
@@ -85,7 +99,7 @@ export default function SubscriptionCheckout({
     <div className="checkout-card">
       <div className="checkout-head">
         <div>
-          <p className="kicker">Autopay setup</p>
+          <p className="kicker">Secure payment</p>
           <h2>{plan.name}</h2>
         </div>
         <p className="checkout-price">
@@ -96,7 +110,7 @@ export default function SubscriptionCheckout({
       <dl className="checkout-summary">
         <div>
           <dt>Billing</dt>
-          <dd>Autopay — UPI, card or eMandate</dd>
+          <dd>One-time monthly purchase</dd>
         </div>
         <div>
           <dt>Account</dt>
@@ -105,14 +119,51 @@ export default function SubscriptionCheckout({
           </dd>
         </div>
       </dl>
+      <label className="cms-field">
+        <span className="cms-label">Mobile number</span>
+        <input
+          type="tel"
+          value={phone}
+          autoComplete="tel"
+          inputMode="tel"
+          maxLength={24}
+          placeholder="+91 98765 43210"
+          onChange={(event) => setPhone(event.target.value)}
+          disabled={busy}
+        />
+      </label>
+      <p className="form-note">
+        Optional. If provided, this number will be saved to your profile and sent to PayU.
+      </p>
       {error && <p className="form-note error">{error}</p>}
-      <button type="button" className="button" onClick={pay} disabled={busy}>
-        {busy ? "Connecting…" : `Enable autopay · ${plan.price}/month`}
+      {pendingTransactionId && (
+        <>
+          <p className="form-note">
+            This clears the pending checkout only if PayU confirms it failed or was cancelled.
+          </p>
+          <button
+            type="button"
+            className="button"
+            onClick={checkAndClearPending}
+            disabled={checkingPending}
+          >
+            {checkingPending ? "Checking with PayU…" : "Check and clear previous payment"}
+          </button>
+        </>
+      )}
+      <button
+        type="button"
+        className="button"
+        onClick={pay}
+        disabled={busy || Boolean(pendingTransactionId)}
+      >
+        {busy
+          ? "Preparing secure checkout…"
+          : `Continue to PayU · ${plan.price}/month`}
       </button>
       <p className="form-note">
-        You&rsquo;ll be sent to Cashfree&rsquo;s secure checkout to set up the mandate — UPI
-        Autopay, card or eMandate — then brought straight back here. The plan amount is debited
-        automatically every month; cancel any time.
+        You’ll be redirected to PayU Hosted Checkout. Your payment is verified by our server before
+        Premium access is activated. This is a one-time purchase; renew manually each month.
       </p>
     </div>
   );

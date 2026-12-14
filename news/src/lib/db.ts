@@ -583,6 +583,23 @@ export type SportsLockDoc = Document & {
   createdAt: Date;
 };
 
+export type PaymentDoc = Document & {
+  provider?: "cashfree" | "payu";
+  transactionId?: string;
+  providerPaymentId?: string;
+  userId?: ObjectId;
+  planId?: string;
+  amount?: number;
+  currency?: string;
+  status?: string;
+  paymentMethod?: string;
+  verifiedAt?: Date;
+  responseHashVerifiedAt?: Date;
+  createdAt?: Date;
+  updatedAt?: Date;
+  refundStatus?: string;
+};
+
 export const collections = {
   sections: db.collection<CategoryDoc>("sections"),
   articles: db.collection("articles"),
@@ -602,6 +619,7 @@ export const collections = {
   subscribers: db.collection<SubscriberDoc>("subscribers"),
   deliveries: db.collection<DeliveryDoc>("deliveries"),
   users: db.collection("users"),
+  payments: db.collection<PaymentDoc>("payments"),
   sessions: db.collection("sessions"),
   bookmarks: db.collection("bookmarks"),
   reads: db.collection("reads"),
@@ -924,6 +942,21 @@ export async function connect(): Promise<void> {
       // The dashboard reads the newest delivery per reader/letter pair.
       deliveries.createIndex({ email: 1, letter: 1, sentAt: -1 }),
       users.createIndex({ email: 1 }, { unique: true }),
+      collections.payments.createIndex({ transactionId: 1 }, { unique: true, sparse: true }),
+      collections.payments.createIndex(
+        { userId: 1 },
+        {
+          name: "one_pending_payu_payment_per_user",
+          unique: true,
+          partialFilterExpression: { provider: "payu", status: "pending" },
+        },
+      ),
+      collections.payments.createIndex(
+        { provider: 1, providerPaymentId: 1 },
+        { unique: true, partialFilterExpression: { providerPaymentId: { $type: "string" } } },
+      ),
+      collections.payments.createIndex({ userId: 1, createdAt: -1 }),
+      collections.payments.createIndex({ status: 1, updatedAt: -1 }),
       // Case-insensitive; Google-only accounts have no username.
       users.createIndex(
         { username: 1 },

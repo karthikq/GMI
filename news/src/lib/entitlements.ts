@@ -87,8 +87,7 @@ export function planAllowsFeature(plan: unknown, feature: Feature): boolean {
 }
 
 // ── Effective plan resolution ──────────────────────────────────────────────
-// The mandate statuses after which Cashfree no longer debits. Mirrors the
-// set in cashfree.ts — kept here so the pure module stays importable.
+// Terminal statuses retained for legacy subscription records.
 export const TERMINAL_MANDATE_STATUSES = new Set([
   "CANCELLED",
   "COMPLETED",
@@ -139,6 +138,12 @@ export function effectivePlan(user: UserLike, now: Date = new Date()): PlanId {
     // Paid time already bought is honoured until it runs out, whatever the
     // mandate's current status (e.g. cancelled-but-active-until-period-end).
     return stored;
+  }
+  if (
+    Number.isFinite(graceEnd) &&
+    (sub.currentPeriodEnd != null || sub.expiresAt != null || sub.graceUntil != null)
+  ) {
+    return "free";
   }
   if (TERMINAL_MANDATE_STATUSES.has(status)) return "free";
   return stored;

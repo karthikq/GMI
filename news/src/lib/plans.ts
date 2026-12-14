@@ -4,7 +4,7 @@ export type Plan = {
   id: PlanId;
   name: string;
   price: string;
-  // Monthly charge in INR; 0 for free plans. Used as plan_amount with Cashfree.
+  // Monthly charge in INR; 0 for free plans. PayU reads this server-side.
   amount: number;
   term: string;
   cta: string;
