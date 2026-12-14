@@ -140,6 +140,10 @@ async function AdminContent({
           <Link href="/admin/ads" className="more">
             Advertisements →
           </Link>
+          {" "}
+          <Link href="/admin/payments" className="more">
+            Payments →
+          </Link>
         </p>
       </header>
 

@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { auth } from "@/auth";
 import { collections, connect } from "./db";
 import { normalizeRole, type Role } from "./roles";
+import { effectivePlan } from "./entitlements";
 
 export type SessionUser = {
   id: string;
@@ -29,9 +30,16 @@ export type SessionUser = {
   role: Role;
   plan?: string;
   phone?: string;
-  // The latest Cashfree mandate started on this account, if any. Read by the
-  // subscribe page to re-check statuses that never reached a final state.
-  subscription?: { id?: string; cfId?: string; planId?: string; status?: string };
+  // Provider reference and billing end are read by subscription access checks.
+  subscription?: {
+    id?: string;
+    cfId?: string;
+    provider?: "cashfree" | "payu";
+    planId?: string;
+    status?: string;
+    currentPeriodEnd?: Date | string;
+    expiresAt?: Date | string;
+  };
   // Desk slugs an editor is assigned to review; absent/empty = all desks.
   desks?: string[];
   // Language preferences
@@ -73,7 +81,11 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       passwordChangedAt: user.passwordChangedAt,
       createdAt: user.createdAt,
       role: normalizeRole(user.role, user.plan),
-      plan: user.plan,
+      plan: effectivePlan({
+        plan: user.plan,
+        subscription: user.subscription,
+        role: user.role,
+      }),
       phone: user.phone,
       subscription: user.subscription,
       desks: Array.isArray(user.desks)

@@ -6,7 +6,7 @@ import Modal from "@/components/Modal";
 import SubscriptionCheckout from "@/components/SubscriptionCheckout";
 import type { Plan } from "@/lib/plans";
 
-// Paid-plan CTA on the subscribe grid — opens the autopay card in a modal so
+// Paid-plan CTA on the subscribe grid — opens checkout in a modal so
 // the reader never leaves the plans page.
 export default function PlanCheckoutButton({
   plan,
@@ -34,8 +34,16 @@ export default function PlanCheckoutButton({
       </button>
       {open &&
         createPortal(
-          <Modal label={`${plan.name} — autopay setup`} onClose={() => setOpen(false)}>
-            <SubscriptionCheckout plan={plan} name={name} email={email} phone={phone} />
+          <Modal
+            label={`${plan.name} — secure payment`}
+            onClose={() => setOpen(false)}
+          >
+            <SubscriptionCheckout
+              plan={plan}
+              name={name}
+              email={email}
+              phone={phone}
+            />
           </Modal>,
           document.body,
         )}

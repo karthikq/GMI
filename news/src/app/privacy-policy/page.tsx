@@ -52,9 +52,11 @@ export default function PrivacyPolicyPage() {
           <Link href="/contact-us">contact page</Link> are stored so the newsroom can respond.
         </li>
         <li>
-          <strong>Payment records.</strong> For paid plans we store your plan and the Cashfree
-          subscription reference. Card and bank details are handled by Cashfree and never touch our
-          servers.
+          <strong>Payment records.</strong> For paid plans we store transaction references, plan,
+          amount, payment status and verification details. The phone number supplied for checkout
+          is saved to your account profile. PayU handles new payments; older Cashfree records are
+          retained for historical reference. We never receive or store card numbers, CVV, UPI PINs
+          or banking credentials.
         </li>
       </ul>
 
@@ -97,9 +99,10 @@ export default function PrivacyPolicyPage() {
 
       <h2>Payments</h2>
       <p>
-        Premium subscriptions are processed by Cashfree. We store your plan and the mandate
-        reference so we can confirm and reconcile your subscription. We never see or store your full
-        card or bank details.
+        New Premium purchases are processed by PayU as one-time payments. We retain older
+        Cashfree transaction and mandate references for historical and accounting purposes, but
+        this application no longer initiates or manages Cashfree payments. We never see or store
+        your full card or bank details.
       </p>
 
       <h2>Data retention</h2>
@@ -114,7 +117,7 @@ export default function PrivacyPolicyPage() {
       <ul>
         <li>MongoDB / our hosting provider — the database the site runs on.</li>
         <li>Brevo — transactional and newsletter email delivery.</li>
-        <li>Cashfree — subscription payment processing.</li>
+        <li>PayU — current payment processing, verification and reconciliation.</li>
         <li>Google — sign-in with Google (if you use it).</li>
         <li>Cloudinary — hosting of images you or the newsroom upload.</li>
         <li>WeatherAPI.com — supplies the weather line in the edition header.</li>

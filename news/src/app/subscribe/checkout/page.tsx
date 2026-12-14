@@ -19,9 +19,9 @@ async function Checkout({ searchParams }: { searchParams: Promise<{ plan?: strin
     <>
       <header className="page-head">
         <p className="kicker">Membership</p>
-        <h1>{planObj.name} — autopay setup</h1>
+        <h1>{planObj.name} — checkout</h1>
         <p>
-          {planObj.price} is charged automatically every month through Cashfree.{" "}
+          {planObj.price} is a one-time monthly subscription purchase through PayU. Renew manually.{" "}
           <Link href="/subscribe">Back to plans</Link>
         </p>
       </header>

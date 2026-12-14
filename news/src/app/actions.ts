@@ -22,11 +22,6 @@ import { EMAIL_FORMATS, NEWSLETTERS } from "@/lib/newsletters";
 import { normalizeFormatId, normalizeFormatList } from "@/lib/newsletterFormats";
 import { PLANS } from "@/lib/plans";
 import { INVITABLE_ROLES, isEditorial, type Role } from "@/lib/roles";
-import {
-  cashfreeMode,
-  confirmSubscription,
-  createCashfreeSubscription,
-} from "@/lib/cashfree";
 import { clearReadHistory, recordRead, recordView, toggleBookmark } from "@/lib/reading";
 import { sanitizeLayoutInput, type LayoutBlock, type PageLayoutSlug } from "@/lib/layouts";
 import {
@@ -269,13 +264,11 @@ export async function setGlobalSendTime(
   }
 }
 
-// Mandate statuses where Cashfree has stopped billing for good — anything
-// else means the mandate can still debit, so the plan must stay paid.
+// Legacy mandate statuses where automatic billing has stopped.
 const TERMINAL_MANDATE = new Set(["CANCELLED", "COMPLETED", "EXPIRED"]);
 
 // Saves the reader's chosen plan; signed-out readers go to sign in first.
-// Paid plans must go through Cashfree so nobody can grant themselves a paid
-// plan by posting this action directly.
+// Paid plans must go through verified PayU checkout.
 export async function choosePlan(formData: FormData): Promise<void> {
   const plan = String(formData.get("plan") ?? "");
   if (!PLANS.some((p) => p.id === plan)) return;
@@ -284,8 +277,7 @@ export async function choosePlan(formData: FormData): Promise<void> {
   }
   const user = await getSessionUser();
   if (!user) redirect("/signin");
-  // A live mandate keeps billing at Cashfree — flipping the site plan alone
-  // doesn't cancel it, and the next reconcile would just flip it back.
+  // A legacy autopay mandate may still debit outside this application.
   const sub = user.subscription;
   if (
     PLANS.some((p) => p.id === user.plan && p.amount > 0) &&
@@ -300,40 +292,6 @@ export async function choosePlan(formData: FormData): Promise<void> {
   if (!isEditorial(user.role)) update.role = plan === "free" ? "reader" : "subscriber";
   await collections.users.updateOne({ _id: new ObjectId(user.id) }, { $set: update });
   redirect("/subscribe");
-}
-
-// Starts a Cashfree autopay subscription for a paid plan and returns the
-// checkout session id the browser hands to Cashfree's hosted mandate popup.
-export async function startSubscription(
-  planId: string,
-): Promise<{ sessionId: string; subscriptionId: string; mode: string } | { error: string }> {
-  const user = await getSessionUser();
-  if (!user) return { error: "Sign in to choose a plan." };
-  const plan = PLANS.find((p) => p.id === planId && p.amount > 0);
-  if (!plan) return { error: "That plan can't be purchased online." };
-  try {
-    const { sessionId, subscriptionId } = await createCashfreeSubscription({
-      userId: user.id,
-      planId: plan.id,
-      customer: { name: user.name, email: user.email, phone: user.phone },
-    });
-    return { sessionId, subscriptionId, mode: cashfreeMode() };
-  } catch (error) {
-    return {
-      error: error instanceof Error ? error.message : "Couldn't start the payment. Try again.",
-    };
-  }
-}
-
-// Called after the Cashfree checkout popup closes, to apply the mandate result.
-export async function confirmPlan(subscriptionId: string): Promise<{ status: string }> {
-  const user = await getSessionUser();
-  if (!user) return { status: "failed" };
-  try {
-    return { status: await confirmSubscription(user.id, subscriptionId) };
-  } catch {
-    return { status: "pending" };
-  }
 }
 
 export async function signIn(_previous: FormState, formData: FormData): Promise<FormState> {
