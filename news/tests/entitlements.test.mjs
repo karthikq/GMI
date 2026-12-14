@@ -94,11 +94,19 @@ test("a grace window outranks a terminal mandate status", () => {
 
 // ── Access levels ──────────────────────────────────────────────────────────
 
-test("storedAccessLevel: explicit accessLevel wins, legacy premium degrades", () => {
+test("storedAccessLevel: paid levels and legacy premium flags protect stories", () => {
   assert.equal(storedAccessLevel({ accessLevel: "premium-plus" }), "premium-plus");
+  assert.equal(storedAccessLevel({ accessLevel: "premium", premium: false }), "premium");
+  assert.equal(storedAccessLevel({ accessLevel: "public", premium: true }), "premium");
+  assert.equal(storedAccessLevel({ accessLevel: "public", exclusive: true }), "premium");
   assert.equal(storedAccessLevel({ premium: true }), "premium");
   assert.equal(storedAccessLevel({ exclusive: true }), "premium");
+  assert.equal(storedAccessLevel({ accessLevel: "public" }), "public");
   assert.equal(storedAccessLevel({}), "public");
+  const stalePremiumStory = { accessLevel: "public", premium: true };
+  const requiredLevel = accessLevelAt(stalePremiumStory);
+  assert.equal(requiredLevel, "premium");
+  assert.equal(canReadAccessLevel({ plan: "free" }, requiredLevel), false);
 });
 
 test("early-access window reports premium-plus; final access applies after", () => {

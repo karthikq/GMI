@@ -181,10 +181,12 @@ export type ArticleAccessLike = {
 };
 
 // The access level a stored article resolves to *outside* an early-access
-// window: the explicit accessLevel wins; legacy premium/exclusive flags
-// degrade to "premium"; everything else is public.
+// window: explicit paid levels win; legacy premium/exclusive flags also
+// protect stories whose access level was saved as public.
 export function storedAccessLevel(article: ArticleAccessLike): AccessLevel {
-  if (isAccessLevel(article.accessLevel)) return article.accessLevel;
+  if (isAccessLevel(article.accessLevel) && article.accessLevel !== "public") {
+    return article.accessLevel;
+  }
   return article.premium || article.exclusive ? "premium" : "public";
 }
 
