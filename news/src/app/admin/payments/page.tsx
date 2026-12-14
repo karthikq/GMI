@@ -15,7 +15,7 @@ export default async function PaymentManagementPage() {
       <header className="page-head">
         <p className="kicker">Admin</p>
         <h1>Payments</h1>
-        <p>PayU transactions and read-only historical Cashfree records.</p>
+        <p>Cashfree payment and mandate records.</p>
         <p><Link href="/admin" className="more">← Admin dashboard</Link></p>
       </header>
       <PaymentManagement />

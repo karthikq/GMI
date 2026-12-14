@@ -271,7 +271,7 @@ export async function setGlobalSendTime(
 const TERMINAL_MANDATE = new Set(["CANCELLED", "COMPLETED", "EXPIRED"]);
 
 // Saves the reader's chosen plan; signed-out readers go to sign in first.
-// Paid plans must go through verified PayU checkout.
+// Paid plans must go through verified Cashfree checkout.
 export async function choosePlan(formData: FormData): Promise<void> {
   const plan = String(formData.get("plan") ?? "");
   if (!PLANS.some((p) => p.id === plan)) return;

@@ -34,7 +34,7 @@ export type SessionUser = {
   subscription?: {
     id?: string;
     cfId?: string;
-    provider?: "cashfree" | "payu";
+    provider?: "cashfree";
     planId?: string;
     status?: string;
     currentPeriodEnd?: Date | string;

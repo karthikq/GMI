@@ -14,7 +14,6 @@ type PaymentRow = {
   status: string;
   paymentMethod: string;
   verified: boolean;
-  refundStatus: string;
   createdAt?: string | Date;
   legacy?: boolean;
   reconcilable?: boolean;
@@ -80,26 +79,6 @@ export default function PaymentManagement() {
     }
   }
 
-  async function refund(payment: PaymentRow) {
-    setBusy(payment.transactionId);
-    setMessage("");
-    try {
-      const response = await fetch("/api/payments/payu/refund", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ transactionId: payment.transactionId }),
-      });
-      const result = (await response.json()) as { status?: string; error?: string };
-      if (!response.ok) throw new Error(result.error ?? "Refund request failed.");
-      setMessage(`PayU refund request ${result.status ?? "accepted"}; final settlement is pending.`);
-      await load();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Refund request failed.");
-    } finally {
-      setBusy("");
-    }
-  }
-
   return (
     <>
       <div className="section-head">
@@ -108,7 +87,6 @@ export default function PaymentManagement() {
           <select value={provider} onChange={(event) => setProvider(event.target.value)}>
             <option value="">All providers</option>
             <option value="cashfree">Cashfree</option>
-            <option value="payu">PayU</option>
           </select>
         </label>
         <label>
@@ -145,7 +123,7 @@ export default function PaymentManagement() {
               {payments.map((payment) => (
                 <tr key={`${payment.provider}-${payment.transactionId}-${payment.userId}`}>
                   <td>
-                    <strong>{payment.provider === "payu" ? "PayU" : payment.legacy ? "Cashfree mandate" : "Cashfree (historical)"}</strong>
+                    <strong>{payment.legacy ? "Cashfree mandate" : "Cashfree"}</strong>
                     <span className="subs-name">{payment.transactionId}</span>
                     {payment.providerPaymentId && (
                       <span className="subs-name">Provider payment ID: {payment.providerPaymentId}</span>
@@ -162,7 +140,6 @@ export default function PaymentManagement() {
                   </td>
                   <td>
                     <span>{payment.verified ? "Verified" : "Not verified"}</span>
-                    <span className="subs-name">Refund: {payment.refundStatus || "none"}</span>
                   </td>
                   <td>
                     <span>
@@ -171,16 +148,6 @@ export default function PaymentManagement() {
                         : "—"}
                     </span>
                     <div className="subs-letters">
-                      {payment.provider === "payu" && payment.status === "pending" && (
-                        <button
-                          type="button"
-                          className="button"
-                          disabled={busy === payment.transactionId}
-                          onClick={() => void reconcile(payment)}
-                        >
-                          {busy === payment.transactionId ? "Working…" : "Reconcile"}
-                        </button>
-                      )}
                       {payment.provider === "cashfree" && payment.reconcilable && (
                         <button
                           type="button"
@@ -191,18 +158,6 @@ export default function PaymentManagement() {
                           {busy === payment.transactionId ? "Working…" : "Reconcile mandate"}
                         </button>
                       )}
-                      {payment.provider === "payu" &&
-                        payment.status === "success" &&
-                        ["none", "failed", ""].includes(payment.refundStatus) && (
-                          <button
-                            type="button"
-                            className="button"
-                            disabled={busy === payment.transactionId}
-                            onClick={() => void refund(payment)}
-                          >
-                            Request refund
-                          </button>
-                        )}
                     </div>
                   </td>
                 </tr>

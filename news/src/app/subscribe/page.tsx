@@ -5,13 +5,11 @@ import { choosePlan } from "@/app/actions";
 import ClearStatusParam from "@/components/ClearStatusParam";
 import Confetti from "@/components/Confetti";
 import PlanCheckoutButton from "@/components/PlanCheckoutButton";
-import PaymentReturnStatus from "@/components/PaymentReturnStatus";
 import { PageSkeleton } from "@/components/States";
 import { getSessionUser } from "@/lib/auth";
 import { getAudioConfig } from "@/lib/audio/config";
 import { awaitReconcile } from "@/lib/cashfree";
 import { getPremiumPlusFlags, type PremiumPlusFlags } from "@/lib/featureFlags";
-import { configuredPaymentProvider } from "@/lib/paymentProvider";
 import { PLANS, type Plan } from "@/lib/plans";
 
 export const metadata: Metadata = { title: "Subscribe" };
@@ -70,7 +68,7 @@ function advertisedFeatures(
 async function Plans({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; transactionId?: string }>;
+  searchParams:   Promise<{ status?: string }>;
 }) {
   const [params, sessionUser, flags, audioConfig] = await Promise.all([
     searchParams,
@@ -82,7 +80,6 @@ async function Plans({
   const rows = COMPARE_ROWS.filter(
     (row) => (!row.flag || flags[row.flag]) && (!row.needsAudio || audioEnabled),
   );
-  const provider = configuredPaymentProvider();
   let user = sessionUser;
   let status = params.status;
   const sub = user?.subscription;
@@ -96,7 +93,6 @@ async function Plans({
   ]);
   if (
     sub?.id &&
-    sub.provider !== "payu" &&
     process.env.CASHFREE_API_KEY &&
     process.env.CASHFREE_API_SECRET &&
     (nonFinalCashfreeStatuses.has(sub.status ?? "") ||
@@ -108,17 +104,8 @@ async function Plans({
       status = outcome;
     }
   }
-  const currentSubscription = user?.subscription;
   const notice = status ? STATUS_MESSAGES[status] : undefined;
   const onPaidPlan = PLANS.some((p) => p.id === user?.plan && p.amount > 0);
-  const legacyMandateMayBeActive = Boolean(
-    provider === "payu" &&
-      currentSubscription?.id &&
-      currentSubscription.provider !== "payu" &&
-      !["CANCELLED", "COMPLETED", "EXPIRED"].includes(
-        String(currentSubscription.status ?? "").toUpperCase(),
-      ),
-  );
   return (
     <>
       {status === "success" && <Confetti />}
@@ -128,26 +115,14 @@ async function Plans({
         <h1>Recommended subscription plans</h1>
         <p>
           Digital news subscriptions with premium articles, ad-free reading and other plan
-          benefits. All prices are in Indian rupees (INR).{" "}
-          {provider === "payu"
-            ? "PayU Hosted Checkout purchases one month at a time; renew manually."
-            : "Cashfree Autopay bills monthly after you authorize a mandate."}
+          benefits. All prices are in Indian rupees (INR). Cashfree Autopay bills monthly after you authorize a mandate.
         </p>
-        {legacyMandateMayBeActive && (
-          <p className="form-note">
-            A previous autopay mandate may still debit outside this app. Cancel it with the
-            provider or your bank/payment app before purchasing or changing plans.
-          </p>
-        )}
         <p>
           Review our <Link href="/terms-and-conditions">Terms and Conditions</Link> and{" "}
           <Link href="/refund-policy">Refund Policy</Link> before subscribing.
         </p>
         {notice && <p className={`form-note ${notice.kind}`}>{notice.text}</p>}
       </header>
-      {params.transactionId && (
-        <PaymentReturnStatus transactionId={params.transactionId} />
-      )}
       <div className="plans">
         {PLANS.map((plan) => {
           const current = user?.plan === plan.id;
@@ -178,7 +153,6 @@ async function Plans({
                   name={user.name}
                   email={user.email}
                   phone={user.phone}
-                  provider={provider}
                 />
               ) : (
                 <form action={choosePlan} className="plan-cta">

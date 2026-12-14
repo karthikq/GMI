@@ -83,11 +83,11 @@ test("a cancelled mandate keeps access until the paid period ends", () => {
   assert.equal(effectivePlan(user, new Date("2026-02-02T00:00:00Z")), "free");
 });
 
-test("a one-time plan expires when its recorded billing period ends", () => {
+test("a mandate plan expires when its recorded billing period ends", () => {
   const user = {
     plan: "premium",
     subscription: {
-      provider: "payu",
+      provider: "cashfree",
       status: "ACTIVE",
       currentPeriodEnd: "2026-01-31T00:00:00Z",
     },

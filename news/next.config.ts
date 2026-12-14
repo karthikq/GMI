@@ -11,7 +11,7 @@ const devPushProxy = process.env.VERCEL
     }));
 
 // Content-Security-Policy ships report-only until CSP_ENFORCE=true so an
-// overlooked third-party integration (PayU/Cashfree checkout, Google sign-in,
+// overlooked third-party integration (Cashfree checkout, Google sign-in,
 // AdSense) can't break the site. Watch the reports, then flip the env var.
 const csp = [
   "default-src 'self'",
@@ -25,7 +25,6 @@ const csp = [
   "frame-src https://accounts.google.com https://*.cashfree.com https://*.googlesyndication.com https://*.doubleclick.net",
   "frame-ancestors 'self'",
   "base-uri 'self'",
-  "form-action 'self' https://test.payu.in https://secure.payu.in https://*.cashfree.com",
   "object-src 'none'",
 ].join("; ");
 

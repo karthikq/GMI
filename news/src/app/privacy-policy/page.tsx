@@ -54,8 +54,8 @@ export default function PrivacyPolicyPage() {
         <li>
           <strong>Payment records.</strong> For paid plans we store transaction references, plan,
           amount, payment status and verification details. The phone number supplied for checkout
-          is saved to your account profile. Depending on the configured provider, payments are
-          processed by PayU or Cashfree; Cashfree mandate references and older Cashfree records
+          is saved to your account profile. Payments are
+          processed by Cashfree; mandate references and older Cashfree records
           are retained for billing and historical reference. We never receive or store card
           numbers, CVV, UPI PINs or banking credentials.
         </li>
@@ -100,9 +100,8 @@ export default function PrivacyPolicyPage() {
 
       <h2>Payments</h2>
       <p>
-        New Premium purchases are processed by the payment provider configured for the service:
-        PayU one-time checkout or Cashfree monthly Autopay after you authorize a mandate. We retain
-        older Cashfree transaction and mandate references for historical and accounting purposes.
+        New Premium purchases are processed by Cashfree monthly Autopay after you authorize a mandate.
+        We retain older Cashfree transaction and mandate references for historical and accounting purposes.
         We never see or store your full card or bank details.
       </p>
 
@@ -118,7 +117,7 @@ export default function PrivacyPolicyPage() {
       <ul>
         <li>MongoDB / our hosting provider — the database the site runs on.</li>
         <li>Brevo — transactional and newsletter email delivery.</li>
-        <li>PayU or Cashfree — payment processing, verification and reconciliation, depending on the configured provider.</li>
+        <li>Cashfree — payment processing, verification and reconciliation.</li>
         <li>Google — sign-in with Google (if you use it).</li>
         <li>Cloudinary — hosting of images you or the newsroom upload.</li>
         <li>WeatherAPI.com — supplies the weather line in the edition header.</li>

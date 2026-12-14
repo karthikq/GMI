@@ -19,8 +19,7 @@ export default function RefundPolicyPage() {
     >
       <h2>Cancelling your subscription</h2>
       <p>
-        PayU purchases are one-time payments and renew manually. Cashfree purchases require a
-        monthly Autopay mandate. The application does not provide in-app mandate cancellation;
+        Cashfree purchases require a monthly Autopay mandate. The application does not provide in-app mandate cancellation;
         cancel an existing Cashfree mandate directly through Cashfree or your bank/payment app,
         and verify that future debits have stopped.
       </p>

@@ -139,19 +139,10 @@ export async function createCashfreeSubscription(args: {
   const terminalStatuses = ["CANCELLED", "COMPLETED", "EXPIRED", "FAILED"];
   if (
     previous?.id &&
-    previous.provider !== "payu" &&
     !terminalStatuses.includes(String(previous.status ?? "").toUpperCase())
   ) {
     throw new Error("An active Cashfree mandate already exists on your account.");
   }
-  if (previous?.provider === "payu") {
-    const paidUntil = previous.currentPeriodEnd ?? previous.expiresAt;
-    const paidUntilTime = paidUntil ? new Date(paidUntil).getTime() : 0;
-    if (Number.isFinite(paidUntilTime) && paidUntilTime > Date.now()) {
-      throw new Error("Your current PayU subscription is active. Wait until it expires before starting autopay.");
-    }
-  }
-
   const now = new Date();
   const attemptWindowStart = previous?.initiationWindowStart
     ? new Date(previous.initiationWindowStart)
@@ -164,28 +155,6 @@ export async function createCashfreeSubscription(args: {
       : 0;
   if (recentAttempts >= 5) {
     throw new Error("Too many Cashfree setup attempts. Please wait before trying again.");
-  }
-
-  const pendingPayuPayment = await collections.payments.findOne({
-    userId,
-    provider: "payu",
-    status: { $in: ["pending", "processing"] },
-  });
-  if (pendingPayuPayment) {
-    const transactionId = pendingPayuPayment.transactionId;
-    if (!transactionId || !/^[A-Za-z0-9_-]{8,25}$/.test(transactionId)) {
-      throw new Error("A PayU payment is still awaiting confirmation. Check its status before starting Autopay.");
-    }
-    const { reconcilePayuPayment } = await import("@/lib/payu");
-    const payuStatus = await reconcilePayuPayment(transactionId, false);
-    if (payuStatus === "success") {
-      throw new Error("Your PayU payment was confirmed. Your current subscription must expire before starting Autopay.");
-    }
-    if (payuStatus !== "failed" && payuStatus !== "cancelled") {
-      throw new Error(
-        `PayU payment ${transactionId} is still awaiting confirmation. Check its status before starting Autopay.`,
-      );
-    }
   }
 
   const planId = await ensurePlan(plan.id, plan.name, plan.amount);

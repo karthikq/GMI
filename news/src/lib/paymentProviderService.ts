@@ -1,5 +1,4 @@
 import { cashfreeMode, createCashfreeSubscription } from "@/lib/cashfree";
-import { createPayuCheckout } from "@/lib/payu";
 import type {
   PaymentCheckoutRequest,
   PaymentCheckoutResult,
@@ -14,6 +13,5 @@ export async function initiatePayment(
     const checkout = await createCashfreeSubscription(input);
     return { provider, ...checkout, mode: cashfreeMode() };
   }
-  const checkout = await createPayuCheckout(input);
-  return { provider, ...checkout };
+  throw new Error("Only Cashfree payments are supported.");
 }

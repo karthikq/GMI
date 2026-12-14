@@ -1,10 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import {
-  PaymentError,
-  reconcileCashfreeMandate,
-  reconcilePayuPayment,
-} from "@/lib/payu";
+import { reconcileSubscription } from "@/lib/cashfree";
 
 export async function POST(request: Request) {
   const user = await getSessionUser();
@@ -22,21 +18,20 @@ export async function POST(request: Request) {
   }
   try {
     if (body.provider === "cashfree" && typeof body.userId === "string") {
+      const subscriptionId =
+        typeof body.transactionId === "string" ? body.transactionId : body.userId;
+      if (!subscriptionId) {
+        return NextResponse.json({ error: "A valid payment reference is required." }, { status: 400 });
+      }
       return NextResponse.json({
-        status: await reconcileCashfreeMandate(body.userId),
-      });
-    }
-    if (typeof body.transactionId === "string") {
-      return NextResponse.json({
-        status: await reconcilePayuPayment(body.transactionId, true),
+        status: await reconcileSubscription(subscriptionId),
       });
     }
     return NextResponse.json({ error: "A valid payment reference is required." }, { status: 400 });
   } catch (error) {
-    const status = error instanceof PaymentError ? error.statusCode : 502;
     return NextResponse.json(
-      { error: error instanceof PaymentError ? error.message : "Payment reconciliation failed." },
-      { status },
+      { error: error instanceof Error ? error.message : "Payment reconciliation failed." },
+      { status: 502 },
     );
   }
 }

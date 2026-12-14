@@ -584,7 +584,7 @@ export type SportsLockDoc = Document & {
 };
 
 export type PaymentDoc = Document & {
-  provider?: "cashfree" | "payu";
+  provider?: "cashfree";
   transactionId?: string;
   providerPaymentId?: string;
   userId?: ObjectId;
@@ -943,14 +943,6 @@ export async function connect(): Promise<void> {
       deliveries.createIndex({ email: 1, letter: 1, sentAt: -1 }),
       users.createIndex({ email: 1 }, { unique: true }),
       collections.payments.createIndex({ transactionId: 1 }, { unique: true, sparse: true }),
-      collections.payments.createIndex(
-        { userId: 1 },
-        {
-          name: "one_pending_payu_payment_per_user",
-          unique: true,
-          partialFilterExpression: { provider: "payu", status: "pending" },
-        },
-      ),
       collections.payments.createIndex(
         { provider: 1, providerPaymentId: 1 },
         { unique: true, partialFilterExpression: { providerPaymentId: { $type: "string" } } },
