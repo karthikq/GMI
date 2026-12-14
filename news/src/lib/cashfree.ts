@@ -172,7 +172,20 @@ export async function createCashfreeSubscription(args: {
     status: { $in: ["pending", "processing"] },
   });
   if (pendingPayuPayment) {
-    throw new Error("A PayU payment is still awaiting confirmation. Check its status before starting Autopay.");
+    const transactionId = pendingPayuPayment.transactionId;
+    if (!transactionId || !/^[A-Za-z0-9_-]{8,25}$/.test(transactionId)) {
+      throw new Error("A PayU payment is still awaiting confirmation. Check its status before starting Autopay.");
+    }
+    const { reconcilePayuPayment } = await import("@/lib/payu");
+    const payuStatus = await reconcilePayuPayment(transactionId, false);
+    if (payuStatus === "success") {
+      throw new Error("Your PayU payment was confirmed. Your current subscription must expire before starting Autopay.");
+    }
+    if (payuStatus !== "failed" && payuStatus !== "cancelled") {
+      throw new Error(
+        `PayU payment ${transactionId} is still awaiting confirmation. Check its status before starting Autopay.`,
+      );
+    }
   }
 
   const planId = await ensurePlan(plan.id, plan.name, plan.amount);

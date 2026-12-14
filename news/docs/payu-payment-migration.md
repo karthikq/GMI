@@ -7,7 +7,7 @@ Set these in the Hostinger environment for the Next.js `news` application:
 | Variable | Required value |
 | --- | --- |
 | `PAYMENT_PROVIDER` | Required: `payu` or `cashfree`; controls new checkout initiation |
-| `PAYU_ENABLED` | `true` to serve PayU initiation |
+| `PAYU_ENABLED` | `true` to allow new PayU checkouts; existing payment verification remains available |
 | `PAYU_ENV` | `test` for sandbox; change to `production` only with live credentials |
 | `PAYU_MERCHANT_KEY` | Merchant key for the selected environment |
 | `PAYU_MERCHANT_SALT` | Merchant salt for the selected environment; server-only |
@@ -29,9 +29,12 @@ selection. Never add real keys or secrets to `.env.example` or source control.
 Changing `PAYMENT_PROVIDER` does not migrate or cancel existing mandates.
 Existing Cashfree mandates continue to be reconciled by Cashfree while the
 credentials remain configured; PayU checkout is blocked when an active
-Cashfree mandate is recorded, and Cashfree initiation is blocked while a PayU
-paid period or pending PayU payment exists. The admin payment view retains
-historical Cashfree rows.
+Cashfree mandate is recorded. Cashfree checks pending PayU payments with PayU
+before initiating Autopay, and proceeds only when PayU confirms failure or
+cancellation. Keep the PayU merchant credentials configured while existing
+PayU payments may still need verification, even if `PAYU_ENABLED=false`.
+Cashfree initiation remains blocked while a PayU paid period is active. The
+admin payment view retains historical Cashfree rows.
 
 ## Cashfree dashboard
 

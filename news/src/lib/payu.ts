@@ -57,8 +57,8 @@ export class PaymentError extends Error {
   }
 }
 
-function credentials() {
-  if (process.env.PAYU_ENABLED !== "true") {
+function credentials(requireEnabled = true) {
+  if (requireEnabled && process.env.PAYU_ENABLED !== "true") {
     throw new PaymentError("PayU payments are not enabled.", 503);
   }
   const key = process.env.PAYU_MERCHANT_KEY;
@@ -266,7 +266,7 @@ type PayuGatewayTransaction = Record<string, unknown> & {
 };
 
 async function verifyWithPayu(transactionId: string): Promise<PayuGatewayTransaction | null> {
-  const { key, salt } = credentials();
+  const { key, salt } = credentials(false);
   const command = "verify_payment";
   const hash = crypto.createHash("sha512").update([key, command, transactionId, salt].join("|"), "utf8").digest("hex");
   const result = await postPayuCommand(
@@ -505,7 +505,7 @@ export async function reconcilePayuPayment(
 }
 
 export async function acceptPayuCallback(fields: PayuFields): Promise<PayuStatus> {
-  const { key, salt } = credentials();
+  const { key, salt } = credentials(false);
   if (fields.key !== key || !fields.txnid || !verifyPayuResponseHash(fields, salt)) {
     throw new PaymentError("Invalid PayU response hash.", 401);
   }
@@ -537,7 +537,7 @@ export async function refundPayuPayment(input: {
   amount?: number;
   remarks?: string;
 }): Promise<{ status: "pending"; requestId?: string }> {
-  const { key, salt } = credentials();
+  const { key, salt } = credentials(false);
   await connect();
   const payment = (await collections.payments.findOne({
     provider: "payu",
@@ -731,7 +731,7 @@ export async function handlePayuWebhook(request: Request): Promise<Response> {
 }
 
 async function acceptPayuRefundWebhook(payload: Record<string, unknown>): Promise<string> {
-  const { key } = credentials();
+  const { key } = credentials(false);
   const stringValue = (value: unknown) =>
     typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
   const transactionId = stringValue(payload.merchantTxnId);
