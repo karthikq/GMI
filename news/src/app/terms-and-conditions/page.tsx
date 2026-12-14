@@ -61,12 +61,13 @@ export default function TermsPage() {
 
       <h2>Premium subscriptions</h2>
       <p>
-        Paid plans are purchased through PayU Hosted Checkout as one-time payments and require
-        manual renewal; this application does not create recurring mandates. Previously created
-        Cashfree mandates are not managed or cancelled by this application and may continue to
-        debit. Cancel any such mandate directly through Cashfree or your bank/payment app before
-        purchasing a new plan. See the <Link href="/refund-policy">refund policy</Link> for how
-        cancellations and payments already made are handled.
+        Depending on the payment provider configured for the service, paid plans are purchased
+        through PayU Hosted Checkout as one-time payments requiring manual renewal, or through
+        Cashfree monthly Autopay after you authorize a mandate. Existing Cashfree mandates are not
+        automatically migrated when the provider changes. Cancel a mandate through Cashfree or
+        your bank/payment app and verify future debits have stopped. See the{" "}
+        <Link href="/refund-policy">refund policy</Link> for how cancellations and payments already
+        made are handled.
       </p>
 
       <h2>Third-party links and services</h2>

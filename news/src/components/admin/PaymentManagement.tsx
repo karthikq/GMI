@@ -63,7 +63,11 @@ export default function PaymentManagement() {
       const response = await fetch("/api/admin/payments/reconcile", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ transactionId: payment.transactionId }),
+        body: JSON.stringify({
+          provider: payment.provider,
+          transactionId: payment.transactionId,
+          userId: payment.userId,
+        }),
       });
       const result = (await response.json()) as { status?: string; error?: string };
       if (!response.ok) throw new Error(result.error ?? "Reconciliation failed.");
@@ -103,7 +107,7 @@ export default function PaymentManagement() {
           Provider{" "}
           <select value={provider} onChange={(event) => setProvider(event.target.value)}>
             <option value="">All providers</option>
-            <option value="cashfree">Cashfree (historical)</option>
+            <option value="cashfree">Cashfree</option>
             <option value="payu">PayU</option>
           </select>
         </label>
@@ -141,7 +145,7 @@ export default function PaymentManagement() {
               {payments.map((payment) => (
                 <tr key={`${payment.provider}-${payment.transactionId}-${payment.userId}`}>
                   <td>
-                    <strong>{payment.provider === "payu" ? "PayU" : "Cashfree (historical)"}</strong>
+                    <strong>{payment.provider === "payu" ? "PayU" : payment.legacy ? "Cashfree mandate" : "Cashfree (historical)"}</strong>
                     <span className="subs-name">{payment.transactionId}</span>
                     {payment.providerPaymentId && (
                       <span className="subs-name">Provider payment ID: {payment.providerPaymentId}</span>
@@ -175,6 +179,16 @@ export default function PaymentManagement() {
                           onClick={() => void reconcile(payment)}
                         >
                           {busy === payment.transactionId ? "Working…" : "Reconcile"}
+                        </button>
+                      )}
+                      {payment.provider === "cashfree" && payment.reconcilable && (
+                        <button
+                          type="button"
+                          className="button"
+                          disabled={busy === payment.transactionId}
+                          onClick={() => void reconcile(payment)}
+                        >
+                          {busy === payment.transactionId ? "Working…" : "Reconcile mandate"}
                         </button>
                       )}
                       {payment.provider === "payu" &&

@@ -11,21 +11,21 @@ const devPushProxy = process.env.VERCEL
     }));
 
 // Content-Security-Policy ships report-only until CSP_ENFORCE=true so an
-// overlooked third-party integration (PayU checkout, Google sign-in,
+// overlooked third-party integration (PayU/Cashfree checkout, Google sign-in,
 // AdSense) can't break the site. Watch the reports, then flip the env var.
 const csp = [
   "default-src 'self'",
   // 'unsafe-inline' is required by Next's inline boot scripts and the theme
   // bootstrapper; AdSense/GA/Google sign-in are allow-listed.
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://pagead2.googlesyndication.com https://www.googletagmanager.com https://www.google-analytics.com https://accounts.google.com",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://sdk.cashfree.com https://pagead2.googlesyndication.com https://www.googletagmanager.com https://www.google-analytics.com https://accounts.google.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  "connect-src 'self' https://api.brevo.com https://www.google-analytics.com https://*.googlesyndication.com https://*.doubleclick.net wss:",
-  "frame-src https://accounts.google.com https://*.googlesyndication.com https://*.doubleclick.net",
+  "connect-src 'self' https://api.brevo.com https://api.cashfree.com https://sandbox.cashfree.com https://sdk.cashfree.com https://www.google-analytics.com https://*.googlesyndication.com https://*.doubleclick.net wss:",
+  "frame-src https://accounts.google.com https://*.cashfree.com https://*.googlesyndication.com https://*.doubleclick.net",
   "frame-ancestors 'self'",
   "base-uri 'self'",
-  "form-action 'self' https://test.payu.in https://secure.payu.in",
+  "form-action 'self' https://test.payu.in https://secure.payu.in https://*.cashfree.com",
   "object-src 'none'",
 ].join("; ");
 

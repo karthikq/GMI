@@ -9,7 +9,9 @@ import PaymentReturnStatus from "@/components/PaymentReturnStatus";
 import { PageSkeleton } from "@/components/States";
 import { getSessionUser } from "@/lib/auth";
 import { getAudioConfig } from "@/lib/audio/config";
+import { awaitReconcile } from "@/lib/cashfree";
 import { getPremiumPlusFlags, type PremiumPlusFlags } from "@/lib/featureFlags";
+import { configuredPaymentProvider } from "@/lib/paymentProvider";
 import { PLANS, type Plan } from "@/lib/plans";
 
 export const metadata: Metadata = { title: "Subscribe" };
@@ -80,16 +82,41 @@ async function Plans({
   const rows = COMPARE_ROWS.filter(
     (row) => (!row.flag || flags[row.flag]) && (!row.needsAudio || audioEnabled),
   );
-  const user = sessionUser;
-  const status = params.status;
+  const provider = configuredPaymentProvider();
+  let user = sessionUser;
+  let status = params.status;
   const sub = user?.subscription;
+  const nonFinalCashfreeStatuses = new Set([
+    "created",
+    "INITIATING",
+    "INITIALIZED",
+    "PENDING",
+    "BANK_APPROVAL_PENDING",
+    "",
+  ]);
+  if (
+    sub?.id &&
+    sub.provider !== "payu" &&
+    process.env.CASHFREE_API_KEY &&
+    process.env.CASHFREE_API_SECRET &&
+    (nonFinalCashfreeStatuses.has(sub.status ?? "") ||
+      (sub.status === "ACTIVE" && sub.planId && user?.plan !== sub.planId))
+  ) {
+    const outcome = await awaitReconcile(sub.id, 2).catch(() => null);
+    if (outcome === "success" || outcome === "cancelled") {
+      user = await getSessionUser();
+      status = outcome;
+    }
+  }
+  const currentSubscription = user?.subscription;
   const notice = status ? STATUS_MESSAGES[status] : undefined;
   const onPaidPlan = PLANS.some((p) => p.id === user?.plan && p.amount > 0);
   const legacyMandateMayBeActive = Boolean(
-    sub?.id &&
-      sub.provider !== "payu" &&
+    provider === "payu" &&
+      currentSubscription?.id &&
+      currentSubscription.provider !== "payu" &&
       !["CANCELLED", "COMPLETED", "EXPIRED"].includes(
-        String(sub.status ?? "").toUpperCase(),
+        String(currentSubscription.status ?? "").toUpperCase(),
       ),
   );
   return (
@@ -102,7 +129,9 @@ async function Plans({
         <p>
           Digital news subscriptions with premium articles, ad-free reading and other plan
           benefits. All prices are in Indian rupees (INR).{" "}
-          PayU Hosted Checkout purchases one month at a time; renew manually.
+          {provider === "payu"
+            ? "PayU Hosted Checkout purchases one month at a time; renew manually."
+            : "Cashfree Autopay bills monthly after you authorize a mandate."}
         </p>
         {legacyMandateMayBeActive && (
           <p className="form-note">
@@ -149,6 +178,7 @@ async function Plans({
                   name={user.name}
                   email={user.email}
                   phone={user.phone}
+                  provider={provider}
                 />
               ) : (
                 <form action={choosePlan} className="plan-cta">

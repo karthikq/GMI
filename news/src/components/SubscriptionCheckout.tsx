@@ -2,18 +2,53 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { confirmPlan, startSubscription } from "@/app/actions";
+import type { PaymentProviderId } from "@/lib/paymentProvider";
 import type { Plan } from "@/lib/plans";
+
+type CashfreeInstance = {
+  subscriptionsCheckout: (options: {
+    subsSessionId: string;
+    redirectTarget: string;
+  }) => Promise<{ error?: { message?: string } }>;
+};
+
+declare global {
+  interface Window {
+    Cashfree?: (options: { mode: string }) => CashfreeInstance;
+  }
+}
+
+let sdkPromise: Promise<void> | null = null;
+function loadCashfreeSdk(): Promise<void> {
+  if (typeof window !== "undefined" && window.Cashfree) return Promise.resolve();
+  if (!sdkPromise) {
+    sdkPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
+      script.onload = () => resolve();
+      script.onerror = () => {
+        sdkPromise = null;
+        reject(new Error("Couldn't load the payment page."));
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return sdkPromise;
+}
 
 export default function SubscriptionCheckout({
   plan,
   name,
   email,
   phone: initialPhone,
+  provider,
 }: {
   plan: Plan;
   name: string;
   email: string;
   phone?: string;
+  provider: PaymentProviderId;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -26,6 +61,22 @@ export default function SubscriptionCheckout({
     setError("");
     setBusy(true);
     try {
+      if (provider === "cashfree") {
+        const result = await startSubscription(plan.id, phone);
+        if ("error" in result) throw new Error(result.error);
+        await loadCashfreeSdk();
+        if (!window.Cashfree) throw new Error("Couldn't load the payment page.");
+        const cashfree = window.Cashfree({ mode: result.mode });
+        const checkout = await cashfree.subscriptionsCheckout({
+          subsSessionId: result.sessionId,
+          redirectTarget: "_self",
+        });
+        if (checkout.error?.message) throw new Error(checkout.error.message);
+        const confirmed = await confirmPlan(result.subscriptionId);
+        router.push(`/subscribe?status=${encodeURIComponent(confirmed.status)}`);
+        return;
+      }
+
       const response = await fetch("/api/payments/payu/initiate", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -110,7 +161,7 @@ export default function SubscriptionCheckout({
       <dl className="checkout-summary">
         <div>
           <dt>Billing</dt>
-          <dd>One-time monthly purchase</dd>
+          <dd>{provider === "payu" ? "One-time monthly purchase" : "Monthly Cashfree Autopay"}</dd>
         </div>
         <div>
           <dt>Account</dt>
@@ -133,10 +184,12 @@ export default function SubscriptionCheckout({
         />
       </label>
       <p className="form-note">
-        Optional. If provided, this number will be saved to your profile and sent to PayU.
+        {provider === "payu"
+          ? "Optional. If provided, this number will be saved to your profile and sent to PayU."
+          : "Cashfree requires a contact number to set up Autopay. It will be saved to your profile."}
       </p>
       {error && <p className="form-note error">{error}</p>}
-      {pendingTransactionId && (
+      {provider === "payu" && pendingTransactionId && (
         <>
           <p className="form-note">
             This clears the pending checkout only if PayU confirms it failed or was cancelled.
@@ -155,15 +208,20 @@ export default function SubscriptionCheckout({
         type="button"
         className="button"
         onClick={pay}
-        disabled={busy || Boolean(pendingTransactionId)}
+        disabled={busy || (provider === "payu" && Boolean(pendingTransactionId))}
       >
         {busy
-          ? "Preparing secure checkout…"
-          : `Continue to PayU · ${plan.price}/month`}
+          ? provider === "payu"
+            ? "Preparing secure checkout…"
+            : "Connecting…"
+          : provider === "payu"
+            ? `Continue to PayU · ${plan.price}/month`
+            : `Enable Cashfree Autopay · ${plan.price}/month`}
       </button>
       <p className="form-note">
-        You’ll be redirected to PayU Hosted Checkout. Your payment is verified by our server before
-        Premium access is activated. This is a one-time purchase; renew manually each month.
+        {provider === "payu"
+          ? "You’ll be redirected to PayU Hosted Checkout. Your payment is verified by our server before Premium access is activated. This is a one-time purchase; renew manually each month."
+          : "You’ll be sent to Cashfree’s secure checkout to set up a monthly mandate. Cashfree status is verified by our server before Premium access is activated; cancel the mandate through the provider or your bank."}
       </p>
     </div>
   );

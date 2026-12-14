@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import Modal from "@/components/Modal";
 import SubscriptionCheckout from "@/components/SubscriptionCheckout";
+import type { PaymentProviderId } from "@/lib/paymentProvider";
 import type { Plan } from "@/lib/plans";
 
 // Paid-plan CTA on the subscribe grid — opens checkout in a modal so
@@ -14,12 +15,14 @@ export default function PlanCheckoutButton({
   name,
   email,
   phone,
+  provider,
 }: {
   plan: Plan;
   current: boolean;
   name: string;
   email: string;
   phone?: string;
+  provider: PaymentProviderId;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -43,6 +46,7 @@ export default function PlanCheckoutButton({
               name={name}
               email={email}
               phone={phone}
+              provider={provider}
             />
           </Modal>,
           document.body,

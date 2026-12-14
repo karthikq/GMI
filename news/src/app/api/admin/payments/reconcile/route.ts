@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { PaymentError, reconcilePayuPayment } from "@/lib/payu";
+import {
+  PaymentError,
+  reconcileCashfreeMandate,
+  reconcilePayuPayment,
+} from "@/lib/payu";
 
 export async function POST(request: Request) {
   const user = await getSessionUser();
@@ -17,12 +21,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
   try {
+    if (body.provider === "cashfree" && typeof body.userId === "string") {
+      return NextResponse.json({
+        status: await reconcileCashfreeMandate(body.userId),
+      });
+    }
     if (typeof body.transactionId === "string") {
       return NextResponse.json({
         status: await reconcilePayuPayment(body.transactionId, true),
       });
     }
-    return NextResponse.json({ error: "A valid PayU transaction ID is required." }, { status: 400 });
+    return NextResponse.json({ error: "A valid payment reference is required." }, { status: 400 });
   } catch (error) {
     const status = error instanceof PaymentError ? error.statusCode : 502;
     return NextResponse.json(

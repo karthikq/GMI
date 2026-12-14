@@ -838,6 +838,23 @@ export async function checkPendingPayuPaymentForUser(
   return reconcilePayuPayment(transactionId, false);
 }
 
+export async function reconcileCashfreeMandate(userId: string): Promise<string> {
+  if (!ObjectId.isValid(userId)) throw new PaymentError("Invalid user ID.");
+  await connect();
+  const user = await collections.users.findOne({ _id: new ObjectId(userId) });
+  if (!user) throw new PaymentError("User not found.", 404);
+  const subscription = user.subscription as
+    | { id?: string; cfId?: string; provider?: string }
+    | undefined;
+  if (subscription?.provider === "payu") {
+    throw new PaymentError("This account's current subscription is managed by PayU.", 409);
+  }
+  const subscriptionId = subscription?.id ?? subscription?.cfId;
+  if (!subscriptionId) throw new PaymentError("No Cashfree mandate is recorded for this user.", 404);
+  const { reconcileSubscription } = await import("@/lib/cashfree");
+  return reconcileSubscription(subscriptionId);
+}
+
 export async function adminPaymentRows(filter: {
   provider?: string;
   status?: string;
@@ -915,7 +932,7 @@ export async function adminPaymentRows(filter: {
     const rawStatus = String(subscription.status ?? "unknown").toLowerCase();
     const status = rawStatus === "active"
       ? "success"
-      : ["created", "initialized", "pending", "bank_approval_pending"].includes(rawStatus)
+      : ["created", "initiating", "initialized", "pending", "bank_approval_pending"].includes(rawStatus)
         ? "pending"
         : ["cancelled", "completed", "expired"].includes(rawStatus)
           ? "cancelled"
@@ -939,6 +956,7 @@ export async function adminPaymentRows(filter: {
       refundStatus: "not available",
       createdAt: subscription.updatedAt ?? user.planSince ?? user.createdAt,
       legacy: true,
+      reconcilable: currentSubscription.provider !== "payu",
     });
   }
   const paymentUserIds = rows

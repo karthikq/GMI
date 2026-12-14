@@ -54,9 +54,10 @@ export default function PrivacyPolicyPage() {
         <li>
           <strong>Payment records.</strong> For paid plans we store transaction references, plan,
           amount, payment status and verification details. The phone number supplied for checkout
-          is saved to your account profile. PayU handles new payments; older Cashfree records are
-          retained for historical reference. We never receive or store card numbers, CVV, UPI PINs
-          or banking credentials.
+          is saved to your account profile. Depending on the configured provider, payments are
+          processed by PayU or Cashfree; Cashfree mandate references and older Cashfree records
+          are retained for billing and historical reference. We never receive or store card
+          numbers, CVV, UPI PINs or banking credentials.
         </li>
       </ul>
 
@@ -99,10 +100,10 @@ export default function PrivacyPolicyPage() {
 
       <h2>Payments</h2>
       <p>
-        New Premium purchases are processed by PayU as one-time payments. We retain older
-        Cashfree transaction and mandate references for historical and accounting purposes, but
-        this application no longer initiates or manages Cashfree payments. We never see or store
-        your full card or bank details.
+        New Premium purchases are processed by the payment provider configured for the service:
+        PayU one-time checkout or Cashfree monthly Autopay after you authorize a mandate. We retain
+        older Cashfree transaction and mandate references for historical and accounting purposes.
+        We never see or store your full card or bank details.
       </p>
 
       <h2>Data retention</h2>
@@ -117,7 +118,7 @@ export default function PrivacyPolicyPage() {
       <ul>
         <li>MongoDB / our hosting provider — the database the site runs on.</li>
         <li>Brevo — transactional and newsletter email delivery.</li>
-        <li>PayU — current payment processing, verification and reconciliation.</li>
+        <li>PayU or Cashfree — payment processing, verification and reconciliation, depending on the configured provider.</li>
         <li>Google — sign-in with Google (if you use it).</li>
         <li>Cloudinary — hosting of images you or the newsroom upload.</li>
         <li>WeatherAPI.com — supplies the weather line in the edition header.</li>

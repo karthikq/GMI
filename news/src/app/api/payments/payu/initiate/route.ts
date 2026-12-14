@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const checkout = await initiatePayment({
+    const checkout = await initiatePayment("payu", {
       userId: user.id,
       planId: plan.id,
       customer: {

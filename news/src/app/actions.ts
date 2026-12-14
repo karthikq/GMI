@@ -22,6 +22,9 @@ import { EMAIL_FORMATS, NEWSLETTERS } from "@/lib/newsletters";
 import { normalizeFormatId, normalizeFormatList } from "@/lib/newsletterFormats";
 import { PLANS } from "@/lib/plans";
 import { INVITABLE_ROLES, isEditorial, type Role } from "@/lib/roles";
+import { cashfreeMode, confirmSubscription } from "@/lib/cashfree";
+import { configuredPaymentProvider } from "@/lib/paymentProvider";
+import { initiatePayment } from "@/lib/paymentProviderService";
 import { clearReadHistory, recordRead, recordView, toggleBookmark } from "@/lib/reading";
 import { sanitizeLayoutInput, type LayoutBlock, type PageLayoutSlug } from "@/lib/layouts";
 import {
@@ -292,6 +295,55 @@ export async function choosePlan(formData: FormData): Promise<void> {
   if (!isEditorial(user.role)) update.role = plan === "free" ? "reader" : "subscriber";
   await collections.users.updateOne({ _id: new ObjectId(user.id) }, { $set: update });
   redirect("/subscribe");
+}
+
+export async function startSubscription(
+  planId: string,
+  phone?: string,
+): Promise<{ sessionId: string; subscriptionId: string; mode: string } | { error: string }> {
+  const user = await getSessionUser();
+  if (!user) return { error: "Sign in to choose a plan." };
+  const plan = PLANS.find((item) => item.id === planId && item.amount > 0);
+  if (!plan) return { error: "That plan can't be purchased online." };
+  if (phone !== undefined && (typeof phone !== "string" || phone.length > 32)) {
+    return { error: "Phone number is too long." };
+  }
+  if (configuredPaymentProvider() !== "cashfree") {
+    return { error: "Cashfree Autopay isn't the selected payment provider." };
+  }
+  try {
+    const checkout = await initiatePayment("cashfree", {
+      userId: user.id,
+      planId: plan.id,
+      customer: {
+        name: user.name,
+        email: user.email,
+        phone: phone?.trim() || user.phone,
+      },
+    });
+    if (checkout.provider !== "cashfree") {
+      return { error: "Cashfree checkout is unavailable." };
+    }
+    return {
+      sessionId: checkout.sessionId,
+      subscriptionId: checkout.subscriptionId,
+      mode: cashfreeMode(),
+    };
+  } catch (error) {
+    return {
+      error: error instanceof Error ? error.message : "Couldn't start the payment. Try again.",
+    };
+  }
+}
+
+export async function confirmPlan(subscriptionId: string): Promise<{ status: string }> {
+  const user = await getSessionUser();
+  if (!user) return { status: "failed" };
+  try {
+    return { status: await confirmSubscription(user.id, subscriptionId) };
+  } catch {
+    return { status: "pending" };
+  }
 }
 
 export async function signIn(_previous: FormState, formData: FormData): Promise<FormState> {
