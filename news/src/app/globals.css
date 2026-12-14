@@ -2461,9 +2461,7 @@ html.theme-animating *::after {
   margin: 0 auto;
 }
 
-/* Audio controls + player sit between the wide cover and the body — keep
-   them inside the same 720px reading column. */
-.story > .audio-gen,
+/* Audio player sits inside the same 720px reading column. */
 .story > .story-audio,
 .story > .audio-player {
   max-width: 720px;
@@ -6329,13 +6327,6 @@ div[data-youtube-video][data-align="right"] {
   .audio-volume input {
     width: 70px;
   }
-}
-
-.audio-gen {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 0 18px;
 }
 
 .audio-gen-note {

@@ -15,8 +15,6 @@ import {
   ImageFallback,
   Kicker,
   MarketSnapshot,
-  PollBlock,
-  QuizBlock,
   ReadMore,
   ReadTime,
   StoryImage,
@@ -475,7 +473,6 @@ function ReadersEdition({ c, logoSrc, unsubscribeUrl, webUrl }: FormatProps) {
   const [lead, ...rest] = c.stories;
   const main = rest.slice(0, 4);
   const recommended = rest.slice(4);
-  const { extras } = c;
   return (
     <EmailShell c={c} logoSrc={logoSrc} unsubscribeUrl={unsubscribeUrl} webUrl={webUrl}>
       <p style={{ ...text, margin: "0 0 14px" }}>Your stories, your say — this edition includes today&rsquo;s poll and quiz.</p>
@@ -517,8 +514,6 @@ function ReadersEdition({ c, logoSrc, unsubscribeUrl, webUrl }: FormatProps) {
           ))}
         </>
       ) : null}
-      {extras.poll ? <PollBlock poll={extras.poll} /> : null}
-      {extras.quiz ? <QuizBlock quiz={extras.quiz} /> : null}
       <table role="presentation" width="100%" cellPadding={0} cellSpacing={0} style={{ margin: "8px 0" }}>
         <tbody>
           <tr>

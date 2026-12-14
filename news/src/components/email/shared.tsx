@@ -572,7 +572,11 @@ export function EmailShell({ c, logoSrc, unsubscribeUrl, webUrl, dark, masthead,
           </tr>
           {/* Body */}
           <tr>
-            <td style={{ padding: `18px ${T.pad}px ${T.pad}px` }}>{children}</td>
+            <td style={{ padding: `18px ${T.pad}px ${T.pad}px` }}>
+              {children}
+              {c.extras.poll ? <PollBlock poll={c.extras.poll} dark={dark} /> : null}
+              {c.extras.quiz ? <QuizBlock quiz={c.extras.quiz} dark={dark} /> : null}
+            </td>
           </tr>
           {/* Footer — same links on every format: site, preferences,
               unsubscribe, web edition, copyright and sender identity. */}

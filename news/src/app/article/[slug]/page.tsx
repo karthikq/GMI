@@ -5,7 +5,6 @@ import { Fragment, Suspense } from "react";
 import AdSlot from "@/components/AdSlot";
 import ArticleAudioSlot from "@/components/ArticleAudioSlot";
 import ArticleBodyBlock from "@/components/ArticleBodyBlock";
-import AudioGenerateButton from "@/components/AudioGenerateButton";
 import ArticleCard, { ArticleImage } from "@/components/ArticleCard";
 import EarlyAccessCountdown from "@/components/EarlyAccessCountdown";
 import EmbedHydrator from "@/components/EmbedHydrator";
@@ -21,7 +20,6 @@ import { articleAdInsertionIndex } from "@/lib/adContent";
 import { getArticle } from "@/lib/api";
 import { getViewer } from "@/lib/access";
 import { getFollowStatuses } from "@/lib/follows";
-import { isEditorial } from "@/lib/roles";
 import { resolveEditorialAuthors } from "@/lib/queries";
 import { isBookmarked } from "@/lib/reading";
 import { canonical, pageMeta, publisherJsonLd } from "@/lib/seo";
@@ -492,9 +490,6 @@ async function ArticleContent({ params, searchParams }: Props) {
 
         {isOwner && stats && <OwnerStats stats={stats} />}
 
-        {isEditorial(user?.role) && (
-          <AudioGenerateButton slug={article.slug} />
-        )}
         <Suspense fallback={null}>
           <ArticleAudioSlot slug={article.slug} />
         </Suspense>
