@@ -335,7 +335,7 @@ async function ArticleContent({ params, searchParams }: Props) {
                     {article.updatedTime}
                   </time>
                 )}{" "}
-                · {article.readMinutes} min read
+                · <span className="by-read-time">{article.readMinutes} min read</span>
                 {article.locations && article.locations.length > 0 && (
                   <> · {article.locations.join(" · ")}</>
                 )}

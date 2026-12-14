@@ -2583,6 +2583,10 @@ a.tag.solid:hover {
   color: var(--ink-mute);
 }
 
+.by-read-time {
+  white-space: nowrap;
+}
+
 .story-actions {
   display: flex;
   align-items: center;
