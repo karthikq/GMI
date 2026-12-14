@@ -177,7 +177,7 @@ export async function createCashfreeSubscription(args: {
 
   const planId = await ensurePlan(plan.id, plan.name, plan.amount);
   const siteUrl = (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
-  const subscriptionId = `gmi_${args.userId}_${Date.now()}_${crypto.randomBytes(5).toString("hex")}`;
+  const subscriptionId = `gmi_${Date.now().toString(36)}_${crypto.randomBytes(10).toString("hex")}`;
   const lockFilter: Record<string, unknown> = { _id: userId };
   for (const [field, value] of [
     ["subscription.id", previous?.id],

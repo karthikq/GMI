@@ -21,7 +21,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  "connect-src 'self' https://api.brevo.com https://api.cashfree.com https://sandbox.cashfree.com https://sdk.cashfree.com https://www.google-analytics.com https://*.googlesyndication.com https://*.doubleclick.net wss:",
+  "connect-src 'self' https://api.brevo.com https://*.cashfree.com https://www.google-analytics.com https://*.googlesyndication.com https://*.doubleclick.net wss:",
   "frame-src https://accounts.google.com https://*.cashfree.com https://*.googlesyndication.com https://*.doubleclick.net",
   "frame-ancestors 'self'",
   "base-uri 'self'",

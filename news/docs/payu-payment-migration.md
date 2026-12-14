@@ -6,7 +6,7 @@ Set these in the Hostinger environment for the Next.js `news` application:
 
 | Variable | Required value |
 | --- | --- |
-| `PAYMENT_PROVIDER` | `payu` or `cashfree`; controls new checkout initiation |
+| `PAYMENT_PROVIDER` | Required: `payu` or `cashfree`; controls new checkout initiation |
 | `PAYU_ENABLED` | `true` to serve PayU initiation |
 | `PAYU_ENV` | `test` for sandbox; change to `production` only with live credentials |
 | `PAYU_MERCHANT_KEY` | Merchant key for the selected environment |
@@ -21,8 +21,10 @@ Set these in the Hostinger environment for the Next.js `news` application:
 Set exactly one new-checkout provider with `PAYMENT_PROVIDER`. PayU creates
 one-time monthly payments that renew manually. Cashfree creates monthly
 Autopay mandates and is available only after the merchant has been approved
-for the relevant payment methods. Never add real keys or secrets to
-`.env.example` or source control.
+for the relevant payment methods. If omitted, the application defaults to
+Cashfree for compatibility with the legacy provider, so set this variable
+explicitly in every Hostinger environment to avoid an unintended provider
+selection. Never add real keys or secrets to `.env.example` or source control.
 
 Changing `PAYMENT_PROVIDER` does not migrate or cancel existing mandates.
 Existing Cashfree mandates continue to be reconciled by Cashfree while the

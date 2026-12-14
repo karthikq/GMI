@@ -22,7 +22,7 @@ import { EMAIL_FORMATS, NEWSLETTERS } from "@/lib/newsletters";
 import { normalizeFormatId, normalizeFormatList } from "@/lib/newsletterFormats";
 import { PLANS } from "@/lib/plans";
 import { INVITABLE_ROLES, isEditorial, type Role } from "@/lib/roles";
-import { cashfreeMode, confirmSubscription } from "@/lib/cashfree";
+import { confirmSubscription } from "@/lib/cashfree";
 import { configuredPaymentProvider } from "@/lib/paymentProvider";
 import { initiatePayment } from "@/lib/paymentProviderService";
 import { clearReadHistory, recordRead, recordView, toggleBookmark } from "@/lib/reading";
@@ -327,7 +327,7 @@ export async function startSubscription(
     return {
       sessionId: checkout.sessionId,
       subscriptionId: checkout.subscriptionId,
-      mode: cashfreeMode(),
+      mode: checkout.mode,
     };
   } catch (error) {
     return {
