@@ -71,12 +71,6 @@ export default async function AboutPage() {
         the writer’s published stories.
       </p>
 
-      <h2>Publisher and ownership</h2>
-      <p>
-        Good Morning Indian is published independently. Formal publisher and ownership details are
-        available on request through the <Link href="/contact-us">contact page</Link>.
-      </p>
-
       <h2>Contact</h2>
       <p>
         News tips, corrections and general enquiries are welcome on the{" "}

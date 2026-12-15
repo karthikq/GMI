@@ -15,6 +15,7 @@ import {
 import {
   defaultSectionConfig,
   defaultPageConfig,
+  ensureSportsEditorialBlocks,
   FEED_PAGE_SIZE,
   type CollectionsConfig,
   type LayoutBlock,
@@ -3484,7 +3485,14 @@ export async function fetchLayoutConfig(
   if (subsectionSlug) {
     const own = await layoutDocs().findOne({ sectionSlug, subsectionSlug });
     if (own) {
-      return { sectionSlug, subsectionSlug, blocks: own.blocks, collections: own.collections };
+      return {
+        sectionSlug,
+        subsectionSlug,
+        blocks: own.blocks,
+        collections: own.collections,
+        ...(own.sportsExplore ? { sportsExplore: own.sportsExplore } : {}),
+        ...(own.heroBanner ? { heroBanner: own.heroBanner } : {}),
+      };
     }
   }
   const doc = await layoutDocs().findOne({ sectionSlug, subsectionSlug: null });
@@ -3494,6 +3502,8 @@ export async function fetchLayoutConfig(
       ...(subsectionSlug ? { subsectionSlug } : {}),
       blocks: doc.blocks,
       collections: doc.collections,
+      ...(doc.sportsExplore ? { sportsExplore: doc.sportsExplore } : {}),
+      ...(doc.heroBanner ? { heroBanner: doc.heroBanner } : {}),
     };
   }
   const config = defaultSectionConfig(sectionSlug, sectionSlug);
@@ -3523,6 +3533,8 @@ export async function fetchLayoutDocs(): Promise<Record<string, SectionLayoutCon
       ...(doc.subsectionSlug ? { subsectionSlug: doc.subsectionSlug } : {}),
       blocks: doc.blocks,
       collections: doc.collections,
+      ...(doc.sportsExplore ? { sportsExplore: doc.sportsExplore } : {}),
+      ...(doc.heroBanner ? { heroBanner: doc.heroBanner } : {}),
     };
   }
   return out;
@@ -3590,7 +3602,7 @@ export async function fetchLayoutDoc(
 export async function saveLayoutConfig(
   sectionSlug: string,
   subsectionSlug: string | null,
-  input: { blocks: LayoutBlock[]; collections: CollectionsConfig },
+  input: Pick<SectionLayoutConfig, "blocks" | "collections" | "sportsExplore" | "heroBanner">,
 ): Promise<{ ok: true } | { error: string }> {
   await connect();
   const parent = await collections.sections.findOne({ parent: null, slug: sectionSlug });
@@ -3599,16 +3611,23 @@ export async function saveLayoutConfig(
     const child = await collections.sections.findOne({ parent: parent._id, slug: subsectionSlug });
     if (!child) return { error: "Unknown subsection." };
   }
+  const set: Record<string, unknown> = {
+    sectionSlug,
+    subsectionSlug,
+    blocks: input.blocks,
+    collections: input.collections,
+    updatedAt: new Date(),
+  };
+  const unset: Record<string, ""> = {};
+  if (input.sportsExplore) set.sportsExplore = input.sportsExplore;
+  else unset.sportsExplore = "";
+  if (input.heroBanner) set.heroBanner = input.heroBanner;
+  else unset.heroBanner = "";
   await layoutDocs().updateOne(
     { sectionSlug, subsectionSlug },
     {
-      $set: {
-        sectionSlug,
-        subsectionSlug,
-        blocks: input.blocks,
-        collections: input.collections,
-        updatedAt: new Date(),
-      },
+      $set: set,
+      ...(Object.keys(unset).length ? { $unset: unset } : {}),
       $setOnInsert: { createdAt: new Date() },
     },
     { upsert: true },
@@ -3683,14 +3702,19 @@ export async function fetchSectionBundle(params: {
       .toArray() as Promise<CategoryDoc[]>,
     requestLang(),
   ]);
-  const config = params.config ?? stored;
+  const resolvedConfig = params.config ?? stored;
+  const config = resolvedConfig && parent.slug === "sports"
+    ? ensureSportsEditorialBlocks(resolvedConfig, child?.name ?? parent.name)
+    : resolvedConfig;
   if (!config) return null;
 
   const page = Math.max(1, params.page || 1);
   // `enabled` may be absent on configs stored before the flag existed —
   // treat missing as enabled so older docs still render.
   const feedBlock = config.blocks.find((block) => block.enabled !== false && block.source === "all");
-  const perPage = feedBlock?.pageSize ?? feedBlock?.articleCount ?? FEED_PAGE_SIZE;
+  const perPage = parent.slug === "sports"
+    ? 10
+    : feedBlock?.pageSize ?? feedBlock?.articleCount ?? FEED_PAGE_SIZE;
 
   const manualSlugs = config.blocks.flatMap((block) => block.selectedArticles ?? []);
 

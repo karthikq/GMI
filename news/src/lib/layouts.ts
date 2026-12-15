@@ -2,6 +2,9 @@
 // article-count fallback table and validation for admin-submitted configs.
 // Kept free of database imports so the admin client bundle can use it too.
 import type { Sport } from "./sports/types";
+import { SPORTS_SUBSECTIONS } from "./sports/sections";
+
+const SPORTS_SLUGS = SPORTS_SUBSECTIONS.map((item) => item.slug);
 
 export type LayoutType =
   | "lead-story" // A — big feature left, two stacked right
@@ -253,6 +256,28 @@ export type SectionLayoutConfig = {
   subsectionSlug?: string;
   blocks: LayoutBlock[];
   collections: CollectionsConfig;
+  sportsExplore?: SportsExploreConfig;
+  heroBanner?: string;
+};
+
+export type SportsExploreConfig = {
+  visible: boolean;
+  initiallyVisible: number;
+  order: string[];
+  backgroundImages: Record<string, string>;
+  cardHeight: number;
+  columns: 2 | 3;
+  showAllButton: boolean;
+};
+
+const DEFAULT_SPORTS_EXPLORE: SportsExploreConfig = {
+  visible: true,
+  initiallyVisible: 9,
+  order: SPORTS_SLUGS,
+  backgroundImages: {},
+  cardHeight: 190,
+  columns: 3,
+  showAllButton: true,
 };
 
 // Default layout triple per section (top stories / latest / collections).
@@ -303,6 +328,64 @@ const blockId = () => `b${Date.now().toString(36)}${(blockSeq += 1).toString(36)
 export function defaultSectionConfig(sectionSlug: string, sectionName?: string): SectionLayoutConfig {
   const pick = SECTION_DEFAULTS[sectionSlug] ?? GENERIC_DEFAULT;
   const sports = sectionSlug === "sports";
+  if (sports) {
+    const defaultBlocks: LayoutBlock[] = [
+      {
+        id: "top-stories",
+        title: "Top Stories",
+        layout: pick.top,
+        source: "featured",
+        articleCount: LAYOUTS[pick.top].ideal,
+        sort: "newest",
+        displayOrder: 1,
+        enabled: true,
+      },
+      {
+        id: "latest-news",
+        title: "Latest News",
+        layout: pick.latest,
+        source: "latest",
+        articleCount: LATEST_COUNT[pick.latest] ?? LAYOUTS[pick.latest].ideal,
+        sort: "newest",
+        displayOrder: 2,
+        enabled: true,
+      },
+      {
+        id: "most-read",
+        title: "Most Read",
+        layout: "three-column",
+        source: "most-read",
+        articleCount: 3,
+        sort: "most-read",
+        displayOrder: 3,
+        enabled: true,
+      },
+      {
+        id: "all-articles",
+        title: `All ${sectionName ?? "Section"} News`,
+        layout: "horizontal-feed",
+        source: "all",
+        articleCount: 10,
+        pageSize: 10,
+        paginationEnabled: true,
+        sort: "newest",
+        displayOrder: 4,
+        enabled: true,
+      },
+    ];
+    return {
+      sectionSlug,
+      blocks: defaultBlocks,
+      collections: {
+        enabled: true,
+        layout: pick.collections,
+        articleCount: LAYOUTS[pick.collections].ideal,
+        max: COLLECTION_MAX,
+        displayOrder: 5,
+      },
+      sportsExplore: structuredClone(DEFAULT_SPORTS_EXPLORE),
+    };
+  }
   return {
     sectionSlug,
     blocks: [
@@ -326,40 +409,6 @@ export function defaultSectionConfig(sectionSlug: string, sectionName?: string):
         displayOrder: 2,
         enabled: true,
       },
-      ...(sports
-        ? [
-            {
-              id: "sports-live-score-ticker",
-              title: "Live Score Ticker",
-              layout: "adaptive" as const,
-              source: "latest" as const,
-              articleCount: 1,
-              sportsWidgetType: "live-score-ticker" as const,
-              sport: "cricket" as const,
-              maximumMatches: 6,
-              refreshIntervalSeconds: 30,
-              sportsLayout: "compact" as const,
-              hideEmptyBlocks: true,
-              displayOrder: 3,
-              enabled: true,
-            },
-            {
-              id: "sports-match-centre",
-              title: "Match Centre",
-              layout: "adaptive" as const,
-              source: "latest" as const,
-              articleCount: 1,
-              sportsWidgetType: "match-centre" as const,
-              sport: "cricket" as const,
-              maximumMatches: 12,
-              refreshIntervalSeconds: 30,
-              sportsLayout: "expanded" as const,
-              hideEmptyBlocks: true,
-              displayOrder: 4,
-              enabled: true,
-            },
-          ]
-        : []),
       {
         id: "all-articles",
         title: `All ${sectionName ?? "Section"} News`,
@@ -367,7 +416,7 @@ export function defaultSectionConfig(sectionSlug: string, sectionName?: string):
         source: "all",
         articleCount: FEED_PAGE_SIZE,
         sort: "newest",
-        displayOrder: sports ? 6 : 4,
+        displayOrder: 4,
         enabled: true,
       },
     ],
@@ -376,9 +425,24 @@ export function defaultSectionConfig(sectionSlug: string, sectionName?: string):
       layout: pick.collections,
       articleCount: LAYOUTS[pick.collections].ideal,
       max: COLLECTION_MAX,
-      displayOrder: sports ? 5 : 3,
+      displayOrder: 3,
     },
   };
+}
+
+export function ensureSportsEditorialBlocks(
+  config: SectionLayoutConfig,
+  sectionName: string,
+): SectionLayoutConfig {
+  if (config.sectionSlug !== "sports") return config;
+  const defaults = defaultSectionConfig("sports", sectionName);
+  const blocks = [...config.blocks];
+  for (const required of defaults.blocks) {
+    if (blocks.some((block) => block.source === required.source)) continue;
+    const displayOrder = Math.max(0, ...blocks.map((block) => block.displayOrder)) + 1;
+    blocks.push({ ...required, displayOrder });
+  }
+  return { ...config, blocks };
 }
 
 // ── Article-count fallback ────────────────────────────────────────────────
@@ -547,9 +611,19 @@ export function sanitizeBlock(input: unknown, validSubSlugs: string[]): LayoutBl
 export function sanitizeLayoutInput(
   input: unknown,
   validSubSlugs: string[],
-): { blocks: LayoutBlock[]; collections: CollectionsConfig } | { error: string } {
+): {
+  blocks: LayoutBlock[];
+  collections: CollectionsConfig;
+  sportsExplore?: SportsExploreConfig;
+  heroBanner?: string;
+} | { error: string } {
   if (!input || typeof input !== "object") return { error: "Nothing to save." };
-  const raw = input as { blocks?: unknown; collections?: unknown };
+  const raw = input as {
+    blocks?: unknown;
+    collections?: unknown;
+    sportsExplore?: unknown;
+    heroBanner?: unknown;
+  };
   const list = Array.isArray(raw.blocks) ? raw.blocks : [];
   const blocks: LayoutBlock[] = [];
   // A rejected block used to vanish silently — the editor would keep showing
@@ -582,5 +656,49 @@ export function sanitizeLayoutInput(
     max: Math.min(Math.max(Math.floor(Number(rawCollections.max)) || 3, 1), 8),
     displayOrder: Math.min(Math.max(Math.floor(Number(rawCollections.displayOrder)) || 3, 0), 99),
   };
-  return { blocks, collections };
+  const safeImagePath = (value: unknown) => {
+    if (typeof value !== "string") return undefined;
+    const path = value.trim();
+    return /^\/sports\/[a-z0-9-]+\.webp$/.test(path) ||
+      /^\/api\/sports\/assets\/[a-z0-9-]{1,100}(?:\?v=\d+)?$/.test(path)
+      ? path
+      : undefined;
+  };
+  let sportsExplore: SportsExploreConfig | undefined;
+  if (raw.sportsExplore && typeof raw.sportsExplore === "object") {
+    const source = raw.sportsExplore as Record<string, unknown>;
+    const requestedOrder = Array.isArray(source.order)
+      ? source.order.filter(
+          (slug): slug is string => typeof slug === "string" && SPORTS_SLUGS.includes(slug),
+        )
+      : [];
+    const order = [...new Set(requestedOrder)];
+    for (const slug of SPORTS_SLUGS) {
+      if (!order.includes(slug)) order.push(slug);
+    }
+    const backgroundImages: Record<string, string> = {};
+    if (source.backgroundImages && typeof source.backgroundImages === "object") {
+      for (const [slug, value] of Object.entries(source.backgroundImages)) {
+        if (!SPORTS_SLUGS.includes(slug)) continue;
+        const path = safeImagePath(value);
+        if (path) backgroundImages[slug] = path;
+      }
+    }
+    sportsExplore = {
+      visible: source.visible !== false,
+      initiallyVisible: Math.min(Math.max(Math.floor(Number(source.initiallyVisible)) || 9, 1), 32),
+      order,
+      backgroundImages,
+      cardHeight: Math.min(Math.max(Math.floor(Number(source.cardHeight)) || 190, 130), 260),
+      columns: source.columns === 2 ? 2 : 3,
+      showAllButton: source.showAllButton !== false,
+    };
+  }
+  const heroBanner = safeImagePath(raw.heroBanner);
+  return {
+    blocks,
+    collections,
+    ...(sportsExplore ? { sportsExplore } : {}),
+    ...(heroBanner ? { heroBanner } : {}),
+  };
 }

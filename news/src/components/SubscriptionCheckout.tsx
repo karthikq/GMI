@@ -6,7 +6,7 @@ import { confirmPlan, startSubscription } from "@/app/actions";
 import type { Plan } from "@/lib/plans";
 
 type CashfreeInstance = {
-  subscriptionsCheckout: (opts: {
+  subscriptionsCheckout: (options: {
     subsSessionId: string;
     redirectTarget: string;
   }) => Promise<{ error?: { message?: string } }>;
@@ -14,7 +14,7 @@ type CashfreeInstance = {
 
 declare global {
   interface Window {
-    Cashfree?: (opts: { mode: string }) => CashfreeInstance;
+    Cashfree?: (options: { mode: string }) => CashfreeInstance;
   }
 }
 
@@ -26,7 +26,10 @@ function loadCashfreeSdk(): Promise<void> {
       const script = document.createElement("script");
       script.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
       script.onload = () => resolve();
-      script.onerror = () => reject(new Error("Couldn't load the payment page."));
+      script.onerror = () => {
+        sdkPromise = null;
+        reject(new Error("Couldn't load the payment page."));
+      };
       document.head.appendChild(script);
     });
   }
@@ -37,6 +40,7 @@ export default function SubscriptionCheckout({
   plan,
   name,
   email,
+  phone: initialPhone,
 }: {
   plan: Plan;
   name: string;
@@ -46,35 +50,24 @@ export default function SubscriptionCheckout({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [phone, setPhone] = useState(initialPhone ?? "");
 
   async function pay() {
     setError("");
     setBusy(true);
     try {
-      const result = await startSubscription(plan.id);
-      console.log("result", result);
-      if ("error" in result) {
-        setError(result.error);
-        setBusy(false);
-        return;
-      }
+      const result = await startSubscription(plan.id, phone);
+      if ("error" in result) throw new Error(result.error);
       await loadCashfreeSdk();
-      const cashfree = window.Cashfree!({ mode: result.mode });
-      // _self sends this tab to Cashfree's hosted checkout; on completion it
-      // returns through /subscribe/callback, which verifies the mandate and
-      // lands on /subscribe?status=…. (_modal silently falls back to a new
-      // tab, which would leave this screen hanging on "Connecting…".)
-      const out = await cashfree.subscriptionsCheckout({
+      if (!window.Cashfree) throw new Error("Couldn't load the payment page.");
+      const cashfree = window.Cashfree({ mode: result.mode });
+      const checkout = await cashfree.subscriptionsCheckout({
         subsSessionId: result.sessionId,
         redirectTarget: "_self",
       });
-      if (out.error?.message) {
-        setError(out.error.message);
-        setBusy(false);
-        return;
-      }
-      const done = await confirmPlan(result.subscriptionId);
-      router.push(`/subscribe?status=${done.status}`);
+      if (checkout.error?.message) throw new Error(checkout.error.message);
+      const confirmed = await confirmPlan(result.subscriptionId);
+      router.push(`/subscribe?status=${encodeURIComponent(confirmed.status)}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't open the payment page.");
       setBusy(false);
@@ -85,7 +78,7 @@ export default function SubscriptionCheckout({
     <div className="checkout-card">
       <div className="checkout-head">
         <div>
-          <p className="kicker">Autopay setup</p>
+          <p className="kicker">Secure payment</p>
           <h2>{plan.name}</h2>
         </div>
         <p className="checkout-price">
@@ -96,7 +89,7 @@ export default function SubscriptionCheckout({
       <dl className="checkout-summary">
         <div>
           <dt>Billing</dt>
-          <dd>Autopay — UPI, card or eMandate</dd>
+          <dd>Monthly Cashfree Autopay</dd>
         </div>
         <div>
           <dt>Account</dt>
@@ -105,14 +98,33 @@ export default function SubscriptionCheckout({
           </dd>
         </div>
       </dl>
+      <label className="cms-field">
+        <span className="cms-label">Mobile number</span>
+        <input
+          type="tel"
+          value={phone}
+          autoComplete="tel"
+          inputMode="tel"
+          maxLength={24}
+          placeholder="+91 98765 43210"
+          onChange={(event) => setPhone(event.target.value)}
+          disabled={busy}
+        />
+      </label>
+      <p className="form-note">
+        Cashfree requires a contact number to set up Autopay. It will be saved to your profile.
+      </p>
       {error && <p className="form-note error">{error}</p>}
-      <button type="button" className="button" onClick={pay} disabled={busy}>
-        {busy ? "Connecting…" : `Enable autopay · ${plan.price}/month`}
+      <button
+        type="button"
+        className="button"
+        onClick={pay}
+        disabled={busy}
+      >
+        {busy ? "Connecting…" : `Enable Cashfree Autopay · ${plan.price}/month`}
       </button>
       <p className="form-note">
-        You&rsquo;ll be sent to Cashfree&rsquo;s secure checkout to set up the mandate — UPI
-        Autopay, card or eMandate — then brought straight back here. The plan amount is debited
-        automatically every month; cancel any time.
+        You’ll be sent to Cashfree’s secure checkout to set up a monthly mandate. Cashfree status is verified by our server before Premium access is activated; cancel the mandate through the provider or your bank.
       </p>
     </div>
   );

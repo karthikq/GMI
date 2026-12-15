@@ -5,11 +5,12 @@ import { choosePlan } from "@/app/actions";
 import ClearStatusParam from "@/components/ClearStatusParam";
 import Confetti from "@/components/Confetti";
 import PlanCheckoutButton from "@/components/PlanCheckoutButton";
+import SubscriptionSupport from "@/components/SubscriptionSupport";
 import { PageSkeleton } from "@/components/States";
 import { getSessionUser } from "@/lib/auth";
 import { getAudioConfig } from "@/lib/audio/config";
-import { getPremiumPlusFlags, type PremiumPlusFlags } from "@/lib/featureFlags";
 import { awaitReconcile } from "@/lib/cashfree";
+import { getPremiumPlusFlags, type PremiumPlusFlags } from "@/lib/featureFlags";
 import { PLANS, type Plan } from "@/lib/plans";
 
 export const metadata: Metadata = { title: "Subscribe" };
@@ -45,15 +46,11 @@ const STATUS_MESSAGES: Record<string, { kind: "ok" | "error"; text: string }> = 
   success: { kind: "ok", text: "You're subscribed — your plan is now active." },
   pending: {
     kind: "ok",
-    text: "Your mandate is awaiting bank approval. Your plan activates automatically once it clears.",
+    text: "Your payment is awaiting provider confirmation. Premium access starts only after verification.",
   },
   failed: { kind: "error", text: "The payment didn't complete. Nothing was charged — try again." },
-  cancelled: { kind: "error", text: "That subscription ended, so your plan was moved back to Free." },
+  cancelled: { kind: "error", text: "The payment was cancelled. No new subscription period was activated." },
 };
-
-// Statuses where the mandate is still in-flight at Cashfree. Anything else
-// (ACTIVE / CANCELLED / COMPLETED / EXPIRED) is final and needs no re-check.
-const NON_FINAL = new Set(["created", "INITIALIZED", "PENDING", "BANK_APPROVAL_PENDING", ""]);
 
 // A plan's advertised features, minus anything the site's switches have
 // turned off or that lacks a working pipeline (audio without TTS config).
@@ -69,7 +66,11 @@ function advertisedFeatures(
   });
 }
 
-async function Plans({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+async function Plans({
+  searchParams,
+}: {
+  searchParams:   Promise<{ status?: string }>;
+}) {
   const [params, sessionUser, flags, audioConfig] = await Promise.all([
     searchParams,
     getSessionUser(),
@@ -81,29 +82,30 @@ async function Plans({ searchParams }: { searchParams: Promise<{ status?: string
     (row) => (!row.flag || flags[row.flag]) && (!row.needsAudio || audioEnabled),
   );
   let user = sessionUser;
-  let { status } = params;
-
-  // A mandate still settling at Cashfree gets re-checked on every page load —
-  // the webhook can't reach local dev and bank approvals can lag, so this is
-  // the safety net that flips the plan on once Cashfree reports ACTIVE. An
-  // ACTIVE mandate whose plan never got written re-checks too.
+  let status = params.status;
   const sub = user?.subscription;
+  const nonFinalCashfreeStatuses = new Set([
+    "created",
+    "INITIATING",
+    "INITIALIZED",
+    "PENDING",
+    "BANK_APPROVAL_PENDING",
+    "",
+  ]);
   if (
     sub?.id &&
-    (NON_FINAL.has(sub.status ?? "") ||
+    process.env.CASHFREE_API_KEY &&
+    process.env.CASHFREE_API_SECRET &&
+    (nonFinalCashfreeStatuses.has(sub.status ?? "") ||
       (sub.status === "ACTIVE" && sub.planId && user?.plan !== sub.planId))
   ) {
     const outcome = await awaitReconcile(sub.id, 2).catch(() => null);
     if (outcome === "success" || outcome === "cancelled") {
       user = await getSessionUser();
-      // Upgrade a bare "pending" landing into the real outcome.
       status = outcome;
     }
   }
-
   const notice = status ? STATUS_MESSAGES[status] : undefined;
-  // A paid plan has a live Cashfree mandate behind it — "Start free" can't
-  // downgrade that, so the button is disabled until the mandate ends.
   const onPaidPlan = PLANS.some((p) => p.id === user?.plan && p.amount > 0);
   return (
     <>
@@ -114,8 +116,7 @@ async function Plans({ searchParams }: { searchParams: Promise<{ status?: string
         <h1>Recommended subscription plans</h1>
         <p>
           Digital news subscriptions with premium articles, ad-free reading and other plan
-          benefits. All prices are in Indian rupees (INR); paid plans renew monthly through
-          Cashfree autopay. Change or cancel any time.
+          benefits. All prices are in Indian rupees (INR). Cashfree Autopay bills monthly after you authorize a mandate.
         </p>
         <p>
           Review our <Link href="/terms-and-conditions">Terms and Conditions</Link> and{" "}
@@ -205,6 +206,7 @@ async function Plans({ searchParams }: { searchParams: Promise<{ status?: string
       {!user && (
         <p className="plans-note">You&rsquo;ll be asked to sign in before your plan is saved.</p>
       )}
+      <SubscriptionSupport />
     </>
   );
 }
@@ -212,7 +214,7 @@ async function Plans({ searchParams }: { searchParams: Promise<{ status?: string
 export default function SubscribePage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; transactionId?: string }>;
 }) {
   return (
     <Suspense fallback={<PageSkeleton />}>

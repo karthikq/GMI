@@ -1,23 +1,28 @@
 import type { Metadata } from "next";
 import SportsHome from "@/components/sports/SportsHome";
-import { DEFAULT_SPORTS_CONFIG } from "@/lib/sports/types";
-import { getSportsConfig } from "@/lib/sports/service";
-import { fetchSectionBundle } from "@/lib/queries";
+import { fetchSectionBundle, fetchLayoutConfig } from "@/lib/queries";
 import { getSessionUser } from "@/lib/auth";
 import { getSavedSlugs } from "@/lib/api";
 
 export const metadata: Metadata = {
-  title: "Sports Centre",
-  description: "Live sports scores, fixtures and results.",
+  title: "Sports",
+  description: "Reporting, analysis and stories from across Indian and global sport.",
 };
 
 export default async function SportsPage() {
-  const [config, bundle, user] = await Promise.all([
-    getSportsConfig().catch(() => DEFAULT_SPORTS_CONFIG),
-    fetchSectionBundle({ sectionSlug: "sports", page: 1 }).catch(() => null),
+  const [layout, bundle, user] = await Promise.all([
+    fetchLayoutConfig("sports"),
+    fetchSectionBundle({ sectionSlug: "sports", page: 1 }),
     getSessionUser(),
   ]);
   const slugs = bundle?.blocks.flatMap((block) => block.articles.map((article) => article.slug)) ?? [];
-  const saved = user ? await getSavedSlugs(user.id, slugs).catch(() => []) : [];
-  return <SportsHome enabledSports={config.enabledSports} bundle={bundle} signedIn={Boolean(user)} savedSlugs={new Set(saved)} />;
+  const saved = user ? await getSavedSlugs(user.id, slugs) : [];
+  return (
+    <SportsHome
+      bundle={bundle}
+      sportsExplore={layout?.sportsExplore}
+      signedIn={Boolean(user)}
+      savedSlugs={new Set(saved)}
+    />
+  );
 }

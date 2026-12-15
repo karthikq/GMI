@@ -1,7 +1,9 @@
 import { getSportsMatchById } from "@/lib/sports/service";
 import { isSport } from "@/lib/sports/types";
+import { sportsDataEnabled, sportsDataUnavailableResponse } from "@/lib/sports/feature";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (!sportsDataEnabled()) return sportsDataUnavailableResponse();
   const { id } = await params;
   const sport = new URL(request.url).searchParams.get("sport") ?? "";
   if (!isSport(sport) || !id || id.length > 100) {

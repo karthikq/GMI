@@ -1,6 +1,8 @@
 import { getFootballStandings } from "@/lib/sports/catalog";
+import { sportsDataEnabled, sportsDataUnavailableResponse } from "@/lib/sports/feature";
 
 export async function GET(request: Request) {
+  if (!sportsDataEnabled()) return sportsDataUnavailableResponse();
   const url = new URL(request.url);
   const competition = url.searchParams.get("competition") ?? undefined;
   const season = url.searchParams.get("season") ?? undefined;

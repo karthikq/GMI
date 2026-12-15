@@ -6,9 +6,10 @@ import SportsStandings from "@/components/sports/SportsStandings";
 import SportsStatisticsBlock from "@/components/sports/SportsStatisticsBlock";
 import SportsHeadToHead from "@/components/sports/SportsHeadToHead";
 import { SPORTS } from "@/lib/sports/types";
+import { sportsDataEnabled } from "@/lib/sports/feature";
 
 export default function SportsLayoutBlock({ block }: { block: LayoutBlock }) {
-  if (!block.enabled || !block.sportsWidgetType) return null;
+  if (!sportsDataEnabled() || !block.enabled || !block.sportsWidgetType) return null;
   const type = block.sportsWidgetType;
   const sport = block.sport;
   const sports = sport ? [sport] : ["cricket", "football"] as const;

@@ -1,22 +1,48 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import SportsHome from "@/components/sports/SportsHome";
-import { getSportsConfig } from "@/lib/sports/service";
-import { DEFAULT_SPORTS_CONFIG, isSport } from "@/lib/sports/types";
-import { fetchSectionBundle } from "@/lib/queries";
+import { notFound, permanentRedirect } from "next/navigation";
+import SubsectionPage from "@/components/SubsectionPage";
+import { getSectionTree } from "@/lib/api";
+import { canonical } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Sports",
-  description: "Scores, fixtures and results by sport.",
+type Props = {
+  params: Promise<{ sport: string }>;
+  searchParams: Promise<{ page?: string }>;
 };
 
-export default async function SportsBySportPage({ params }: { params: Promise<{ sport: string }> }) {
+const LEGACY_SPORT_SLUGS: Record<string, string> = {
+  "formula-1": "motorsports",
+  motorsport: "motorsports",
+};
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { sport } = await params;
-  if (!isSport(sport)) notFound();
-  const [config, bundle] = await Promise.all([
-    getSportsConfig().catch(() => DEFAULT_SPORTS_CONFIG),
-    fetchSectionBundle({ sectionSlug: "sports", subsectionSlug: sport, page: 1 }).catch(() => null),
-  ]);
-  const newsArticles = bundle?.blocks.flatMap((block) => block.articles).slice(0, 6) ?? [];
-  return <SportsHome enabledSports={config.enabledSports} activeSport={sport} newsArticles={newsArticles} />;
+  const tree = await getSectionTree();
+  const section = tree?.find((item) => item.slug === "sports");
+  const subsection = section?.children?.find((item) => item.slug === sport);
+  if (!section || !subsection) return {};
+  const title = subsection.seoTitle ?? `${subsection.name} — Sports`;
+  const description =
+    subsection.seoDescription ??
+    subsection.blurb ??
+    `Latest ${subsection.name} news and analysis.`;
+  const url = canonical(`/sports/${subsection.slug}`);
+  return {
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: { title, description, url, type: "website", siteName: "Good Morning Indian" },
+  };
+}
+
+export default async function SportsSubsectionPage({ params, searchParams }: Props) {
+  const [{ sport }, { page: rawPage }] = await Promise.all([params, searchParams]);
+  const legacyTarget = LEGACY_SPORT_SLUGS[sport];
+  if (legacyTarget) permanentRedirect(`/sports/${legacyTarget}`);
+
+  const tree = await getSectionTree();
+  const sports = tree?.find((item) => item.slug === "sports");
+  if (!sports?.children?.some((item) => item.slug === sport)) notFound();
+
+  const page = Math.max(1, Number.parseInt(rawPage ?? "1", 10) || 1);
+  return <SubsectionPage sectionSlug="sports" subsectionSlug={sport} page={page} />;
 }

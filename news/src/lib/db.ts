@@ -3,7 +3,12 @@ import { io } from "next/cache";
 import { client, connectMongo, db } from "./mongodb";
 import { sections, subsections } from "./data";
 import { defaultSubsectionGroup, NAV_GROUPS, PRIMARY_NAV_SLUGS } from "./taxonomy";
-import { defaultSectionConfig, type CollectionsConfig, type LayoutBlock } from "./layouts";
+import {
+  defaultSectionConfig,
+  type CollectionsConfig,
+  type LayoutBlock,
+  type SportsExploreConfig,
+} from "./layouts";
 import type {
   NotificationCampaignDoc,
   NotificationDeliveryLogDoc,
@@ -447,8 +452,18 @@ export type LayoutDoc = Document & {
   pageSlug?: "home" | "latest";
   blocks: LayoutBlock[];
   collections: CollectionsConfig;
+  sportsExplore?: SportsExploreConfig;
+  heroBanner?: string;
   createdAt?: Date;
   updatedAt?: Date;
+};
+
+export type SportsAssetDoc = Document & {
+  _id: string;
+  contentType: "image/webp";
+  content: Buffer;
+  updatedAt: Date;
+  uploadedBy: string;
 };
 
 // A reader's saved instruments — one doc per user+market slug.
@@ -568,6 +583,23 @@ export type SportsLockDoc = Document & {
   createdAt: Date;
 };
 
+export type PaymentDoc = Document & {
+  provider?: "cashfree";
+  transactionId?: string;
+  providerPaymentId?: string;
+  userId?: ObjectId;
+  planId?: string;
+  amount?: number;
+  currency?: string;
+  status?: string;
+  paymentMethod?: string;
+  verifiedAt?: Date;
+  responseHashVerifiedAt?: Date;
+  createdAt?: Date;
+  updatedAt?: Date;
+  refundStatus?: string;
+};
+
 export const collections = {
   sections: db.collection<CategoryDoc>("sections"),
   articles: db.collection("articles"),
@@ -580,12 +612,14 @@ export const collections = {
   sportsPlayerPerformances: db.collection<SportsPlayerPerformanceDoc>("sportsPlayerPerformances"),
   sportsSyncStates: db.collection<SportsSyncStateDoc>("sportsSyncStates"),
   sportsSettings: db.collection<SportsSettingsDoc>("sportsSettings"),
+  sportsAssets: db.collection<SportsAssetDoc>("sportsAssets"),
   sportsUsage: db.collection<SportsUsageDoc>("sportsUsage"),
   sportsPredictions: db.collection<SportsPredictionDoc>("sportsPredictions"),
   sportsLocks: db.collection<SportsLockDoc>("sportsLocks"),
   subscribers: db.collection<SubscriberDoc>("subscribers"),
   deliveries: db.collection<DeliveryDoc>("deliveries"),
   users: db.collection("users"),
+  payments: db.collection<PaymentDoc>("payments"),
   sessions: db.collection("sessions"),
   bookmarks: db.collection("bookmarks"),
   reads: db.collection("reads"),
@@ -720,7 +754,7 @@ async function upsertCategoryTree() {
           $set: { order, updatedAt: now },
           $setOnInsert: {
             name: sub.name,
-            blurb: `Latest ${sub.name} news, analysis and updates.`,
+            blurb: sub.blurb ?? `Latest ${sub.name} news, analysis and updates.`,
             parent: parentId,
             group: sub.group ?? defaultSubsectionGroup(section.slug, sub.slug ?? slugify(sub.name)),
             active: true,
@@ -908,6 +942,13 @@ export async function connect(): Promise<void> {
       // The dashboard reads the newest delivery per reader/letter pair.
       deliveries.createIndex({ email: 1, letter: 1, sentAt: -1 }),
       users.createIndex({ email: 1 }, { unique: true }),
+      collections.payments.createIndex({ transactionId: 1 }, { unique: true, sparse: true }),
+      collections.payments.createIndex(
+        { provider: 1, providerPaymentId: 1 },
+        { unique: true, partialFilterExpression: { providerPaymentId: { $type: "string" } } },
+      ),
+      collections.payments.createIndex({ userId: 1, createdAt: -1 }),
+      collections.payments.createIndex({ status: 1, updatedAt: -1 }),
       // Case-insensitive; Google-only accounts have no username.
       users.createIndex(
         { username: 1 },

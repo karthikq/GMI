@@ -1,5 +1,6 @@
 import Link from "next/link";
 import LegalPage from "@/components/LegalPage";
+import { BUSINESS_DETAILS } from "@/lib/business";
 import { pageMeta } from "@/lib/seo";
 
 export const metadata = pageMeta({
@@ -61,10 +62,8 @@ export default function TermsPage() {
 
       <h2>Premium subscriptions</h2>
       <p>
-        Paid plans are billed through Cashfree as recurring autopay mandates (UPI, card or eNACH,
-        depending on what you choose at checkout). A paid plan unlocks premium stories and the other
-        benefits listed on the <Link href="/subscribe">subscription page</Link>. Cancelling the
-        mandate stops future debits — see the{" "}
+        Paid plans are purchased through Cashfree monthly Autopay after you authorize a mandate.
+        Cancel a mandate through Cashfree or your bank/payment app and verify future debits have stopped. See the{" "}
         <Link href="/refund-policy">refund policy</Link> for how cancellations and payments already
         made are handled.
       </p>
@@ -97,7 +96,8 @@ export default function TermsPage() {
 
       <h2>Contact</h2>
       <p>
-        Questions about these terms can be sent through the{" "}
+        Questions about these terms can be sent to{" "}
+        <a href={`mailto:${BUSINESS_DETAILS.email}`}>{BUSINESS_DETAILS.email}</a> or through the{" "}
         <Link href="/contact-us">contact page</Link>.
       </p>
     </LegalPage>

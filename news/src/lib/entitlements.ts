@@ -87,8 +87,7 @@ export function planAllowsFeature(plan: unknown, feature: Feature): boolean {
 }
 
 // ── Effective plan resolution ──────────────────────────────────────────────
-// The mandate statuses after which Cashfree no longer debits. Mirrors the
-// set in cashfree.ts — kept here so the pure module stays importable.
+// Terminal statuses retained for legacy subscription records.
 export const TERMINAL_MANDATE_STATUSES = new Set([
   "CANCELLED",
   "COMPLETED",
@@ -140,6 +139,12 @@ export function effectivePlan(user: UserLike, now: Date = new Date()): PlanId {
     // mandate's current status (e.g. cancelled-but-active-until-period-end).
     return stored;
   }
+  if (
+    Number.isFinite(graceEnd) &&
+    (sub.currentPeriodEnd != null || sub.expiresAt != null || sub.graceUntil != null)
+  ) {
+    return "free";
+  }
   if (TERMINAL_MANDATE_STATUSES.has(status)) return "free";
   return stored;
 }
@@ -181,10 +186,12 @@ export type ArticleAccessLike = {
 };
 
 // The access level a stored article resolves to *outside* an early-access
-// window: the explicit accessLevel wins; legacy premium/exclusive flags
-// degrade to "premium"; everything else is public.
+// window: explicit paid levels win; legacy premium/exclusive flags also
+// protect stories whose access level was saved as public.
 export function storedAccessLevel(article: ArticleAccessLike): AccessLevel {
-  if (isAccessLevel(article.accessLevel)) return article.accessLevel;
+  if (isAccessLevel(article.accessLevel) && article.accessLevel !== "public") {
+    return article.accessLevel;
+  }
   return article.premium || article.exclusive ? "premium" : "public";
 }
 

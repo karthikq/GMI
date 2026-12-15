@@ -13,6 +13,7 @@ import {
 import { fetchCricketMatches } from "./providers/cricket";
 import { fetchFootballMatches } from "./providers/football";
 import { syncCricsheetData, syncOpenFootballData } from "./sync";
+import { sportsDataEnabled } from "./feature";
 
 type LegacyProvider = "cricketdata" | "api-football";
 const cache = collections.sportsData;
@@ -424,6 +425,7 @@ export async function getSportsMatches(options: {
   competitionIds?: string[];
   page?: number;
 }): Promise<SportsFeed> {
+  if (!sportsDataEnabled()) throw new Error("Public sports data is disabled.");
   await connect();
   const config = await getSportsConfig();
   if (!config.enabledSports.includes(options.sport)) {
@@ -537,6 +539,7 @@ export async function getSportsMatches(options: {
 }
 
 export async function getSportsMatchById(id: string, sport: Sport): Promise<SportsFeed | null> {
+  if (!sportsDataEnabled()) return null;
   await connect();
   const config = await getSportsConfig();
   if (!config.enabledSports.includes(sport)) return null;
@@ -584,6 +587,7 @@ export async function getSportsMatchById(id: string, sport: Sport): Promise<Spor
 }
 
 export async function syncSportsData(force = false): Promise<{ synchronized: number; errors: string[]; skipped?: boolean }> {
+  if (!sportsDataEnabled() && !force) return { synchronized: 0, errors: [], skipped: true };
   await connect();
   const config = await getSportsConfig();
   if (!force && !config.automaticSync.enabled) return { synchronized: 0, errors: [], skipped: true };

@@ -1,4 +1,5 @@
 import { syncSportsData } from "@/lib/sports/service";
+import { sportsDataEnabled } from "@/lib/sports/feature";
 
 export const maxDuration = 300;
 
@@ -6,6 +7,9 @@ export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!sportsDataEnabled()) {
+    return Response.json({ ok: true, skipped: true, reason: "Sports data is disabled." });
   }
   try {
     const result = await syncSportsData(false);

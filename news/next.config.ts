@@ -16,16 +16,15 @@ const devPushProxy = process.env.VERCEL
 const csp = [
   "default-src 'self'",
   // 'unsafe-inline' is required by Next's inline boot scripts and the theme
-  // bootstrapper; AdSense/GA/Cashfree/Google sign-in are allow-listed.
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://pagead2.googlesyndication.com https://www.googletagmanager.com https://www.google-analytics.com https://accounts.google.com https://sdk.cashfree.com https://*.cashfree.com",
+  // bootstrapper; AdSense/GA/Google sign-in are allow-listed.
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://sdk.cashfree.com https://pagead2.googlesyndication.com https://www.googletagmanager.com https://www.google-analytics.com https://accounts.google.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  "connect-src 'self' https://api.brevo.com https://www.google-analytics.com https://*.googlesyndication.com https://*.doubleclick.net https://*.cashfree.com wss:",
+  "connect-src 'self' https://api.brevo.com https://*.cashfree.com https://www.google-analytics.com https://*.googlesyndication.com https://*.doubleclick.net wss:",
   "frame-src https://accounts.google.com https://*.cashfree.com https://*.googlesyndication.com https://*.doubleclick.net",
   "frame-ancestors 'self'",
   "base-uri 'self'",
-  "form-action 'self' https://*.cashfree.com",
   "object-src 'none'",
 ].join("; ");
 

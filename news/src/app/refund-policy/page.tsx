@@ -1,9 +1,10 @@
 import Link from "next/link";
 import LegalPage from "@/components/LegalPage";
+import { BUSINESS_DETAILS } from "@/lib/business";
 import { pageMeta } from "@/lib/seo";
 
 export const metadata = pageMeta({
-  title: "Refund policy",
+  title: "Refund and cancellation policy",
   description:
     "How subscription cancellations and payments already made are handled on Good Morning Indian.",
   path: "/refund-policy",
@@ -13,15 +14,15 @@ export default function RefundPolicyPage() {
   return (
     <LegalPage
       kicker="Policies"
-      title="Refund policy"
+      title="Refund and Cancellation Policy"
       intro="How subscription cancellations and payments are handled."
       updated="7 December 2026"
     >
       <h2>Cancelling your subscription</h2>
       <p>
-        Paid plans run on a Cashfree autopay mandate. You can cancel the mandate at any time — from
-        the <Link href="/subscribe">subscription page</Link> or through your bank/payment app’s
-        mandate controls — and no further debits will be taken.
+        Cashfree purchases require a monthly Autopay mandate. The application does not provide in-app mandate cancellation;
+        cancel an existing Cashfree mandate directly through Cashfree or your bank/payment app,
+        and verify that future debits have stopped.
       </p>
 
       <h2>After cancelling</h2>
@@ -34,17 +35,17 @@ export default function RefundPolicyPage() {
       <p>
         Payments already collected are generally non-refundable as the service was provided for that
         period. If you believe a debit was made in error — for example a charge after a confirmed
-        cancellation, or a duplicate debit — contact us through the{" "}
+        cancellation, or a duplicate debit — contact us at{" "}
+        <a href={`mailto:${BUSINESS_DETAILS.email}`}>{BUSINESS_DETAILS.email}</a> or through the{" "}
         <Link href="/contact-us">contact page</Link> with the transaction reference and we’ll
-        investigate with Cashfree.
+        investigate with the provider shown in your payment record.
       </p>
 
       <h2>Failed or pending payments</h2>
       <p>
-        A mandate can take a short time to move from initialised to active at your bank. If a debit
-        appears but your plan hasn’t updated, use the status check on the{" "}
-        <Link href="/subscribe">subscription page</Link> or contact us — the system reconciles
-        mandates automatically and we can review manually if needed.
+        A payment can take a short time to complete verification. If a debit appears but your plan
+        hasn’t updated, use the status check on the <Link href="/subscribe">subscription page</Link>
+        or contact us so we can reconcile the transaction with the payment provider.
       </p>
     </LegalPage>
   );

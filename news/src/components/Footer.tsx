@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { getNavSections } from "@/lib/api";
 import NewsletterBanner from "./NewsletterBanner";
 import CookiePrefsLink from "./CookiePrefsLink";
+import { BUSINESS_DETAILS } from "@/lib/business";
 
 async function FooterSections() {
   const sections = await getNavSections();
@@ -40,6 +41,17 @@ export default function Footer() {
             </Suspense>
           </div>
           <div>
+            <h3 className="footer-heading">Business Information</h3>
+            <ul className="footer-links footer-business">
+              <li>{BUSINESS_DETAILS.name}</li>
+              <li>Owned and operated by {BUSINESS_DETAILS.proprietor}</li>
+              <li>
+                Email:{" "}
+                <a href={`mailto:${BUSINESS_DETAILS.email}`}>{BUSINESS_DETAILS.email}</a>
+              </li>
+            </ul>
+          </div>
+          <div>
             <h3 className="footer-heading">Explore</h3>
             <ul className="footer-links">
               <li>
@@ -50,6 +62,9 @@ export default function Footer() {
               </li>
               <li>
                 <Link href="/newsletters">All newsletters</Link>
+              </li>
+              <li>
+                <Link href="/subscribe">Subscription plans</Link>
               </li>
               <li>
                 <a href="#top">Back to top</a>
@@ -84,7 +99,7 @@ export default function Footer() {
                 <Link href="/cookie-policy">Cookie policy</Link>
               </li>
               <li>
-                <Link href="/refund-policy">Refund policy</Link>
+                <Link href="/refund-policy">Refund and Cancellation Policy</Link>
               </li>
               <li>
                 <Link href="/sitemap">Sitemap</Link>

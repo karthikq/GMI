@@ -1,11 +1,13 @@
 import ContactForm from "@/components/ContactForm";
+import BusinessInformation from "@/components/BusinessInformation";
 import LegalPage from "@/components/LegalPage";
+import { BUSINESS_DETAILS } from "@/lib/business";
 import { pageMeta } from "@/lib/seo";
 
 export const metadata = pageMeta({
   title: "Contact us",
   description:
-    "Reach the Good Morning Indian newsroom — news tips, corrections, editorial, advertising, subscription and privacy enquiries.",
+    "Business information and customer support for Good Morning Indian, including billing, payments, refunds and editorial enquiries.",
   path: "/contact-us",
 });
 
@@ -15,7 +17,21 @@ export default function ContactUsPage() {
       kicker="The newsroom"
       title="Contact us"
       intro="Reach the desk — every message is read by the newsroom."
+      showBusinessInformation={false}
     >
+      <BusinessInformation />
+      <h2>Customer Support</h2>
+      <p>For customer support and newsroom enquiries, email:</p>
+      <p>
+        <a href={`mailto:${BUSINESS_DETAILS.email}`}>{BUSINESS_DETAILS.email}</a>
+      </p>
+      <ul>
+        <li>General enquiries</li>
+        <li>Subscription and billing enquiries</li>
+        <li>Payment-related issues</li>
+        <li>Refund and cancellation requests</li>
+        <li>Editorial enquiries</li>
+      </ul>
       <h2>What to send where</h2>
       <ul>
         <li><strong>News tips</strong> — story leads and documents for the desks.</li>

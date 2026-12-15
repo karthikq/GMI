@@ -3,22 +3,28 @@ import { ObjectId } from "mongodb";
 import { collections, connect } from "@/lib/db";
 import { sendPlanConfirmEmail } from "@/lib/email";
 import { PLANS, type PlanId } from "@/lib/plans";
+import { configuredPaymentProvider } from "@/lib/paymentProvider";
 import { isEditorial } from "@/lib/roles";
 
-// Cashfree Subscriptions (autopay via UPI, card and eNACH mandates). Docs:
-// https://www.cashfree.com/docs/payments/subscription — the customer authorises
-// the mandate on Cashfree's hosted checkout, opened with the returned
-// subscription_session_id, and is sent back to our /subscribe/callback.
 export type ReconcileStatus = "success" | "pending" | "failed" | "cancelled";
 
 const API_VERSION = "2025-01-01";
 
-// Hosted checkout + JS SDK mode. Anything but "production" stays on sandbox.
+class CashfreeApiError extends Error {
+  constructor(
+    message: string,
+    readonly statusCode: number,
+  ) {
+    super(message);
+    this.name = "CashfreeApiError";
+  }
+}
+
 export function cashfreeMode(): "production" | "sandbox" {
   return process.env.CASHFREE_ENV === "production" ? "production" : "sandbox";
 }
 
-const BASE = () =>
+const baseUrl = () =>
   cashfreeMode() === "production"
     ? "https://api.cashfree.com/pg"
     : "https://sandbox.cashfree.com/pg";
@@ -27,7 +33,7 @@ function credentials() {
   const clientId = process.env.CASHFREE_API_KEY;
   const secret = process.env.CASHFREE_API_SECRET;
   if (!clientId || !secret) {
-    throw new Error("Payments aren't configured yet — Cashfree keys are missing.");
+    throw new Error("Cashfree payments are not configured.");
   }
   return { clientId, secret };
 }
@@ -37,7 +43,7 @@ async function cfFetch<T = Record<string, unknown>>(
   init: RequestInit,
 ): Promise<T> {
   const { clientId, secret } = credentials();
-  const res = await fetch(`${BASE()}${path}`, {
+  const response = await fetch(`${baseUrl()}${path}`, {
     ...init,
     headers: {
       accept: "application/json",
@@ -49,24 +55,28 @@ async function cfFetch<T = Record<string, unknown>>(
     },
     cache: "no-store",
   });
-  const data = (await res.json().catch(() => ({}))) as { message?: string };
-  if (!res.ok) {
-    throw new Error(data.message ?? `Cashfree request failed (${res.status}).`);
+  let data: T;
+  try {
+    data = (await response.json()) as T;
+  } catch {
+    throw new Error("Cashfree returned an invalid response.");
   }
-  return data as T;
+  if (!response.ok) {
+    throw new CashfreeApiError(`Cashfree request failed (${response.status}).`, response.status);
+  }
+  return data;
 }
 
-// Cashfree plan ids are merchant-chosen (gmi-premium, gmi-premium-plus), so we
-// create each plan once and remember it in settings — keys are the only setup.
 async function ensurePlan(plan: PlanId, name: string, amount: number): Promise<string> {
   const planId = `gmi-${plan}`;
   await connect();
-  const key = `cashfreePlan:${planId}`;
-  const cached = await collections.settings.findOne({ _id: key });
+  const cacheKey = `cashfreePlan:${planId}`;
+  const cached = await collections.settings.findOne({ _id: cacheKey });
   if (cached?.value) return planId;
   try {
     await cfFetch(`/plans/${planId}`, { method: "GET" });
-  } catch {
+  } catch (error) {
+    if (!(error instanceof CashfreeApiError) || error.statusCode !== 404) throw error;
     await cfFetch("/plans", {
       method: "POST",
       body: JSON.stringify({
@@ -78,78 +88,162 @@ async function ensurePlan(plan: PlanId, name: string, amount: number): Promise<s
         plan_max_amount: amount,
         plan_intervals: 1,
         plan_interval_type: "MONTH",
-        // plan_max_cycles counts debits; 99 years is effectively "until cancelled".
         plan_max_cycles: 1200,
       }),
     });
   }
-  await collections.settings.updateOne({ _id: key }, { $set: { value: planId } }, { upsert: true });
+  await collections.settings.updateOne(
+    { _id: cacheKey },
+    { $set: { value: planId } },
+    { upsert: true },
+  );
   return planId;
 }
 
-// Creates a Cashfree subscription and records it on the user so the callback
-// and the webhook can match the mandate back to this account.
 export async function createCashfreeSubscription(args: {
   userId: string;
   planId: PlanId;
   customer: { name: string; email: string; phone?: string };
 }): Promise<{ sessionId: string; subscriptionId: string }> {
-  const plan = PLANS.find((p) => p.id === args.planId && p.amount > 0);
+  if (configuredPaymentProvider() !== "cashfree") {
+    throw new Error("Cashfree is not the selected payment provider.");
+  }
+  if (!ObjectId.isValid(args.userId)) throw new Error("Sign in to subscribe.");
+  const plan = PLANS.find((item) => item.id === args.planId && item.amount > 0);
   if (!plan) throw new Error("That plan can't be purchased online.");
+  const userId = new ObjectId(args.userId);
+  await connect();
+  const user = await collections.users.findOne({ _id: userId });
+  if (!user) throw new Error("Your account could not be found.");
+  const phone =
+    (typeof args.customer.phone === "string" ? args.customer.phone.trim() : "") ||
+    String(user.phone ?? "").trim();
+  if (!phone) throw new Error("Enter a phone number to set up Cashfree Autopay.");
+  if (phone.length > 32) throw new Error("Phone number is too long.");
+  if (!/^\S+@\S+\.\S+$/.test(user.email)) {
+    throw new Error("Your account does not have a valid email address.");
+  }
+
+  const previous = user.subscription as
+    | {
+        id?: string;
+        provider?: string;
+        status?: string;
+        updatedAt?: Date | string;
+        initiationAttempts?: number;
+        initiationWindowStart?: Date | string;
+        currentPeriodEnd?: Date | string;
+        expiresAt?: Date | string;
+      }
+    | undefined;
+  const terminalStatuses = ["CANCELLED", "COMPLETED", "EXPIRED", "FAILED"];
+  if (
+    previous?.id &&
+    !terminalStatuses.includes(String(previous.status ?? "").toUpperCase())
+  ) {
+    throw new Error("An active Cashfree mandate already exists on your account.");
+  }
+  const now = new Date();
+  const attemptWindowStart = previous?.initiationWindowStart
+    ? new Date(previous.initiationWindowStart)
+    : null;
+  const recentAttempts =
+    attemptWindowStart &&
+    Number.isFinite(attemptWindowStart.getTime()) &&
+    now.getTime() - attemptWindowStart.getTime() < 60 * 60 * 1000
+      ? previous?.initiationAttempts ?? 0
+      : 0;
+  if (recentAttempts >= 5) {
+    throw new Error("Too many Cashfree setup attempts. Please wait before trying again.");
+  }
+
   const planId = await ensurePlan(plan.id, plan.name, plan.amount);
   const siteUrl = (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
-  const subscriptionId = `gmi_${args.userId}_${Date.now()}`;
-  const sub = await cfFetch<{
-    subscription_id?: string;
-    cf_subscription_id?: string | number;
-    subscription_session_id?: string;
-  }>("/subscriptions", {
-    method: "POST",
-    body: JSON.stringify({
-      subscription_id: subscriptionId,
-      customer_details: {
-        customer_name: args.customer.name,
-        customer_email: args.customer.email,
-        // Cashfree requires a phone; fall back to its sandbox test number.
-        customer_phone: args.customer.phone || "9999999999",
-      },
-      plan_details: { plan_id: planId },
-      authorization_details: {
-        authorization_amount: 1,
-        authorization_amount_refund: true,
-        payment_methods: ["upi", "card", "enach"],
-      },
-      subscription_meta: {
-        return_url: `${siteUrl}/subscribe/callback`,
-        notification_channel: ["EMAIL"],
-      },
-      subscription_expiry_time: "2100-01-01T00:00:00Z",
-      subscription_tags: { site_plan: plan.id },
-    }),
-  });
-  if (!sub.subscription_session_id) {
-    throw new Error("Cashfree did not return a checkout session.");
+  const subscriptionId = `gmi_${Date.now().toString(36)}_${crypto.randomBytes(10).toString("hex")}`;
+  const lockFilter: Record<string, unknown> = { _id: userId };
+  for (const [field, value] of [
+    ["subscription.id", previous?.id],
+    ["subscription.provider", previous?.provider],
+    ["subscription.status", previous?.status],
+    ["subscription.updatedAt", previous?.updatedAt],
+  ] as const) {
+    lockFilter[field] = value == null ? { $in: [null] } : value;
   }
-  await connect();
-  await collections.users.updateOne(
-    { _id: new ObjectId(args.userId) },
+  const locked = await collections.users.updateOne(
+    lockFilter,
     {
       $set: {
-        subscription: {
-          id: subscriptionId,
-          cfId: sub.cf_subscription_id ? String(sub.cf_subscription_id) : undefined,
-          planId: plan.id,
-          status: "created",
-          updatedAt: new Date(),
+        phone,
+        "subscription.id": subscriptionId,
+        "subscription.provider": "cashfree",
+        "subscription.planId": plan.id,
+        "subscription.status": "INITIATING",
+        "subscription.updatedAt": now,
+        "subscription.initiationWindowStart": recentAttempts ? attemptWindowStart : now,
+      },
+      $inc: { "subscription.initiationAttempts": 1 },
+      $unset: { "subscription.cfId": "" },
+    },
+  );
+  if (locked.modifiedCount !== 1) {
+    throw new Error("A payment setup is already in progress. Refresh the page and check its status.");
+  }
+
+  let subscription: {
+    cf_subscription_id?: string | number;
+    subscription_session_id?: string;
+  };
+  try {
+    subscription = await cfFetch("/subscriptions", {
+      method: "POST",
+      body: JSON.stringify({
+        subscription_id: subscriptionId,
+        customer_details: {
+          customer_name: user.name ?? "Reader",
+          customer_email: user.email,
+          customer_phone: phone,
         },
+        plan_details: { plan_id: planId },
+        authorization_details: {
+          authorization_amount: 1,
+          authorization_amount_refund: true,
+          payment_methods: ["upi", "card", "enach"],
+        },
+        subscription_meta: {
+          return_url: `${siteUrl}/subscribe/callback`,
+          notification_channel: ["EMAIL"],
+        },
+        subscription_expiry_time: "2100-01-01T00:00:00Z",
+        subscription_tags: { site_plan: plan.id },
+      }),
+    });
+  } catch (error) {
+    if (error instanceof CashfreeApiError && error.statusCode >= 400 && error.statusCode < 500 && error.statusCode !== 409) {
+      await collections.users.updateOne(
+        { _id: userId, "subscription.id": subscriptionId },
+        { $set: { "subscription.status": "FAILED", "subscription.updatedAt": new Date() } },
+      );
+    }
+    throw error;
+  }
+  if (!subscription.subscription_session_id) {
+    throw new Error("Cashfree did not return a checkout session.");
+  }
+  await collections.users.updateOne(
+    { _id: userId, "subscription.id": subscriptionId },
+    {
+      $set: {
+        ...(subscription.cf_subscription_id
+          ? { "subscription.cfId": String(subscription.cf_subscription_id) }
+          : {}),
+        "subscription.status": "created",
+        "subscription.updatedAt": new Date(),
       },
     },
   );
-  return { sessionId: sub.subscription_session_id, subscriptionId };
+  return { sessionId: subscription.subscription_session_id, subscriptionId };
 }
 
-// Reads the live subscription status from Cashfree and applies it to the user
-// that owns the subscription. Called by both the browser callback and webhook.
 export async function reconcileSubscription(subscriptionId: string): Promise<ReconcileStatus> {
   await connect();
   const user = await collections.users.findOne({
@@ -158,31 +252,40 @@ export async function reconcileSubscription(subscriptionId: string): Promise<Rec
   if (!user) return "failed";
   let status: string;
   try {
-    const sub = await cfFetch<{ subscription_status?: string }>(
+    const subscription = await cfFetch<{ subscription_status?: string }>(
       `/subscriptions/${user.subscription?.id ?? subscriptionId}`,
       { method: "GET" },
     );
-    status = String(sub.subscription_status ?? "").toUpperCase();
+    status = String(subscription.subscription_status ?? "").toUpperCase();
   } catch {
     return "pending";
   }
   const planId = user.subscription?.planId;
   const now = new Date();
+  const knownStatuses = new Set([
+    "ACTIVE",
+    "INITIALIZED",
+    "PENDING",
+    "BANK_APPROVAL_PENDING",
+    "CANCELLED",
+    "COMPLETED",
+    "EXPIRED",
+    "FAILED",
+  ]);
+  if (!knownStatuses.has(status)) status = "PENDING";
   if (status === "ACTIVE") {
     const update: Record<string, unknown> = {
       "subscription.status": status,
+      "subscription.provider": "cashfree",
       "subscription.updatedAt": now,
     };
-    // Older subscription docs may predate planId — never write plan: undefined.
     if (planId) {
       update.plan = planId;
       update.planSince = now;
     }
     if (!isEditorial(user.role)) update.role = "subscriber";
     await collections.users.updateOne({ _id: user._id }, { $set: update });
-    // Mail only on the transition — the webhook and the browser callback can
-    // both land here, and a re-check shouldn't resend the welcome.
-    const plan = PLANS.find((p) => p.id === planId);
+    const plan = PLANS.find((item) => item.id === planId);
     if (plan && user.plan !== planId) {
       try {
         await sendPlanConfirmEmail(user.email, user.name ?? user.email, plan);
@@ -206,14 +309,9 @@ export async function reconcileSubscription(subscriptionId: string): Promise<Rec
     { _id: user._id },
     { $set: { "subscription.status": status || "PENDING", "subscription.updatedAt": now } },
   );
-  // INITIALIZED / BANK_APPROVAL_PENDING: mandate started or awaiting the bank.
   return status === "INITIALIZED" || status === "BANK_APPROVAL_PENDING" ? "pending" : "failed";
 }
 
-// Cashfree can take a few seconds to flip a mandate INITIALIZED → ACTIVE after
-// the reader authorises, and the browser redirect usually lands before that.
-// Poll briefly so a valid payment doesn't strand on "pending" — the deeper
-// safety net is the webhook, plus a re-check when /subscribe next loads.
 export async function awaitReconcile(
   subscriptionId: string,
   tries = 4,
@@ -221,11 +319,7 @@ export async function awaitReconcile(
 ): Promise<ReconcileStatus> {
   let status: ReconcileStatus = "pending";
   for (let attempt = 0; attempt < tries && status === "pending"; attempt += 1) {
-    try {
-      status = await reconcileSubscription(subscriptionId);
-    } catch {
-      status = "pending";
-    }
+    status = await reconcileSubscription(subscriptionId).catch(() => "pending");
     if (status === "pending" && attempt + 1 < tries) {
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
@@ -233,22 +327,21 @@ export async function awaitReconcile(
   return status;
 }
 
-// Confirms the reader's own subscription after checkout returns. Only applies
-// when the mandate belongs to this user, so a forged call can't upgrade others.
 export async function confirmSubscription(
   userId: string,
   subscriptionId: string,
 ): Promise<ReconcileStatus> {
+  if (!ObjectId.isValid(userId)) return "failed";
   await connect();
   const user = await collections.users.findOne({ _id: new ObjectId(userId) });
   if (!user) return "failed";
-  const mine = user.subscription;
-  if (mine?.id !== subscriptionId && mine?.cfId !== subscriptionId) return "failed";
-  return awaitReconcile(mine?.id ?? subscriptionId);
+  const subscription = user.subscription;
+  if (subscription?.id !== subscriptionId && subscription?.cfId !== subscriptionId) {
+    return "failed";
+  }
+  return awaitReconcile(subscription.id ?? subscriptionId);
 }
 
-// Cashfree signs webhooks as base64(HMAC-SHA256(secret, timestamp + rawBody))
-// in the x-webhook-signature header, with x-webhook-timestamp alongside.
 export function verifyWebhookSignature(
   rawBody: string,
   timestamp: string | null,
@@ -260,7 +353,10 @@ export function verifyWebhookSignature(
     .createHmac("sha256", secret)
     .update(timestamp + rawBody)
     .digest("base64");
-  const a = Buffer.from(expected);
-  const b = Buffer.from(signature);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  const expectedBytes = Buffer.from(expected);
+  const signatureBytes = Buffer.from(signature);
+  return (
+    expectedBytes.length === signatureBytes.length &&
+    crypto.timingSafeEqual(expectedBytes, signatureBytes)
+  );
 }

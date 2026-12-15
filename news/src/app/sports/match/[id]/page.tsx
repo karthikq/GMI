@@ -6,6 +6,7 @@ import { getSportsMatchById } from "@/lib/sports/service";
 import { isSport, type MatchEvent, type SportsMatch } from "@/lib/sports/types";
 import { formatTeamScore } from "@/lib/sports/format";
 import FanPrediction from "@/components/sports/FanPrediction";
+import { sportsDataEnabled } from "@/lib/sports/feature";
 
 export const metadata: Metadata = { title: "Match Centre" };
 
@@ -111,9 +112,16 @@ export default async function MatchPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ sport?: string }>;
 }) {
+  if (!sportsDataEnabled()) notFound();
   const [{ id }, { sport: rawSport }] = await Promise.all([params, searchParams]);
   if (!rawSport || !isSport(rawSport)) notFound();
-  const feed = await getSportsMatchById(id, rawSport).catch(() => null);
+  let matchId: string;
+  try {
+    matchId = decodeURIComponent(id);
+  } catch {
+    notFound();
+  }
+  const feed = await getSportsMatchById(matchId, rawSport).catch(() => null);
   const match = feed?.matches[0];
   if (!match) notFound();
   const related = await fetchSectionBundle({ sectionSlug: "sports", page: 1 }).catch(() => null);

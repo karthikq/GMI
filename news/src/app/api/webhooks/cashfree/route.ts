@@ -1,30 +1,49 @@
 import { NextResponse } from "next/server";
 import { reconcileSubscription, verifyWebhookSignature } from "@/lib/cashfree";
 
-// Cashfree posts subscription lifecycle events here (SUBSCRIPTION_ACTIVATED,
-// SUBSCRIPTION_CANCELED, …). The payload is only a trigger — the real status
-// is re-fetched inside reconcileSubscription().
 export async function POST(request: Request) {
   const raw = await request.text();
-  const timestamp = request.headers.get("x-webhook-timestamp");
-  const signature = request.headers.get("x-webhook-signature");
-  if (!verifyWebhookSignature(raw, timestamp, signature)) {
-    return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+  if (
+    !verifyWebhookSignature(
+      raw,
+      request.headers.get("x-webhook-timestamp"),
+      request.headers.get("x-webhook-signature"),
+    )
+  ) {
+    return NextResponse.json({ error: "Invalid signature." }, { status: 401 });
   }
-  let payload: Record<string, unknown> | null = null;
+
+  let payload: unknown;
   try {
     payload = JSON.parse(raw);
   } catch {
-    return NextResponse.json({ error: "Bad payload" }, { status: 400 });
+    return NextResponse.json({ error: "Invalid payload." }, { status: 400 });
   }
-  const data = (payload?.data ?? {}) as Record<string, unknown>;
-  const subscription = (data.subscription ?? {}) as Record<string, unknown>;
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return NextResponse.json({ error: "Invalid payload." }, { status: 400 });
+  }
+  const data = (payload as Record<string, unknown>).data;
+  const subscription =
+    data && typeof data === "object" && !Array.isArray(data)
+      ? (data as Record<string, unknown>).subscription
+      : undefined;
+  const details =
+    subscription && typeof subscription === "object" && !Array.isArray(subscription)
+      ? (subscription as Record<string, unknown>)
+      : {};
+  const dataRecord =
+    data && typeof data === "object" && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : {};
   const subscriptionId =
-    subscription.subscription_id ?? subscription.cf_subscription_id ?? data.subscription_id;
-  if (typeof subscriptionId === "string" && subscriptionId) {
-    try {
-      await reconcileSubscription(subscriptionId);
-    } catch {}
+    details.subscription_id ??
+    details.cf_subscription_id ??
+    dataRecord.subscription_id;
+  if (
+    (typeof subscriptionId === "string" || typeof subscriptionId === "number") &&
+    String(subscriptionId).length > 0
+  ) {
+    await reconcileSubscription(String(subscriptionId));
   }
   return NextResponse.json({ ok: true });
 }

@@ -30,6 +30,8 @@ import {
   EARLY_ACCESS_PRESETS,
   MAX_KEY_TAKEAWAYS,
   MAX_PREVIEW_BLOCKS,
+  isAccessLevel,
+  storedAccessLevel,
 } from "@/lib/entitlements";
 
 const DRAFT_KEY = "meridian-cms-draft";
@@ -219,6 +221,7 @@ export default function ArticleForm({
 }) {
   const seed = initial ?? prefill;
   const editing = Boolean(initial);
+  const initialAccessLevel = storedAccessLevel(seed ?? {});
   const [title, setTitle] = useState(seed?.title ?? "");
   const [slug, setSlug] = useState(seed?.slug ?? "");
   const [slugTouched, setSlugTouched] = useState(editing);
@@ -243,7 +246,7 @@ export default function ArticleForm({
   const [topicInput, setTopicInput] = useState("");
   const [series, setSeries] = useState(seed?.series ?? "");
   const [sponsored, setSponsored] = useState(seed?.sponsored ?? false);
-  const [accessLevel, setAccessLevel] = useState(seed?.accessLevel ?? "public");
+  const [accessLevel, setAccessLevel] = useState(initialAccessLevel);
   const [eaEnabled, setEaEnabled] = useState(seed?.earlyAccess?.enabled ?? false);
   const [eaStartAt, setEaStartAt] = useState(seed?.earlyAccess?.startAt ?? "");
   const [eaReleaseAt, setEaReleaseAt] = useState(seed?.earlyAccess?.releaseAt ?? "");
@@ -277,7 +280,7 @@ export default function ArticleForm({
   const [tagInput, setTagInput] = useState("");
   const [publishAt, setPublishAt] = useState("");
   const [breaking, setBreaking] = useState(seed?.breaking ?? false);
-  const [premium, setPremium] = useState(seed?.premium ?? false);
+  const [premium, setPremium] = useState(initialAccessLevel !== "public");
   const [quoteMode, setQuoteMode] = useState<"auto" | "custom" | "off">(
     seed?.pullQuote === false ? "off" : typeof seed?.pullQuote === "string" ? "custom" : "auto",
   );
@@ -447,7 +450,8 @@ export default function ArticleForm({
         setTags(saved.tags ?? []);
         setPublishAt(saved.publishAt ?? "");
         setBreaking(Boolean(saved.breaking));
-        setPremium(Boolean(saved.premium));
+        const savedAccessLevel = storedAccessLevel(saved);
+        setPremium(savedAccessLevel !== "public");
         setArticleType(saved.articleType ?? DEFAULT_ARTICLE_TYPE);
         setRelatedSections(saved.relatedSections ?? []);
         setRelatedSubs(saved.relatedSubsections ?? []);
@@ -455,7 +459,7 @@ export default function ArticleForm({
         setTopics(saved.topics ?? []);
         setSeries(saved.series ?? "");
         setSponsored(Boolean(saved.sponsored));
-        setAccessLevel(saved.accessLevel ?? "public");
+        setAccessLevel(savedAccessLevel);
         setEaEnabled(Boolean(saved.earlyAccess?.enabled));
         setEaStartAt(saved.earlyAccess?.startAt ?? "");
         setEaReleaseAt(saved.earlyAccess?.releaseAt ?? "");
@@ -522,7 +526,8 @@ export default function ArticleForm({
     setTopics(seed?.topics ?? []);
     setSeries(seed?.series ?? "");
     setSponsored(Boolean(seed?.sponsored));
-    setAccessLevel(seed?.accessLevel ?? "public");
+    const seedAccessLevel = storedAccessLevel(seed ?? {});
+    setAccessLevel(seedAccessLevel);
     setEaEnabled(Boolean(seed?.earlyAccess?.enabled));
     setEaStartAt(seed?.earlyAccess?.startAt ?? "");
     setEaReleaseAt(seed?.earlyAccess?.releaseAt ?? "");
@@ -551,7 +556,7 @@ export default function ArticleForm({
     setTags(seed?.tags ?? []);
     setPublishAt("");
     setBreaking(Boolean(seed?.breaking));
-    setPremium(Boolean(seed?.premium));
+    setPremium(seedAccessLevel !== "public");
     setQuoteMode(
       seed?.pullQuote === false ? "off" : typeof seed?.pullQuote === "string" ? "custom" : "auto",
     );
@@ -1391,7 +1396,17 @@ export default function ArticleForm({
               <input
                 type="checkbox"
                 checked={premium}
-                onChange={(event) => setPremium(event.target.checked)}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setPremium(checked);
+                  setAccessLevel(
+                    checked
+                      ? accessLevel === "premium-plus"
+                        ? accessLevel
+                        : "premium"
+                      : "public",
+                  );
+                }}
               />
               <span className="switch" aria-hidden="true" />
               <span>
@@ -1585,7 +1600,12 @@ export default function ArticleForm({
               <span>Access level</span>
               <select
                 value={accessLevel}
-                onChange={(event) => setAccessLevel(event.target.value)}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (!isAccessLevel(value)) return;
+                  setAccessLevel(value);
+                  setPremium(value !== "public");
+                }}
               >
                 {ACCESS_LEVELS.map((level) => (
                   <option key={level} value={level}>

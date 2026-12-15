@@ -56,6 +56,13 @@ function TemplateEditor({
   onClose: () => void;
 }) {
   const [form, setForm] = useState<LetterTemplate>(structuredClone(template));
+  const [topicsInput, setTopicsInput] = useState(form.topics.join(", "));
+  const [pollOptionsInput, setPollOptionsInput] = useState(
+    (form.content?.poll?.options ?? []).join(", "),
+  );
+  const [quizOptionsInput, setQuizOptionsInput] = useState(
+    (form.content?.quiz?.options ?? []).join(", "),
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ subject: string; html: string } | null>(null);
@@ -75,7 +82,10 @@ function TemplateEditor({
     startTransition(async () => {
       setError(null);
       setMessage(null);
-      const result = await saveLetterTemplate(form);
+      const result = await saveLetterTemplate({
+        ...form,
+        topics: topicsInput.split(",").map((topic) => topic.trim()).filter(Boolean),
+      });
       if ("error" in result) setError(result.error);
       else setMessage("Saved.");
     });
@@ -233,8 +243,8 @@ function TemplateEditor({
       <label className="cms-field">
         <span>Desks / topics (comma-separated)</span>
         <input
-          value={form.topics.join(", ")}
-          onChange={(e) => patch({ topics: e.target.value.split(",").map((t) => t.trim()).filter(Boolean) })}
+          value={topicsInput}
+          onChange={(e) => setTopicsInput(e.target.value)}
         />
       </label>
       <fieldset className="cms-field">
@@ -348,58 +358,66 @@ function TemplateEditor({
             <span>Poll question</span>
             <input
               value={form.content?.poll?.question ?? ""}
-              onChange={(e) =>
+              onChange={(e) => {
+                const options = form.content?.poll?.options ?? ["Yes", "No"];
+                if (!form.content?.poll) setPollOptionsInput(options.join(", "));
                 patchContent({
                   poll: {
                     question: e.target.value,
-                    options: form.content?.poll?.options ?? ["Yes", "No"],
+                    options,
                   },
-                })
-              }
+                });
+              }}
             />
           </label>
           <label className="cms-field small">
             <span>Poll options (comma)</span>
             <input
-              value={(form.content?.poll?.options ?? []).join(", ")}
-              onChange={(e) =>
+              value={pollOptionsInput}
+              onChange={(e) => {
+                const value = e.target.value;
+                setPollOptionsInput(value);
                 patchContent({
                   poll: {
                     question: form.content?.poll?.question ?? "",
-                    options: e.target.value.split(",").map((o) => o.trim()).filter(Boolean),
+                    options: value.split(",").map((option) => option.trim()).filter(Boolean),
                   },
-                })
-              }
+                });
+              }}
             />
           </label>
           <label className="cms-field small">
             <span>Quiz question</span>
             <input
               value={form.content?.quiz?.question ?? ""}
-              onChange={(e) =>
+              onChange={(e) => {
+                const options = form.content?.quiz?.options ?? ["A", "B"];
+                if (!form.content?.quiz) setQuizOptionsInput(options.join(", "));
                 patchContent({
                   quiz: {
                     question: e.target.value,
-                    options: form.content?.quiz?.options ?? ["A", "B"],
+                    options,
                     answer: form.content?.quiz?.answer,
                   },
-                })
-              }
+                });
+              }}
             />
           </label>
           <label className="cms-field small">
             <span>Quiz options (comma)</span>
             <input
-              value={(form.content?.quiz?.options ?? []).join(", ")}
-              onChange={(e) =>
+              value={quizOptionsInput}
+              onChange={(e) => {
+                const value = e.target.value;
+                setQuizOptionsInput(value);
                 patchContent({
                   quiz: {
                     question: form.content?.quiz?.question ?? "",
-                    options: e.target.value.split(",").map((o) => o.trim()).filter(Boolean),
+                    options: value.split(",").map((option) => option.trim()).filter(Boolean),
                     answer: form.content?.quiz?.answer,
                   },
-                })
-              }
+                });
+              }}
             />
           </label>
         </div>

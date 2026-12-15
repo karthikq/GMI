@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/States";
 import SubscriptionCheckout from "@/components/SubscriptionCheckout";
+import SubscriptionSupport from "@/components/SubscriptionSupport";
 import { getSessionUser } from "@/lib/auth";
 import { PLANS } from "@/lib/plans";
 
@@ -19,9 +20,9 @@ async function Checkout({ searchParams }: { searchParams: Promise<{ plan?: strin
     <>
       <header className="page-head">
         <p className="kicker">Membership</p>
-        <h1>{planObj.name} — autopay setup</h1>
+        <h1>{planObj.name} — checkout</h1>
         <p>
-          {planObj.price} is charged automatically every month through Cashfree.{" "}
+          {`${planObj.price} is billed monthly through a Cashfree Autopay mandate.`}{" "}
           <Link href="/subscribe">Back to plans</Link>
         </p>
       </header>
@@ -31,6 +32,7 @@ async function Checkout({ searchParams }: { searchParams: Promise<{ plan?: strin
         email={user.email}
         phone={user.phone}
       />
+      <SubscriptionSupport />
     </>
   );
 }

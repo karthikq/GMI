@@ -1,9 +1,11 @@
 import { getSportsMatches } from "@/lib/sports/service";
+import { sportsDataEnabled, sportsDataUnavailableResponse } from "@/lib/sports/feature";
 import { isSport, type MatchState } from "@/lib/sports/types";
 
 const isDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
 
 export async function GET(request: Request) {
+  if (!sportsDataEnabled()) return sportsDataUnavailableResponse();
   const url = new URL(request.url);
   const sport = url.searchParams.get("sport") ?? "cricket";
   if (!isSport(sport)) return Response.json({ error: "Unknown sport." }, { status: 400 });

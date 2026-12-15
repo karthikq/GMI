@@ -220,6 +220,22 @@ export function editionPlainText(content: EditionContent, unsubscribeUrl?: strin
   }
   if (content.extras.fact) lines.push(`DID YOU KNOW: ${content.extras.fact}`, "");
   if (content.extras.editorsNote) lines.push(`EDITOR'S NOTE: ${content.extras.editorsNote}`, "");
+  if (content.extras.poll) {
+    lines.push(
+      "READER POLL",
+      content.extras.poll.question,
+      ...content.extras.poll.options.map((option) => `   ${option.label}: ${option.href}`),
+      "",
+    );
+  }
+  if (content.extras.quiz) {
+    lines.push(
+      "DAILY QUIZ",
+      content.extras.quiz.question,
+      ...content.extras.quiz.options.map((option) => `   ${option.label}: ${option.href}`),
+      "",
+    );
+  }
   lines.push(
     `Manage preferences: ${content.siteUrl}/newsletters`,
     ...(unsubscribeUrl ? [`Unsubscribe: ${unsubscribeUrl}`] : []),
