@@ -2,19 +2,31 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import {
   findStoryImages,
   generateAiArticle,
+  newsroomNotificationPreference,
   refreshDiscoverySources,
+  setNewsroomNotificationPreference,
   setDiscoveryStoryStatus,
 } from "@/app/actions";
 import Modal from "@/components/Modal";
+import NewsroomPanels from "@/components/discovery/NewsroomPanels";
 import type { AiGenerationOptions } from "@/lib/ai";
 import type { Section } from "@/lib/api";
-import type { DiscoveryDashboard, DiscoveryStatus, DiscoveryStory } from "@/lib/discovery";
+import type {
+  DiscoveryDashboard,
+  DiscoveryStatus,
+  DiscoveryStory,
+  StoryCluster,
+  StoryCoverage,
+  TrendingTopic,
+} from "@/lib/discovery";
 
 type Filters = {
+  tab: string;
+  period: string;
   q: string;
   status: string;
   desk: string;
@@ -67,6 +79,39 @@ function formatDate(value?: string | null) {
   if (!value) return "Not fetched";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "—" : dateTime.format(date);
+}
+
+function NewsroomAlertPreference() {
+  const [enabled, setEnabled] = useState(false);
+  const [message, setMessage] = useState("");
+  const [pending, startTransition] = useTransition();
+  useEffect(() => {
+    let active = true;
+    newsroomNotificationPreference().then((result) => {
+      if (!active) return;
+      if ("error" in result) setMessage(result.error);
+      else setEnabled(result.enabled);
+    });
+    return () => { active = false; };
+  }, []);
+  const toggle = () => {
+    startTransition(async () => {
+      const result = await setNewsroomNotificationPreference(!enabled);
+      if ("error" in result) setMessage(result.error);
+      else {
+        setEnabled(!enabled);
+        setMessage("Newsroom alert preference saved.");
+      }
+    });
+  };
+  return (
+    <span className="newsroom-alert-preference">
+      <button type="button" className="button outline" onClick={toggle} disabled={pending}>
+        {pending ? "Saving…" : `Newsroom alerts ${enabled ? "on" : "off"}`}
+      </button>
+      {message && <small role="status">{message}</small>}
+    </span>
+  );
 }
 
 function hrefWith(filters: Filters, patch: Record<string, string>) {
@@ -150,6 +195,14 @@ function StoryCard({
         </dl>
       </div>
       <div className="story-actions">
+        {story.clusterId && (
+          <Link
+            href={`/admin/discovery?tab=radar&clusterId=${encodeURIComponent(story.clusterId)}`}
+            className="button outline"
+          >
+            View coverage
+          </Link>
+        )}
         <a href={story.url} target="_blank" rel="noreferrer" className="button outline">
           View original
         </a>
@@ -235,10 +288,24 @@ export default function DiscoveryBoard({
   data,
   desks,
   filters,
+  radar,
+  topics,
+  coverage,
+  journalists,
+  moduleError,
 }: {
   data: DiscoveryDashboard;
   desks: Section[];
   filters: Filters;
+  radar: {
+    enabled: boolean;
+    clusters: StoryCluster[];
+    pagination: DiscoveryDashboard["pagination"];
+  } | null;
+  topics: TrendingTopic[];
+  coverage: StoryCoverage | null;
+  journalists: Array<{ id: string; name: string; role: string }>;
+  moduleError: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -296,7 +363,10 @@ export default function DiscoveryBoard({
         setMessage(result.error);
       } else {
         const { fetchedSources, inserted, duplicates } = result.summary;
-        setMessage(`Checked ${fetchedSources} feeds — ${inserted} new, ${duplicates} duplicates.`);
+        const deferred = result.summary.deferredSources ?? 0;
+        setMessage(
+          `Checked ${fetchedSources} feeds — ${inserted} new, ${duplicates} duplicates.${deferred ? ` ${deferred} due feeds remain for the next run.` : ""}`,
+        );
       }
       router.refresh();
     });
@@ -338,9 +408,33 @@ export default function DiscoveryBoard({
 
   const page = data.pagination.page;
   const totalPages = data.pagination.totalPages;
+  const tabs = [
+    { id: "overview", label: "Overview", patch: { tab: "overview", status: "", page: "1" } },
+    { id: "radar", label: "Breaking News Radar", patch: { tab: "radar", status: "", page: "1" } },
+    { id: "trending", label: "Trending Topics", patch: { tab: "trending", status: "", page: "1" } },
+    { id: "stories", label: "All Discovered Stories", patch: { tab: "stories", status: "", page: "1" } },
+    { id: "saved", label: "Saved Stories", patch: { tab: "saved", status: "saved", page: "1" } },
+    { id: "converted", label: "Converted Drafts", patch: { tab: "converted", status: "converted", page: "1" } },
+    { id: "dismissed", label: "Dismissed Stories", patch: { tab: "dismissed", status: "dismissed", page: "1" } },
+  ];
+  const storyListTab = ["overview", "stories", "saved", "converted", "dismissed"].includes(filters.tab);
+  const filterTab = storyListTab || filters.tab === "radar";
 
   return (
     <>
+      <nav className="discovery-tabs" aria-label="Discovery centre">
+        {tabs.map((tab) => (
+          <Link
+            key={tab.id}
+            href={hrefWith(filters, tab.patch)}
+            aria-current={filters.tab === tab.id ? "page" : undefined}
+            className={filters.tab === tab.id ? "active" : ""}
+          >
+            {tab.label}
+          </Link>
+        ))}
+      </nav>
+
       <section className="metric-strip discovery-metrics" aria-label="Discovery totals">
         <div className="metric">
           <strong>{data.overview.totalDiscovered}</strong>
@@ -373,6 +467,7 @@ export default function DiscoveryBoard({
         </span>
         <span className="send-chip attention">{data.overview.sources.neverFetched} pending</span>
         <span className="muted">Last fetch {formatDate(data.overview.lastFetchAt)}</span>
+        <NewsroomAlertPreference />
         <button type="button" className="button outline" onClick={manualRefresh} disabled={refreshing}>
           {refreshing ? "Refreshing…" : "Refresh feeds"}
         </button>
@@ -383,22 +478,27 @@ export default function DiscoveryBoard({
         </p>
       )}
 
-      <form className="sub-filter discovery-filters" action="/admin/discovery" method="get">
+      {filterTab && (
+        <form className="sub-filter discovery-filters" action="/admin/discovery" method="get">
+        <input type="hidden" name="tab" value={filters.tab} />
+        {filters.period && <input type="hidden" name="period" value={filters.period} />}
         <label>
           <span>Search</span>
-          <input type="search" name="q" defaultValue={filters.q} placeholder="Headline or source" />
+          <input type="search" name="q" defaultValue={filters.q} placeholder={filters.tab === "radar" ? "Story, summary or topic" : "Headline or source"} />
         </label>
-        <label>
-          <span>Status</span>
-          <select name="status" defaultValue={filters.status}>
-            <option value="">All statuses</option>
-            <option value="new">New</option>
-            <option value="saved">Saved</option>
-            <option value="converted">Converted drafts</option>
-            <option value="duplicate">Duplicates</option>
-            <option value="dismissed">Dismissed</option>
-          </select>
-        </label>
+        {["overview", "stories"].includes(filters.tab) && (
+          <label>
+            <span>Status</span>
+            <select name="status" defaultValue={filters.status}>
+              <option value="">All statuses</option>
+              <option value="new">New</option>
+              <option value="saved">Saved</option>
+              <option value="converted">Converted drafts</option>
+              <option value="duplicate">Duplicates</option>
+              <option value="dismissed">Dismissed</option>
+            </select>
+          </label>
+        )}
         <label>
           <span>Desk</span>
           <select name="desk" defaultValue={filters.desk}>
@@ -443,12 +543,59 @@ export default function DiscoveryBoard({
         <button type="submit" className="button">
           Apply
         </button>
-        <Link href="/admin/discovery" className="button outline">
+        <Link
+          href={hrefWith(filters, { q: "", status: "", desk: "", subsection: "", sourceId: "", from: "", to: "", page: "1" })}
+          className="button outline"
+        >
           Reset
         </Link>
       </form>
+      )}
 
-      {data.stories.length ? (
+      {filters.tab === "radar" && radar && (
+        <>
+          {!radar.enabled && <p className="form-note">Breaking News Radar is disabled in newsroom settings.</p>}
+          <NewsroomPanels
+            clusters={radar.clusters}
+            filters={filters}
+            topics={topics}
+            coverage={coverage}
+            journalists={journalists}
+            desks={desks}
+            moduleError={moduleError}
+            onCloseCoverage={() => {
+              window.location.href = hrefWith(filters, { clusterId: "" });
+            }}
+          />
+          {radar.pagination.totalPages > 1 && (
+            <nav className="pagination" aria-label="Radar pages">
+              {radar.pagination.page > 1 ? (
+                <Link href={hrefWith(filters, { page: String(radar.pagination.page - 1) })} className="button outline">← Newer</Link>
+              ) : <span />}
+              <span>Page {radar.pagination.page} of {radar.pagination.totalPages}</span>
+              {radar.pagination.page < radar.pagination.totalPages ? (
+                <Link href={hrefWith(filters, { page: String(radar.pagination.page + 1) })} className="button outline">Older →</Link>
+              ) : <span />}
+            </nav>
+          )}
+        </>
+      )}
+      {filters.tab === "trending" && (
+        <NewsroomPanels
+          filters={filters}
+          clusters={[]}
+          topics={topics}
+          coverage={coverage}
+          journalists={journalists}
+          desks={desks}
+          moduleError={moduleError}
+          onCloseCoverage={() => {
+            window.location.href = hrefWith(filters, { clusterId: "" });
+          }}
+        />
+      )}
+
+      {storyListTab && data.stories.length ? (
         <section className="discovery-grid" aria-label="Discovered stories">
           {data.stories.map((story) => (
             <StoryCard
@@ -463,14 +610,14 @@ export default function DiscoveryBoard({
             />
           ))}
         </section>
-      ) : (
+      ) : storyListTab ? (
         <div className="notice discovery-empty">
           <h2>No discoveries match</h2>
           <p>Adjust the filters or refresh the configured feeds to check for new stories.</p>
         </div>
-      )}
+      ) : null}
 
-      {totalPages > 1 && (
+      {storyListTab && totalPages > 1 && (
         <nav className="pagination" aria-label="Discovery pages">
           {page > 1 ? (
             <Link href={hrefWith(filters, { page: String(page - 1) })} className="button outline">
@@ -479,6 +626,7 @@ export default function DiscoveryBoard({
           ) : (
             <span />
           )}
+
           <span>
             Page {page} of {totalPages}
           </span>
@@ -490,6 +638,21 @@ export default function DiscoveryBoard({
             <span />
           )}
         </nav>
+      )}
+
+      {storyListTab && coverage && (
+        <NewsroomPanels
+          filters={filters}
+          clusters={[]}
+          topics={[]}
+          coverage={coverage}
+          journalists={journalists}
+          desks={desks}
+          moduleError={moduleError}
+          onCloseCoverage={() => {
+            window.location.href = hrefWith(filters, { clusterId: "" });
+          }}
+        />
       )}
 
       {aiStory && (

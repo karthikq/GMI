@@ -27,7 +27,11 @@ async function SourcesContent() {
 
   let directory;
   try {
-    directory = await getDiscoverySources({ id: user.id, name: user.name || user.email });
+    directory = await getDiscoverySources({
+      id: user.id,
+      name: user.name || user.email,
+      role: user.role,
+    });
   } catch (error) {
     return (
       <section className="compose">
@@ -45,7 +49,11 @@ async function SourcesContent() {
     Promise.all(
       directory.sources.map(async (source) => [
         source.id,
-        await getDiscoverySourceLogs(source.id, { id: user.id, name: user.name || user.email })
+        await getDiscoverySourceLogs(source.id, {
+          id: user.id,
+          name: user.name || user.email,
+          role: user.role,
+        })
           .then((result) => result.logs)
           .catch(() => []),
       ] as const),

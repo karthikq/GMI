@@ -255,24 +255,53 @@ export { requestOnce };
 
 // Manual redirect handling lets every hop pass the same URL+DNS policy —
 // a public feed cannot bounce the worker onto localhost or metadata hosts.
-export async function fetchFeedXml(feedUrl, { timeoutMs = DEFAULT_TIMEOUT_MS, retries = DEFAULT_RETRIES } = {}) {
+export async function fetchFeedXml(
+  feedUrl,
+  {
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    retries = DEFAULT_RETRIES,
+    etag,
+    lastModified,
+    withMetadata = false,
+  } = {},
+) {
   let current = await assertSafeFeedUrl(feedUrl);
   let lastError = null;
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
       for (let redirects = 0; redirects <= 3; redirects += 1) {
-        const response = await requestOnce(current, timeoutMs, XML_MAX_BYTES);
+        const headers = {
+          ...(etag ? { "if-none-match": str(etag, 500) } : {}),
+          ...(lastModified ? { "if-modified-since": str(lastModified, 200) } : {}),
+        };
+        const response = await requestOnce(current, timeoutMs, XML_MAX_BYTES, FEED_ACCEPT, { headers });
         if ([301, 302, 303, 307, 308].includes(response.status)) {
           const location = response.headers.location;
           if (!location) throw new Error(`Feed redirected without a location (${response.status}).`);
           current = await assertSafeFeedUrl(new URL(location, current).toString());
           continue;
         }
+        if (response.status === 304 && withMetadata) {
+          return {
+            notModified: true,
+            xml: "",
+            etag: response.headers.etag ?? etag ?? "",
+            lastModified: response.headers["last-modified"] ?? lastModified ?? "",
+          };
+        }
         if (response.status < 200 || response.status >= 300) {
           throw new Error(`Feed responded ${response.status}.`);
         }
         const body = response.body.toString("utf8");
         if (!body.trim()) throw new Error("Feed returned an empty response.");
+        if (withMetadata) {
+          return {
+            notModified: false,
+            xml: body,
+            etag: response.headers.etag ?? "",
+            lastModified: response.headers["last-modified"] ?? "",
+          };
+        }
         return body;
       }
       throw new Error("Feed redirected too many times.");
@@ -280,7 +309,8 @@ export async function fetchFeedXml(feedUrl, { timeoutMs = DEFAULT_TIMEOUT_MS, re
       lastError = error;
       const status = error?.status;
       if (status === 400 || attempt === retries) break;
-      await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+      const backoff = Math.min(4_000, 500 * 2 ** attempt);
+      await new Promise((resolve) => setTimeout(resolve, backoff + Math.floor(Math.random() * 150)));
     }
   }
   throw lastError instanceof Error ? lastError : new Error("Feed fetch failed.");

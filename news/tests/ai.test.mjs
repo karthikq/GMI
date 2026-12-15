@@ -132,9 +132,16 @@ test("generation fingerprints dedupe identical story+option+model requests", () 
     "openrouter/free",
   );
   const d = generationFingerprint("507f1f77bcf86cd799439011", options, "other/model");
+  const withOneSource = generationFingerprint(
+    "507f1f77bcf86cd799439011",
+    options,
+    "openrouter/free",
+    ["507f1f77bcf86cd799439012"],
+  );
   assert.equal(a, b);
   assert.notEqual(a, c);
   assert.notEqual(a, d);
+  assert.notEqual(a, withOneSource);
 });
 
 test("daily quota counts every request and refuses over-limit calls", async (t) => {
@@ -422,6 +429,30 @@ test("sanitizeGeneratedArticle builds an editor-ready draft", async () => {
   assert.equal(draft.sources[0].url, STORY.url);
   assert.equal(draft.tiptap.type, "doc");
   assert.ok(draft.warnings.includes("Verify the inflation projection."));
+});
+
+test("AI source references are limited to the selected source material", async () => {
+  const options = normalizeGenerationOptions({ format: "news-report" });
+  const selected = {
+    ...STORY,
+    sourceName: "Independent Desk",
+    title: "Independent report on the policy decision",
+    url: "https://desk.example.in/policy",
+  };
+  const draft = await sanitizeGeneratedArticle(
+    {
+      headline: "RBI holds repo rate at 6.5 per cent for eighth straight review",
+      dek: "The Monetary Policy Committee kept the benchmark rate unchanged on Friday.",
+      lead: "The Reserve Bank of India on Friday kept the repo rate unchanged at 6.5 per cent, citing persistent food inflation risks.",
+      body: [{ type: "paragraph", text: "The panel voted unanimously." }],
+      sources: [{ label: "Unselected report", url: "https://invented.example.com/source" }],
+    },
+    { story: STORY, options, sourceStories: [STORY, selected] },
+  );
+  assert.deepEqual(
+    draft.sources.map((source) => source.url),
+    [STORY.url, selected.url],
+  );
 });
 
 test("incomplete AI output is rejected as a failed generation", async () => {

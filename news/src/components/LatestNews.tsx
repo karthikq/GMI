@@ -8,6 +8,7 @@ import type { DiscoveryResult } from "@/lib/queries";
 import type { CSSProperties } from "react";
 import type { LayoutBlock } from "@/lib/layouts";
 import ArticleLayoutRenderer from "@/components/editorial/ArticleLayoutRenderer";
+import LatestDeskNav from "@/components/LatestDeskNav";
 
 const TIME_ZONE = "Asia/Kolkata";
 const dateKeyFormat = new Intl.DateTimeFormat("en-CA", {
@@ -174,21 +175,7 @@ export default function LatestNews({
         <p>Every story, as it happens — from across our newsroom.</p>
       </header>
 
-      <nav className="latest-desk-nav" aria-label="Filter latest stories by desk">
-        <Link href="/latest" className={!desk ? "active" : ""} aria-current={!desk ? "page" : undefined}>
-          All desks
-        </Link>
-        {sections.map((section) => (
-          <Link
-            key={section.slug}
-            href={pageHref(1, section.slug)}
-            className={desk === section.slug ? "active" : ""}
-            aria-current={desk === section.slug ? "page" : undefined}
-          >
-            {section.name}
-          </Link>
-        ))}
-      </nav>
+      <LatestDeskNav sections={sections} desk={desk} />
 
       <div className="latest-layout">
         <section

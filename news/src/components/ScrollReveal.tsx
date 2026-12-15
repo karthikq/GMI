@@ -18,7 +18,7 @@ type ObserverProps = {
 
 function useRevealObserver(
   ref: RefObject<HTMLElement | null>,
-  { enabled = true, threshold = 0.15 }: ObserverProps,
+  { enabled = true, threshold = 0 }: ObserverProps,
 ) {
   useEffect(() => {
     const element = ref.current;

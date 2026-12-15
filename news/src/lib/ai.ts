@@ -154,10 +154,15 @@ async function call<T>(
   return payload as T;
 }
 
-export function generateAiDraft(storyId: string, options: AiGenerationOptions, actor?: Actor) {
+export function generateAiDraft(
+  storyId: string,
+  options: AiGenerationOptions,
+  actor?: Actor,
+  sourceIds?: string[],
+) {
   return call<{ generation: AiGeneration; reused: boolean }>("/generate", {
     method: "POST",
-    body: { storyId, options },
+    body: { storyId, options, ...(sourceIds ? { sourceIds } : {}) },
     actor,
     timeoutMs: 180_000,
   });

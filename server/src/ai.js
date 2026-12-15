@@ -210,8 +210,8 @@ export function normalizeGenerationOptions(input = {}) {
   return normalized;
 }
 
-export function generationFingerprint(storyId, options, model) {
-  return sha256(JSON.stringify([String(storyId), options, model]));
+export function generationFingerprint(storyId, options, model, sourceIds = []) {
+  return sha256(JSON.stringify([String(storyId), options, model, [...sourceIds].map(String).sort()]));
 }
 
 export function resetAiModelCache() {
@@ -463,29 +463,18 @@ function cleanSlug(value, fallback) {
   return slug.slice(0, 80).replace(/-$/, "");
 }
 
-async function cleanSources(value, story) {
-  const sources = [{ label: `${story.sourceName} — Original report`, url: story.url }];
-  if (story.sourceUrl && story.sourceUrl !== story.url) {
-    sources.push({ label: `${story.sourceName} homepage`, url: story.sourceUrl });
+function cleanSources(story, sourceStories = [story]) {
+  const sources = [];
+  for (const source of sourceStories) {
+    sources.push({
+      label: `${source.sourceName} — ${source.title}`,
+      url: source.url,
+    });
   }
-  for (const source of Array.isArray(value) ? value : []) {
-    const url = text(source?.url, 1000);
-    const label = cleanInline(source?.label, 120);
-    if (!label || !/^https?:\/\//i.test(url)) continue;
-    try {
-      const normalized = await assertSafeFeedUrl(url);
-      if (!sources.some((existing) => existing.url === normalized)) {
-        sources.push({ label, url: normalized });
-      }
-    } catch {
-      // Unverifiable links are dropped rather than passed to the editor.
-    }
-    if (sources.length >= 4) break;
-  }
-  return sources.slice(0, 4);
+  return sources.slice(0, 8);
 }
 
-export async function sanitizeGeneratedArticle(payload, { story, options }) {
+export async function sanitizeGeneratedArticle(payload, { story, options, sourceStories = [story] }) {
   const headline = cleanInline(payload?.headline ?? payload?.title, 200);
   const dek = cleanInline(payload?.dek ?? payload?.standfirst, 300);
   const lead = cleanInline(payload?.lead, 600);
@@ -515,7 +504,7 @@ export async function sanitizeGeneratedArticle(payload, { story, options }) {
   if (keyTakeaways.length && options.format !== "deep-dive") {
     body.push({ type: "heading", text: "Key takeaways" }, { type: "list", items: keyTakeaways });
   }
-  const sources = await cleanSources(payload?.sources, story);
+  const sources = cleanSources(story, sourceStories);
   const draft = {
     headline,
     dek,
@@ -549,7 +538,7 @@ export async function sanitizeGeneratedArticle(payload, { story, options }) {
   return draft;
 }
 
-async function retrieveSourceMaterial(story) {
+async function retrieveOneSourceMaterial(story) {
   const fallback = clipText([story.title, story.summary].filter(Boolean).join("\n\n"), SOURCE_TEXT_LIMIT);
   try {
     const page = await fetchPublicPage(story.url, { timeoutMs: 12_000, retries: 1 });
@@ -578,7 +567,27 @@ async function retrieveSourceMaterial(story) {
   }
 }
 
-function buildPrompt(story, options, material) {
+async function retrieveSourceMaterial(story, sourceStories = [story]) {
+  const results = await Promise.all(sourceStories.slice(0, 8).map(retrieveOneSourceMaterial));
+  const material = results
+    .map((result, index) => {
+      const source = sourceStories[index];
+      return `SOURCE ${index + 1}: ${source.sourceName} — ${source.title}\nURL: ${source.url}\n${result.text}`;
+    })
+    .join("\n\n")
+    .slice(0, SOURCE_TEXT_LIMIT);
+  const warnings = results.map((result, index) =>
+    result.warning ? `${sourceStories[index].sourceName}: ${result.warning}` : "",
+  ).filter(Boolean);
+  return {
+    text: material,
+    sourceFetched: results.some((result) => result.sourceFetched),
+    sourceChars: results.reduce((sum, result) => sum + result.sourceChars, 0),
+    warning: warnings.join(" ").slice(0, 900),
+  };
+}
+
+function buildPrompt(story, options, material, sourceStories = [story]) {
   const wants = [
     "headline (10–200 chars)",
     "dek/standfirst (10–300 chars)",
@@ -621,6 +630,12 @@ function buildPrompt(story, options, material) {
           publishedAt: story.publishedAt,
           desk: story.desk,
           subsection: story.subsection,
+          sources: sourceStories.map((source) => ({
+            source: source.sourceName,
+            headline: source.title,
+            url: source.url,
+            publishedAt: source.publishedAt,
+          })),
         },
         null,
         2,
@@ -823,13 +838,34 @@ async function generateForStory(req) {
   const storyId = oid(req.body?.storyId);
   const story = await collections.discoveredStories.findOne({ _id: storyId });
   if (!story) throw error("Discovered story not found.", 404);
+  const newsroomSettings = await collections.newsroomSettings.findOne({ _id: "newsroom" });
+  if (newsroomSettings?.aiDraftGenerationEnabled === false) {
+    throw error("Newsroom AI draft generation is disabled.", 503);
+  }
   if (["dismissed", "duplicate"].includes(story.status)) {
     throw error("Dismissed and duplicate stories cannot be used for AI drafting.", 409);
   }
   const actor = actorFrom(req);
   const options = normalizeGenerationOptions(req.body?.options);
+  const requestedSourceIds = Array.isArray(req.body?.sourceIds)
+    ? [...new Set(req.body.sourceIds.map((value) => text(value, 40)))]
+    : [];
+  if (requestedSourceIds.length > 8 || requestedSourceIds.some((id) => !ObjectId.isValid(id))) {
+    throw error("Choose up to eight valid source articles.", 400);
+  }
+  const sourceStories = requestedSourceIds.length
+    ? await collections.discoveredStories.find({
+        _id: { $in: requestedSourceIds.map((id) => new ObjectId(id)) },
+        ...(story.clusterId ? { clusterId: story.clusterId } : { _id: storyId }),
+      }).toArray()
+    : [story];
+  if (sourceStories.length !== requestedSourceIds.length && requestedSourceIds.length) {
+    throw error("One or more selected sources do not belong to this story cluster.", 400);
+  }
+  if (!sourceStories.length) throw error("Select at least one source article.", 400);
+  const sourceIds = sourceStories.map((source) => String(source._id)).sort();
   const { model, modelName } = await selectedModel();
-  const fingerprint = generationFingerprint(storyId, options, model);
+  const fingerprint = generationFingerprint(storyId, options, model, sourceIds);
 
   const cached = await collections.aiArticleGenerations.findOne({
     storyId,
@@ -856,6 +892,7 @@ async function generateForStory(req) {
     model,
     modelName,
     options,
+    sourceIds,
     attempts: 0,
     tokenUsage: { prompt: 0, completion: 0, total: 0 },
     createdAt: now,
@@ -864,11 +901,11 @@ async function generateForStory(req) {
   let providerUsage = null;
   try {
     await collections.aiArticleGenerations.insertOne(generation);
-    const material = await retrieveSourceMaterial(story);
-    const prompt = buildPrompt(story, options, material);
+    const material = await retrieveSourceMaterial(story, sourceStories);
+    const prompt = buildPrompt(story, options, material, sourceStories);
     const response = await callOpenRouter({ model, prompt, options });
     providerUsage = response.usage;
-    const draft = await sanitizeGeneratedArticle(response.article, { story, options });
+    const draft = await sanitizeGeneratedArticle(response.article, { story, options, sourceStories });
     await recordUsage("success", {
       prompt_tokens: response.usage.prompt,
       completion_tokens: response.usage.completion,

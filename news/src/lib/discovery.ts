@@ -34,6 +34,8 @@ export type DiscoveryStory = {
   sourceId: string;
   sourceName: string;
   sourceUrl: string;
+  officialAnnouncement?: boolean;
+  sourceCredibilityScore?: number;
   url: string;
   externalId: string;
   publishedAt: string | null;
@@ -61,6 +63,8 @@ export type DiscoveryStory = {
   imageUsageStatus?: DiscoveryImageUsage;
   imageCandidates?: DiscoveryImageCandidate[];
   imageSearchedAt?: string | null;
+  clusterId?: string;
+  syndicatedCopy?: boolean;
 };
 
 export type NewsSource = {
@@ -73,6 +77,8 @@ export type NewsSource = {
   subsection: string;
   fetchIntervalMinutes: number;
   issuer: string;
+  officialAnnouncement?: boolean;
+  credibilityScore?: number;
   createdAt?: string | null;
   updatedAt?: string | null;
   lastFetchAt?: string | null;
@@ -111,6 +117,7 @@ export type NewsFetchLog = {
   itemCount: number;
   insertedCount: number;
   duplicateCount: number;
+  notModified?: boolean;
   error: string;
 };
 
@@ -142,6 +149,73 @@ export type DiscoveryDashboard = {
   };
 };
 
+export type StoryCluster = {
+  id: string;
+  title: string;
+  summary: string;
+  articleCount: number;
+  sourceCount: number;
+  sources: Array<{ id: string; name: string; official: boolean; url?: string }>;
+  firstPublishedAt: string | null;
+  lastUpdatedAt: string | null;
+  desk: string;
+  subsection: string;
+  priorityScore: number;
+  priorityLevel: "critical" | "high" | "medium" | "low";
+  scoreComponents: Record<string, number>;
+  verificationStatus: "unverified" | "partially-verified" | "verified";
+  editorialStatus: string;
+  editorialPriority: number;
+  breakingConfirmed: boolean;
+  assignedTo: { id: string; name: string } | null;
+  topicTerms: string[];
+  entities: string[];
+  articleIds: string[];
+};
+
+export type StoryCoverage = {
+  cluster: StoryCluster;
+  articles: DiscoveryStory[];
+  officialAnnouncements: DiscoveryStory[];
+  confirmedFacts: string[];
+  unverifiedClaims: string[];
+  notes: Array<{ id: string; note: string; by: { id: string; name: string }; at: string }>;
+  publishedArticles: Array<{ id: string; title: string; slug: string; publishedAt: string | null }>;
+};
+
+export type NewsroomSettings = {
+  radarEnabled: boolean;
+  trendingEnabled: boolean;
+  clusteringEnabled: boolean;
+  aiDraftGenerationEnabled: boolean;
+  thresholds: { critical: number; high: number; medium: number };
+  similarityThreshold: number;
+  priorityWeights: {
+    sourceDiversity: number;
+    growth: number;
+    recency: number;
+    credibility: number;
+    editorial: number;
+    official: number;
+  };
+  notifications: {
+    enabled: boolean;
+    cooldownMinutes: number;
+    sourceFailureThreshold: number;
+  };
+};
+
+export type TrendingTopic = {
+  term: string;
+  recentStories: number;
+  previousStories: number;
+  sourceCount: number;
+  desks: string[];
+  newestAt: string;
+  clusterIds: string[];
+  score: number;
+};
+
 export type SourceDirectory = {
   sources: NewsSource[];
   presets: SourcePreset[];
@@ -151,8 +225,11 @@ export type SourceDirectory = {
 export type FetchSummary = {
   checkedSources: number;
   fetchedSources: number;
+  dueSources?: number;
+  deferredSources?: number;
   inserted: number;
   duplicates: number;
+  clustered?: number;
   results: Array<{
     source: string;
     ok: boolean;
@@ -184,7 +261,7 @@ function internalSecret() {
   return process.env.DISCOVERY_INTERNAL_SECRET || process.env.PUSH_INTERNAL_SECRET || "";
 }
 
-type Actor = { id?: string; name?: string } | null | undefined;
+type Actor = { id?: string; name?: string; role?: string } | null | undefined;
 
 async function call<T>(
   path: string,
@@ -207,6 +284,7 @@ async function call<T>(
       ...(body !== undefined ? { "content-type": "application/json" } : {}),
       ...(actor?.id ? { "x-actor-id": actor.id } : {}),
       ...(actor?.name ? { "x-actor-name": actor.name } : {}),
+      ...(actor?.role ? { "x-actor-role": actor.role } : {}),
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
@@ -219,6 +297,113 @@ async function call<T>(
 
 export function getDiscoveryDashboard(params: URLSearchParams, actor?: Actor) {
   return call<DiscoveryDashboard>(`/dashboard?${params.toString()}`, { actor, timeoutMs: 20_000 });
+}
+
+export function getDiscoveryRadar(params: URLSearchParams, actor?: Actor) {
+  return call<{
+    enabled: boolean;
+    clusters: StoryCluster[];
+    pagination: DiscoveryDashboard["pagination"];
+  }>(`/radar?${params.toString()}`, { actor, timeoutMs: 20_000 });
+}
+
+export function getTrendingTopics(params: URLSearchParams, actor?: Actor) {
+  return call<{ enabled: boolean; period: string; topics: TrendingTopic[] }>(
+    `/trending?${params.toString()}`,
+    { actor, timeoutMs: 20_000 },
+  );
+}
+
+export function getStoryCoverage(id: string, actor?: Actor) {
+  return call<StoryCoverage>(`/clusters/${encodeURIComponent(id)}`, { actor, timeoutMs: 20_000 });
+}
+
+export function getNewsroomSettings(actor?: Actor) {
+  return call<{ settings: NewsroomSettings }>("/settings", { actor });
+}
+
+export function saveNewsroomSettings(settings: NewsroomSettings, actor?: Actor) {
+  return call<{ settings: NewsroomSettings }>("/settings", { method: "PATCH", body: settings, actor });
+}
+
+export function getNewsroomNotificationPreference(actor?: Actor) {
+  return call<{ enabled: boolean }>("/notification-preferences", { actor });
+}
+
+export function saveNewsroomNotificationPreference(enabled: boolean, actor?: Actor) {
+  return call<{ enabled: boolean }>("/notification-preferences", {
+    method: "PUT",
+    body: { enabled },
+    actor,
+  });
+}
+
+export function getNewsroomJournalists(actor?: Actor) {
+  return call<{ journalists: Array<{ id: string; name: string; role: string }> }>("/journalists", { actor });
+}
+
+export function updateStoryAssignment(id: string, userId: string, actor?: Actor) {
+  return call<{ cluster: StoryCluster }>(`/clusters/${encodeURIComponent(id)}/assign`, {
+    method: "POST",
+    body: { userId },
+    actor,
+  });
+}
+
+export function confirmStoryBreaking(id: string, confirmed: boolean, actor?: Actor) {
+  return call<{ cluster: StoryCluster }>(`/clusters/${encodeURIComponent(id)}/breaking`, {
+    method: "POST",
+    body: { confirmed },
+    actor,
+  });
+}
+
+export function dismissStoryCluster(id: string, actor?: Actor) {
+  return call<{ cluster: StoryCluster }>(`/clusters/${encodeURIComponent(id)}/dismiss`, {
+    method: "POST",
+    actor,
+  });
+}
+
+export function updateStoryEditorial(
+  id: string,
+  input: {
+    verificationStatus: StoryCluster["verificationStatus"];
+    confirmedFacts: string[];
+    unverifiedClaims: string[];
+    editorialPriority: number;
+  },
+  actor?: Actor,
+) {
+  return call<{ cluster: StoryCluster }>(`/clusters/${encodeURIComponent(id)}/editorial`, {
+    method: "POST",
+    body: input,
+    actor,
+  });
+}
+
+export function addStoryEditorialNote(id: string, note: string, actor?: Actor) {
+  return call<{ notes: StoryCoverage["notes"] }>(`/clusters/${encodeURIComponent(id)}/notes`, {
+    method: "POST",
+    body: { note },
+    actor,
+  });
+}
+
+export function mergeStoryClusters(clusterIds: string[], actor?: Actor) {
+  return call<{ cluster: StoryCluster }>("/clusters/merge", {
+    method: "POST",
+    body: { clusterIds },
+    actor,
+  });
+}
+
+export function splitStoryCluster(id: string, articleIds: string[], actor?: Actor) {
+  return call<{ clusters: StoryCluster[] }>(`/clusters/${encodeURIComponent(id)}/split`, {
+    method: "POST",
+    body: { articleIds },
+    actor,
+  });
 }
 
 export function getDiscoverySources(actor?: Actor) {

@@ -31,6 +31,8 @@ const emptyForm = {
   fetchIntervalMinutes: 30,
   enabled: true,
   issuer: "",
+  officialAnnouncement: false,
+  credibilityScore: 50,
 };
 
 type SourceForm = typeof emptyForm;
@@ -53,7 +55,9 @@ function Logs({ logs }: { logs: NewsFetchLog[] }) {
           </span>
           <span>{formatDate(log.startedAt)}</span>
           <span>
-            {log.itemCount} items · {log.insertedCount} new · {log.duplicateCount} duplicates
+            {log.notModified
+              ? "Feed unchanged (conditional request)"
+              : `${log.itemCount} items · ${log.insertedCount} new · ${log.duplicateCount} duplicates`}
           </span>
           {log.error && <span className="log-error">{log.error}</span>}
         </li>
@@ -100,6 +104,8 @@ export default function SourceManager({
       fetchIntervalMinutes: 30,
       enabled: true,
       issuer: preset.issuer,
+      officialAnnouncement: true,
+      credibilityScore: 90,
     });
   };
 
@@ -113,9 +119,13 @@ export default function SourceManager({
       homepageUrl: source.homepageUrl,
       desk: source.desk,
       subsection: source.subsection,
-      fetchIntervalMinutes: source.fetchIntervalMinutes,
+      fetchIntervalMinutes: [5, 10, 15, 30, 60].includes(source.fetchIntervalMinutes)
+        ? source.fetchIntervalMinutes
+        : 30,
       enabled: source.enabled,
       issuer: source.issuer,
+      officialAnnouncement: source.officialAnnouncement ?? false,
+      credibilityScore: source.credibilityScore ?? 50,
     });
   };
 
@@ -224,6 +234,16 @@ export default function SourceManager({
             <input value={form.issuer} onChange={(event) => setField("issuer", event.target.value)} />
           </label>
           <label className="cms-field">
+            <span>Source credibility (0–100)</span>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={form.credibilityScore}
+              onChange={(event) => setField("credibilityScore", Number(event.target.value))}
+            />
+          </label>
+          <label className="cms-field">
             <span>Default desk</span>
             <select value={form.desk} onChange={(event) => setField("desk", event.target.value)}>
               <option value="">Unassigned</option>
@@ -251,13 +271,24 @@ export default function SourceManager({
           </label>
           <label className="cms-field">
             <span>Fetch interval (minutes)</span>
-            <input
-              type="number"
-              min={5}
-              max={1440}
+            <select
               value={form.fetchIntervalMinutes}
               onChange={(event) => setField("fetchIntervalMinutes", Number(event.target.value))}
+            >
+              {[5, 10, 15, 30, 60].map((minutes) => (
+                <option key={minutes} value={minutes}>
+                  {minutes} minutes
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="source-toggle">
+            <input
+              type="checkbox"
+              checked={form.officialAnnouncement}
+              onChange={(event) => setField("officialAnnouncement", event.target.checked)}
             />
+            <span>Official announcement source</span>
           </label>
           <label className="source-toggle">
             <input

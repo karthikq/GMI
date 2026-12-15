@@ -70,16 +70,27 @@ import {
   type AiGenerationOptions,
 } from "@/lib/ai";
 import {
+  addStoryEditorialNote,
+  confirmStoryBreaking,
   createDiscoverySource,
+  dismissStoryCluster,
   findDiscoveryStoryImages,
+  getNewsroomNotificationPreference,
   markDiscoveryStoryConverted,
+  mergeStoryClusters,
   runDiscoveryFetch,
   searchDiscoveryImages,
   selectDiscoveryImage,
+  saveNewsroomNotificationPreference,
+  saveNewsroomSettings,
+  splitStoryCluster,
   setDiscoveryStoryImageStatus,
   testDiscoverySource,
   updateDiscoverySource,
+  updateStoryAssignment,
+  updateStoryEditorial,
   updateDiscoveryStoryStatus,
+  type NewsroomSettings,
   type DiscoveryImageCandidate,
   type DiscoveryImageProvider,
   type DiscoveryStory,
@@ -881,6 +892,8 @@ export async function saveNewsSource(input: {
   subsection?: string;
   fetchIntervalMinutes?: number;
   issuer?: string;
+  officialAnnouncement?: boolean;
+  credibilityScore?: number;
 }): Promise<{ ok: true; source?: NewsSource } | { error: string }> {
   const actor = await discoveryAdmin();
   if (!actor) return { error: "Only admins can manage sources." };
@@ -893,6 +906,8 @@ export async function saveNewsSource(input: {
     subsection: String(input.subsection ?? "").trim(),
     fetchIntervalMinutes: Number(input.fetchIntervalMinutes ?? 30),
     issuer: String(input.issuer ?? "").trim(),
+    officialAnnouncement: Boolean(input.officialAnnouncement),
+    credibilityScore: Number(input.credibilityScore ?? 50),
   };
   try {
     const result = input.id
@@ -938,11 +953,12 @@ export async function testNewsSource(
 export async function generateAiArticle(
   storyId: string,
   options: AiGenerationOptions,
+  sourceIds?: string[],
 ): Promise<{ ok: true; generation: AiGeneration; reused: boolean } | { error: string }> {
   const actor = await discoveryEditor();
   if (!actor) return { error: "Only admins and editors can generate AI drafts." };
   try {
-    const result = await generateAiDraft(String(storyId ?? ""), options, actor);
+    const result = await generateAiDraft(String(storyId ?? ""), options, actor, sourceIds);
     revalidatePath("/admin/discovery", "page");
     revalidatePath("/admin/ai-settings", "page");
     return { ok: true, generation: result.generation, reused: result.reused };
@@ -962,6 +978,153 @@ export async function updateAiModel(
     return { ok: true };
   } catch (error) {
     return { error: discoveryMessage(error, "Couldn't update the AI model.") };
+  }
+}
+
+export async function assignDiscoveryStory(
+  clusterId: string,
+  userId: string,
+): Promise<{ ok: true } | { error: string }> {
+  const actor = await discoveryEditor();
+  if (!actor) return { error: "Only admins and editors can assign stories." };
+  try {
+    await updateStoryAssignment(clusterId, userId, actor);
+    revalidatePath("/admin/discovery", "page");
+    return { ok: true };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't assign the story.") };
+  }
+}
+
+export async function markDiscoveryBreaking(
+  clusterId: string,
+  confirmed: boolean,
+): Promise<{ ok: true } | { error: string }> {
+  const actor = await discoveryEditor();
+  if (!actor) return { error: "Only admins and editors can confirm breaking coverage." };
+  try {
+    await confirmStoryBreaking(clusterId, confirmed, actor);
+    revalidatePath("/admin/discovery", "page");
+    return { ok: true };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't update breaking status.") };
+  }
+}
+
+export async function dismissDiscoveryCluster(clusterId: string): Promise<{ ok: true } | { error: string }> {
+  const actor = await discoveryEditor();
+  if (!actor) return { error: "Only admins and editors can dismiss story clusters." };
+  try {
+    await dismissStoryCluster(clusterId, actor);
+    revalidatePath("/admin/discovery", "page");
+    return { ok: true };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't dismiss the story cluster.") };
+  }
+}
+
+export async function saveDiscoveryEditorial(
+  clusterId: string,
+  input: {
+    verificationStatus: "unverified" | "partially-verified" | "verified";
+    confirmedFacts: string[];
+    unverifiedClaims: string[];
+    editorialPriority: number;
+  },
+): Promise<{ ok: true } | { error: string }> {
+  const actor = await discoveryEditor();
+  if (!actor) return { error: "Only admins and editors can update editorial status." };
+  try {
+    await updateStoryEditorial(clusterId, input, actor);
+    revalidatePath("/admin/discovery", "page");
+    return { ok: true };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't update verification details.") };
+  }
+}
+
+export async function addDiscoveryEditorialNote(
+  clusterId: string,
+  note: string,
+): Promise<{ ok: true } | { error: string }> {
+  const actor = await discoveryEditor();
+  if (!actor) return { error: "Only admins and editors can add editorial notes." };
+  try {
+    await addStoryEditorialNote(clusterId, note, actor);
+    revalidatePath("/admin/discovery", "page");
+    return { ok: true };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't save the editorial note.") };
+  }
+}
+
+export async function mergeDiscoveryClusters(
+  clusterIds: string[],
+): Promise<{ ok: true } | { error: string }> {
+  const actor = await discoveryEditor();
+  if (!actor) return { error: "Only admins and editors can merge clusters." };
+  try {
+    await mergeStoryClusters(clusterIds, actor);
+    revalidatePath("/admin/discovery", "page");
+    return { ok: true };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't merge the clusters.") };
+  }
+}
+
+export async function splitDiscoveryCluster(
+  clusterId: string,
+  articleIds: string[],
+): Promise<{ ok: true } | { error: string }> {
+  const actor = await discoveryEditor();
+  if (!actor) return { error: "Only admins and editors can split clusters." };
+  try {
+    await splitStoryCluster(clusterId, articleIds, actor);
+    revalidatePath("/admin/discovery", "page");
+    return { ok: true };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't split the cluster.") };
+  }
+}
+
+export async function saveNewsroomConfiguration(
+  settings: NewsroomSettings,
+): Promise<{ ok: true } | { error: string }> {
+  const actor = await discoveryAdmin();
+  if (!actor) return { error: "Only admins can change newsroom settings." };
+  try {
+    await saveNewsroomSettings(settings, actor);
+    revalidatePath("/admin/discovery", "page");
+    revalidatePath("/admin/discovery/settings", "page");
+    return { ok: true };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't save newsroom settings.") };
+  }
+}
+
+export async function newsroomNotificationPreference(): Promise<
+  { ok: true; enabled: boolean } | { error: string }
+> {
+  const actor = await discoveryEditor();
+  if (!actor) return { error: "Only admins and editors can manage newsroom alerts." };
+  try {
+    const preference = await getNewsroomNotificationPreference(actor);
+    return { ok: true, enabled: preference.enabled };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't load newsroom notification settings.") };
+  }
+}
+
+export async function setNewsroomNotificationPreference(
+  enabled: boolean,
+): Promise<{ ok: true } | { error: string }> {
+  const actor = await discoveryEditor();
+  if (!actor) return { error: "Only admins and editors can manage newsroom alerts." };
+  try {
+    await saveNewsroomNotificationPreference(enabled, actor);
+    return { ok: true };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't save newsroom notification settings.") };
   }
 }
 

@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { ObjectId } from "mongodb";
-import { collections } from "./db.js";
+import { collections, db } from "./db.js";
 import {
   assertSafeFeedUrl,
   fetchFeedXml,
@@ -11,6 +11,15 @@ import {
   titleKey,
 } from "./rss.js";
 import {
+  articleSimilarity,
+  classifyPriority,
+  extractNamedEntities,
+  isSyndicatedCopy,
+  priorityScore,
+  topicTerms,
+  trendingScore,
+} from "./newsroom.js";
+import {
   assertImagesEnabled,
   enrichStoriesWithoutImages,
   findStoryImages,
@@ -19,12 +28,37 @@ import {
   searchImageProviders,
 } from "./images.js";
 
-const PAGE_SIZE = 12;
-const MAX_PAGE_SIZE = 50;
+const PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 20;
 const LOCK_KEY = "news-discovery-fetch";
 const LOCK_TTL_MS = 10 * 60 * 1000;
-const DUPLICATE_WINDOW_DAYS = 14;
+const MAX_SOURCES_PER_RUN = 8;
+const SOURCE_FETCH_CONCURRENCY = 4;
+const NEWSROOM_SETTINGS_ID = "newsroom";
+const SYNC_INTERVALS = new Set([5, 10, 15, 30, 60]);
 const STORY_STATUSES = new Set(["new", "saved", "dismissed", "duplicate", "converted"]);
+let clusterQueue = Promise.resolve();
+const DEFAULT_NEWSROOM_SETTINGS = {
+  radarEnabled: true,
+  trendingEnabled: true,
+  clusteringEnabled: true,
+  aiDraftGenerationEnabled: true,
+  thresholds: { critical: 85, high: 70, medium: 40 },
+  similarityThreshold: 0.62,
+  priorityWeights: {
+    sourceDiversity: 25,
+    growth: 20,
+    recency: 20,
+    credibility: 20,
+    editorial: 10,
+    official: 5,
+  },
+  notifications: {
+    enabled: true,
+    cooldownMinutes: 60,
+    sourceFailureThreshold: 3,
+  },
+};
 const OFFICIAL_FEED_PRESETS = [
   {
     key: "pib-press-releases",
@@ -82,6 +116,7 @@ function actorFrom(req) {
   return {
     id: text(req.headers["x-actor-id"], 80),
     name: text(req.headers["x-actor-name"], 160) || "Editorial user",
+    role: text(req.headers["x-actor-role"], 40),
   };
 }
 
@@ -95,6 +130,16 @@ function authorized(req, res, next) {
   next();
 }
 
+function requireEditorial(req, _res, next) {
+  if (["admin", "editor"].includes(actorFrom(req).role)) return next();
+  next(Object.assign(new Error("Only admins and editors can manage newsroom stories."), { status: 403 }));
+}
+
+function requireAdmin(req, _res, next) {
+  if (actorFrom(req).role === "admin") return next();
+  next(Object.assign(new Error("Only admins can manage newsroom settings and sources."), { status: 403 }));
+}
+
 function sourceView(doc) {
   return {
     id: String(doc._id),
@@ -104,8 +149,12 @@ function sourceView(doc) {
     enabled: Boolean(doc.enabled),
     desk: doc.desk ?? "",
     subsection: doc.subsection ?? "",
-    fetchIntervalMinutes: doc.fetchIntervalMinutes ?? 30,
+    fetchIntervalMinutes: Number.isFinite(Number(doc.fetchIntervalMinutes))
+      ? Number(doc.fetchIntervalMinutes)
+      : 30,
     issuer: doc.issuer ?? "",
+    officialAnnouncement: Boolean(doc.officialAnnouncement),
+    credibilityScore: Number.isFinite(Number(doc.credibilityScore)) ? Number(doc.credibilityScore) : 50,
     createdAt: doc.createdAt ?? null,
     updatedAt: doc.updatedAt ?? null,
     lastFetchAt: doc.lastFetchAt ?? null,
@@ -124,6 +173,8 @@ function storyView(doc) {
     sourceId: String(doc.sourceId),
     sourceName: doc.sourceName,
     sourceUrl: doc.sourceUrl ?? "",
+    officialAnnouncement: Boolean(doc.officialAnnouncement),
+    sourceCredibilityScore: Number(doc.sourceCredibilityScore ?? 50),
     url: doc.url,
     externalId: doc.externalId ?? "",
     publishedAt: doc.publishedAt ?? null,
@@ -151,6 +202,8 @@ function storyView(doc) {
     imageUsageStatus: doc.imageUsageStatus ?? "",
     imageCandidates: (doc.imageCandidates ?? []).slice(0, 14),
     imageSearchedAt: doc.imageSearchedAt ?? null,
+    clusterId: doc.clusterId ? String(doc.clusterId) : "",
+    syndicatedCopy: Boolean(doc.syndicatedCopy),
   };
 }
 
@@ -167,6 +220,7 @@ function logView(doc) {
     itemCount: doc.itemCount ?? 0,
     insertedCount: doc.insertedCount ?? 0,
     duplicateCount: doc.duplicateCount ?? 0,
+    notModified: Boolean(doc.notModified),
     error: doc.error ?? "",
   };
 }
@@ -200,8 +254,8 @@ async function sourcePayload(body, existing = null) {
   if (body.enabled !== undefined || !existing) payload.enabled = Boolean(body.enabled ?? true);
   if (body.fetchIntervalMinutes !== undefined || !existing) {
     const interval = Number(body.fetchIntervalMinutes ?? 30);
-    if (!Number.isFinite(interval) || interval < 5 || interval > 24 * 60) {
-      throw Object.assign(new Error("Fetch interval must be between 5 minutes and 24 hours."), { status: 400 });
+    if (!Number.isFinite(interval) || !SYNC_INTERVALS.has(interval)) {
+      throw Object.assign(new Error("Fetch interval must be 5, 10, 15, 30 or 60 minutes."), { status: 400 });
     }
     payload.fetchIntervalMinutes = Math.round(interval);
   }
@@ -209,6 +263,16 @@ async function sourcePayload(body, existing = null) {
     Object.assign(payload, await validateSectionRefs(body.desk ?? existing?.desk, body.subsection ?? existing?.subsection));
   }
   if (body.issuer !== undefined || !existing) payload.issuer = text(body.issuer, 160);
+  if (body.officialAnnouncement !== undefined || !existing) {
+    payload.officialAnnouncement = Boolean(body.officialAnnouncement ?? existing?.officialAnnouncement ?? false);
+  }
+  if (body.credibilityScore !== undefined || !existing) {
+    const credibilityScore = Number(body.credibilityScore ?? existing?.credibilityScore ?? 50);
+    if (!Number.isFinite(credibilityScore) || credibilityScore < 0 || credibilityScore > 100) {
+      throw Object.assign(new Error("Source credibility must be between 0 and 100."), { status: 400 });
+    }
+    payload.credibilityScore = Math.round(credibilityScore);
+  }
   return payload;
 }
 
@@ -333,11 +397,19 @@ async function testSource(req) {
 
 async function acquireLock() {
   const now = new Date();
-  const result = await collections.discoveryLocks.findOneAndUpdate(
-    { _id: LOCK_KEY, $or: [{ expiresAt: { $lte: now } }, { expiresAt: { $exists: false } }] },
-    { $set: { expiresAt: new Date(now.getTime() + LOCK_TTL_MS), owner: crypto.randomUUID(), acquiredAt: now } },
-    { upsert: true, returnDocument: "after" },
-  );
+  let result;
+  try {
+    result = await collections.discoveryLocks.findOneAndUpdate(
+      { _id: LOCK_KEY, $or: [{ expiresAt: { $lte: now } }, { expiresAt: { $exists: false } }] },
+      { $set: { expiresAt: new Date(now.getTime() + LOCK_TTL_MS), owner: crypto.randomUUID(), acquiredAt: now } },
+      { upsert: true, returnDocument: "after" },
+    );
+  } catch (error) {
+    if (error?.code === 11000) {
+      throw Object.assign(new Error("A discovery fetch is already running."), { status: 409 });
+    }
+    throw error;
+  }
   if (!result || result.owner === undefined) {
     throw Object.assign(new Error("A discovery fetch is already running."), { status: 409 });
   }
@@ -355,26 +427,317 @@ async function extendLock(owner) {
   ).catch(() => {});
 }
 
-async function findTitleDuplicate(item) {
-  const key = titleKey(item.title);
-  if (!key) return null;
-  const since = new Date(Date.now() - DUPLICATE_WINDOW_DAYS * 24 * 60 * 60 * 1000);
-  const candidates = await collections.discoveredStories
-    .find({ discoveredAt: { $gte: since }, status: { $ne: "dismissed" } }, { projection: { title: 1, titleKey: 1 } })
-    .limit(500)
+async function getNewsroomSettings() {
+  const saved = await collections.newsroomSettings.findOne({ _id: NEWSROOM_SETTINGS_ID });
+  return {
+    ...DEFAULT_NEWSROOM_SETTINGS,
+    ...saved,
+    thresholds: { ...DEFAULT_NEWSROOM_SETTINGS.thresholds, ...(saved?.thresholds ?? {}) },
+    priorityWeights: { ...DEFAULT_NEWSROOM_SETTINGS.priorityWeights, ...(saved?.priorityWeights ?? {}) },
+    notifications: { ...DEFAULT_NEWSROOM_SETTINGS.notifications, ...(saved?.notifications ?? {}) },
+  };
+}
+
+async function notifyNewsroom({ key, title, body, url, kind, recipientIds }) {
+  const settings = await getNewsroomSettings();
+  if (!settings.notifications.enabled) return;
+  const userFilter = { role: { $in: ["admin", "editor"] } };
+  if (recipientIds?.length) userFilter._id = { $in: recipientIds.map((id) => new ObjectId(id)) };
+  const users = await db.collection("users")
+    .find(userFilter, { projection: { role: 1 } })
     .toArray();
-  return candidates.find((candidate) => candidate.titleKey === key || headlineSimilarity(candidate.title, item.title) >= 0.86) ?? null;
+  if (!users.length) return;
+
+  const now = new Date();
+  const cooldown = Math.max(5, Number(settings.notifications.cooldownMinutes) || 60) * 60_000;
+  const recipients = [];
+  for (const user of users) {
+    const preference = await collections.newsroomNotificationPrefs.findOne({ userId: user._id });
+    if (preference?.enabled === false) continue;
+    const lastSentAt = preference?.lastSentAt?.[kind];
+    if (lastSentAt && now.getTime() - new Date(lastSentAt).getTime() < cooldown) continue;
+    recipients.push(user._id);
+  }
+  if (!recipients.length) return;
+
+  const notifications = db.collection("notifications");
+  const inbox = db.collection("userNotifications");
+  const notification = await notifications.findOneAndUpdate(
+    { "meta.newsroomKey": key },
+    {
+      $setOnInsert: {
+        type: "SYSTEM",
+        priority: "HIGH",
+        title: text(title, 120),
+        body: text(body, 320),
+        url: text(url, 1000) || "/admin/discovery",
+        tag: `newsroom-${key.slice(-20)}`,
+        meta: { kind: "newsroom", newsroomKey: key },
+        createdAt: now,
+      },
+    },
+    { upsert: true, returnDocument: "after" },
+  );
+  if (!notification?._id) return;
+  await inbox.bulkWrite(
+    recipients.map((userId) => ({
+      updateOne: {
+        filter: { userId, notificationId: notification._id },
+        update: { $setOnInsert: { userId, notificationId: notification._id, createdAt: now } },
+        upsert: true,
+      },
+    })),
+    { ordered: false },
+  );
+  await collections.newsroomNotificationPrefs.bulkWrite(
+    recipients.map((userId) => ({
+      updateOne: {
+        filter: { userId },
+        update: { $set: { [`lastSentAt.${kind}`]: now } },
+        upsert: true,
+      },
+    })),
+    { ordered: false },
+  );
+}
+
+async function updateCluster(clusterId, settings) {
+  const cluster = await collections.storyClusters.findOne({ _id: clusterId });
+  if (!cluster) return null;
+  const articles = await collections.discoveredStories
+    .find({ clusterId })
+    .sort({ publishedAt: 1, discoveredAt: 1 })
+    .limit(100)
+    .toArray();
+  if (!articles.length) return null;
+  const sourceIds = [...new Set(articles.map((article) => article.sourceId))];
+  const sources = await collections.newsSources.find({ _id: { $in: sourceIds } }).toArray();
+  const sourceById = new Map(sources.map((source) => [String(source._id), source]));
+  const syndicatedWrites = [];
+  const reviewed = [];
+  for (const article of articles) {
+    const copyOf = isSyndicatedCopy(article, reviewed);
+    const syndicatedCopy = Boolean(copyOf);
+    const syndicatedOf = copyOf?._id ?? null;
+    const changed = Boolean(article.syndicatedCopy) !== syndicatedCopy ||
+      String(article.syndicatedOf ?? "") !== String(syndicatedOf ?? "");
+    article.syndicatedCopy = syndicatedCopy;
+    if (syndicatedOf) article.syndicatedOf = syndicatedOf;
+    else delete article.syndicatedOf;
+    reviewed.push(article);
+    if (changed) {
+      syndicatedWrites.push({
+        updateOne: {
+          filter: { _id: article._id },
+          update: {
+            $set: {
+              syndicatedCopy,
+              ...(syndicatedOf ? { syndicatedOf } : {}),
+              updatedAt: new Date(),
+            },
+            ...(!syndicatedOf ? { $unset: { syndicatedOf: "" } } : {}),
+          },
+        },
+      });
+    }
+  }
+  if (syndicatedWrites.length) {
+    await collections.discoveredStories.bulkWrite(syndicatedWrites, { ordered: false });
+  }
+  const scored = priorityScore({
+    articles,
+    sourceRecords: sources,
+    editorialPriority: cluster.editorialPriority ?? 0,
+    weights: settings.priorityWeights,
+  });
+  const dates = articles.map((article) => new Date(article.publishedAt ?? article.discoveredAt)).filter((date) => !Number.isNaN(date.getTime()));
+  const firstPublishedAt = dates.length ? new Date(Math.min(...dates.map((date) => date.getTime()))) : new Date();
+  const lastUpdatedAt = new Date(Math.max(...articles.map((article) => new Date(article.discoveredAt ?? 0).getTime())));
+  const seenHosts = new Set();
+  const sourceList = sources.flatMap((source) => {
+    const sourceArticle = articles.find(
+      (article) => String(article.sourceId) === String(source._id) && !article.syndicatedCopy,
+    );
+    if (!sourceArticle) return [];
+    const host = new URL(sourceArticle.url).hostname.replace(/^www\./, "").toLowerCase();
+    if (seenHosts.has(host)) return [];
+    seenHosts.add(host);
+    return [{
+      id: String(source._id),
+      name: source.name,
+      official: Boolean(source.officialAnnouncement),
+      url: sourceArticle.url || source.homepageUrl || "",
+    }];
+  });
+  const patch = {
+    title: cluster.title || articles[0].title,
+    summary: cluster.summary || articles.find((article) => article.summary)?.summary || "",
+    articleIds: articles.map((article) => article._id),
+    headlines: articles.slice(-12).map((article) => ({
+      title: article.title,
+      summary: article.summary ?? "",
+      url: article.url,
+      publishedAt: article.publishedAt ?? article.discoveredAt,
+      discoveredAt: article.discoveredAt,
+    })),
+    sourceCount: scored.independentSourceCount,
+    sourceIds,
+    sources: sourceList,
+    firstPublishedAt,
+    lastUpdatedAt,
+    desk: cluster.desk || articles[0].desk || "",
+    subsection: cluster.subsection || articles[0].subsection || "",
+    topicTerms: topicTerms(articles).slice(0, 20),
+    entities: [...new Set(articles.flatMap((article) => extractNamedEntities(article.title)))].slice(0, 20),
+    priorityScore: scored.score,
+    priorityLevel: classifyPriority(scored.score, settings.thresholds),
+    scoreComponents: scored.components,
+    editorialStatus: cluster.editorialStatus || "monitoring",
+    updatedAt: new Date(),
+  };
+  await collections.storyClusters.updateOne({ _id: clusterId }, { $set: patch });
+  return { ...cluster, ...patch, sourceById };
+}
+
+async function findClusterForArticle(article, settings) {
+  if (!settings.clusteringEnabled) return null;
+  const since = new Date(Date.now() - 36 * 60 * 60_000);
+  const candidates = await collections.storyClusters
+    .find({ lastUpdatedAt: { $gte: since } })
+    .sort({ lastUpdatedAt: -1 })
+    .limit(100)
+    .toArray();
+  let best = null;
+  let bestScore = 0;
+  for (const cluster of candidates) {
+    const similarity = Math.max(
+      articleSimilarity(article, cluster),
+      ...(cluster.headlines ?? []).map((headline) => articleSimilarity(article, headline)),
+    );
+    if (similarity >= Number(settings.similarityThreshold) && similarity > bestScore) {
+      best = cluster;
+      bestScore = similarity;
+    }
+  }
+  return best;
+}
+
+async function attachToClusterUnlocked(article, settings, { notify = true } = {}) {
+  const matching = await findClusterForArticle(article, settings);
+  const clusterId = matching?._id ?? new ObjectId();
+  if (matching) {
+    await collections.storyClusters.updateOne(
+      { _id: clusterId },
+      {
+        $addToSet: { articleIds: article._id },
+        $set: { lastUpdatedAt: new Date(), updatedAt: new Date() },
+      },
+    );
+    await collections.discoveredStories.updateOne({ _id: article._id }, { $set: { clusterId } });
+  } else {
+    await collections.storyClusters.insertOne({
+      _id: clusterId,
+      title: article.title,
+      summary: article.summary ?? "",
+      url: article.url,
+      articleIds: [article._id],
+      sourceIds: [article.sourceId],
+      sourceCount: 1,
+      firstPublishedAt: article.publishedAt ?? article.discoveredAt,
+      lastUpdatedAt: article.discoveredAt,
+      desk: article.desk ?? "",
+      subsection: article.subsection ?? "",
+      topicTerms: topicTerms([article]),
+      entities: extractNamedEntities(article.title),
+      editorialStatus: "monitoring",
+      editorialPriority: 0,
+      verificationStatus: "unverified",
+      officialAnnouncements: [],
+      confirmedFacts: [],
+      unverifiedClaims: [],
+      notes: [],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await collections.discoveredStories.updateOne({ _id: article._id }, { $set: { clusterId } });
+  }
+  const cluster = await updateCluster(clusterId, settings);
+  if (notify && article.officialAnnouncement) {
+    await notifyNewsroom({
+      key: `official:${article._id}`,
+      kind: "official",
+      title: "Official announcement imported",
+      body: `${article.sourceName}: ${article.title}`,
+      url: `/admin/discovery?tab=radar&clusterId=${clusterId}`,
+    });
+  }
+  if (notify && cluster?.editorialStatus !== "dismissed" &&
+      cluster?.priorityScore >= Number(settings.thresholds.high ?? 70)) {
+    await notifyNewsroom({
+      key: `radar:${clusterId}:${Math.floor(Date.now() / (Math.max(5, settings.notifications.cooldownMinutes) * 60_000))}`,
+      kind: "highPriority",
+      title: "High-priority developing story",
+      body: cluster.title,
+      url: `/admin/discovery?tab=radar&clusterId=${clusterId}`,
+    });
+  }
+  if (notify && cluster?.editorialStatus !== "dismissed" &&
+      cluster?.assignedTo?.id && cluster.articleIds.length >= 3) {
+    await notifyNewsroom({
+      key: `assigned:${clusterId}:${cluster.articleIds.length}`,
+      kind: "assignedUpdate",
+      title: "Assigned story update",
+      body: `${cluster.title} has new coverage.`,
+      url: `/admin/discovery?tab=radar&clusterId=${clusterId}`,
+      recipientIds: [cluster.assignedTo.id],
+    });
+  }
+  return cluster;
+}
+
+async function attachToCluster(article, settings, options) {
+  // Concurrent feed workers must not create parallel clusters for the same event.
+  const previous = clusterQueue;
+  let release;
+  clusterQueue = new Promise((resolve) => {
+    release = resolve;
+  });
+  await previous;
+  try {
+    return await attachToClusterUnlocked(article, settings, options);
+  } finally {
+    release();
+  }
+}
+
+async function backfillUnclusteredStories(limit = 50) {
+  const settings = await getNewsroomSettings();
+  const unclustered = await collections.discoveredStories
+    .find({ clusterId: { $exists: false } })
+    .sort({ publishedAt: 1, discoveredAt: 1 })
+    .limit(limit)
+    .toArray();
+  for (const article of unclustered) {
+    await attachToCluster(article, settings, { notify: false });
+  }
+  return unclustered.length;
 }
 
 async function storeItems(source, items) {
-  let inserted = 0;
-  let duplicates = 0;
+  const now = new Date();
+  const candidates = [];
+  const seenUrls = new Set();
+  const seenExternalIds = new Set();
   for (const item of items) {
     const normalizedUrl = item.url;
-    const titleHash = titleKey(item.title);
-    const now = new Date();
-    const duplicate = await findTitleDuplicate(item);
+    const urlHash = sha256(normalizedUrl);
+    const externalHash = sha256(item.externalId ? `external:${item.externalId}` : `url:${urlHash}`);
+    const dedupeKey = `${source._id}:${externalHash}`;
+    if (seenUrls.has(urlHash) || seenExternalIds.has(dedupeKey)) continue;
+    seenUrls.add(urlHash);
+    seenExternalIds.add(dedupeKey);
     const doc = {
+      _id: new ObjectId(),
       title: item.title,
       summary: item.summary,
       sourceId: source._id,
@@ -382,20 +745,20 @@ async function storeItems(source, items) {
       sourceUrl: source.homepageUrl ?? "",
       url: item.url,
       normalizedUrl,
-      urlHash: sha256(normalizedUrl),
+      urlHash,
       externalId: item.externalId,
-      externalHash: sha256(item.externalId),
-      titleKey: titleHash,
+      externalHash,
+      titleKey: titleKey(item.title),
       publishedAt: item.publishedAt ?? now,
       discoveredAt: now,
       desk: source.desk ?? "",
       subsection: source.subsection ?? "",
       categories: item.categories ?? [],
-      status: duplicate ? "duplicate" : "new",
-      duplicateOf: duplicate?._id ?? null,
-      // Feed-supplied article image. Reuse rights are unverified by default —
-      // feed/OG images are the publisher's copyrighted work until an editor
-      // confirms permission.
+      officialAnnouncement: Boolean(source.officialAnnouncement),
+      sourceCredibilityScore: Number(source.credibilityScore ?? 50),
+      status: "new",
+      createdAt: now,
+      updatedAt: now,
       ...(item.images?.length
         ? {
             imageUrl: item.images[0].url,
@@ -417,30 +780,63 @@ async function storeItems(source, items) {
             })),
           }
         : {}),
-      createdAt: now,
-      updatedAt: now,
     };
-    try {
-      await collections.discoveredStories.insertOne(doc);
-      if (duplicate) duplicates += 1;
-      else inserted += 1;
-    } catch (error) {
-      if (error?.code === 11000) {
-        duplicates += 1;
-        continue;
-      }
-      throw error;
-    }
+    candidates.push(doc);
   }
-  return { inserted, duplicates };
+  if (!candidates.length) return { inserted: 0, duplicates: items.length };
+  const existing = await collections.discoveredStories.find({
+    $or: [
+      { urlHash: { $in: candidates.map((doc) => doc.urlHash) } },
+      { sourceId: source._id, externalHash: { $in: candidates.map((doc) => doc.externalHash) } },
+    ],
+  }, { projection: { urlHash: 1, externalHash: 1 } }).toArray();
+  const existingUrls = new Set(existing.map((doc) => doc.urlHash));
+  const existingExternal = new Set(existing.map((doc) => doc.externalHash));
+  const fresh = candidates.filter((doc) => !existingUrls.has(doc.urlHash) && !existingExternal.has(doc.externalHash));
+  if (!fresh.length) return { inserted: 0, duplicates: items.length };
+
+  let result;
+  try {
+    result = await collections.discoveredStories.bulkWrite(
+      fresh.map((doc) => ({
+        updateOne: {
+          filter: { urlHash: doc.urlHash },
+          update: { $setOnInsert: doc },
+          upsert: true,
+        },
+      })),
+      { ordered: false },
+    );
+  } catch (error) {
+    if (error?.code !== 11000 && !error?.writeErrors?.every((entry) => entry.code === 11000)) throw error;
+    result = error.result;
+  }
+  const insertedIds = Object.values(result?.upsertedIds ?? {});
+  const insertedStories = insertedIds.length
+    ? await collections.discoveredStories.find({ _id: { $in: insertedIds } }).toArray()
+    : [];
+  const settings = await getNewsroomSettings();
+  for (const article of insertedStories) await attachToCluster(article, settings);
+  return {
+    inserted: insertedStories.length,
+    duplicates: items.length - insertedStories.length,
+  };
 }
 
 async function fetchSource(source, trigger) {
   const startedAt = new Date();
   try {
-    const xml = await fetchFeedXml(source.feedUrl);
-    const parsed = parseFeed(xml);
-    const counts = await storeItems(source, parsed.items);
+    const response = await fetchFeedXml(source.feedUrl, {
+      timeoutMs: 8_000,
+      retries: 1,
+      etag: source.etag,
+      lastModified: source.lastModified,
+      withMetadata: true,
+    });
+    const parsed = response.notModified ? { items: [] } : parseFeed(response.xml);
+    const counts = response.notModified
+      ? { inserted: 0, duplicates: 0 }
+      : await storeItems(source, parsed.items);
     const finishedAt = new Date();
     await Promise.all([
       collections.newsSources.updateOne(
@@ -450,6 +846,9 @@ async function fetchSource(source, trigger) {
             lastFetchAt: finishedAt,
             lastSuccessAt: finishedAt,
             lastError: "",
+            consecutiveFailures: 0,
+            ...(response.etag ? { etag: response.etag } : {}),
+            ...(response.lastModified ? { lastModified: response.lastModified } : {}),
             updatedAt: finishedAt,
           },
           $unset: { nextFetchAt: "" },
@@ -467,13 +866,21 @@ async function fetchSource(source, trigger) {
         itemCount: parsed.items.length,
         insertedCount: counts.inserted,
         duplicateCount: counts.duplicates,
+        notModified: response.notModified,
       }),
     ]);
-    return { source: source.name, ok: true, itemCount: parsed.items.length, ...counts };
+    return {
+      source: source.name,
+      ok: true,
+      notModified: response.notModified,
+      itemCount: parsed.items.length,
+      ...counts,
+    };
   } catch (error) {
     const finishedAt = new Date();
     const message = text(error?.message ?? "Feed fetch failed.", 500);
-    await Promise.all([
+    const settings = await getNewsroomSettings();
+    const writes = [
       collections.newsSources.updateOne(
         { _id: source._id },
         {
@@ -491,7 +898,18 @@ async function fetchSource(source, trigger) {
         durationMs: finishedAt - startedAt,
         error: message,
       }),
-    ]);
+    ];
+    await Promise.all(writes);
+    const latest = await collections.newsSources.findOne({ _id: source._id });
+    if (latest?.consecutiveFailures >= Number(settings.notifications.sourceFailureThreshold ?? 3)) {
+      await notifyNewsroom({
+        key: `source-failure:${source._id}:${Math.floor(Date.now() / (Math.max(5, settings.notifications.cooldownMinutes) * 60_000))}`,
+        kind: "sourceFailure",
+        title: "News source repeatedly failing",
+        body: `${source.name}: ${message}`,
+        url: "/admin/sources",
+      });
+    }
     return { source: source.name, ok: false, error: message };
   }
 }
@@ -508,21 +926,43 @@ export async function runDiscoveryFetch({ trigger = "scheduler", force = false, 
           const last = source.lastFetchAt ? new Date(source.lastFetchAt).getTime() : 0;
           return now - last >= (source.fetchIntervalMinutes ?? 30) * 60_000;
         });
-    const results = [];
-    for (const source of due) {
-      await extendLock(owner);
-      results.push(await fetchSource(source, trigger));
-    }
+    const selected = due.slice(0, MAX_SOURCES_PER_RUN);
+    const results = new Array(selected.length);
+    let cursor = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(SOURCE_FETCH_CONCURRENCY, selected.length) }, async () => {
+        while (cursor < selected.length) {
+          const index = cursor++;
+          await extendLock(owner);
+          results[index] = await fetchSource(selected[index], trigger);
+        }
+      }),
+    );
+    await extendLock(owner);
+    const clustered = await backfillUnclusteredStories();
     // Bounded enrichment: scrape the source page for stories that have no
     // image yet. Errors inside the pass never fail the fetch run.
     await extendLock(owner);
-    const images = await enrichStoriesWithoutImages().catch(() => ({ checked: 0, found: 0 }));
+    let images = { checked: 0, found: 0 };
+    let imageError = "";
+    if (trigger === "manual" || results.some((result) => (result.inserted ?? 0) > 0)) {
+      try {
+        images = await enrichStoriesWithoutImages(1);
+      } catch (error) {
+        imageError = text(error?.message ?? "Story image enrichment failed.", 300);
+        console.error("[discovery] image enrichment failed:", imageError);
+      }
+    }
     return {
       checkedSources: sources.length,
       fetchedSources: results.length,
+      dueSources: due.length,
+      deferredSources: Math.max(0, due.length - selected.length),
       inserted: results.reduce((sum, result) => sum + (result.inserted ?? 0), 0),
       duplicates: results.reduce((sum, result) => sum + (result.duplicates ?? 0), 0),
+      clustered,
       images,
+      ...(imageError ? { imageError } : {}),
       results,
     };
   } finally {
@@ -608,6 +1048,445 @@ async function dashboard(req) {
       totalPages: Math.max(1, Math.ceil(total / perPage)),
     },
   };
+}
+
+function clusterView(cluster) {
+  return {
+    id: String(cluster._id),
+    title: cluster.title ?? "",
+    summary: cluster.summary ?? "",
+    articleCount: cluster.articleIds?.length ?? 0,
+    sourceCount: cluster.sourceCount ?? 0,
+    sources: cluster.sources ?? [],
+    firstPublishedAt: cluster.firstPublishedAt ?? null,
+    lastUpdatedAt: cluster.lastUpdatedAt ?? null,
+    desk: cluster.desk ?? "",
+    subsection: cluster.subsection ?? "",
+    priorityScore: cluster.priorityScore ?? 0,
+    priorityLevel: cluster.priorityLevel ?? "low",
+    scoreComponents: cluster.scoreComponents ?? {},
+    verificationStatus: cluster.verificationStatus ?? "unverified",
+    editorialStatus: cluster.editorialStatus ?? "monitoring",
+    editorialPriority: cluster.editorialPriority ?? 0,
+    breakingConfirmed: Boolean(cluster.breakingConfirmed),
+    assignedTo: cluster.assignedTo ?? null,
+    topicTerms: cluster.topicTerms ?? [],
+    entities: cluster.entities ?? [],
+    articleIds: (cluster.articleIds ?? []).map(String),
+  };
+}
+
+function clusterQuery(query) {
+  const filter = {};
+  const desk = slug(query.desk);
+  const subsection = slug(query.subsection);
+  const q = text(query.q, 120);
+  const priority = text(query.priority, 20).toLowerCase();
+  if (desk) filter.desk = desk;
+  if (subsection) filter.subsection = subsection;
+  if (query.sourceId) filter.sourceIds = oid(query.sourceId);
+  const range = {};
+  if (dateOnly(query.from)) range.$gte = new Date(`${query.from}T00:00:00.000Z`);
+  if (dateOnly(query.to)) {
+    range.$lt = new Date(new Date(`${query.to}T00:00:00.000Z`).getTime() + 24 * 60 * 60 * 1000);
+  }
+  if (Object.keys(range).length) filter.firstPublishedAt = range;
+  if (["critical", "high", "medium", "low"].includes(priority)) filter.priorityLevel = priority;
+  if (q) {
+    const safe = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    filter.$or = [
+      { title: { $regex: safe, $options: "i" } },
+      { summary: { $regex: safe, $options: "i" } },
+      { topicTerms: { $regex: safe, $options: "i" } },
+    ];
+  }
+  return filter;
+}
+
+async function radar(req) {
+  const settings = await getNewsroomSettings();
+  if (!settings.radarEnabled) return { enabled: false, clusters: [], pagination: { page: 1, perPage: PAGE_SIZE, total: 0, totalPages: 1 } };
+  const filter = {
+    ...clusterQuery(req.query),
+    lastUpdatedAt: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60_000) },
+    editorialStatus: { $ne: "dismissed" },
+  };
+  const page = Math.max(1, Number.parseInt(text(req.query.page), 10) || 1);
+  const [total, clusters] = await Promise.all([
+    collections.storyClusters.countDocuments(filter),
+    collections.storyClusters
+      .find(filter)
+      .sort({ priorityScore: -1, lastUpdatedAt: -1 })
+      .skip((page - 1) * PAGE_SIZE)
+      .limit(PAGE_SIZE)
+      .toArray(),
+  ]);
+  return {
+    enabled: true,
+    clusters: clusters.map(clusterView),
+    pagination: { page, perPage: PAGE_SIZE, total, totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)) },
+  };
+}
+
+async function trending(req) {
+  const settings = await getNewsroomSettings();
+  if (!settings.trendingEnabled) return { enabled: false, period: "24h", topics: [] };
+  const requestedPeriod = text(req.query.period, 10);
+  const period = ["1h", "6h", "24h", "7d"].includes(requestedPeriod) ? requestedPeriod : "24h";
+  const periodMs = ({ "1h": 60, "6h": 360, "24h": 1440, "7d": 10080 }[period] ?? 1440) * 60_000;
+  const now = new Date();
+  const cutoff = new Date(now.getTime() - periodMs);
+  const previousCutoff = new Date(now.getTime() - periodMs * 2);
+  const desk = slug(req.query.desk);
+  const filter = { lastUpdatedAt: { $gte: previousCutoff } };
+  if (desk) filter.desk = desk;
+  const clusters = await collections.storyClusters
+    .find(filter)
+    .sort({ lastUpdatedAt: -1 })
+    .limit(2000)
+    .toArray();
+  const byTerm = new Map();
+  for (const cluster of clusters) {
+    const recent = new Date(cluster.lastUpdatedAt) >= cutoff;
+    for (const term of cluster.topicTerms ?? []) {
+      const current = byTerm.get(term) ?? {
+        term,
+        recentStories: 0,
+        previousStories: 0,
+        sources: new Set(),
+        desks: new Set(),
+        newestAt: new Date(0),
+        clusterIds: [],
+      };
+      if (recent) {
+        current.recentStories += 1;
+        current.clusterIds.push(String(cluster._id));
+      } else {
+        current.previousStories += 1;
+      }
+      for (const source of cluster.sources ?? []) current.sources.add(source.id);
+      if (cluster.desk) current.desks.add(cluster.desk);
+      if (new Date(cluster.lastUpdatedAt) > current.newestAt) current.newestAt = new Date(cluster.lastUpdatedAt);
+      byTerm.set(term, current);
+    }
+  }
+  const topics = [...byTerm.values()]
+    .filter((topic) => topic.recentStories)
+    .map((topic) => ({
+      term: topic.term,
+      recentStories: topic.recentStories,
+      previousStories: topic.previousStories,
+      sourceCount: topic.sources.size,
+      desks: [...topic.desks],
+      newestAt: topic.newestAt,
+      clusterIds: topic.clusterIds.slice(0, 20),
+      score: trendingScore({
+        recentStories: topic.recentStories,
+        previousStories: topic.previousStories,
+        sourceCount: topic.sources.size,
+        newestAt: topic.newestAt,
+        now,
+      }),
+    }))
+    .sort((a, b) => b.score - a.score || b.recentStories - a.recentStories)
+    .slice(0, PAGE_SIZE);
+  return { enabled: true, period, topics };
+}
+
+async function getCluster(req) {
+  const id = oid(req.params.id);
+  const cluster = await collections.storyClusters.findOne({ _id: id });
+  if (!cluster) throw Object.assign(new Error("Story cluster not found."), { status: 404 });
+  const articles = await collections.discoveredStories
+    .find({ clusterId: id })
+    .sort({ publishedAt: 1, discoveredAt: 1 })
+    .limit(100)
+    .toArray();
+  const published = await collections.articles
+    .find(
+      { status: "published", title: { $regex: cluster.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" } },
+      { projection: { _id: 1, title: 1, slug: 1, publishedAt: 1 } },
+    )
+    .sort({ publishedAt: -1 })
+    .limit(5)
+    .toArray();
+  return {
+    cluster: clusterView(cluster),
+    articles: articles.map(storyView),
+    officialAnnouncements: articles
+      .filter((article) => article.officialAnnouncement)
+      .map(storyView),
+    confirmedFacts: cluster.confirmedFacts ?? [],
+    unverifiedClaims: cluster.unverifiedClaims ?? [],
+    notes: cluster.notes ?? [],
+    publishedArticles: published.map((article) => ({
+      id: String(article._id),
+      title: article.title,
+      slug: article.slug,
+      publishedAt: article.publishedAt ?? null,
+    })),
+  };
+}
+
+async function newsroomSettings() {
+  const settings = await getNewsroomSettings();
+  delete settings._id;
+  return { settings };
+}
+
+async function saveNewsroomSettings(req) {
+  if (actorFrom(req).role !== "admin") {
+    throw Object.assign(new Error("Only admins can change newsroom settings."), { status: 403 });
+  }
+  const body = req.body ?? {};
+  const thresholds = body.thresholds ?? {};
+  const nextThresholds = {
+    critical: Number(thresholds.critical),
+    high: Number(thresholds.high),
+    medium: Number(thresholds.medium),
+  };
+  if (
+    !Object.values(nextThresholds).every((value) => Number.isInteger(value) && value >= 0 && value <= 100) ||
+    nextThresholds.critical <= nextThresholds.high ||
+    nextThresholds.high <= nextThresholds.medium
+  ) {
+    throw Object.assign(new Error("Priority thresholds must be ordered from 0 to 100: medium < high < critical."), { status: 400 });
+  }
+  const similarityThreshold = Number(body.similarityThreshold);
+  if (!Number.isFinite(similarityThreshold) || similarityThreshold < 0.45 || similarityThreshold > 0.95) {
+    throw Object.assign(new Error("Similarity threshold must be between 0.45 and 0.95."), { status: 400 });
+  }
+  const weightsInput = body.priorityWeights ?? {};
+  const priorityWeights = {};
+  for (const key of Object.keys(DEFAULT_NEWSROOM_SETTINGS.priorityWeights)) {
+    const value = Number(weightsInput[key]);
+    if (!Number.isFinite(value) || value < 0 || value > 100) {
+      throw Object.assign(new Error(`Priority weight ${key} must be between 0 and 100.`), { status: 400 });
+    }
+    priorityWeights[key] = value;
+  }
+  const notifications = {
+    enabled: body.notifications?.enabled !== false,
+    cooldownMinutes: Number(body.notifications?.cooldownMinutes),
+    sourceFailureThreshold: Number(body.notifications?.sourceFailureThreshold),
+  };
+  if (!Number.isInteger(notifications.cooldownMinutes) || notifications.cooldownMinutes < 5 || notifications.cooldownMinutes > 1440) {
+    throw Object.assign(new Error("Notification cooldown must be between 5 and 1,440 minutes."), { status: 400 });
+  }
+  if (!Number.isInteger(notifications.sourceFailureThreshold) || notifications.sourceFailureThreshold < 2 || notifications.sourceFailureThreshold > 20) {
+    throw Object.assign(new Error("Source failure threshold must be between 2 and 20."), { status: 400 });
+  }
+  const patch = {
+    radarEnabled: body.radarEnabled !== false,
+    trendingEnabled: body.trendingEnabled !== false,
+    clusteringEnabled: body.clusteringEnabled !== false,
+    aiDraftGenerationEnabled: body.aiDraftGenerationEnabled !== false,
+    thresholds: nextThresholds,
+    similarityThreshold,
+    priorityWeights,
+    notifications,
+    updatedAt: new Date(),
+    updatedBy: actorFrom(req),
+  };
+  await collections.newsroomSettings.updateOne(
+    { _id: NEWSROOM_SETTINGS_ID },
+    { $set: patch },
+    { upsert: true },
+  );
+  const activeClusters = await collections.storyClusters
+    .find({ lastUpdatedAt: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60_000) } })
+    .limit(1000)
+    .toArray();
+  for (const cluster of activeClusters) await updateCluster(cluster._id, patch);
+  return { settings: { ...DEFAULT_NEWSROOM_SETTINGS, ...patch } };
+}
+
+async function updateClusterAssignment(req) {
+  const clusterId = oid(req.params.id);
+  const userId = text(req.body?.userId, 80);
+  let assignedTo = null;
+  if (userId) {
+    if (!ObjectId.isValid(userId)) throw Object.assign(new Error("Choose a valid journalist."), { status: 400 });
+    const user = await db.collection("users").findOne(
+      { _id: new ObjectId(userId), role: { $in: ["admin", "editor"] } },
+      { projection: { name: 1, email: 1, role: 1 } },
+    );
+    if (!user) throw Object.assign(new Error("Choose an active editor or administrator."), { status: 400 });
+    assignedTo = { id: String(user._id), name: text(user.name || user.email, 120) };
+  }
+  const result = await collections.storyClusters.findOneAndUpdate(
+    { _id: clusterId },
+    { $set: { assignedTo, assignedBy: actorFrom(req), assignedAt: new Date(), updatedAt: new Date() } },
+    { returnDocument: "after" },
+  );
+  if (!result) throw Object.assign(new Error("Story cluster not found."), { status: 404 });
+  return { cluster: clusterView(result) };
+}
+
+async function confirmBreaking(req) {
+  const clusterId = oid(req.params.id);
+  const confirmed = req.body?.confirmed === true;
+  const actor = actorFrom(req);
+  const result = await collections.storyClusters.findOneAndUpdate(
+    { _id: clusterId },
+    {
+      $set: {
+        breakingConfirmed: confirmed,
+        breakingConfirmedBy: confirmed ? actor : null,
+        breakingConfirmedAt: confirmed ? new Date() : null,
+        updatedAt: new Date(),
+      },
+    },
+    { returnDocument: "after" },
+  );
+  if (!result) throw Object.assign(new Error("Story cluster not found."), { status: 404 });
+  return { cluster: clusterView(result) };
+}
+
+async function dismissCluster(req) {
+  const clusterId = oid(req.params.id);
+  const actor = actorFrom(req);
+  const cluster = await collections.storyClusters.findOneAndUpdate(
+    { _id: clusterId },
+    { $set: { editorialStatus: "dismissed", dismissedBy: actor, dismissedAt: new Date(), updatedAt: new Date() } },
+    { returnDocument: "after" },
+  );
+  if (!cluster) throw Object.assign(new Error("Story cluster not found."), { status: 404 });
+  await collections.discoveredStories.updateMany(
+    { clusterId },
+    { $set: { status: "dismissed", dismissedBy: actor, updatedAt: new Date() } },
+  );
+  return { cluster: clusterView(cluster) };
+}
+
+async function updateClusterEditorial(req) {
+  const clusterId = oid(req.params.id);
+  const status = text(req.body?.verificationStatus, 30);
+  if (!["unverified", "partially-verified", "verified"].includes(status)) {
+    throw Object.assign(new Error("Choose a valid verification status."), { status: 400 });
+  }
+  const facts = Array.isArray(req.body?.confirmedFacts) ? req.body.confirmedFacts.map((value) => text(value, 500)).filter(Boolean).slice(0, 30) : [];
+  const claims = Array.isArray(req.body?.unverifiedClaims) ? req.body.unverifiedClaims.map((value) => text(value, 500)).filter(Boolean).slice(0, 30) : [];
+  const editorialPriority = Number(req.body?.editorialPriority ?? 0);
+  if (!Number.isInteger(editorialPriority) || editorialPriority < 0 || editorialPriority > 5) {
+    throw Object.assign(new Error("Editorial priority must be between 0 and 5."), { status: 400 });
+  }
+  const result = await collections.storyClusters.findOneAndUpdate(
+    { _id: clusterId },
+    {
+      $set: {
+        verificationStatus: status,
+        confirmedFacts: facts,
+        unverifiedClaims: claims,
+        editorialPriority,
+        editorialUpdatedBy: actorFrom(req),
+        editorialUpdatedAt: new Date(),
+        updatedAt: new Date(),
+      },
+    },
+    { returnDocument: "after" },
+  );
+  if (!result) throw Object.assign(new Error("Story cluster not found."), { status: 404 });
+  const settings = await getNewsroomSettings();
+  const updated = await updateCluster(clusterId, settings);
+  return { cluster: clusterView(updated ?? result) };
+}
+
+async function addClusterNote(req) {
+  const clusterId = oid(req.params.id);
+  const note = text(req.body?.note, 2000);
+  if (!note) throw Object.assign(new Error("Editorial note is required."), { status: 400 });
+  const entry = { id: crypto.randomUUID(), note, by: actorFrom(req), at: new Date() };
+  const result = await collections.storyClusters.findOneAndUpdate(
+    { _id: clusterId },
+    { $push: { notes: { $each: [entry], $slice: -100 } }, $set: { updatedAt: new Date() } },
+    { returnDocument: "after" },
+  );
+  if (!result) throw Object.assign(new Error("Story cluster not found."), { status: 404 });
+  return { notes: result.notes ?? [] };
+}
+
+async function mergeClusters(req) {
+  const ids = [...new Set((Array.isArray(req.body?.clusterIds) ? req.body.clusterIds : []).map((value) => text(value, 40)))];
+  if (ids.length < 2 || ids.length > 20 || ids.some((id) => !ObjectId.isValid(id))) {
+    throw Object.assign(new Error("Select between 2 and 20 valid story clusters."), { status: 400 });
+  }
+  const clusterIds = ids.map((id) => new ObjectId(id));
+  const clusters = await collections.storyClusters.find({ _id: { $in: clusterIds } }).toArray();
+  if (clusters.length !== clusterIds.length) throw Object.assign(new Error("One or more story clusters no longer exist."), { status: 404 });
+  const primary = clusters.sort((a, b) => new Date(a.firstPublishedAt) - new Date(b.firstPublishedAt))[0];
+  const otherIds = clusterIds.filter((id) => !id.equals(primary._id));
+  await collections.discoveredStories.updateMany({ clusterId: { $in: otherIds } }, { $set: { clusterId: primary._id } });
+  await collections.storyClusters.deleteMany({ _id: { $in: otherIds } });
+  const settings = await getNewsroomSettings();
+  return { cluster: clusterView(await updateCluster(primary._id, settings)) };
+}
+
+async function splitCluster(req) {
+  const clusterId = oid(req.params.id);
+  const cluster = await collections.storyClusters.findOne({ _id: clusterId });
+  if (!cluster) throw Object.assign(new Error("Story cluster not found."), { status: 404 });
+  const selectedIds = [...new Set((Array.isArray(req.body?.articleIds) ? req.body.articleIds : []).map((value) => text(value, 40)))];
+  if (!selectedIds.length || selectedIds.some((id) => !ObjectId.isValid(id))) {
+    throw Object.assign(new Error("Select at least one source article to split out."), { status: 400 });
+  }
+  const articleIds = selectedIds.map((id) => new ObjectId(id));
+  const selected = await collections.discoveredStories.find({ _id: { $in: articleIds }, clusterId }).toArray();
+  if (!selected.length || selected.length >= (cluster.articleIds?.length ?? 0)) {
+    throw Object.assign(new Error("The split must leave at least one article in each cluster."), { status: 400 });
+  }
+  const newId = new ObjectId();
+  await collections.storyClusters.insertOne({
+    ...cluster,
+    _id: newId,
+    title: selected[0].title,
+    summary: selected[0].summary ?? "",
+    articleIds: selected.map((article) => article._id),
+    sourceIds: [...new Set(selected.map((article) => article.sourceId))],
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    editorialStatus: "monitoring",
+    editorialPriority: 0,
+    verificationStatus: "unverified",
+    breakingConfirmed: false,
+    breakingConfirmedBy: null,
+    breakingConfirmedAt: null,
+    assignedTo: null,
+    confirmedFacts: [],
+    unverifiedClaims: [],
+    notes: [],
+  });
+  await collections.discoveredStories.updateMany({ _id: { $in: selected.map((article) => article._id) } }, { $set: { clusterId: newId } });
+  const settings = await getNewsroomSettings();
+  const [original, split] = await Promise.all([
+    updateCluster(clusterId, settings),
+    updateCluster(newId, settings),
+  ]);
+  return { clusters: [clusterView(original), clusterView(split)] };
+}
+
+async function eligibleJournalists() {
+  const users = await db.collection("users")
+    .find({ role: { $in: ["admin", "editor"] } }, { projection: { name: 1, email: 1, role: 1 } })
+    .sort({ name: 1 })
+    .toArray();
+  return { journalists: users.map((user) => ({ id: String(user._id), name: text(user.name || user.email, 120), role: user.role })) };
+}
+
+async function notificationPreference(req) {
+  const actor = actorFrom(req);
+  if (!ObjectId.isValid(actor.id)) throw Object.assign(new Error("Your account is not available for newsroom preferences."), { status: 400 });
+  if (req.method === "GET") {
+    const preference = await collections.newsroomNotificationPrefs.findOne({ userId: new ObjectId(actor.id) });
+    return { enabled: preference?.enabled !== false };
+  }
+  const enabled = req.body?.enabled !== false;
+  await collections.newsroomNotificationPrefs.updateOne(
+    { userId: new ObjectId(actor.id) },
+    { $set: { enabled, updatedAt: new Date() }, $setOnInsert: { userId: new ObjectId(actor.id) } },
+    { upsert: true },
+  );
+  return { enabled };
 }
 
 async function getStory(req) {
@@ -720,12 +1599,20 @@ const route = (handler) => async (req, res, next) => {
 export function registerDiscoveryRoutes(app) {
   const base = "/api/internal/news-discovery";
   app.use(base, authorized);
-  app.get(`${base}/dashboard`, route(dashboard));
-  app.get(`${base}/sources`, route(async () => listSources()));
-  app.post(`${base}/sources`, route(createSource));
-  app.patch(`${base}/sources/:id`, route(updateSource));
-  app.post(`${base}/sources/:id/test`, route(testSource));
-  app.get(`${base}/sources/:id/logs`, route(sourceLogs));
+  app.get(`${base}/dashboard`, requireEditorial, route(dashboard));
+  app.get(`${base}/radar`, requireEditorial, route(radar));
+  app.get(`${base}/trending`, requireEditorial, route(trending));
+  app.get(`${base}/clusters/:id`, requireEditorial, route(getCluster));
+  app.get(`${base}/journalists`, requireEditorial, route(eligibleJournalists));
+  app.get(`${base}/settings`, requireAdmin, route(newsroomSettings));
+  app.patch(`${base}/settings`, requireAdmin, route(saveNewsroomSettings));
+  app.get(`${base}/notification-preferences`, requireEditorial, route(notificationPreference));
+  app.put(`${base}/notification-preferences`, requireEditorial, route(notificationPreference));
+  app.get(`${base}/sources`, requireAdmin, route(async () => listSources()));
+  app.post(`${base}/sources`, requireAdmin, route(createSource));
+  app.patch(`${base}/sources/:id`, requireAdmin, route(updateSource));
+  app.post(`${base}/sources/:id/test`, requireAdmin, route(testSource));
+  app.get(`${base}/sources/:id/logs`, requireAdmin, route(sourceLogs));
   app.post(`${base}/fetch`, route(async (req) =>
     runDiscoveryFetch({
       trigger: text(req.body?.trigger, 40) || "manual",
@@ -733,17 +1620,24 @@ export function registerDiscoveryRoutes(app) {
       sourceId: req.body?.sourceId ? text(req.body.sourceId, 80) : null,
     }),
   ));
-  app.get(`${base}/stories/:id`, route(getStory));
-  app.post(`${base}/stories/:id/status`, route(async (req) => {
+  app.get(`${base}/stories/:id`, requireEditorial, route(getStory));
+  app.post(`${base}/stories/:id/status`, requireEditorial, route(async (req) => {
     const status = text(req.body?.status, 30);
     if (!["saved", "dismissed", "duplicate", "new"].includes(status)) {
       throw Object.assign(new Error("Unsupported discovery status."), { status: 400 });
     }
     return updateStoryStatus(req, status);
   }));
-  app.post(`${base}/stories/:id/converted`, route(markConverted));
-  app.post(`${base}/stories/:id/images/find`, route(findImages));
-  app.post(`${base}/stories/:id/images/status`, route(setImageStatus));
-  app.get(`${base}/images/search`, route(imageSearch));
-  app.post(`${base}/images/select`, route(async (req) => recordImageSelect(req.body)));
+  app.post(`${base}/stories/:id/converted`, requireEditorial, route(markConverted));
+  app.post(`${base}/stories/:id/images/find`, requireEditorial, route(findImages));
+  app.post(`${base}/stories/:id/images/status`, requireEditorial, route(setImageStatus));
+  app.get(`${base}/images/search`, requireEditorial, route(imageSearch));
+  app.post(`${base}/images/select`, requireEditorial, route(async (req) => recordImageSelect(req.body)));
+  app.post(`${base}/clusters/merge`, requireEditorial, route(mergeClusters));
+  app.post(`${base}/clusters/:id/split`, requireEditorial, route(splitCluster));
+  app.post(`${base}/clusters/:id/assign`, requireEditorial, route(updateClusterAssignment));
+  app.post(`${base}/clusters/:id/breaking`, requireEditorial, route(confirmBreaking));
+  app.post(`${base}/clusters/:id/dismiss`, requireEditorial, route(dismissCluster));
+  app.post(`${base}/clusters/:id/editorial`, requireEditorial, route(updateClusterEditorial));
+  app.post(`${base}/clusters/:id/notes`, requireEditorial, route(addClusterNote));
 }
