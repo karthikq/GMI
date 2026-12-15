@@ -1,9 +1,9 @@
 import { v2 as cloudinary } from "cloudinary";
 
-// CLOUNDINARY_ENV_VARIABLE holds a full `CLOUDINARY_URL=cloudinary://key:secret@cloud_name`
-// string (prefix included); the individual key/secret vars are a fallback.
+// CLOUDINARY_URL is the standard full Cloudinary URL; keep the old misspelled
+// variable as a compatibility fallback for existing deployments.
 function parseCredentials() {
-  const raw = process.env.CLOUNDINARY_ENV_VARIABLE ?? "";
+  const raw = process.env.CLOUDINARY_URL || process.env.CLOUNDINARY_ENV_VARIABLE || "";
   const url = raw.includes("cloudinary://")
     ? raw.slice(raw.indexOf("cloudinary://"))
     : null;

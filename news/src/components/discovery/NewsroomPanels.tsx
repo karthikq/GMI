@@ -80,7 +80,40 @@ function Radar({
   const router = useRouter();
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, startTransition] = useTransition();
+  const [generatingIds, setGeneratingIds] = useState<Set<string>>(() => new Set());
   const [message, setMessage] = useState("");
+
+  const generateDraft = (cluster: StoryCluster) => {
+    const sourceIds = cluster.articleIds.slice(0, 8);
+    const anchorId = sourceIds[0];
+    if (!anchorId) {
+      setMessage("No source articles are available for this cluster.");
+      return;
+    }
+
+    setMessage("");
+    setGeneratingIds((current) => new Set(current).add(cluster.id));
+    void (async () => {
+      try {
+        const result = await generateAiArticle(anchorId, AI_OPTIONS, sourceIds);
+        if ("error" in result) {
+          setMessage(result.error);
+        } else if (result.generation.status === "failed") {
+          setMessage(result.generation.error || "The AI draft couldn't be generated.");
+        } else {
+          router.push(`/write?generation=${encodeURIComponent(result.generation.id)}`);
+        }
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : "Couldn't generate the AI draft.");
+      } finally {
+        setGeneratingIds((current) => {
+          const next = new Set(current);
+          next.delete(cluster.id);
+          return next;
+        });
+      }
+    })();
+  };
 
   const mergeSelected = () => {
     if (selected.length < 2) return;
@@ -148,6 +181,14 @@ function Radar({
                 </div>
                 <div className="story-actions">
                   <button type="button" className="button outline" onClick={() => onOpen(cluster.id)}>View coverage</button>
+                  <button
+                    type="button"
+                    className="button outline"
+                    onClick={() => generateDraft(cluster)}
+                    disabled={busy || generatingIds.has(cluster.id) || cluster.articleIds.length === 0}
+                  >
+                    {generatingIds.has(cluster.id) ? "Generating…" : "Generate with AI"}
+                  </button>
                   <Link href={`/write?discovery=${cluster.articleIds[0]}`} className="button">Create draft</Link>
                   <button
                     type="button"
@@ -309,7 +350,7 @@ function Coverage({
   }), "Editorial verification updated.");
 
   return (
-    <Modal label={`Coverage: ${coverage.cluster.title}`} onClose={onClose}>
+    <Modal label={`Coverage: ${coverage.cluster.title}`} onClose={onClose} size="wide">
       <div className="coverage-drawer">
         <p className="kicker">Developing story overview</p>
         <div className="story-card-top"><Priority cluster={coverage.cluster} /><span className="status-chip">{coverage.cluster.verificationStatus}</span></div>

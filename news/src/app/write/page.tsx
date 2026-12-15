@@ -197,6 +197,7 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
         const { story } = await getDiscoveryStory(discoveryId, {
           id: user.id,
           name: user.name || user.email,
+          role: user.role,
         });
         if (story.status === "dismissed" || story.status === "duplicate") {
           discoveryNotice = "This discovered story has been removed from the triage queue.";

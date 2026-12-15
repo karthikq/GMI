@@ -28,8 +28,15 @@ required.
   `DISCOVERY_INTERNAL_SECRET` (or the existing `PUSH_INTERNAL_SECRET` fallback).
 - Next.js: `DISCOVERY_API_URL` should point to the Express API when it is not
   served from the same origin; set the same discovery internal secret.
+- Next.js image hosting: set `CLOUDINARY_URL` on the frontend server to the
+  Cloudinary connection URL, or set `CLOUDINARY_CLOUD_NAME`,
+  `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`. Keep these server-only
+  variables out of `NEXT_PUBLIC_*`.
 - Next.js cron route: configure `CRON_SECRET`. The route returns `503` if it is
   missing and requires `Authorization: Bearer <CRON_SECRET>` for every call.
+- Optional image-search providers are configured on the Express service:
+  `UNSPLASH_ACCESS_KEY` and `PIXABAY_API_KEY` (or `PEXELS_API_KEY`). Do not put
+  these provider keys in client-side environment variables.
 - AI drafts continue to use the existing OpenRouter configuration and free
   model policy.
 

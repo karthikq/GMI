@@ -29,6 +29,7 @@ const STOCK_PROVIDERS = new Set([
   "nasa",
   "pexels",
   "unsplash",
+  "pixabay",
 ]);
 
 const TABS = [

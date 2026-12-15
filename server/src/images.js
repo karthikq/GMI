@@ -205,7 +205,7 @@ async function probeCandidates(candidates, max = SCRAPE_PROBES) {
 // Only official APIs, all anonymous or free-keyed — no paid dependencies.
 // `reuse: "verified"` marks licences that clearly permit republication;
 // anything ambiguous stays "unverified" and needs an editor's confirmation.
-const FREE_LICENSE = /cc0|cc[ -]zero|public domain|\bpd\b|pdm|cc[ -]by|attribution|pexels|unsplash|nasa/i;
+const FREE_LICENSE = /cc0|cc[ -]zero|public domain|\bpd\b|pdm|cc[ -]by|attribution|pexels|unsplash|pixabay|nasa/i;
 const RESTRICTED_LICENSE = /\bnc\b|\bnd\b|noncommercial|no[- ]deriv/i;
 
 export const reuseStatus = (license, provider) =>
@@ -402,12 +402,25 @@ async function searchUnsplash(query) {
   const data = await providerJson(url.toString());
   const results = Array.isArray(data?.results) ? data.results : [];
   return results
-    .map((photo) =>
-      candidate({
-        // Unsplash guidelines require serving their CDN URL — the raw link
-        // carries imgix params, so the feature-size WebP crop is requested
-        // hotlinked rather than downloaded into our storage.
-        url: `${photo.urls?.raw}&w=1200&h=675&fit=max&fm=webp&q=80`,
+    .map((photo) => {
+      let imageUrl = "";
+      try {
+        const url = new URL(photo.urls?.raw);
+        if (url.protocol === "https:" && url.hostname === "images.unsplash.com") {
+          url.searchParams.set("w", "1200");
+          url.searchParams.set("h", "675");
+          url.searchParams.set("fit", "max");
+          url.searchParams.set("fm", "webp");
+          url.searchParams.set("q", "80");
+          imageUrl = url.toString();
+        }
+      } catch {
+        imageUrl = "";
+      }
+      return candidate({
+        // Unsplash requires serving its image CDN URL. Update its query
+        // parameters without duplicating values already present in `raw`.
+        url: imageUrl,
         provider: "unsplash",
         providerLabel: "Unsplash",
         sourceUrl: photo.links?.html || "",
@@ -420,9 +433,42 @@ async function searchUnsplash(query) {
         altText: str(photo.alt_description, 200),
         reuse: "verified",
         downloadUrl: photo.links?.download_location || "",
+      });
+    })
+    .filter((item) => item.url);
+}
+
+async function searchPixabay(query) {
+  const key = str(process.env.PIXABAY_API_KEY, 200);
+  if (!key) return [];
+  const url = new URL("https://pixabay.com/api/");
+  url.search = new URLSearchParams({
+    key,
+    q: query,
+    image_type: "photo",
+    safesearch: "true",
+    per_page: "8",
+  }).toString();
+  const data = await providerJson(url.toString());
+  const hits = Array.isArray(data?.hits) ? data.hits : [];
+  return hits
+    .map((photo) =>
+      candidate({
+        url: photo.largeImageURL || photo.webformatURL,
+        provider: "pixabay",
+        providerLabel: "Pixabay",
+        sourceUrl: photo.pageURL || "https://pixabay.com/",
+        caption: str(photo.tags, 300),
+        credit: str(photo.user, 160) || "Pixabay contributor",
+        license: "Pixabay Content License",
+        licenseUrl: "https://pixabay.com/service/license-summary/",
+        width: photo.imageWidth,
+        height: photo.imageHeight,
+        altText: str(photo.tags, 200),
+        reuse: "verified",
       }),
     )
-    .filter((item) => item.url && !item.url.startsWith("undefined"));
+    .filter((item) => item.url);
 }
 
 const PROVIDERS = [
@@ -431,6 +477,7 @@ const PROVIDERS = [
   { id: "nasa", name: "NASA Image Library", key: "", run: searchNasa },
   { id: "pexels", name: "Pexels", key: "PEXELS_API_KEY", run: searchPexels },
   { id: "unsplash", name: "Unsplash", key: "UNSPLASH_ACCESS_KEY", run: searchUnsplash },
+  { id: "pixabay", name: "Pixabay", key: "PIXABAY_API_KEY", run: searchPixabay },
 ];
 
 export function imageProviders() {
@@ -448,7 +495,8 @@ export async function searchImageProviders(query, { perProvider = 8 } = {}) {
   const q = str(query, 120);
   const providers = imageProviders();
   if (!q) return { providers, candidates: [], cached: false };
-  const key = sha256(`image-search:${q.toLowerCase()}`);
+  const configuredProviders = providers.filter((provider) => provider.enabled).map((provider) => provider.id).join(",");
+  const key = sha256(`image-search:${configuredProviders}:${q.toLowerCase()}`);
   const cachedAt = Date.now() - SEARCH_CACHE_TTL_MS;
   const memory = searchCache.get(key);
   if (memory && memory.at > cachedAt) {

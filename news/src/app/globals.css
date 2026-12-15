@@ -2946,6 +2946,10 @@ a.tag.solid:hover {
   width: min(880px, 100%);
 }
 
+.modal-panel.wide:has(.coverage-drawer) {
+  background: var(--paper);
+}
+
 .modal-preview {
   padding: 28px clamp(18px, 4vw, 48px) 40px;
   border-radius: 8px;
@@ -19582,9 +19586,7 @@ a.srch-f-reset {
   font-weight: 700;
 }
 .coverage-drawer {
-  width: min(840px, calc(100vw - 32px));
-  max-height: min(88vh, 960px);
-  overflow-y: auto;
+  width: 100%;
   padding: 26px;
 }
 .coverage-drawer > h2 {
@@ -19719,6 +19721,19 @@ a.srch-f-reset {
     min-width: 0;
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .modal:has(.coverage-drawer) {
+    padding: 12px;
+  }
+
+  .modal-panel.wide:has(.coverage-drawer) {
+    width: 100%;
+    max-height: calc(100dvh - 24px);
+  }
+
+  .coverage-drawer {
+    padding: 56px 18px 20px;
   }
   .newsroom-alert-preference > .button {
     max-width: 100%;
