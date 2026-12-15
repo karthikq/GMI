@@ -159,6 +159,10 @@ export const SPORTS_WIDGET_TYPES = [
 ] as const;
 export type SportsWidgetType = (typeof SPORTS_WIDGET_TYPES)[number];
 export type SportsLayout = "compact" | "expanded";
+export const ANIMATION_TYPES = ["none", "fade-in", "fade-up", "staggered"] as const;
+export type AnimationType = (typeof ANIMATION_TYPES)[number];
+export const DEFAULT_ANIMATION_DURATION = 600;
+export const DEFAULT_STAGGER_DELAY = 80;
 
 export type LayoutBlock = {
   id: string;
@@ -198,9 +202,40 @@ export type LayoutBlock = {
   maximumMatches?: number;
   refreshIntervalSeconds?: number;
   sportsLayout?: SportsLayout;
+  animationEnabled?: boolean;
+  animationType?: AnimationType;
+  animationDuration?: number;
+  staggerDelay?: number;
   displayOrder: number;
   enabled: boolean;
 };
+
+export function defaultAnimationType(blockType?: HomepageBlockType): AnimationType {
+  if (blockType === "main-hero") return "none";
+  if (
+    blockType === "following" ||
+    blockType === "across-desks" ||
+    blockType === "news-this-week" ||
+    blockType === "desk-collections"
+  ) {
+    return "staggered";
+  }
+  return "fade-up";
+}
+
+export function blockAnimation(block: Pick<
+  LayoutBlock,
+  "homepageBlockType" | "animationEnabled" | "animationType" | "animationDuration" | "staggerDelay"
+>) {
+  const isLeadHero = block.homepageBlockType === "main-hero";
+  const type = isLeadHero ? "none" : block.animationType ?? defaultAnimationType(block.homepageBlockType);
+  return {
+    enabled: isLeadHero ? false : block.animationEnabled ?? true,
+    type,
+    duration: block.animationDuration ?? DEFAULT_ANIMATION_DURATION,
+    staggerDelay: block.staggerDelay ?? DEFAULT_STAGGER_DELAY,
+  };
+}
 
 // Auto-generated subsection collections: the featured subsections of a
 // section each get a block rendered at `displayOrder` among the blocks.
@@ -433,6 +468,15 @@ export function sanitizeBlock(input: unknown, validSubSlugs: string[]): LayoutBl
       ? Math.floor(raw.refreshIntervalSeconds)
       : undefined;
   const sportsLayout = enumValue(raw.sportsLayout, ["compact", "expanded"]);
+  const animationType = enumValue(raw.animationType, ANIMATION_TYPES);
+  const animationDuration =
+    typeof raw.animationDuration === "number" && raw.animationDuration >= 100 && raw.animationDuration <= 2000
+      ? Math.floor(raw.animationDuration)
+      : undefined;
+  const staggerDelay =
+    typeof raw.staggerDelay === "number" && raw.staggerDelay >= 0 && raw.staggerDelay <= 500
+      ? Math.floor(raw.staggerDelay)
+      : undefined;
   const teamIds = Array.isArray(raw.teamIds)
     ? raw.teamIds.slice(0, 2).map((id) => typeof id === "string" ? id.trim().slice(0, 160) : "")
     : undefined;
@@ -488,6 +532,10 @@ export function sanitizeBlock(input: unknown, validSubSlugs: string[]): LayoutBl
     ...(maximumMatches !== undefined ? { maximumMatches } : {}),
     ...(refreshIntervalSeconds !== undefined ? { refreshIntervalSeconds } : {}),
     ...(sportsLayout ? { sportsLayout } : {}),
+    ...(typeof raw.animationEnabled === "boolean" ? { animationEnabled: raw.animationEnabled } : {}),
+    ...(animationType ? { animationType } : {}),
+    ...(animationDuration !== undefined ? { animationDuration } : {}),
+    ...(staggerDelay !== undefined ? { staggerDelay } : {}),
     displayOrder: Math.min(Math.max(Math.floor(Number(raw.displayOrder)) || 0, 0), 99),
     enabled: raw.enabled !== false,
   };

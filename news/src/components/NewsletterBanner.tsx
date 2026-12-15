@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { ScrollReveal } from "@/components/ScrollReveal";
 import SubscribeForm from "./SubscribeForm";
 
 // The Morning Briefing signup band rendered above the footer site-wide —
@@ -10,7 +11,12 @@ export default function NewsletterBanner() {
   if (pathname?.startsWith("/newsletters")) return null;
 
   return (
-    <section id="subscribe" className="newsletter">
+    <ScrollReveal
+      as="section"
+      id="subscribe"
+      className="newsletter"
+      enabled={pathname === "/"}
+    >
       <div className="container newsletter-inner">
         <div>
           <span className="kicker">The morning briefing</span>
@@ -22,6 +28,6 @@ export default function NewsletterBanner() {
         </div>
         <SubscribeForm />
       </div>
-    </section>
+    </ScrollReveal>
   );
 }

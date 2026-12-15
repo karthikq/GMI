@@ -1709,11 +1709,11 @@ html.theme-animating *::after {
   width: 100%;
   aspect-ratio: 4 / 3;
   object-fit: cover;
-  transition: transform 0.4s ease;
+  transition: transform 400ms ease;
 }
 
 .top-row:hover .top-thumb img {
-  transform: scale(1.03);
+  transform: scale(1.035);
 }
 
 .top-row h3 {
@@ -1836,7 +1836,7 @@ html.theme-animating *::after {
 }
 
 .ep-card:hover .card-image img {
-  transform: scale(1.03);
+  transform: scale(1.035);
 }
 
 .ep-desk {
@@ -1937,12 +1937,12 @@ html.theme-animating *::after {
   width: 100%;
   aspect-ratio: 3 / 2;
   object-fit: cover;
-  transition: transform 0.4s ease;
+  transition: transform 400ms ease;
 }
 
 .card:hover .card-image img,
 .lead:hover .card-image img {
-  transform: scale(1.03);
+  transform: scale(1.035);
 }
 
 .card-body {
@@ -9562,6 +9562,72 @@ div[data-youtube-video][data-align="right"] {
 .ed-block.ratio-4-3 .latest-row-image { aspect-ratio: 4 / 3; }
 .ed-block.ratio-3-2 .latest-row-image { aspect-ratio: 3 / 2; }
 .ed-block.ratio-1-1 .latest-row-image { aspect-ratio: 1 / 1; }
+
+/* Scroll reveals are progressive enhancements: content is hidden only after
+   an observer is installed, so server HTML remains visible without JavaScript. */
+.scroll-reveal {
+  transition:
+    opacity var(--reveal-duration, 600ms) cubic-bezier(0.22, 1, 0.36, 1),
+    transform var(--reveal-duration, 600ms) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.scroll-reveal[data-reveal-state="pending"] {
+  opacity: 0;
+}
+
+.scroll-reveal[data-reveal-state="pending"][data-reveal-type="fade-up"] {
+  transform: translateY(20px);
+}
+
+.scroll-reveal[data-reveal-state="visible"] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.front > .ed-block[data-reveal-state="pending"] > * {
+  opacity: 0;
+  transition:
+    opacity var(--reveal-duration, 600ms) cubic-bezier(0.22, 1, 0.36, 1),
+    transform var(--reveal-duration, 600ms) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.front > .ed-block[data-reveal-state="pending"][data-reveal-type="fade-up"] > * {
+  transform: translateY(20px);
+}
+
+.front > .ed-block[data-reveal-state="visible"] > * {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.stagger-container[data-reveal-state="pending"] [data-stagger-item] {
+  opacity: 0;
+  transition:
+    opacity var(--reveal-duration, 600ms) cubic-bezier(0.22, 1, 0.36, 1),
+    transform var(--reveal-duration, 600ms) cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--stagger-item-delay, 0ms);
+  transform: translateY(20px);
+}
+
+.stagger-container[data-reveal-state="visible"] [data-stagger-item] {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--reveal-duration, 600ms) cubic-bezier(0.22, 1, 0.36, 1),
+    transform var(--reveal-duration, 600ms) cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--stagger-item-delay, 0ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-reveal,
+  .front > .ed-block > *,
+  .stagger-container [data-stagger-item],
+  .card-image img {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
 
 @media (min-width: 1201px) {
   .ed-block.visible-tablet,

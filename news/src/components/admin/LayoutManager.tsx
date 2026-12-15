@@ -13,11 +13,15 @@ import {
 import SectionBlock from "@/components/editorial/SectionBlock";
 import type { Section } from "@/lib/api";
 import {
+  ANIMATION_TYPES,
   ARTICLE_SOURCES,
   BLOCK_SORTS,
+  DEFAULT_ANIMATION_DURATION,
+  DEFAULT_STAGGER_DELAY,
   LAYOUT_TYPES,
   LAYOUTS,
   SPORTS_WIDGET_TYPES,
+  blockAnimation,
   defaultPageConfig,
   defaultSectionConfig,
   type CollectionsConfig,
@@ -447,7 +451,9 @@ export default function LayoutManager({
       )}
 
       <div className="lm-blocks" aria-label="Content blocks">
-        {draft.blocks.map((block, index) => (
+        {draft.blocks.map((block, index) => {
+          const animation = blockAnimation(block);
+          return (
           <div
             key={block.id}
             className={`lm-block${block.enabled ? "" : " off"}${dragIndex === index ? " dragging" : ""}`}
@@ -536,6 +542,71 @@ export default function LayoutManager({
                     ))}
                   </select>
                 </label>
+              )}
+              {page === "home" && (
+                <div className="lm-fields">
+                  <label className="cms-switch">
+                    <input
+                      type="checkbox"
+                      checked={animation.enabled}
+                      disabled={block.homepageBlockType === "main-hero"}
+                      onChange={(event) => setBlock(index, { animationEnabled: event.target.checked })}
+                    />
+                    <span className="switch" aria-hidden="true" />
+                    <span>
+                      Animation enabled
+                      {block.homepageBlockType === "main-hero" && <em>Lead hero stays immediate</em>}
+                    </span>
+                  </label>
+                  <label className="cms-field small">
+                    <span>Animation type</span>
+                    <select
+                      value={animation.type}
+                      disabled={!animation.enabled || block.homepageBlockType === "main-hero"}
+                      onChange={(event) =>
+                        setBlock(index, { animationType: event.target.value as LayoutBlock["animationType"] })
+                      }
+                    >
+                      {ANIMATION_TYPES.map((type) => (
+                        <option key={type} value={type}>
+                          {type === "none"
+                            ? "None"
+                            : type === "fade-in"
+                              ? "Fade In"
+                              : type === "fade-up"
+                                ? "Fade Up"
+                                : "Staggered"}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="cms-field small">
+                    <span>Animation duration (ms)</span>
+                    <input
+                      type="number"
+                      min={100}
+                      max={2000}
+                      step={50}
+                      value={animation.duration ?? DEFAULT_ANIMATION_DURATION}
+                      disabled={!animation.enabled || animation.type === "none"}
+                      onChange={(event) =>
+                        setBlock(index, { animationDuration: Number(event.target.value) })
+                      }
+                    />
+                  </label>
+                  <label className="cms-field small">
+                    <span>Stagger delay (ms)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={500}
+                      step={10}
+                      value={animation.staggerDelay ?? DEFAULT_STAGGER_DELAY}
+                      disabled={!animation.enabled || animation.type !== "staggered"}
+                      onChange={(event) => setBlock(index, { staggerDelay: Number(event.target.value) })}
+                    />
+                  </label>
+                </div>
               )}
               {sportsScope && page !== "home" && (
                 <label className="cms-field small lm-sports-widget">
@@ -799,7 +870,8 @@ export default function LayoutManager({
               </div>
             </div>
           </div>
-        ))}
+          );
+        })}
 
         <button type="button" className="button outline lm-add" onClick={addBlock}>
           + Add block

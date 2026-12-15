@@ -3,10 +3,21 @@
 import Link from "next/link";
 import { useState } from "react";
 import ArticleCard from "@/components/ArticleCard";
+import { StaggerContainer, StaggerItem } from "@/components/ScrollReveal";
 import type { Article } from "@/lib/api";
 import { ARCHIVE_OPTIONS } from "@/lib/archive";
 
-export default function ArchiveSection({ initial }: { initial: Article[] }) {
+export default function ArchiveSection({
+  initial,
+  staggered,
+  duration = 600,
+  staggerDelay = 80,
+}: {
+  initial: Article[];
+  staggered: boolean;
+  duration?: number;
+  staggerDelay?: number;
+}) {
   const [days, setDays] = useState(7);
   const [articles, setArticles] = useState(initial);
   const [loading, setLoading] = useState(false);
@@ -55,11 +66,25 @@ export default function ArchiveSection({ initial }: { initial: Article[] }) {
         </div>
       </div>
       {articles.length > 0 ? (
-        <div className="grid four" aria-busy={loading}>
-          {articles.map((article) => (
-            <ArticleCard key={article.slug} article={article} />
-          ))}
-        </div>
+        staggered ? (
+          <StaggerContainer
+            className="grid four"
+            duration={duration}
+            ariaBusy={loading}
+          >
+            {articles.map((article, index) => (
+              <StaggerItem key={article.slug} index={index} delay={staggerDelay}>
+                <ArticleCard article={article} />
+              </StaggerItem>
+            ))}
+          </StaggerContainer>
+        ) : (
+          <div className="grid four" aria-busy={loading}>
+            {articles.map((article) => (
+              <ArticleCard key={article.slug} article={article} />
+            ))}
+          </div>
+        )
       ) : (
         <p className="archive-empty">No stories in {label}.</p>
       )}

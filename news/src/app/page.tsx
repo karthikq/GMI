@@ -6,11 +6,12 @@ import EditorsPicks from "@/components/EditorsPicks";
 import JsonLd from "@/components/JsonLd";
 import { Empty, Offline, PageSkeleton } from "@/components/States";
 import ArchiveSection from "@/components/ArchiveSection";
+import { ScrollReveal, StaggerContainer, StaggerItem } from "@/components/ScrollReveal";
 import { getEditorsPicks, getHome, getPageLayout, type Article } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { followingFeed, myFollows } from "@/lib/follows";
 import { marketSlug } from "@/lib/markets";
-import { defaultPageConfig, type LayoutBlock } from "@/lib/layouts";
+import { blockAnimation, defaultPageConfig, type LayoutBlock } from "@/lib/layouts";
 import { canonical, pageMeta, publisherJsonLd, SITE_NAME } from "@/lib/seo";
 
 export const metadata = pageMeta({
@@ -26,6 +27,26 @@ const initials = (name: string) =>
     .map((part) => part[0])
     .join("")
     .slice(0, 2);
+
+const STAGGERABLE_HOME_BLOCKS = new Set<NonNullable<LayoutBlock["homepageBlockType"]>>([
+  "latest-news",
+  "more-top-stories",
+  "following",
+  "across-desks",
+  "news-this-week",
+  "desk-collections",
+  "most-read",
+]);
+
+const usesStaggeredAnimation = (block: LayoutBlock) => {
+  const animation = blockAnimation(block);
+  return Boolean(
+    animation.enabled &&
+      animation.type === "staggered" &&
+      block.homepageBlockType &&
+      STAGGERABLE_HOME_BLOCKS.has(block.homepageBlockType),
+  );
+};
 
 function Columnist({ article }: { article: Article }) {
   return (
@@ -81,6 +102,32 @@ async function HomeContent() {
 
   const renderHomeBlock = (block: LayoutBlock) => {
     if (!block.enabled) return null;
+    const animation = blockAnimation(block);
+    const staggered = usesStaggeredAnimation(block);
+    const acrossGrid = (articles: Article[]) => {
+      const visibleArticles = limited(block, articles);
+      if (!staggered) {
+        return (
+          <div className="across-grid">
+            {visibleArticles.map((article) => (
+              <ArticleCard key={article.slug} article={article} variant="across" />
+            ))}
+          </div>
+        );
+      }
+      return (
+        <StaggerContainer
+          className="across-grid"
+          duration={animation.duration}
+        >
+          {visibleArticles.map((article, index) => (
+            <StaggerItem key={article.slug} index={index} delay={animation.staggerDelay}>
+              <ArticleCard article={article} variant="across" />
+            </StaggerItem>
+          ))}
+        </StaggerContainer>
+      );
+    };
     switch (block.homepageBlockType) {
       case "main-hero":
         if (!meetsMinimum(block, 1)) return null;
@@ -101,6 +148,28 @@ async function HomeContent() {
         const items = limited(block, briefs);
         if (!meetsMinimum(block, items.length)) return null;
         if (!items.length && block.hideEmptyBlocks !== false) return null;
+        if (staggered) {
+          return (
+            <StaggerContainer
+              key={block.id}
+              as="aside"
+              className="front-briefs"
+              duration={animation.duration}
+              style={frontStyle(block)}
+            >
+              <h2 className="rule-heading">{briefsFallback ? "Latest news" : block.title}</h2>
+              {items.map((article, index) => (
+                <StaggerItem as="article" key={article.slug} index={index} delay={animation.staggerDelay} className="brief">
+                  <h3><Link href={`/article/${article.slug}`}>{article.title}</Link></h3>
+                  <p className="meta"><span>{article.publishedTime}</span><span>{article.readMinutes} min read</span></p>
+                </StaggerItem>
+              ))}
+              <Link href={briefsFallback ? "/latest" : "/world"} className="more">
+                {briefsFallback ? "Latest stories →" : "All world stories →"}
+              </Link>
+            </StaggerContainer>
+          );
+        }
         return (
           <aside key={block.id} className="front-briefs" style={frontStyle(block)}>
             <h2 className="rule-heading">{briefsFallback ? "Latest news" : block.title}</h2>
@@ -121,22 +190,48 @@ async function HomeContent() {
         if (!meetsMinimum(block, items.length)) return null;
         if (!items.length && block.hideEmptyBlocks !== false) return null;
         const [topFeature, ...topRest] = items;
+        const topRows = topRest.map((article, index) => {
+          const row = (
+            <>
+              <Link href={`/article/${article.slug}`} className="top-thumb" tabIndex={-1} aria-hidden="true">
+                <ArticleImage article={article} />
+              </Link>
+              <div>
+                <Link href={`/${article.section}`} className="kicker">{article.sectionName}</Link>
+                <h3><Link href={`/article/${article.slug}`}>{article.title}</Link></h3>
+                <p className="meta"><span>{article.ago}</span><span>{article.readMinutes} min read</span></p>
+              </div>
+            </>
+          );
+          return staggered
+            ? <StaggerItem as="article" className="top-row" key={article.slug} index={index} delay={animation.staggerDelay}>{row}</StaggerItem>
+            : <article key={article.slug} className="top-row">{row}</article>;
+        });
+        if (staggered) {
+          return (
+            <StaggerContainer
+              key={block.id}
+              as="aside"
+              id="longform"
+              className="front-top"
+              duration={animation.duration}
+              style={frontStyle(block)}
+            >
+              <h2 className="rule-heading">{block.title}</h2>
+              {topFeature && (
+                <StaggerItem index={0} delay={animation.staggerDelay}>
+                  <ArticleCard article={topFeature} />
+                </StaggerItem>
+              )}
+              {topRows}
+            </StaggerContainer>
+          );
+        }
         return (
           <aside key={block.id} id="longform" className="front-top" style={frontStyle(block)}>
             <h2 className="rule-heading">{block.title}</h2>
             {topFeature && <ArticleCard article={topFeature} />}
-            {topRest.map((article) => (
-              <article key={article.slug} className="top-row">
-                <Link href={`/article/${article.slug}`} className="top-thumb" tabIndex={-1} aria-hidden="true">
-                  <ArticleImage article={article} />
-                </Link>
-                <div>
-                  <Link href={`/${article.section}`} className="kicker">{article.sectionName}</Link>
-                  <h3><Link href={`/article/${article.slug}`}>{article.title}</Link></h3>
-                  <p className="meta"><span>{article.ago}</span><span>{article.readMinutes} min read</span></p>
-                </div>
-              </article>
-            ))}
+            {topRows}
           </aside>
         );
       }
@@ -148,7 +243,7 @@ async function HomeContent() {
             <div className="across-head"><h2>{block.title}</h2><span className="across-rule" aria-hidden="true" />
               <Link href="/feed" className="across-more">View all →</Link></div>
             {followingStrip.length
-              ? <div className="across-grid">{limited(block, followingStrip).map((article) => <ArticleCard key={article.slug} article={article} variant="across" />)}</div>
+              ? acrossGrid(followingStrip)
               : <p className="side-note">Follow desks or authors to see their latest stories here.</p>}
           </section>
         );
@@ -160,23 +255,34 @@ async function HomeContent() {
             <div className="across-head"><h2>{block.title}</h2><span className="across-rule" aria-hidden="true" />
               <Link href="/archive" className="across-more">Full front page →</Link></div>
             {across.length
-              ? <div className="across-grid">{limited(block, across).map((article) => <ArticleCard key={article.slug} article={article} variant="across" />)}</div>
+              ? acrossGrid(across)
               : <p className="side-note">No stories available yet.</p>}
           </section>
         );
       case "news-this-week":
         if (!meetsMinimum(block, home.week.length)) return null;
         if (!home.week.length && block.hideEmptyBlocks !== false) return null;
-        return <ArchiveSection key={block.id} initial={limited(block, home.week)} />;
+        return (
+          <ArchiveSection
+            key={block.id}
+            initial={limited(block, home.week)}
+            staggered={staggered}
+            duration={animation.duration}
+            staggerDelay={animation.staggerDelay}
+          />
+        );
       case "desk-collections":
         if (!meetsMinimum(block, desks.reduce((count, desk) => count + 1 + desk.list.length, 0))) return null;
         return (
           <div key={block.id} className="home-desk-collections">
-            <div className="desks">
-              {desks.slice(0, block.articleCount || desks.length).map(({ section, feature, list }, index) => (
-                <Fragment key={section.slug}>
-                  {index === Math.floor(desks.length / 2) && desks.length > 1 && <AdSlot placement="home-in-feed" />}
-                  <section id={section.slug} className="desk">
+            <StaggerContainer
+              className="desks"
+              enabled={staggered}
+              duration={animation.duration}
+            >
+              {desks.slice(0, block.articleCount || desks.length).map(({ section, feature, list }, index) => {
+                const content = (
+                  <>
                     <div className="section-head"><h2>{section.name}</h2><Link href={`/${section.slug}`} className="more">More {section.name.toLowerCase()} →</Link></div>
                     <div className="desk-grid">
                       <article className="card desk-feature">
@@ -191,10 +297,28 @@ async function HomeContent() {
                         </li>
                       ))}</ul>
                     </div>
-                  </section>
-                </Fragment>
-              ))}
-            </div>
+                  </>
+                );
+                return (
+                  <Fragment key={section.slug}>
+                    {index === Math.floor(desks.length / 2) && desks.length > 1 && <AdSlot placement="home-in-feed" />}
+                    {staggered ? (
+                      <StaggerItem
+                        as="section"
+                        id={section.slug}
+                        className="desk"
+                        index={index}
+                        delay={animation.staggerDelay}
+                      >
+                        {content}
+                      </StaggerItem>
+                    ) : (
+                      <section id={section.slug} className="desk">{content}</section>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </StaggerContainer>
           </div>
         );
       case "most-read":
@@ -202,10 +326,22 @@ async function HomeContent() {
         return (
           <section key={block.id} className="side-block">
             <h2 className="rule-heading">{block.title}</h2>
-            <ol className="trend">{limited(block, mostRead).map((article, index) => (
-              <li key={article.slug}><span className="rank">{index + 1}</span><div><h3><Link href={`/article/${article.slug}`}>{article.title}</Link></h3>
-                <span className="kicker muted">{article.sectionName} · {article.readMinutes} min</span></div></li>
-            ))}</ol>
+            {staggered ? (
+              <StaggerContainer as="ol" className="trend" duration={animation.duration}>
+                {limited(block, mostRead).map((article, index) => (
+                  <StaggerItem as="li" key={article.slug} index={index} delay={animation.staggerDelay}>
+                    <span className="rank">{index + 1}</span><div><h3><Link href={`/article/${article.slug}`}>{article.title}</Link></h3>
+                      <span className="kicker muted">{article.sectionName} · {article.readMinutes} min</span></div>
+                  </StaggerItem>
+                ))}
+              </StaggerContainer>
+            ) : (
+              <ol className="trend">{limited(block, mostRead).map((article, index) => (
+                <li key={article.slug}><span className="rank">{index + 1}</span><div><h3><Link href={`/article/${article.slug}`}>{article.title}</Link></h3>
+                  <span className="kicker muted">{article.sectionName} · {article.readMinutes} min</span></div>
+              </li>
+              ))}</ol>
+            )}
           </section>
         );
       case "markets":
@@ -240,13 +376,16 @@ async function HomeContent() {
   const renderConfiguredBlock = (block: LayoutBlock) => {
     const content = renderHomeBlock(block);
     if (!content) return null;
+    const animation = blockAnimation(block);
+    const staggered = usesStaggeredAnimation(block);
     const blockStyle = {
       order: block.displayOrder,
       ...(block.descriptionLineClamp ? { "--ed-description-lines": block.descriptionLineClamp } : {}),
     } as CSSProperties;
     return (
-      <div
+      <ScrollReveal
         key={block.id}
+        as="div"
         className={[
           "ed-block",
           block.sectionBackground && `bg-${block.sectionBackground}`,
@@ -254,13 +393,16 @@ async function HomeContent() {
           block.deviceVisibility && `visible-${block.deviceVisibility}`,
           block.imageAspectRatio && `ratio-${block.imageAspectRatio.replace("/", "-")}`,
         ].filter(Boolean).join(" ")}
+        enabled={animation.enabled && animation.type !== "none" && !staggered}
+        type={animation.type === "fade-in" ? "fade-in" : "fade-up"}
+        duration={animation.duration}
         style={blockStyle}
-        data-description={block.showDescription === false ? "hidden" : "shown"}
-        data-author={block.showAuthor === false ? "hidden" : "shown"}
-        data-reading-time={block.showReadingTime === false ? "hidden" : "shown"}
+        dataDescription={block.showDescription === false ? "hidden" : "shown"}
+        dataAuthor={block.showAuthor === false ? "hidden" : "shown"}
+        dataReadingTime={block.showReadingTime === false ? "hidden" : "shown"}
       >
         {content}
-      </div>
+      </ScrollReveal>
     );
   };
 

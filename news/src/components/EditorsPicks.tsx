@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Article } from "@/lib/api";
+import { StaggerContainer, StaggerItem } from "@/components/ScrollReveal";
 
 // The hand-picked homepage strip — renders server-side from the stored slug
 // list. Shows the first three picks; /editors-picks lists the full program.
@@ -18,9 +19,9 @@ export default function EditorsPicks({ articles }: { articles: Article[] }) {
           View all →
         </Link>
       </div>
-      <div className="ep-grid">
-        {picks.map((article) => (
-          <article key={article.slug} className="ep-card">
+      <StaggerContainer className="ep-grid">
+        {picks.map((article, index) => (
+          <StaggerItem as="article" key={article.slug} index={index} className="ep-card">
             <Link
               href={`/article/${article.slug}`}
               className="card-image"
@@ -42,9 +43,9 @@ export default function EditorsPicks({ articles }: { articles: Article[] }) {
               <span>By {article.author}</span>
               <span>{article.readMinutes} min read</span>
             </p>
-          </article>
+          </StaggerItem>
         ))}
-      </div>
+      </StaggerContainer>
     </section>
   );
 }

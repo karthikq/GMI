@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  blockAnimation,
+  defaultAnimationType,
+  sanitizeBlock,
+} from "../src/lib/layouts.ts";
+
+const block = (overrides = {}) => ({
+  id: "latest",
+  title: "Latest",
+  layout: "adaptive",
+  source: "latest",
+  articleCount: 4,
+  displayOrder: 1,
+  enabled: true,
+  homepageBlockType: "latest-news",
+  ...overrides,
+});
+
+test("legacy homepage blocks resolve animation defaults without requiring saved fields", () => {
+  assert.equal(defaultAnimationType("main-hero"), "none");
+  assert.equal(defaultAnimationType("across-desks"), "staggered");
+  assert.equal(defaultAnimationType("news-this-week"), "staggered");
+  assert.deepEqual(blockAnimation(block()), {
+    enabled: true,
+    type: "fade-up",
+    duration: 600,
+    staggerDelay: 80,
+  });
+  assert.equal(blockAnimation(block({ homepageBlockType: "main-hero" })).enabled, false);
+  assert.deepEqual(blockAnimation(block({
+    homepageBlockType: "main-hero",
+    animationEnabled: true,
+    animationType: "fade-up",
+  })), {
+    enabled: false,
+    type: "none",
+    duration: 600,
+    staggerDelay: 80,
+  });
+});
+
+test("animation settings are sanitized and preserved on saved layout blocks", () => {
+  const saved = sanitizeBlock(block({
+    animationEnabled: false,
+    animationType: "staggered",
+    animationDuration: 900,
+    staggerDelay: 120,
+  }), []);
+
+  assert.equal(saved?.animationEnabled, false);
+  assert.equal(saved?.animationType, "staggered");
+  assert.equal(saved?.animationDuration, 900);
+  assert.equal(saved?.staggerDelay, 120);
+});
+
+test("invalid animation settings do not invalidate or hide a legacy block", () => {
+  const saved = sanitizeBlock(block({
+    animationType: "bounce",
+    animationDuration: 9000,
+    staggerDelay: -10,
+  }), []);
+
+  assert.equal(saved?.id, "latest");
+  assert.equal(saved?.animationType, undefined);
+  assert.equal(saved?.animationDuration, undefined);
+  assert.equal(saved?.staggerDelay, undefined);
+  assert.ok(saved);
+  assert.equal(blockAnimation(saved).type, "fade-up");
+});
