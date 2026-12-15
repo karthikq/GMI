@@ -18697,7 +18697,8 @@ a.srch-f-reset {
   letter-spacing: .1em;
   text-transform: uppercase;
 }
-.story-actions {
+.discovery-card .story-actions,
+.radar-card .story-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -19520,7 +19521,8 @@ a.srch-f-reset {
 .radar-source-links a {
   color: var(--ink-soft);
 }
-.story-actions select,
+.discovery-card .story-actions select,
+.radar-card .story-actions select,
 .newsroom-trend-filters select,
 .coverage-drawer select,
 .coverage-drawer input,
@@ -19533,7 +19535,8 @@ a.srch-f-reset {
   background: var(--surface);
   font: inherit;
 }
-.story-actions select {
+.discovery-card .story-actions select,
+.radar-card .story-actions select {
   min-width: 160px;
 }
 .newsroom-trend-filters {
