@@ -57,6 +57,7 @@ async function initialise() {
     newsSources,
     discoveredStories,
     storyClusters,
+    newsroomNotificationPrefs,
     newsFetchLogs,
     discoveryLocks,
     aiArticleGenerations,
