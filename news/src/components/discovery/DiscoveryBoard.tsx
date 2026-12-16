@@ -206,6 +206,11 @@ function StoryCard({
         <a href={story.url} target="_blank" rel="noreferrer" className="button outline">
           View original
         </a>
+        {canGenerate && (
+          <Link href={`/admin/web-stories/new?discovery=${encodeURIComponent(story.id)}`} className="button outline">
+            Generate Web Story
+          </Link>
+        )}
         <button
           type="button"
           className="button outline"

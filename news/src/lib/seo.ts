@@ -21,10 +21,48 @@ export function canonical(path = "/"): string {
   return `${siteUrl()}${clean}`;
 }
 
+export function topicSlug(value: string): string {
+  return value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
 // Serialises JSON-LD safely for an inline <script>: escaping "<" prevents a
 // `</script>` breakout no matter what the data contains.
 export function jsonLdScript(data: unknown): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");
+}
+
+export function escapeXml(value: unknown): string {
+  return String(value ?? "").replace(/[<>&'"]/g, (character) =>
+    ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[character]!,
+  );
+}
+
+export function renderSitemapUrlSet(entries: { url: string; lastModified?: Date | string }[]): string {
+  const rows = entries
+    .map(({ url, lastModified }) => `  <url>
+    <loc>${escapeXml(url)}</loc>${lastModified ? `
+    <lastmod>${escapeXml(new Date(lastModified).toISOString())}</lastmod>` : ""}
+  </url>`)
+    .join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${rows}
+</urlset>`;
+}
+
+export function renderSitemapIndex(urls: string[]): string {
+  const rows = urls.map((url) => `  <sitemap>
+    <loc>${escapeXml(url)}</loc>
+  </sitemap>`).join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${rows}
+</sitemapindex>`;
 }
 
 // Publisher block shared by NewsArticle, WebSite and Organization JSON-LD.
@@ -43,6 +81,7 @@ export function publisherJsonLd() {
 export const POLICY_PAGES: { path: string; title: string }[] = [
   { path: "/about-us", title: "About us" },
   { path: "/contact-us", title: "Contact us" },
+  { path: "/ownership-disclosure", title: "Ownership disclosure" },
   { path: "/editorial-policy", title: "Editorial policy" },
   { path: "/fact-checking-policy", title: "Fact-checking policy" },
   { path: "/corrections-policy", title: "Corrections policy" },
@@ -62,15 +101,25 @@ export function pageMeta(options: {
   description: string;
   path?: string;
   type?: "website" | "article" | "profile";
-  image?: string;
+  image?: string | null;
   noindex?: boolean;
 }): Metadata {
   const url = canonical(options.path ?? "/");
-  const image = options.image ?? canonical("/logo.png");
+  const image = options.image === undefined ? canonical("/logo.png") : options.image;
+  const robots = {
+    index: !options.noindex,
+    follow: true,
+    googleBot: {
+      index: !options.noindex,
+      follow: true,
+      "max-image-preview": "large" as const,
+    },
+  };
   return {
     title: options.title,
     description: options.description,
     alternates: { canonical: url },
+    robots,
     openGraph: {
       title: options.title,
       description: options.description,
@@ -78,14 +127,13 @@ export function pageMeta(options: {
       type: options.type ?? "website",
       siteName: SITE_NAME,
       locale: SITE_LOCALE,
-      images: [image],
+      ...(image ? { images: [image] } : {}),
     },
     twitter: {
-      card: "summary_large_image",
+      card: image ? "summary_large_image" : "summary",
       title: options.title,
       description: options.description,
-      images: [image],
+      ...(image ? { images: [image] } : {}),
     },
-    ...(options.noindex ? { robots: { index: false, follow: true } } : {}),
   };
 }

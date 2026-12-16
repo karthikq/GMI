@@ -1,13 +1,14 @@
-import type { Metadata } from "next";
 import SportsHome from "@/components/sports/SportsHome";
 import { fetchSectionBundle, fetchLayoutConfig } from "@/lib/queries";
 import { getSessionUser } from "@/lib/auth";
 import { getSavedSlugs } from "@/lib/api";
+import { pageMeta } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = pageMeta({
   title: "Sports",
   description: "Reporting, analysis and stories from across Indian and global sport.",
-};
+  path: "/sports",
+});
 
 export default async function SportsPage() {
   const [layout, bundle, user] = await Promise.all([

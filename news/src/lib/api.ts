@@ -37,6 +37,7 @@ import {
   fetchSeries,
   fetchSeriesPage,
   fetchTicker,
+  fetchTopicPage,
 } from "./queries";
 
 export type Section = {
@@ -103,8 +104,11 @@ export type Article = {
   author: string;
   city: string;
   image: string;
+  imageIsPlaceholder?: boolean;
   // Meaningful alt text for the featured image when the desk provided one.
   imageAlt?: string;
+  imageCaption?: string;
+  imageCredit?: string;
   publishedAt: string;
   publishedTime: string;
   updatedAt?: string;
@@ -261,6 +265,7 @@ export type HomeData = {
   markets: Market[];
   opinion: Article[];
   pictures: Article[];
+  webStories: import("./webStories").WebStory[];
 };
 
 // Returns null when the database is unreachable or the query fails.
@@ -341,6 +346,10 @@ export async function getArticle(
 export const getEditableArticle = (slug: string, userId: string) => get(() => fetchEditableArticle(slug, userId));
 export const getDiscovery = (kind: import("./taxonomy").DiscoveryKind, page = 1) =>
   get(() => fetchDiscovery(kind, page));
+export async function getTopicPage(slug: string, page = 1) {
+  await connection();
+  return fetchTopicPage(slug, page);
+}
 export const getLatestPage = (params: { desk?: string; page?: number; pageSize?: number }) =>
   get(() => fetchLatestPage(params));
 export const getPageLayout = (page: import("./layouts").PageLayoutSlug) =>

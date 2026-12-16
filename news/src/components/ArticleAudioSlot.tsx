@@ -27,7 +27,7 @@ export default async function ArticleAudioSlot({ slug }: { slug: string }) {
   const entitled = viewerCan(viewer, "article-audio") || isEditorial(viewer.user?.role);
 
   if (entitled) {
-    if (status.status === "none") return null;
+    if (status.status === "none" || status.status === "failed") return null;
     return (
       <div className="story-audio">
         <ArticleAudioPlayer slug={slug} />

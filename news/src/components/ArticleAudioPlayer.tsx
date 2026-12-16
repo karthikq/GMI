@@ -234,11 +234,7 @@ export default function ArticleAudioPlayer({ slug }: { slug: string }) {
     );
   }
   if (manifest.status === "failed" || !manifest.url) {
-    return (
-      <div className="audio-player audio-error" role="status">
-        <p>Narration couldn&apos;t be generated for this story.</p>
-      </div>
-    );
+    return null;
   }
   if (!audioSupported) {
     return (

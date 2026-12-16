@@ -66,6 +66,7 @@ export default async function SitemapPage() {
       <ul className="sitemap-list">
         <li><Link href="/about-us">About us</Link></li>
         <li><Link href="/contact-us">Contact us</Link></li>
+        <li><Link href="/ownership-disclosure">Ownership disclosure</Link></li>
         <li><Link href="/editorial-policy">Editorial policy</Link></li>
         <li><Link href="/fact-checking-policy">Fact-checking policy</Link></li>
         <li><Link href="/corrections-policy">Corrections policy</Link></li>

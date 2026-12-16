@@ -6,27 +6,24 @@ import ArticleCard from "@/components/ArticleCard";
 import JsonLd from "@/components/JsonLd";
 import { Offline, PageSkeleton } from "@/components/States";
 import { getSeriesPage } from "@/lib/api";
-import { canonical } from "@/lib/seo";
+import { canonical, pageMeta } from "@/lib/seo";
 
 type Props = {
   params: Promise<{ slug: string }>;
   searchParams: Promise<{ page?: string }>;
 };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { slug } = await params;
-  const result = await getSeriesPage(slug);
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
+  const page = Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1);
+  const result = await getSeriesPage(slug, page);
   if (!result?.series) return { title: "Series" };
-  const title = result.series.name;
-  const description =
-    result.series.description ?? `Every story in the ${result.series.name} series.`;
-  const url = canonical(`/series/${slug}`);
-  return {
-    title,
-    description,
-    alternates: { canonical: url },
-    openGraph: { title, description, url, type: "website", siteName: "Good Morning Indian" },
-  };
+  return pageMeta({
+    title: result.series.name,
+    description:
+      result.series.description ?? `Every story in the ${result.series.name} series.`,
+    path: `/series/${slug}${page > 1 ? `?page=${page}` : ""}`,
+  });
 }
 
 async function SeriesContent({ params, searchParams }: Props) {

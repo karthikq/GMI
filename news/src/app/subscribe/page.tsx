@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { choosePlan } from "@/app/actions";
@@ -12,8 +11,13 @@ import { getAudioConfig } from "@/lib/audio/config";
 import { awaitReconcile } from "@/lib/cashfree";
 import { getPremiumPlusFlags, type PremiumPlusFlags } from "@/lib/featureFlags";
 import { PLANS, type Plan } from "@/lib/plans";
+import { pageMeta } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Subscribe" };
+export const metadata = pageMeta({
+  title: "Subscribe",
+  description: "Explore Good Morning Indian subscription plans and reader benefits.",
+  path: "/subscribe",
+});
 
 // Feature rows for the comparison table — flag-gated rows only appear when
 // the capability is actually switched on and working, so the page never

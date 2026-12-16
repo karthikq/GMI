@@ -6,16 +6,21 @@ import SubsectionNav from "@/components/SubsectionNav";
 import { Offline, PageSkeleton } from "@/components/States";
 import { getMarketViews, getSavedSlugs, getSectionBundle, getSectionTree } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
-
-export const metadata: Metadata = {
-  title: "Markets",
-  description: "Market figures, movers and the trading day on Good Morning Indian.",
-  alternates: { canonical: "/markets" },
-};
+import { pageMeta } from "@/lib/seo";
 
 type Props = {
   searchParams: Promise<{ page?: string }>;
 };
+
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const { page: raw } = await searchParams;
+  const page = Math.max(1, parseInt(raw ?? "1", 10) || 1);
+  return pageMeta({
+    title: "Markets",
+    description: "Market figures, movers and the trading day on Good Morning Indian.",
+    path: `/markets${page > 1 ? `?page=${page}` : ""}`,
+  });
+}
 
 async function MarketsContent({ searchParams }: Props) {
   const { page: raw } = await searchParams;

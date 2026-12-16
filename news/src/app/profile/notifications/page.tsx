@@ -9,7 +9,10 @@ import { Offline } from "@/components/States";
 import { getSections } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 
-export const metadata: Metadata = { title: "Notification settings" };
+export const metadata: Metadata = {
+  title: "Notification settings",
+  robots: { index: false, follow: false },
+};
 
 async function NotificationSettings() {
   const [sections, user] = await Promise.all([getSections(), getSessionUser()]);

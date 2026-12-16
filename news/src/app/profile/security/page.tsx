@@ -9,7 +9,10 @@ import AccountSettingsLayout, {
 import ConnectedAccounts from "@/components/settings/ConnectedAccounts";
 import { getSessionUser } from "@/lib/auth";
 
-export const metadata: Metadata = { title: "Account & security" };
+export const metadata: Metadata = {
+  title: "Account & security",
+  robots: { index: false, follow: false },
+};
 
 function SecurityLoadError() {
   return (

@@ -7,12 +7,13 @@ import { PageSkeleton } from "@/components/States";
 import { getSessionUser } from "@/lib/auth";
 import { authorsDirectory, getFollowStatuses } from "@/lib/follows";
 import { fetchSections } from "@/lib/queries";
+import { pageMeta } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
   title: "Journalists & editors",
-  description: "Meet the GoodMorningIndian newsroom — follow the writers and desks you read.",
-  alternates: { canonical: "/author" },
-};
+  description: "Meet the Good Morning Indian newsroom — follow the writers and desks you read.",
+  path: "/author",
+});
 
 type Props = {
   searchParams: Promise<{ q?: string; desk?: string; role?: string; sort?: string; page?: string }>;

@@ -22,7 +22,8 @@ import { getViewer } from "@/lib/access";
 import { getFollowStatuses } from "@/lib/follows";
 import { resolveEditorialAuthors } from "@/lib/queries";
 import { isBookmarked } from "@/lib/reading";
-import { canonical, pageMeta, publisherJsonLd } from "@/lib/seo";
+import { canonical, pageMeta, publisherJsonLd, topicSlug } from "@/lib/seo";
+import { listWebStories } from "@/lib/webStories";
 import {
   ARTICLE_TYPE_LABELS,
   ARTICLE_TYPE_SCHEMA,
@@ -46,7 +47,7 @@ export async function generateMetadata({ params }: Props) {
     description: article.seo?.description ?? article.dek,
     path: `/article/${article.slug}`,
     type: "article",
-    image: article.image,
+    image: article.imageIsPlaceholder ? null : article.image,
   });
   return {
     ...meta,
@@ -68,6 +69,39 @@ const initials = (name: string) =>
     .map((part) => part[0])
     .join("")
     .slice(0, 2);
+
+function articleVideoJsonLd(
+  article: { title: string; dek: string; body?: string[] },
+  articleUrl: string,
+) {
+  const embeds = new Set<string>();
+  for (const block of article.body ?? []) {
+    for (const match of block.matchAll(/<iframe\b[^>]*\bsrc=["']([^"']+)["']/gi)) {
+      try {
+        const url = new URL(match[1]);
+        const host = url.hostname.toLowerCase();
+        const supported =
+          ((host === "youtube.com" || host === "www.youtube.com" ||
+            host === "youtube-nocookie.com" || host === "www.youtube-nocookie.com") &&
+            /^\/embed\/[A-Za-z0-9_-]+/.test(url.pathname)) ||
+          (host === "player.vimeo.com" && /^\/video\/\d+/.test(url.pathname)) ||
+          ((host === "dailymotion.com" || host === "www.dailymotion.com") &&
+            /^\/embed\/video\/[A-Za-z0-9]+/.test(url.pathname));
+        if (supported) embeds.add(url.toString());
+      } catch {
+        continue;
+      }
+    }
+  }
+  return [...embeds].map((embedUrl) => ({
+    "@context": "https://schema.org",
+    "@type": "VideoObject",
+    name: article.title,
+    description: article.dek,
+    embedUrl,
+    isPartOf: { "@type": "NewsArticle", mainEntityOfPage: articleUrl },
+  }));
+}
 
 function OwnerStats({ stats }: { stats: { views: number; readers: number; saved: number } }) {
   return (
@@ -101,6 +135,12 @@ async function ArticleContent({ params, searchParams }: Props) {
   );
   if (!data) notFound();
   const { article, related, ownerId, stats, bodyGated } = data;
+  const relatedWebStories = await listWebStories({
+    publicOnly: true,
+    desk: article.section,
+    limit: 3,
+    sort: "featured",
+  });
   const isOwner = Boolean(user && ownerId && ownerId === user.id);
   // The body itself was truncated on the server for under-entitled readers —
   // `bodyGated` only decides whether the paywall block is shown. Premium
@@ -166,6 +206,8 @@ async function ArticleContent({ params, searchParams }: Props) {
       : []),
     { name: article.title, url: articleUrl },
   ];
+  const paywalled = article.accessLevel !== "public";
+  const topics = [...new Set([...(article.topics ?? []), ...(article.tags ?? [])])];
   const newsArticleLd = {
     "@context": "https://schema.org",
     // The article-type map keeps structured data honest — analysis and
@@ -173,7 +215,7 @@ async function ArticleContent({ params, searchParams }: Props) {
     "@type": ARTICLE_TYPE_SCHEMA[isArticleType(article.articleType) ? article.articleType : DEFAULT_ARTICLE_TYPE],
     headline: article.title,
     description: article.dek,
-    image: [article.image],
+    ...(article.imageIsPlaceholder ? {} : { image: [article.image] }),
     datePublished: article.publishedAt,
     dateModified: article.updatedAt ?? article.publishedAt,
     // Structured-data authorship follows the same rules as the rendered
@@ -200,8 +242,16 @@ async function ArticleContent({ params, searchParams }: Props) {
     mainEntityOfPage: { "@type": "WebPage", "@id": articleUrl },
     articleSection: article.subsectionName ?? article.sectionName,
     inLanguage: "en-IN",
-    isAccessibleForFree: !article.premium,
-    ...(article.premium ? { hasPart: { "@type": "WebPageElement", isAccessibleForFree: false, cssSelector: ".paywall" } } : {}),
+    isAccessibleForFree: !paywalled,
+    ...(paywalled
+      ? {
+          hasPart: {
+            "@type": "WebPageElement",
+            isAccessibleForFree: false,
+            cssSelector: ".paywall",
+          },
+        }
+      : {}),
   };
   const breadcrumbLd = {
     "@context": "https://schema.org",
@@ -213,11 +263,13 @@ async function ArticleContent({ params, searchParams }: Props) {
       item: item.url,
     })),
   };
+  const videoLd = articleVideoJsonLd(article, articleUrl);
 
   return (
     <>
       <JsonLd data={newsArticleLd} />
       <JsonLd data={breadcrumbLd} />
+      {videoLd.map((video) => <JsonLd key={video.embedUrl} data={video} />)}
       <ReadingProgress />
       <ReadTracker slug={article.slug} section={article.section} />
       {scheduled === "1" && article.status === "scheduled" && (
@@ -230,17 +282,16 @@ async function ArticleContent({ params, searchParams }: Props) {
       <article className="story">
         <header className="story-head">
           <nav className="breadcrumb" aria-label="Breadcrumb">
-            <Link href="/">Home</Link> · <Link href={sectionHref}>{article.sectionName}</Link>
-            {article.subsection && article.subsectionName && (
-              <>
-                {" "}
-                ·{" "}
-                <Link href={`${sectionHref}/${article.subsection}`}>
-                  {article.subsectionName}
-                </Link>
-              </>
-            )}{" "}
-            · <span>{article.city}</span>
+            {breadcrumbItems.map((item, index) => (
+              <Fragment key={item.url}>
+                {index > 0 && " · "}
+                {index === breadcrumbItems.length - 1 ? (
+                  <span aria-current="page">{item.name}</span>
+                ) : (
+                  <Link href={new URL(item.url).pathname}>{item.name}</Link>
+                )}
+              </Fragment>
+            ))}
           </nav>
           <p className="story-kicker">
             <Link href={sectionHref} className="tag solid">
@@ -357,8 +408,20 @@ async function ArticleContent({ params, searchParams }: Props) {
         </header>
 
         <figure className="story-cover">
-          <ArticleImage article={article} alt={article.imageAlt || article.title} />
-          {article.caption && <figcaption className="figcap">{article.caption}</figcaption>}
+          <ArticleImage
+            article={article}
+            alt={article.imageAlt || article.title}
+            loading="eager"
+            fetchPriority="high"
+          />
+          {(article.imageCaption || article.imageCredit) && (
+            <figcaption className="figcap">
+              {article.imageCaption}
+              {article.imageCredit && (
+                <span>{article.imageCaption ? " · " : ""}Credit: {article.imageCredit}</span>
+              )}
+            </figcaption>
+          )}
         </figure>
 
         <div className="story-content-layout">
@@ -440,13 +503,16 @@ async function ArticleContent({ params, searchParams }: Props) {
             </section>
           )}
 
-          {article.tags && article.tags.length > 0 && (
+          {topics.length > 0 && (
             <ul className="story-tags" aria-label="Topics">
-              {article.tags.map((tag) => (
-                <li key={tag} className="tag ink">
-                  {tag}
-                </li>
-              ))}
+              {topics.map((tag) => {
+                const slug = topicSlug(tag);
+                return slug ? (
+                  <li key={tag} className="tag ink">
+                    <Link href={`/topic/${slug}`}>{tag}</Link>
+                  </li>
+                ) : null;
+              })}
             </ul>
           )}
 
@@ -508,6 +574,23 @@ async function ArticleContent({ params, searchParams }: Props) {
           <div className="grid">
             {related.map((item) => (
               <ArticleCard key={item.slug} article={item} showSection={false} />
+            ))}
+          </div>
+        </section>
+      )}
+      {relatedWebStories.stories.length > 0 && (
+        <section className="home-web-stories" aria-label={`Web Stories from ${article.sectionName}`}>
+          <div className="section-head">
+            <h2>Web Stories from {article.sectionName}</h2>
+            <Link href="/web-stories" className="more">All Web Stories →</Link>
+          </div>
+          <div className="web-story-grid story-horizontal">
+            {relatedWebStories.stories.map((story) => (
+              <Link key={story.id} href={`/web-stories/${story.slug}`} className="home-web-story-card">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={story.posters.portrait} alt="" loading="lazy" />
+                <span><small>{story.deskSlug}</small><strong>{story.title}</strong></span>
+              </Link>
             ))}
           </div>
         </section>

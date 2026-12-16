@@ -18,6 +18,7 @@ import { fetchSavedSlugs } from "@/lib/queries";
 export const metadata: Metadata = {
   title: "Following feed",
   description: "Stories from the desks and voices you follow.",
+  robots: { index: false, follow: false },
 };
 
 type Props = {

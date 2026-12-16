@@ -5,44 +5,38 @@ import { Suspense } from "react";
 import ArticleCard from "@/components/ArticleCard";
 import AvatarImg from "@/components/AvatarImg";
 import FollowButton from "@/components/FollowButton";
+import JsonLd from "@/components/JsonLd";
 import { PageSkeleton } from "@/components/States";
 import { getSessionUser } from "@/lib/auth";
 import { authorFollowerCounts, getFollowStatuses } from "@/lib/follows";
 import type { AuthorProfile, AuthorSort } from "@/lib/queries";
 import { fetchAuthorPage } from "@/lib/queries";
+import { canonical, pageMeta } from "@/lib/seo";
 
 type Props = {
   params: Promise<{ slug: string }>;
   searchParams: Promise<{ tab?: string; page?: string }>;
 };
 
-const SITE_URL = (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
-
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { slug } = await params;
-  const data = await fetchAuthorPage(slug, { pageSize: 1 }).catch(() => null);
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
+  const page = Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1);
+  const data = await fetchAuthorPage(slug, { pageSize: 1 });
   if (!data) notFound();
   const { profile } = data;
-  const role = [profile.designation, profile.desk && `${profile.desk} desk`].filter(Boolean).join(" · ");
   const description = (
     profile.bio ??
-    `${profile.name}${role ? `, ${role}` : ""} — ${profile.articleCount} published stor${
+    `${profile.name}${profile.designation ? `, ${profile.designation}` : ""} — ${profile.articleCount} published stor${
       profile.articleCount === 1 ? "y" : "ies"
     } on Good Morning Indian.`
   ).slice(0, 160);
-  const canonical = `${SITE_URL}/author/${slug}`;
-  return {
-    title: `${profile.name} — Good Morning Indian`,
+  return pageMeta({
+    title: profile.name,
     description,
-    alternates: { canonical },
-    openGraph: {
-      title: profile.name,
-      description,
-      url: canonical,
-      type: "profile",
-      ...(profile.photo ? { images: [profile.photo] } : {}),
-    },
-  };
+    path: `/author/${slug}${page > 1 ? `?page=${page}` : ""}`,
+    type: "profile",
+    image: profile.photo ?? null,
+  });
 }
 
 const initials = (name: string) =>
@@ -53,18 +47,38 @@ const initials = (name: string) =>
     .join("");
 
 function PersonJsonLd({ profile, slug }: { profile: AuthorProfile; slug: string }) {
+  const profileUrl = canonical(`/author/${slug}`);
   const json = {
     "@context": "https://schema.org",
-    "@type": "Person",
-    name: profile.name,
-    url: `${SITE_URL}/author/${slug}`,
-    ...(profile.photo ? { image: profile.photo } : {}),
-    ...(profile.designation ? { jobTitle: profile.designation } : {}),
-    ...(profile.email ? { email: `mailto:${profile.email}` } : {}),
-    worksFor: { "@type": "Organization", name: "Good Morning Indian" },
-    ...(profile.expertise.length ? { knowsAbout: profile.expertise } : {}),
+    "@graph": [
+      {
+        "@type": "ProfilePage",
+        "@id": `${profileUrl}#profile`,
+        url: profileUrl,
+        mainEntity: { "@id": `${profileUrl}#person` },
+      },
+      {
+        "@type": "Person",
+        "@id": `${profileUrl}#person`,
+        name: profile.name,
+        url: profileUrl,
+        ...(profile.photo ? { image: profile.photo } : {}),
+        ...(profile.designation ? { jobTitle: profile.designation } : {}),
+        ...(profile.email ? { email: `mailto:${profile.email}` } : {}),
+        worksFor: { "@type": "NewsMediaOrganization", name: "Good Morning Indian" },
+        ...(profile.expertise.length ? { knowsAbout: profile.expertise } : {}),
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Home", item: canonical("/") },
+          { "@type": "ListItem", position: 2, name: "Newsroom", item: canonical("/author") },
+          { "@type": "ListItem", position: 3, name: profile.name, item: profileUrl },
+        ],
+      },
+    ],
   };
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(json) }} />;
+  return <JsonLd data={json} />;
 }
 
 function Stat({ label, value }: { label: string; value: React.ReactNode }) {
@@ -168,6 +182,10 @@ async function AuthorBody({ slug, tab, page }: { slug: string; tab: string; page
   return (
     <>
       <PersonJsonLd profile={profile} slug={slug} />
+      <nav className="breadcrumb" aria-label="Breadcrumb">
+        <Link href="/">Home</Link> · <Link href="/author">Newsroom</Link> ·{" "}
+        <span aria-current="page">{profile.name}</span>
+      </nav>
       <header className="au-head">
         <div className="au-id">
           {profile.photo ? (

@@ -8,7 +8,7 @@ import SubscriptionSupport from "@/components/SubscriptionSupport";
 import { getSessionUser } from "@/lib/auth";
 import { PLANS } from "@/lib/plans";
 
-export const metadata: Metadata = { title: "Checkout" };
+export const metadata: Metadata = { title: "Checkout", robots: { index: false, follow: false } };
 
 async function Checkout({ searchParams }: { searchParams: Promise<{ plan?: string }> }) {
   const { plan } = await searchParams;

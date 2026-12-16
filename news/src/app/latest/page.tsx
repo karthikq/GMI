@@ -6,10 +6,10 @@ import { Offline } from "@/components/States";
 import { getDiscovery, getLatestPage, getPageLayout, getSavedSlugs, getSections } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { canonical } from "@/lib/seo";
-import { discoveryMetadata } from "@/components/DiscoveryRoute";
+import { createDiscoveryMetadata } from "@/components/DiscoveryRoute";
 import { defaultPageConfig } from "@/lib/layouts";
 
-export const metadata = discoveryMetadata("latest");
+export const generateMetadata = createDiscoveryMetadata("latest");
 
 type Props = {
   searchParams: Promise<{ desk?: string; page?: string }>;

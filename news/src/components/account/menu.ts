@@ -74,6 +74,12 @@ export function personalItems(): AccountMenuItem[] {
 export function editorialItems(perms: AccountPermissions): AccountMenuItem[] {
   const items: (AccountMenuItem | false | undefined)[] = [
     perms.isEditorial && {
+      id: "web-stories",
+      label: "Web Stories",
+      href: "/admin/web-stories",
+      icon: PenIcon,
+    },
+    perms.isEditorial && {
       id: "submissions",
       label: "My submissions",
       href: "/profile/submissions",

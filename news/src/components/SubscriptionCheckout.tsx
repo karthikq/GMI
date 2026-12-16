@@ -40,7 +40,7 @@ export default function SubscriptionCheckout({
   plan,
   name,
   email,
-  phone: initialPhone,
+  phone,
 }: {
   plan: Plan;
   name: string;
@@ -50,7 +50,6 @@ export default function SubscriptionCheckout({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [phone, setPhone] = useState(initialPhone ?? "");
 
   async function pay() {
     setError("");
@@ -98,22 +97,6 @@ export default function SubscriptionCheckout({
           </dd>
         </div>
       </dl>
-      <label className="cms-field">
-        <span className="cms-label">Mobile number</span>
-        <input
-          type="tel"
-          value={phone}
-          autoComplete="tel"
-          inputMode="tel"
-          maxLength={24}
-          placeholder="+91 98765 43210"
-          onChange={(event) => setPhone(event.target.value)}
-          disabled={busy}
-        />
-      </label>
-      <p className="form-note">
-        Cashfree requires a contact number to set up Autopay. It will be saved to your profile.
-      </p>
       {error && <p className="form-note error">{error}</p>}
       <button
         type="button"

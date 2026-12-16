@@ -1,21 +1,14 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Offline, PageSkeleton } from "@/components/States";
 import { getEditorsPicks } from "@/lib/api";
+import { pageMeta } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = pageMeta({
   title: "Editor's Picks",
   description: "Handpicked stories from our editorial team.",
-  alternates: { canonical: "/editors-picks" },
-  openGraph: {
-    title: "Editor's Picks",
-    description: "Handpicked stories from our editorial team.",
-    url: "/editors-picks",
-    type: "website",
-    siteName: "Good Morning Indian",
-  },
-};
+  path: "/editors-picks",
+});
 
 async function Content() {
   const picks = await getEditorsPicks();

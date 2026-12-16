@@ -2,7 +2,7 @@
 // article-count fallback table and validation for admin-submitted configs.
 // Kept free of database imports so the admin client bundle can use it too.
 import type { Sport } from "./sports/types";
-import { SPORTS_SUBSECTIONS } from "./sports/sections";
+import { SPORTS_SUBSECTIONS } from "./sports/sections.ts";
 
 const SPORTS_SLUGS = SPORTS_SUBSECTIONS.map((item) => item.slug);
 
@@ -51,6 +51,7 @@ const HOME_BLOCKS: Array<{
   { id: "most-read", title: "Most Read", source: "most-read", count: 5, layout: "adaptive" },
   { id: "markets", title: "Markets", source: "latest", count: 0, layout: "adaptive" },
   { id: "morning-briefing", title: "Morning Briefing", source: "latest", count: 0, layout: "adaptive" },
+  { id: "web-stories", title: "Web Stories", source: "latest", count: 6, layout: "adaptive" },
 ];
 
 export function defaultPageConfig(page: PageLayoutSlug): SectionLayoutConfig {
@@ -85,6 +86,9 @@ export function defaultPageConfig(page: PageLayoutSlug): SectionLayoutConfig {
       enabled: true,
       ...(item.id === "following" || item.id === "most-read"
         ? { excludePreviouslyDisplayedArticles: false }
+        : {}),
+      ...(item.id === "web-stories"
+        ? { webStoriesSort: "latest" as const, webStoriesLayout: "carousel" as const }
         : {}),
     })),
     collections: { enabled: false, layout: "three-column", articleCount: 3, max: 1, displayOrder: 99 },
@@ -139,7 +143,8 @@ export type HomepageBlockType =
   | "desk-collections"
   | "most-read"
   | "markets"
-  | "morning-briefing";
+  | "morning-briefing"
+  | "web-stories";
 
 export type ImageAspectRatio = "auto" | "16/9" | "4/3" | "1/1" | "3/2";
 export type SectionBackground = "default" | "surface" | "muted" | "crimson" | "dark";
@@ -205,6 +210,9 @@ export type LayoutBlock = {
   maximumMatches?: number;
   refreshIntervalSeconds?: number;
   sportsLayout?: SportsLayout;
+  webStoriesSort?: "featured" | "latest";
+  webStoriesDeskSlugs?: string[];
+  webStoriesLayout?: "carousel" | "grid";
   animationEnabled?: boolean;
   animationType?: AnimationType;
   animationDuration?: number;
@@ -532,6 +540,13 @@ export function sanitizeBlock(input: unknown, validSubSlugs: string[]): LayoutBl
       ? Math.floor(raw.refreshIntervalSeconds)
       : undefined;
   const sportsLayout = enumValue(raw.sportsLayout, ["compact", "expanded"]);
+  const webStoriesSort = enumValue(raw.webStoriesSort, ["featured", "latest"]);
+  const webStoriesLayout = enumValue(raw.webStoriesLayout, ["carousel", "grid"]);
+  const webStoriesDeskSlugs = Array.isArray(raw.webStoriesDeskSlugs)
+    ? [...new Set(raw.webStoriesDeskSlugs
+        .filter((slug): slug is string => typeof slug === "string" && SLUG.test(slug))
+        .slice(0, 20))]
+    : undefined;
   const animationType = enumValue(raw.animationType, ANIMATION_TYPES);
   const animationDuration =
     typeof raw.animationDuration === "number" && raw.animationDuration >= 100 && raw.animationDuration <= 2000
@@ -596,6 +611,9 @@ export function sanitizeBlock(input: unknown, validSubSlugs: string[]): LayoutBl
     ...(maximumMatches !== undefined ? { maximumMatches } : {}),
     ...(refreshIntervalSeconds !== undefined ? { refreshIntervalSeconds } : {}),
     ...(sportsLayout ? { sportsLayout } : {}),
+    ...(webStoriesSort ? { webStoriesSort } : {}),
+    ...(webStoriesDeskSlugs ? { webStoriesDeskSlugs } : {}),
+    ...(webStoriesLayout ? { webStoriesLayout } : {}),
     ...(typeof raw.animationEnabled === "boolean" ? { animationEnabled: raw.animationEnabled } : {}),
     ...(animationType ? { animationType } : {}),
     ...(animationDuration !== undefined ? { animationDuration } : {}),

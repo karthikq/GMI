@@ -64,6 +64,9 @@ export default function Footer() {
                 <Link href="/newsletters">All newsletters</Link>
               </li>
               <li>
+                <Link href="/web-stories">Web Stories</Link>
+              </li>
+              <li>
                 <Link href="/subscribe">Subscription plans</Link>
               </li>
               <li>
@@ -81,6 +84,9 @@ export default function Footer() {
                 <Link href="/contact-us">Contact us</Link>
               </li>
               <li>
+                <Link href="/ownership-disclosure">Ownership disclosure</Link>
+              </li>
+              <li>
                 <Link href="/privacy-policy">Privacy policy</Link>
               </li>
               <li>
@@ -94,6 +100,9 @@ export default function Footer() {
               </li>
               <li>
                 <Link href="/corrections-policy">Corrections policy</Link>
+              </li>
+              <li>
+                <Link href="/fact-checking-policy">Fact-checking policy</Link>
               </li>
               <li>
                 <Link href="/cookie-policy">Cookie policy</Link>

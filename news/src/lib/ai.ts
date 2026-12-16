@@ -168,6 +168,18 @@ export function generateAiDraft(
   });
 }
 
+export function generateWebStoryOutline(
+  source: { title: string; dek: string; paragraphs: string[] },
+  actor?: Actor,
+) {
+  return call<{ slides: number[][] }>("/generate-web-story", {
+    method: "POST",
+    body: source,
+    actor,
+    timeoutMs: 120_000,
+  });
+}
+
 export function getAiGeneration(id: string, actor?: Actor) {
   return call<{ generation: AiGeneration }>(`/generations/${encodeURIComponent(id)}`, { actor });
 }

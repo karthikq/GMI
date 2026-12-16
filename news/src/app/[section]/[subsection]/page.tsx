@@ -3,31 +3,31 @@ import { Suspense } from "react";
 import SubsectionPage from "@/components/SubsectionPage";
 import { PageSkeleton } from "@/components/States";
 import { getSectionTree } from "@/lib/api";
-import { canonical } from "@/lib/seo";
+import { pageMeta } from "@/lib/seo";
 
 type Props = {
   params: Promise<{ section: string; subsection: string }>;
   searchParams: Promise<{ page?: string }>;
 };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { section: sectionSlug, subsection: subsectionSlug } = await params;
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const [{ section: sectionSlug, subsection: subsectionSlug }, query] = await Promise.all([
+    params,
+    searchParams,
+  ]);
   const tree = await getSectionTree();
   const section = tree?.find((item) => item.slug === sectionSlug);
   const subsection = section?.children?.find((item) => item.slug === subsectionSlug);
   if (!section || !subsection) return {};
-  const title = subsection.seoTitle ?? `${subsection.name} — ${section.name}`;
-  const description =
-    subsection.seoDescription ??
-    subsection.blurb ??
-    `Latest ${subsection.name} news and analysis.`;
-  const url = canonical(`/${section.slug}/${subsection.slug}`);
-  return {
-    title,
-    description,
-    alternates: { canonical: url },
-    openGraph: { title, description, url, type: "website", siteName: "Good Morning Indian" },
-  };
+  const page = Math.max(1, parseInt(query.page ?? "1", 10) || 1);
+  return pageMeta({
+    title: subsection.seoTitle ?? `${subsection.name} — ${section.name}`,
+    description:
+      subsection.seoDescription ??
+      subsection.blurb ??
+      `Latest ${subsection.name} news and analysis.`,
+    path: `/${section.slug}/${subsection.slug}${page > 1 ? `?page=${page}` : ""}`,
+  });
 }
 
 async function Content({ params, searchParams }: Props) {

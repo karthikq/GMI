@@ -1,5 +1,6 @@
 import { collections, connect } from "@/lib/db";
 import { getAdsConfig, type AdsConfig } from "@/lib/ads";
+import { PUBLISHED, RELEASED } from "@/lib/queries";
 
 // Real, measured site-readiness checks — no invented scores. Each check reads
 // the database or environment and reports pass / attention / fail / manual.
@@ -125,7 +126,7 @@ export async function runSiteAudit(): Promise<SiteHealth> {
         "legal-pages",
         "Legal & trust pages",
         "pass",
-        "Privacy, terms, cookie, refund, disclaimer, editorial, fact-check and corrections policies ship with the site and are linked from the footer.",
+        "About, contact, ownership, privacy, terms, cookie, refund, disclaimer, editorial, fact-check and corrections pages ship with the site.",
       ),
       check(
         "cmp",
@@ -142,7 +143,7 @@ export async function runSiteAudit(): Promise<SiteHealth> {
   try {
     await connect();
     const articles = collections.articles;
-    const published = { publishedAt: { $lte: new Date() } };
+    const published = { ...PUBLISHED(), $and: [RELEASED()] };
     const projection = {
       projection: {
         slug: 1,
@@ -225,7 +226,7 @@ export async function runSiteAudit(): Promise<SiteHealth> {
           "infra",
           "Sitemap & robots",
           "pass",
-          "/sitemap.xml, /news-sitemap.xml and /robots.txt are generated dynamically. Verify indexing in Search Console.",
+          "The sitemap index and article, section, author, page and 48-hour news sitemaps are generated from public content; verify indexing in Search Console.",
         ),
       ],
     });
@@ -238,7 +239,7 @@ export async function runSiteAudit(): Promise<SiteHealth> {
           "missing-image",
           "Articles without a featured image",
           missingImage === 0 ? "pass" : "attention",
-          `${missingImage} of ${docs.length} checked (a generated photo is used on the page).`,
+          `${missingImage} of ${docs.length} checked. Placeholder photography is not treated as an editorial feature image in metadata.`,
         ),
         check(
           "missing-alt",

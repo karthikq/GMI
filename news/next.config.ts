@@ -66,7 +66,7 @@ if (process.env.NEWS_API_URL) {
 
 const nextConfig: NextConfig = {
   /* config options here */
-  images: { remotePatterns: imageRemotePatterns },
+  images: { remotePatterns: imageRemotePatterns, qualities: [75, 90] },
   async rewrites() {
     return devPushProxy;
   },
@@ -81,7 +81,7 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
-  serverExternalPackages: ["mongodb", "web-push", "kokoro-js", "@huggingface/transformers", "onnxruntime-node", "sharp"],
+  serverExternalPackages: ["mongodb", "web-push", "kokoro-js", "@huggingface/transformers", "onnxruntime-node", "sharp", "amphtml-validator"],
 };
 
 export default nextConfig;

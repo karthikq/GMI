@@ -1,5 +1,5 @@
-import { DiscoveryPage, discoveryMetadata } from "@/components/DiscoveryRoute";
+import { createDiscoveryMetadata, DiscoveryPage } from "@/components/DiscoveryRoute";
 
-export const metadata = discoveryMetadata("live");
+export const generateMetadata = createDiscoveryMetadata("live");
 
 export default DiscoveryPage("live");

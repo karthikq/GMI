@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { Suspense } from "react";
 import NewsletterExplorer from "@/components/newsletters/NewsletterExplorer";
 import { PageSkeleton } from "@/components/States";
@@ -11,12 +10,13 @@ import {
   fetchSubscriberLetters,
   fetchSubscriberSendTime,
 } from "@/lib/queries";
+import { pageMeta } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = pageMeta({
   title: "Newsletters",
   description: "Morning briefings and weekly letters from the Good Morning Indian newsroom.",
-  alternates: { canonical: "/newsletters" },
-};
+  path: "/newsletters",
+});
 
 async function Letters() {
   const user = await getSessionUser();

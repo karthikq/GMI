@@ -99,6 +99,12 @@ function requireEditorial(req, _res, next) {
   next(error("Only admins and editors can generate AI drafts.", 403));
 }
 
+function requireStoryContributor(req, _res, next) {
+  const role = actorFrom(req).role;
+  if (role === "admin" || role === "editor" || role === "journalist") return next();
+  next(error("Only newsroom contributors can generate a Web Story.", 403));
+}
+
 function requireAdmin(req, _res, next) {
   if (actorFrom(req).role === "admin") return next();
   next(error("Only admins can change AI settings.", 403));
@@ -1238,6 +1244,39 @@ export function registerAiRoutes(app) {
   app.get(`${base}/models`, requireAdmin, route(async () => ({ models: await listOpenRouterModels() })));
   app.patch(`${base}/settings`, requireAdmin, route(updateSettings));
   app.post(`${base}/generate`, requireEditorial, route(generateForStory));
+  app.post(`${base}/generate-web-story`, requireStoryContributor, route(async (req) => {
+    if (!enabled() || provider() !== "openrouter" || !freeModelsOnly()) {
+      throw error("The configured OpenRouter story generator is unavailable.", 503);
+    }
+    const title = text(req.body?.title, 180);
+    const dek = text(req.body?.dek, 500);
+    const paragraphs = Array.isArray(req.body?.paragraphs)
+      ? req.body.paragraphs.filter((item) => typeof item === "string").map((item) => text(item, 4000)).filter(Boolean).slice(0, 40)
+      : [];
+    if (!title || paragraphs.length < 3) {
+      throw error("The article needs a headline and at least three source paragraphs.", 400);
+    }
+    const sentences = paragraphs.join("\n").split(/(?<=[.!?])\s+/).map((part) => part.trim()).filter((part) => part.length >= 20).slice(0, 120);
+    if (sentences.length < 5) throw error("The verified source does not contain enough material for a 5-slide outline.", 422);
+    const result = await callOpenRouter({
+      model: configuredModel(),
+      options: { length: "short" },
+      maxTokens: 1200,
+      prompt: {
+        system: "You are an editorial story-structure assistant. Return only JSON with a slides array containing 5 to 9 arrays of integer sentence indexes. Select a meaningful sequence: introduction, key facts, supporting context and conclusion. Use only sentences that appear in the supplied numbered source. Do not write, paraphrase or invent text, facts, quotations, statistics, image sources or headings. Each slide should use one or two sentence indexes. The first slide should be an introduction and the final slide should be a conclusion. Return no other fields.",
+        user: JSON.stringify({ title, dek, numberedSourceSentences: sentences.map((sentence, index) => ({ index, sentence })) }),
+      },
+    });
+    const rawSlides = result.article?.slides;
+    if (!Array.isArray(rawSlides) || rawSlides.length < 5 || rawSlides.length > 9) {
+      throw error("The AI provider returned an outline that needs manual creation.", 502);
+    }
+    const slides = rawSlides.map((row) => Array.isArray(row)
+      ? row.filter((index) => Number.isInteger(index) && index >= 0 && index < sentences.length).slice(0, 2)
+      : []);
+    if (slides.some((row) => row.length === 0)) throw error("The AI provider returned an invalid source outline.", 502);
+    return { slides };
+  }));
   app.get(`${base}/generations/:id`, requireEditorial, route(getGeneration));
   // Called by the public site backend for reader-facing translations — the
   // shared internal secret is the only gate, no editorial actor required.

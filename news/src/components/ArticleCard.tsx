@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Article } from "@/lib/api";
+import ArticleImageClient from "./ArticleImageClient";
 
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "short" });
 
@@ -12,17 +13,48 @@ export function ArticleImage({
   article,
   className,
   alt,
+  loading = "lazy",
+  fetchPriority,
+  sizes = "(max-width: 640px) 100vw, (max-width: 1100px) 50vw, 33vw",
 }: {
   article: Article;
   className?: string;
   // Overrides the stored alt text (e.g. the story page falls back to the
   // headline); decorative uses keep the default empty alt.
   alt?: string;
+  loading?: "eager" | "lazy";
+  fetchPriority?: "high" | "low" | "auto";
+  sizes?: string;
 }) {
+  const image = article.image;
+  let unoptimized = true;
+  if (image.startsWith("/") && !image.startsWith("//")) {
+    unoptimized = false;
+  } else {
+    try {
+      const url = new URL(image);
+      const apiUrl = process.env.NEWS_API_URL;
+      const apiOrigin = apiUrl ? new URL(apiUrl).origin : "";
+      unoptimized = !(
+        (url.protocol === "https:" &&
+          (url.hostname === "res.cloudinary.com" || url.hostname === "picsum.photos")) ||
+        (apiOrigin && url.origin === apiOrigin)
+      );
+    } catch {
+      unoptimized = true;
+    }
+  }
+
   return (
-    // Remote placeholder photos; next/image would need the host allow-listed and gains nothing here.
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={article.image} alt={alt ?? article.imageAlt ?? ""} loading="lazy" className={className} />
+    <ArticleImageClient
+      src={image}
+      alt={alt ?? article.imageAlt ?? ""}
+      className={className}
+      loading={loading}
+      fetchPriority={fetchPriority}
+      sizes={sizes}
+      unoptimized={unoptimized}
+    />
   );
 }
 
@@ -60,7 +92,7 @@ export default function ArticleCard({ article, variant = "card", showSection = t
     return (
       <article className="mini">
         <Link href={href} className="card-image" tabIndex={-1} aria-hidden="true">
-          <ArticleImage article={article} />
+          <ArticleImage article={article} sizes="96px" />
         </Link>
         <div className="mini-body">
           <h3>
@@ -79,7 +111,7 @@ export default function ArticleCard({ article, variant = "card", showSection = t
     return (
       <article className="card across-card">
         <Link href={href} className="card-image" tabIndex={-1} aria-hidden="true">
-          <ArticleImage article={article} />
+          <ArticleImage article={article} sizes="(max-width: 640px) 100vw, 30vw" />
         </Link>
         <div className="across-body">
           <div className="across-meta">

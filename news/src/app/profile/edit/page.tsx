@@ -7,7 +7,7 @@ import AccountSettingsLayout, {
 import EditProfileForm from "@/components/EditProfileForm";
 import { getSessionUser } from "@/lib/auth";
 
-export const metadata: Metadata = { title: "Edit profile" };
+export const metadata: Metadata = { title: "Edit profile", robots: { index: false, follow: false } };
 
 async function EditProfileContent() {
   const user = await getSessionUser();

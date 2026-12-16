@@ -290,7 +290,11 @@ export async function fetchFeedXml(
           };
         }
         if (response.status < 200 || response.status >= 300) {
-          throw new Error(`Feed responded ${response.status}.`);
+          const message =
+            response.status === 403
+              ? "Feed responded 403 (access denied). If this feed opens in your browser, the publisher may be blocking the newsroom server's outbound IP; ask them to allowlist it or use an approved feed URL."
+              : `Feed responded ${response.status}.`;
+          throw Object.assign(new Error(message), { status: response.status });
         }
         const body = response.body.toString("utf8");
         if (!body.trim()) throw new Error("Feed returned an empty response.");
@@ -308,7 +312,7 @@ export async function fetchFeedXml(
     } catch (error) {
       lastError = error;
       const status = error?.status;
-      if (status === 400 || attempt === retries) break;
+      if (status === 400 || status === 403 || attempt === retries) break;
       const backoff = Math.min(4_000, 500 * 2 ** attempt);
       await new Promise((resolve) => setTimeout(resolve, backoff + Math.floor(Math.random() * 150)));
     }

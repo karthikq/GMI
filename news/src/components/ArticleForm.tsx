@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Fragment, useEffect, useRef, useState, useTransition } from "react";
 import {
   saveStory,
@@ -175,6 +176,23 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
       <h2>{title}</h2>
       {children}
     </section>
+  );
+}
+
+function SeoChecklistItem({
+  label,
+  complete,
+  advice,
+}: {
+  label: string;
+  complete: boolean;
+  advice: string;
+}) {
+  return (
+    <li>
+      <strong>{label}: {complete ? "Ready" : "Needs attention"}</strong>
+      <span>{advice}</span>
+    </li>
   );
 }
 
@@ -840,6 +858,11 @@ export default function ArticleForm({
   };
 
   const wordCount = stripHtml(blocks.join(" ")).split(/\s+/).filter(Boolean).length;
+  const resolvedSlug = slug.trim() || slugify(title.trim());
+  const resolvedSeoTitle = seoTitle.trim() || title.trim();
+  const resolvedSeoDescription = seoDesc.trim() || dek.trim();
+  const completeSources = sources.filter((source) => source.label.trim() && source.url.trim());
+  const hasByline = Boolean(bylinePreview.trim());
 
   const validate = () => {
     const problems: Partial<Record<FieldName, string>> = {};
@@ -1143,6 +1166,7 @@ export default function ArticleForm({
         </div>
         <div className="cms-actions">
           {autosavedAt && <span className="cms-saved">Saved {timeLabel(autosavedAt.getTime())}</span>}
+          {initial?.slug && <Link className="button outline" href={`/admin/web-stories/new?article=${encodeURIComponent(initial.slug)}`}>Create Web Story</Link>}
           <button
             type="button"
             className="button outline"
@@ -2439,6 +2463,90 @@ export default function ArticleForm({
               />
               {flagNote(seoDesc) ?? hint(`${seoDesc.length}/160`)}
             </label>
+            <h3>SEO checklist</h3>
+            <ul className="cms-seo-checklist">
+              <SeoChecklistItem
+                label="SEO title"
+                complete={Boolean(resolvedSeoTitle)}
+                advice={resolvedSeoTitle ? "The headline is used when no custom title is set." : "Add a headline or SEO title."}
+              />
+              <SeoChecklistItem
+                label="Meta description"
+                complete={Boolean(resolvedSeoDescription)}
+                advice={resolvedSeoDescription ? "The standfirst is used when no custom description is set." : "Add a standfirst or meta description."}
+              />
+              <SeoChecklistItem
+                label="URL slug"
+                complete={Boolean(resolvedSlug)}
+                advice={resolvedSlug ? `/article/${resolvedSlug}` : "Add a headline to generate the article URL."}
+              />
+              <SeoChecklistItem
+                label="Feature image"
+                complete={Boolean(imageData)}
+                advice={imageData ? "An editorial image is selected." : "Select a genuine, high-resolution feature image."}
+              />
+              <SeoChecklistItem
+                label="Image alt text"
+                complete={!imageData || Boolean(imageAlt.trim())}
+                advice={
+                  !imageData
+                    ? "Add a feature image first."
+                    : imageAlt.trim()
+                      ? "Describe the image accurately for screen readers."
+                      : "Describe the image's relevant visual content."
+                }
+              />
+              <SeoChecklistItem
+                label="Image caption and credit"
+                complete={!imageData || Boolean(imageCaption.trim() && imageCredit.trim())}
+                advice={
+                  !imageData
+                    ? "Add a feature image first."
+                    : imageCaption.trim() && imageCredit.trim()
+                      ? "Caption and attribution will appear with the image."
+                      : "Add a factual caption and the correct photographer or source."
+                }
+              />
+              <SeoChecklistItem
+                label="Author attribution"
+                complete={hasByline}
+                advice={hasByline ? `Byline: ${bylinePreview}.` : "Choose the registered author, desk, or external byline."}
+              />
+              <SeoChecklistItem
+                label="Source references"
+                complete={completeSources.length > 0}
+                advice={
+                  completeSources.length
+                    ? `${completeSources.length} complete source link${completeSources.length === 1 ? "" : "s"} added.`
+                    : "Add source links for reported claims where applicable."
+                }
+              />
+              <SeoChecklistItem
+                label="Internal links"
+                complete={related.length > 0}
+                advice={
+                  related.length
+                    ? `${related.length} related article link${related.length === 1 ? "" : "s"} added.`
+                    : "Link a relevant earlier or related story when one exists."
+                }
+              />
+              <SeoChecklistItem
+                label="Canonical URL"
+                complete={Boolean(resolvedSlug)}
+                advice={resolvedSlug ? `/article/${resolvedSlug} is the canonical article path.` : "A canonical URL is generated from the saved slug."}
+              />
+              <SeoChecklistItem
+                label="Structured data"
+                complete={Boolean(title.trim() && section && hasByline)}
+                advice="NewsArticle, author and breadcrumb JSON-LD are rendered from the published story; the publication date is assigned on publish."
+              />
+            </ul>
+            <div className="cms-search-preview" aria-label="Search result preview">
+              <strong>Search result preview</strong>
+              <p>{resolvedSeoTitle || "Your headline will appear here"}</p>
+              <small>{resolvedSeoDescription || "Your standfirst or meta description will appear here."}</small>
+              <small>{resolvedSlug ? `/article/${resolvedSlug}` : "/article/your-story-slug"}</small>
+            </div>
           </Panel>
 
           <Panel title="Related articles">

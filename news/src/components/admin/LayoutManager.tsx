@@ -574,11 +574,46 @@ export default function LayoutManager({
                       ["most-read", "Most Read"],
                       ["markets", "Markets"],
                       ["morning-briefing", "Morning Briefing"],
+                      ["web-stories", "Web Stories"],
                     ].map(([value, label]) => (
                       <option key={value} value={value}>{label}</option>
                     ))}
                   </select>
                 </label>
+              )}
+              {page === "home" && block.homepageBlockType === "web-stories" && (
+                <div className="lm-fields">
+                  <label className="cms-field small">
+                    <span>Story sorting</span>
+                    <select
+                      value={block.webStoriesSort ?? "latest"}
+                      onChange={(event) => setBlock(index, { webStoriesSort: event.target.value as "featured" | "latest" })}
+                    >
+                      <option value="latest">Latest</option>
+                      <option value="featured">Featured first</option>
+                    </select>
+                  </label>
+                  <label className="cms-field small">
+                    <span>Card layout</span>
+                    <select
+                      value={block.webStoriesLayout ?? "carousel"}
+                      onChange={(event) => setBlock(index, { webStoriesLayout: event.target.value as "carousel" | "grid" })}
+                    >
+                      <option value="carousel">Horizontal carousel</option>
+                      <option value="grid">Grid</option>
+                    </select>
+                  </label>
+                  <label className="cms-field small">
+                    <span>Desk filters (comma-separated slugs)</span>
+                    <input
+                      value={(block.webStoriesDeskSlugs ?? []).join(", ")}
+                      onChange={(event) => setBlock(index, {
+                        webStoriesDeskSlugs: event.target.value.split(",").map((slug) => slug.trim()).filter(Boolean).slice(0, 20),
+                      })}
+                      placeholder="business, technology"
+                    />
+                  </label>
+                </div>
               )}
               {page === "home" && (
                 <div className="lm-fields">

@@ -603,6 +603,7 @@ export type PaymentDoc = Document & {
 export const collections = {
   sections: db.collection<CategoryDoc>("sections"),
   articles: db.collection("articles"),
+  webStories: db.collection("webStories"),
   marketWatchlist: db.collection<MarketWatchDoc>("marketWatchlist"),
   marketAlerts: db.collection<MarketAlertDoc>("marketAlerts"),
   sportsData: db.collection<SportsCacheDoc>("sportsData"),
@@ -1084,6 +1085,12 @@ export async function connect(): Promise<void> {
       // ── Premium Plus ──────────────────────────────────────────────
       // Deep-dive landing + access-level filtered lists.
       articles.createIndex({ accessLevel: 1, publishedAt: -1 }, { sparse: true }),
+      collections.webStories.createIndex({ slug: 1 }, { unique: true }),
+      collections.webStories.createIndex({ status: 1, publishedAt: -1 }),
+      collections.webStories.createIndex({ deskId: 1, status: 1, publishedAt: -1 }),
+      collections.webStories.createIndex({ featured: 1, status:  1, publishedAt: -1 }),
+      collections.webStories.createIndex({ "analytics.views": -1, status: 1, publishedAt: -1 }),
+      collections.webStories.createIndex({ createdBy: 1, status: 1, updatedAt: -1 }),
       // Early-access monitor + release gating.
       articles.createIndex(
         { "earlyAccess.enabled": 1, "earlyAccess.releaseAt": 1 },

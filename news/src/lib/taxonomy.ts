@@ -200,6 +200,7 @@ export const NAV_EXPLORE: { label: string; links: NavExploreLink[] } = {
   label: "Explore",
   links: [
     { label: "Latest News", href: "/latest", icon: "clock" },
+    { label: "Web Stories", href: "/web-stories", icon: "image" },
     { label: "Deep-dive Reports", href: "/deep-dives", icon: "file-text" },
     { label: "Trending", href: "/trending", icon: "trending-up" },
     { label: "Newsletters", href: "/newsletters", icon: "mail" },

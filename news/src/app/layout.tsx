@@ -31,6 +31,18 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
   title: { default: "Good Morning Indian", template: "%s · Good Morning Indian" },
   description: "World, business and culture news, reported with care.",
+  ...(process.env.GOOGLE_SITE_VERIFICATION
+    ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } }
+    : {}),
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+    },
+  },
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,

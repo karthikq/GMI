@@ -36,7 +36,7 @@ import {
   listSavedArticles,
 } from "@/lib/reading";
 
-export const metadata: Metadata = { title: "Your profile" };
+export const metadata: Metadata = { title: "Your profile", robots: { index: false, follow: false } };
 
 const joinedFormat = new Intl.DateTimeFormat("en-GB", {
   month: "long",

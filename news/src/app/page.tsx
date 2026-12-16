@@ -15,7 +15,7 @@ import { blockAnimation, defaultPageConfig, type LayoutBlock } from "@/lib/layou
 import { canonical, pageMeta, publisherJsonLd, SITE_NAME } from "@/lib/seo";
 
 export const metadata = pageMeta({
-  title: "Good Morning Indian — World, business and culture news",
+  title: "World, business and culture news",
   description:
     "Good Morning Indian is an independent daily covering world, business, technology and culture — reported with care.",
   path: "/",
@@ -134,7 +134,12 @@ async function HomeContent() {
         return (
           <article key={block.id} className="lead" style={frontStyle(block)}>
             <Link href={`/article/${lead.slug}`} className="card-image" tabIndex={-1} aria-hidden="true">
-              <ArticleImage article={lead} />
+              <ArticleImage
+                article={lead}
+                loading="eager"
+                fetchPriority="high"
+                sizes="(max-width: 640px) 100vw, (max-width: 1100px) 62vw, 48vw"
+              />
             </Link>
             <Link href={`/${lead.section}`} className="kicker">
               {lead.sectionName}{leadLocation ? ` · ${leadLocation}` : ""}
@@ -154,6 +159,7 @@ async function HomeContent() {
               key={block.id}
               as="aside"
               className="front-briefs"
+              enabled={!frontTypes.has(block.homepageBlockType ?? "")}
               duration={animation.duration}
               style={frontStyle(block)}
             >
@@ -194,7 +200,7 @@ async function HomeContent() {
           const row = (
             <>
               <Link href={`/article/${article.slug}`} className="top-thumb" tabIndex={-1} aria-hidden="true">
-                <ArticleImage article={article} />
+                <ArticleImage article={article} sizes="96px" />
               </Link>
               <div>
                 <Link href={`/${article.section}`} className="kicker">{article.sectionName}</Link>
@@ -214,6 +220,7 @@ async function HomeContent() {
               as="aside"
               id="longform"
               className="front-top"
+              enabled={!frontTypes.has(block.homepageBlockType ?? "")}
               duration={animation.duration}
               style={frontStyle(block)}
             >
@@ -364,6 +371,29 @@ async function HomeContent() {
             <a href="#subscribe" className="more">Sign up free →</a>
           </section>
         );
+      case "web-stories": {
+        const stories = home.webStories.slice(0, block.articleCount || 6);
+        if (!stories.length && block.hideEmptyBlocks !== false) return null;
+        return (
+          <section key={block.id} className="home-web-stories">
+            <div className="section-head">
+              <h2>{block.title}</h2>
+              <Link href="/web-stories" className="more">All Web Stories →</Link>
+            </div>
+            {stories.length ? (
+              <div className={`web-story-grid ${block.webStoriesLayout === "grid" ? "grid-layout" : "story-horizontal"}`}>
+                {stories.map((story) => (
+                  <Link key={story.id} href={`/web-stories/${story.slug}`} className="home-web-story-card">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={story.posters.portrait} alt="" loading="lazy" />
+                    <span><small>{story.deskSlug}</small><strong>{story.title}</strong></span>
+                  </Link>
+                ))}
+              </div>
+            ) : <p className="side-note">No Web Stories have been published yet.</p>}
+          </section>
+        );
+      }
       default:
         return null;
     }
@@ -393,7 +423,12 @@ async function HomeContent() {
           block.deviceVisibility && `visible-${block.deviceVisibility}`,
           block.imageAspectRatio && `ratio-${block.imageAspectRatio.replace("/", "-")}`,
         ].filter(Boolean).join(" ")}
-        enabled={animation.enabled && animation.type !== "none" && !staggered}
+        enabled={
+          animation.enabled &&
+          animation.type !== "none" &&
+          !staggered &&
+          !frontTypes.has(block.homepageBlockType ?? "")
+        }
         type={animation.type === "fade-in" ? "fade-in" : "fade-up"}
         duration={animation.duration}
         style={blockStyle}

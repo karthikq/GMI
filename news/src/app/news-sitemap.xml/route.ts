@@ -1,36 +1,31 @@
+import { connection } from "next/server";
 import { collections, connect } from "@/lib/db";
-import { RELEASED } from "@/lib/queries";
-import { SITE_NAME, canonical } from "@/lib/seo";
+import { PUBLISHED, RELEASED } from "@/lib/queries";
+import { SITE_NAME, canonical, escapeXml } from "@/lib/seo";
+import { sitemapResponse } from "@/lib/sitemaps";
 
 // Google News sitemap: only articles published in the last 48 hours are
-// eligible, capped at Google's 1000-URL limit. Drafts and scheduled stories
-// are excluded by the publishedAt window.
+// eligible, capped at Google's 1000-URL limit. Drafts, scheduled stories and
+// unreleased early-access stories are excluded by the publication filters.
 const WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
 const LIMIT = 1000;
 
-const escapeXml = (value: string) =>
-  value.replace(/[<>&'"]/g, (c) =>
-    ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]!,
-  );
-
 export async function GET() {
+  await connection();
+  await connect();
   const since = new Date(Date.now() - WINDOW_MS);
-  let articles: { slug: string; title: string; publishedAt: Date }[] = [];
-  try {
-    await connect();
-    articles = (await collections.articles
-      .find(
-        // Members-first embargo — an early-access story enters the news
-        // sitemap only at its public release instant.
-        { publishedAt: { $gte: since, $lte: new Date() }, $and: [RELEASED()] },
-        { projection: { slug: 1, title: 1, publishedAt: 1 } },
-      )
-      .sort({ publishedAt: -1 })
-      .limit(LIMIT)
-      .toArray()) as unknown as { slug: string; title: string; publishedAt: Date }[];
-  } catch {
-    // Database outage → an empty (but valid) sitemap rather than a 500.
-  }
+  const articles = (await collections.articles
+    .find(
+      {
+        ...PUBLISHED(),
+        publishedAt: { $gte: since, $lte: new Date() },
+        $and: [RELEASED()],
+      },
+      { projection: { slug: 1, title: 1, publishedAt: 1 } },
+    )
+    .sort({ publishedAt: -1 })
+    .limit(LIMIT)
+    .toArray()) as unknown as { slug: string; title: string; publishedAt: Date }[];
 
   const items = articles
     .map(
@@ -54,7 +49,5 @@ export async function GET() {
 ${items}
 </urlset>`;
 
-  return new Response(xml, {
-    headers: { "Content-Type": "application/xml; charset=utf-8" },
-  });
+  return sitemapResponse(xml);
 }

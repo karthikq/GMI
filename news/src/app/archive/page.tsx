@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import ArticleCard from "@/components/ArticleCard";
@@ -8,12 +7,13 @@ import { getArticles, getSectionTree } from "@/lib/api";
 import { getViewer, viewerCan } from "@/lib/access";
 import { listArchiveCollections } from "@/lib/archives";
 import { ARTICLE_TYPE_LABELS, ARTICLE_TYPES, isArticleType } from "@/lib/taxonomy";
+import { pageMeta } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = pageMeta({
   title: "Archive",
   description: "Browse the Good Morning Indian archive by week.",
-  alternates: { canonical: "/archive" },
-};
+  path: "/archive",
+});
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;

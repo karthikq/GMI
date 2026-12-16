@@ -80,6 +80,7 @@ import type { LanguageCode } from "./languages";
 import { requestLang } from "./requestLang";
 import { localizeDocs, type ArticleTranslation } from "./translate";
 import { isDatavizBlock, rewriteDatavizBlocks } from "./dataviz.ts";
+import { topicSlug } from "./seo";
 
 export { authorSlug };
 
@@ -524,8 +525,9 @@ function details(article: StoredArticle, sectionName: string, registered: boolea
           authorBio: `${article.author} is a ${role.toLowerCase()} at Good Morning Indian, based in ${article.city}. Their reporting appears on the ${sectionName} desk.`,
         }
       : {}),
-    caption: `${article.city ? `${article.city}. ` : ""}Photograph: Good Morning Indian`,
-    tags: article.tags?.length ? article.tags : [sectionName, article.city].filter(Boolean),
+    ...(article.imageCaption ? { imageCaption: article.imageCaption } : {}),
+    ...(article.imageCredit ? { imageCredit: article.imageCredit } : {}),
+    ...(article.tags?.length ? { tags: article.tags } : {}),
   };
 }
 
@@ -589,6 +591,7 @@ export function present(
     author: article.author,
     city: article.city,
     image,
+    imageIsPlaceholder: !article.image,
     ...(article.imageAlt ? { imageAlt: article.imageAlt } : {}),
     publishedAt: article.publishedAt.toISOString(),
     publishedTime: timeFormat.format(article.publishedAt),
@@ -1588,8 +1591,19 @@ export async function fetchHome(): Promise<HomeData> {
               .slice(0, count);
         break;
       }
+      case "web-stories":
+        break;
     }
   }
+  const storyBlock = orderedBlocks.find((block) => block.homepageBlockType === "web-stories");
+  const storyFilter: Record<string, unknown> = { status: "published" };
+  if (storyBlock?.webStoriesDeskSlugs?.length) storyFilter.deskSlug = { $in: storyBlock.webStoriesDeskSlugs };
+  const webStoryDocs = storyBlock
+    ? await collections.webStories.find(storyFilter)
+        .sort(storyBlock.webStoriesSort === "featured" ? { featured: -1, publishedAt: -1 } : { publishedAt: -1 })
+        .limit(Math.min(24, Math.max(1, storyBlock.articleCount || 6)))
+        .toArray()
+    : [];
   if (!leadDocs.length) leadDocs = take(docs, 1);
   const opinionDocs = take(inSection("opinion"), 4);
   const picturesDocs = take(inSection("in-pictures"), 5);
@@ -1628,6 +1642,7 @@ export async function fetchHome(): Promise<HomeData> {
     markets: await marketViews(),
     opinion: opinionDocs.map(show),
     pictures: picturesDocs.map(show),
+    webStories: webStoryDocs as unknown as import("./webStories").WebStory[],
   };
 }
 
@@ -1718,6 +1733,53 @@ export async function fetchArticles(params: {
   const stored = found as unknown as StoredArticle[];
   await localizeDocs(stored, lang);
   return { total, articles: stored.map((a) => present(a, maps, { lang })) };
+}
+
+export async function fetchTopicPage(
+  slug: string,
+  page = 1,
+): Promise<{ name: string; total: number; pages: number; page: number; articles: Article[] } | null> {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return null;
+  const topicPattern = new RegExp(
+    `^${slug.split("-").map(escapeRegex).join("[\\s_-]+")}$`,
+    "i",
+  );
+  const filter = {
+    ...PUBLISHED(),
+    $and: [
+      RELEASED(),
+      { $or: [{ tags: { $regex: topicPattern } }, { topics: { $regex: topicPattern } }] },
+    ],
+  };
+  const pageSize = 20;
+  const currentPage = Math.max(1, Math.floor(page));
+  await connect();
+  await io();
+  const [maps, total, docs, lang] = await Promise.all([
+    categoryMaps(),
+    collections.articles.countDocuments(filter),
+    collections.articles
+      .find(filter, LIST)
+      .sort({ publishedAt: -1 })
+      .skip((currentPage - 1) * pageSize)
+      .limit(pageSize)
+      .toArray(),
+    requestLang(),
+  ]);
+  if (!total) return null;
+  const stored = docs as unknown as StoredArticle[];
+  const name = stored
+    .flatMap((article) => [...(article.tags ?? []), ...(article.topics ?? [])])
+    .find((value) => topicSlug(value) === slug);
+  if (!name) return null;
+  await localizeDocs(stored, lang);
+  return {
+    name,
+    total,
+    pages: Math.max(1, Math.ceil(total / pageSize)),
+    page: currentPage,
+    articles: stored.map((article) => present(article, maps, { lang })),
+  };
 }
 
 // Fetches articles for an explicit slug list (saved stories, reading history),
@@ -3962,7 +4024,10 @@ async function resolveAuthor(
   slug: string,
 ): Promise<{ name: string; authorId: string } | null> {
   const user = await collections.users.findOne(
-    { username: { $regex: `^${escapeRegex(slug)}$`, $options: "i" } },
+    {
+      username: { $regex: `^${escapeRegex(slug)}$`, $options: "i" },
+      role: { $in: EDITORIAL_DB_ROLES },
+    },
     { projection: { name: 1, username: 1 } },
   );
   if (user?.name) return { name: String(user.name), authorId: String(user._id) };
@@ -4065,7 +4130,7 @@ export async function fetchAuthorPage(
       ...(desk ? { desk } : {}),
       ...(location ? { location } : {}),
       // Only the explicitly public address — never the account login email.
-      ...(str(block.publicEmail) || str(block.email) ? { email: str(block.publicEmail) ?? str(block.email) } : {}),
+      ...(str(block.publicEmail) ? { email: str(block.publicEmail) } : {}),
       ...(str(block.bio, 1200) ? { bio: str(block.bio, 1200) } : {}),
       ...(str(block.experience, 1200) ? { experience: str(block.experience, 1200) } : {}),
       expertise: strList(block.expertise),

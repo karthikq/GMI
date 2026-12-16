@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import Link from "next/link";
 import JsonLd from "@/components/JsonLd";
 import SectionListing from "@/components/SectionListing";
 import { Offline } from "@/components/States";
@@ -6,6 +7,7 @@ import { getSavedSlugs, getSectionBundle, getSectionTree } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { canonical } from "@/lib/seo";
 import { fetchLayoutConfig } from "@/lib/queries";
+import { listWebStories } from "@/lib/webStories";
 
 // Kept for the markets/[slug] fallback that sizes its feed the same way.
 export const CATEGORY_PAGE_SIZE = 25;
@@ -35,6 +37,13 @@ export default async function SubsectionPage({
   const subsection = section?.children?.find((item) => item.slug === subsectionSlug);
   if (!section || !subsection) notFound();
   if (!bundle) return <Offline />;
+  const stories = await listWebStories({
+    publicOnly: true,
+    desk: sectionSlug,
+    subsectionId: subsection.id,
+    limit: 6,
+    sort: "featured",
+  });
   const slugs = [
     ...bundle.blocks.flatMap((block) => block.articles.map((article) => article.slug)),
     ...(bundle.feed?.articles.map((article) => article.slug) ?? []),
@@ -83,6 +92,23 @@ export default async function SubsectionPage({
       savedSlugs={new Set(saved ?? [])}
       sportsHeroBanner={layout?.heroBanner}
     />
+    {stories.stories.length > 0 && (
+      <section className="container home-web-stories" aria-label={`Web Stories about ${subsection.name}`}>
+        <div className="section-head">
+          <h2>Web Stories about {subsection.name}</h2>
+          <Link href="/web-stories" className="more">All Web Stories →</Link>
+        </div>
+        <div className="web-story-grid story-horizontal">
+          {stories.stories.map((story) => (
+            <Link key={story.id} href={`/web-stories/${story.slug}`} className="home-web-story-card">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={story.posters.portrait} alt="" loading="lazy" />
+              <span><small>{story.deskSlug}</small><strong>{story.title}</strong></span>
+            </Link>
+          ))}
+        </div>
+      </section>
+    )}
     </>
   );
 }

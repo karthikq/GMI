@@ -6,43 +6,37 @@ import SectionListing from "@/components/SectionListing";
 import { Offline, PageSkeleton } from "@/components/States";
 import { getSavedSlugs, getSectionBundle, getSectionTree } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
-import { canonical } from "@/lib/seo";
+import { canonical, pageMeta } from "@/lib/seo";
+import { listWebStories } from "@/lib/webStories";
+import Link from "next/link";
 
 type Props = {
   params: Promise<{ section: string }>;
   searchParams: Promise<{ page?: string }>;
 };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { section: slug } = await params;
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const [{ section: slug }, query] = await Promise.all([params, searchParams]);
   const tree = await getSectionTree();
   const section = tree?.find((item) => item.slug === slug);
   if (!section) return {};
-  const title = section.seoTitle ?? section.name;
-  const description =
-    section.seoDescription ?? section.blurb ?? `Latest ${section.name} news and analysis.`;
-  const url = canonical(`/${section.slug}`);
-  return {
-    title,
-    description,
-    alternates: { canonical: url },
-    openGraph: {
-      title,
-      description,
-      url,
-      type: "website",
-      siteName: "Good Morning Indian",
-    },
-  };
+  const page = Math.max(1, parseInt(query.page ?? "1", 10) || 1);
+  return pageMeta({
+    title: section.seoTitle ?? section.name,
+    description:
+      section.seoDescription ?? section.blurb ?? `Latest ${section.name} news and analysis.`,
+    path: `/${section.slug}${page > 1 ? `?page=${page}` : ""}`,
+  });
 }
 
 async function SectionContent({ params, searchParams }: Props) {
   const [{ section: slug }, { page: raw }] = await Promise.all([params, searchParams]);
   const page = Math.max(1, parseInt(raw ?? "1", 10) || 1);
-  const [tree, bundle, user] = await Promise.all([
+  const [tree, bundle, user, stories] = await Promise.all([
     getSectionTree(),
     getSectionBundle({ sectionSlug: slug, page }),
     getSessionUser(),
+    listWebStories({ publicOnly: true, desk: slug, page: 1, limit: 6, sort: "featured" }),
   ]);
   if (!tree) return <Offline />;
   const section = tree.find((item) => item.slug === slug);
@@ -88,6 +82,23 @@ async function SectionContent({ params, searchParams }: Props) {
         signedIn={Boolean(user)}
         savedSlugs={new Set(saved ?? [])}
       />
+      {stories.stories.length > 0 && (
+        <section className="container home-web-stories" aria-label={`Web Stories from ${section.name}`}>
+          <div className="section-head">
+            <h2>Web Stories from {section.name}</h2>
+            <Link href="/web-stories" className="more">All Web Stories →</Link>
+          </div>
+          <div className="web-story-grid story-horizontal">
+            {stories.stories.map((story) => (
+              <Link key={story.id} href={`/web-stories/${story.slug}`} className="home-web-story-card">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={story.posters.portrait} alt="" loading="lazy" />
+                <span><small>{story.deskSlug}</small><strong>{story.title}</strong></span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
     </>
   );
 }
