@@ -2,6 +2,7 @@ import { ObjectId } from "mongodb";
 import { getSessionUser } from "@/lib/auth";
 import { collections, connect } from "@/lib/db";
 import { err, isResponse, readJson, requireUser } from "@/lib/notifications/http";
+import { authorSlug } from "@/lib/text";
 import { commentVisibilityFilter, createComment, plainText, resolveArticle } from "@/lib/comments";
 
 export async function GET(
@@ -40,7 +41,7 @@ export async function GET(
   const replies = docs.slice(0, limit);
   const users = await collections.users
     .find({ _id: { $in: [...new Set(replies.map((reply) => reply.userId))] } })
-    .project({ name: 1, picture: 1, avatar: 1, role: 1 })
+    .project({ name: 1, username: 1, picture: 1, avatar: 1, role: 1 })
     .toArray();
   const byId = new Map(users.map((user) => [String(user._id), user]));
   const replyToIds = [...new Set(replies.map((reply) => reply.replyToUserId).filter(Boolean))] as ObjectId[];
@@ -50,6 +51,10 @@ export async function GET(
   const replyNames = new Map(replyUsers.map((user) => [String(user._id), user.name]));
   const payload = replies.map((reply) => {
     const user = byId.get(String(reply.userId));
+    const name = String(user?.name ?? "Reader");
+    const role = String(user?.role ?? "reader");
+    const username = typeof user?.username === "string" ? user.username.trim() : "";
+    const hasPublicProfile = ["admin", "editor", "journalist", "editorial"].includes(role.toLowerCase());
     return {
       ...reply,
       id: String(reply._id),
@@ -58,9 +63,10 @@ export async function GET(
       replyToName: reply.replyToUserId ? replyNames.get(String(reply.replyToUserId)) ?? null : null,
       author: {
         id: String(reply.userId),
-        name: user?.name ?? "Reader",
+        name,
         picture: user?.picture ?? user?.avatar ?? null,
-        role: user?.role ?? "reader",
+        role,
+        ...(hasPublicProfile ? { profileSlug: username || authorSlug(name) } : {}),
       },
     };
   });

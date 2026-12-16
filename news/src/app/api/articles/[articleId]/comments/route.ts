@@ -2,6 +2,7 @@ import { ObjectId } from "mongodb";
 import { getSessionUser } from "@/lib/auth";
 import { err, isResponse, readJson, requireUser } from "@/lib/notifications/http";
 import { collections, connect } from "@/lib/db";
+import { authorSlug } from "@/lib/text";
 import {
   articleCommentAccess,
   commentVisibilityFilter,
@@ -64,11 +65,15 @@ export async function GET(
   const userIds = [...new Set(comments.map((comment) => String(comment.userId)))];
   const users = await collections.users
     .find({ _id: { $in: userIds.map((id) => new ObjectId(id)) } })
-    .project({ name: 1, picture: 1, avatar: 1, role: 1 })
+    .project({ name: 1, username: 1, picture: 1, avatar: 1, role: 1 })
     .toArray();
   const byId = new Map(users.map((user) => [String(user._id), user]));
   const payload = comments.map((comment) => {
     const user = byId.get(String(comment.userId));
+    const name = String(user?.name ?? "Reader");
+    const role = String(user?.role ?? "reader");
+    const username = typeof user?.username === "string" ? user.username.trim() : "";
+    const hasPublicProfile = ["admin", "editor", "journalist", "editorial"].includes(role.toLowerCase());
     return {
       ...comment,
       id: String(comment._id),
@@ -76,9 +81,10 @@ export async function GET(
       userId: undefined,
       author: {
         id: String(comment.userId),
-        name: user?.name ?? "Reader",
+        name,
         picture: user?.picture ?? user?.avatar ?? null,
-        role: user?.role ?? "reader",
+        role,
+        ...(hasPublicProfile ? { profileSlug: username || authorSlug(name) } : {}),
       },
     };
   });

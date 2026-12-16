@@ -57,3 +57,33 @@ test("invitation mutations require same-origin JSON POST requests", () => {
     false,
   );
 });
+
+test("invitation mutations accept the public origin when served behind a reverse proxy", () => {
+  const proxiedRequest = new Request("http://127.0.0.1:3000/api/admin/invitations", {
+    method: "POST",
+    headers: {
+      Origin: "https://news.example",
+      "Content-Type": "application/json",
+      Host: "127.0.0.1:3000",
+      "X-Forwarded-Host": "news.example",
+      "X-Forwarded-Proto": "https",
+    },
+  });
+
+  assert.equal(isSameOriginJsonPost(proxiedRequest), true);
+});
+
+test("invitation mutations still reject an unrelated origin behind a reverse proxy", () => {
+  const proxiedRequest = new Request("http://127.0.0.1:3000/api/admin/invitations", {
+    method: "POST",
+    headers: {
+      Origin: "https://evil.example",
+      "Content-Type": "application/json",
+      Host: "127.0.0.1:3000",
+      "X-Forwarded-Host": "news.example",
+      "X-Forwarded-Proto": "https",
+    },
+  });
+
+  assert.equal(isSameOriginJsonPost(proxiedRequest), false);
+});

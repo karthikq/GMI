@@ -3,8 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import Modal from "@/components/Modal";
 
-type Author = { id: string; name: string; picture?: string | null; role?: string };
+type Author = {
+  id: string;
+  name: string;
+  picture?: string | null;
+  role?: string;
+  profileSlug?: string;
+};
 type Comment = {
   id: string;
   content: string;
@@ -29,13 +36,54 @@ function relative(value: string) {
   return `${Math.floor(hours / 24)}d ago`;
 }
 
+function authorProfileHref(author: Author) {
+  return author.profileSlug ? `/author/${encodeURIComponent(author.profileSlug)}` : null;
+}
+
+function CommentAvatar({ author, className = "" }: { author: Author; className?: string }) {
+  const avatar = (
+    <div className={`comment-avatar ${className}`} aria-hidden="true">
+      {author.picture && (
+        <img
+          src={author.picture}
+          alt=""
+          onError={(event) => {
+            event.currentTarget.hidden = true;
+            event.currentTarget.nextElementSibling?.removeAttribute("hidden");
+          }}
+        />
+      )}
+      <span hidden={Boolean(author.picture)}>
+        {(author.name[0] ?? "R").toUpperCase()}
+      </span>
+    </div>
+  );
+  const href = authorProfileHref(author);
+  return href ? (
+    <Link href={href} className="comment-avatar-profile-link" aria-label={`View ${author.name}'s profile`}>
+      {avatar}
+    </Link>
+  ) : avatar;
+}
+
+function CommentAuthorName({ author }: { author: Author }) {
+  const href = authorProfileHref(author);
+  return href
+    ? <Link href={href} className="comment-author-link">{author.name}</Link>
+    : <strong>{author.name}</strong>;
+}
+
 export default function ArticleComments({
   articleId,
   signedIn = false,
+  userId = null,
+  canModerate = false,
   initialCount = 0,
 }: {
   articleId: string;
   signedIn?: boolean;
+  userId?: string | null;
+  canModerate?: boolean;
   initialCount?: number;
 }) {
   const [comments, setComments] = useState<Comment[]>([]);
@@ -45,11 +93,17 @@ export default function ArticleComments({
   const [content, setContent] = useState("");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ commentId: string; parentId?: string } | null>(null);
+  const [deleteError, setDeleteError] = useState("");
   const [message, setMessage] = useState("");
   const [disabled, setDisabled] = useState(false);
   const [openReplies, setOpenReplies] = useState<Record<string, Comment[]>>({});
   const [replyTo, setReplyTo] = useState<string | null>(null);
+  const [replyToName, setReplyToName] = useState<string | null>(null);
   const rootRef = useRef<HTMLElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const router = useRouter();
   const callbackPath = typeof window === "undefined" ? "" : window.location.pathname;
 
@@ -112,6 +166,7 @@ export default function ArticleComments({
     } else {
       setContent("");
       setReplyTo(null);
+      setReplyToName(null);
       setMessage(data.pendingApproval ? "Your comment is awaiting review." : "");
       if (!data.pendingApproval && !parentId) setCount((value) => value + 1);
       if (!parentId) void load(true);
@@ -154,6 +209,41 @@ export default function ArticleComments({
     if (response.ok) setOpenReplies((current) => ({ ...current, [commentId]: data.replies }));
   }
 
+  async function deleteComment(commentId: string, parentId?: string) {
+    setDeletingCommentId(commentId);
+    setDeleteError("");
+    try {
+      const response = await fetch(`/api/comments/${encodeURIComponent(commentId)}`, {
+        method: "DELETE",
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setDeleteError(data.error ?? "Could not delete comment.");
+        return;
+      }
+      setDeleteTarget(null);
+      void load(true);
+      if (parentId) void loadReplies(parentId);
+    } catch {
+      setDeleteError("Could not delete comment. Please try again.");
+    } finally {
+      setDeletingCommentId(null);
+    }
+  }
+
+  function canDelete(comment: Comment) {
+    return canModerate || Boolean(userId && comment.author.id === userId);
+  }
+
+  function startReply(comment: Comment) {
+    setReplyTo(comment.id);
+    setReplyToName(comment.author.name);
+    requestAnimationFrame(() => {
+      composerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      textareaRef.current?.focus({ preventScroll: true });
+    });
+  }
+
   return (
     <section className="article-comments" ref={rootRef} aria-labelledby="comments-heading">
       <div className="comments-head">
@@ -171,10 +261,25 @@ export default function ArticleComments({
       {disabled ? (
         <p className="comments-disabled">Comments are closed for this article.</p>
       ) : (
-        <div className="comment-composer">
+        <div className="comment-composer" ref={composerRef}>
           {signedIn ? (
             <>
+              {replyToName && (
+                <div className="comment-replying-to" aria-live="polite">
+                  <strong>Replying to {replyToName}</strong>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReplyTo(null);
+                      setReplyToName(null);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
               <textarea
+                ref={textareaRef}
                 value={content}
                 maxLength={2000}
                 onChange={(event) => setContent(event.target.value)}
@@ -204,24 +309,10 @@ export default function ArticleComments({
           {comments.length === 0 && <p className="comments-empty">No comments yet. Be the first to respond.</p>}
           {comments.map((comment) => (
             <article className="comment-card" id={`comment-${comment.id}`} key={comment.id}>
-              <div className="comment-avatar" aria-hidden="true">
-                {comment.author.picture && (
-                  <img
-                    src={comment.author.picture}
-                    alt=""
-                    onError={(event) => {
-                      event.currentTarget.hidden = true;
-                      event.currentTarget.nextElementSibling?.removeAttribute("hidden");
-                    }}
-                  />
-                )}
-                <span hidden={Boolean(comment.author.picture)}>
-                  {(comment.author.name[0] ?? "R").toUpperCase()}
-                </span>
-              </div>
+              <CommentAvatar author={comment.author} />
               <div className="comment-main">
                 <header>
-                  <strong>{comment.author.name}</strong>
+                  <CommentAuthorName author={comment.author} />
                   {["admin", "editor", "journalist"].includes(comment.author.role ?? "") && (
                     <span className="role-badge">{comment.author.role}</span>
                   )}
@@ -237,11 +328,24 @@ export default function ArticleComments({
                       <button type="button" onClick={() => void vote(comment.id, "up")} aria-label="Upvote">▲ {comment.upvoteCount}</button>
                       <button type="button" onClick={() => void vote(comment.id, "down")} aria-label="Downvote">▼ {comment.downvoteCount}</button>
                       {signedIn ? (
-                        <button type="button" onClick={() => setReplyTo(comment.id)}>Reply</button>
+                        <button type="button" onClick={() => startReply(comment)}>Reply</button>
                       ) : (
                         <Link href={`/signin?callbackUrl=${encodeURIComponent(callbackPath)}`}>Reply</Link>
                       )}
                     </>
+                  )}
+                  {canDelete(comment) && (
+                    <button
+                      type="button"
+                      className="comment-delete"
+                      disabled={deletingCommentId === comment.id}
+                      onClick={() => {
+                        setDeleteError("");
+                        setDeleteTarget({ commentId: comment.id });
+                      }}
+                    >
+                      {deletingCommentId === comment.id ? "Deleting…" : "Delete"}
+                    </button>
                   )}
                 </div>
                 {(comment.replyCount > 0 || openReplies[comment.id]) && (
@@ -250,8 +354,28 @@ export default function ArticleComments({
                         {openReplies[comment.id].map((reply) => (
                           <article className="comment-reply" id={`comment-${reply.id}`} key={reply.id}>
                             {reply.replyToName && <span className="reply-to">Replying to {reply.replyToName}</span>}
-                            <strong>{reply.author.name}</strong>
-                            <p>{reply.content}</p>
+                            <div className="comment-reply-row">
+                              <CommentAvatar author={reply.author} className="comment-reply-avatar" />
+                              <div className="comment-reply-body">
+                                <CommentAuthorName author={reply.author} />
+                                <p>{reply.content}</p>
+                                {canDelete(reply) && (
+                                  <div className="comment-reply-actions">
+                                    <button
+                                      type="button"
+                                      className="comment-delete"
+                                      disabled={deletingCommentId === reply.id}
+                                      onClick={() => {
+                                        setDeleteError("");
+                                        setDeleteTarget({ commentId: reply.id, parentId: comment.id });
+                                      }}
+                                    >
+                                      {deletingCommentId === reply.id ? "Deleting…" : "Delete"}
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
                           </article>
                         ))}
                       </div>
@@ -264,6 +388,38 @@ export default function ArticleComments({
           ))}
           {cursor && <button type="button" className="load-comments" onClick={() => void load(false)}>Load more comments</button>}
         </div>
+      )}
+      {deleteTarget && (
+        <Modal
+          label="Delete comment"
+          onClose={() => {
+            if (!deletingCommentId) setDeleteTarget(null);
+          }}
+        >
+          <div className="modal-confirm">
+            <h2>Delete this comment?</h2>
+            <p>This comment will be removed from the discussion. This can&apos;t be undone.</p>
+            {deleteError && <p className="form-note error" role="alert">{deleteError}</p>}
+            <div className="modal-confirm-actions">
+              <button
+                type="button"
+                className="button outline"
+                disabled={Boolean(deletingCommentId)}
+                onClick={() => setDeleteTarget(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="button danger"
+                disabled={Boolean(deletingCommentId)}
+                onClick={() => void deleteComment(deleteTarget.commentId, deleteTarget.parentId)}
+              >
+                {deletingCommentId ? "Deleting…" : "Delete comment"}
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
     </section>
   );

@@ -66,6 +66,12 @@ export async function DELETE(
     { _id: id },
     { $set: { status: "removed", deletedAt: now, updatedAt: now } },
   );
+  if (comment.parentId) {
+    await collections.articleComments.updateOne(
+      { _id: comment.parentId, replyCount: { $gt: 0 } },
+      { $inc: { replyCount: -1 }, $set: { updatedAt: now } },
+    );
+  }
   if (comment.status === "approved") {
     await collections.articles.updateOne({ _id: comment.articleId }, { $inc: { commentCount: -1 } });
   }

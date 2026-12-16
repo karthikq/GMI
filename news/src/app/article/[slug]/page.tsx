@@ -566,6 +566,8 @@ async function ArticleContent({ params, searchParams }: Props) {
         <ArticleComments
           articleId={article.slug}
           signedIn={Boolean(user)}
+          userId={user?.id ?? null}
+          canModerate={user?.role === "admin" || user?.role === "editor"}
           initialCount={Number(article.commentCount ?? 0)}
         />
       )}

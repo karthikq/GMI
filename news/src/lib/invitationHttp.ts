@@ -3,11 +3,35 @@ export function isSameOriginJsonPost(request: Request): boolean {
   if (!origin || !request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     return false;
   }
+
+  const allowedOrigins = new Set<string>();
   try {
-    if (new URL(origin).origin !== new URL(request.url).origin) return false;
+    allowedOrigins.add(new URL(request.url).origin);
   } catch {
     return false;
   }
+
+  const forwardedProtocol = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const protocol = forwardedProtocol === "http" || forwardedProtocol === "https"
+    ? forwardedProtocol
+    : new URL(request.url).protocol.slice(0, -1);
+  for (const host of [
+    request.headers.get("host"),
+    request.headers.get("x-forwarded-host")?.split(",")[0]?.trim(),
+  ]) {
+    if (!host) continue;
+    try {
+      allowedOrigins.add(new URL(`${protocol}://${host}`).origin);
+    } catch {
+      // Ignore malformed proxy host headers; the request URL origin remains authoritative.
+    }
+  }
+  try {
+    if (!allowedOrigins.has(new URL(origin).origin)) return false;
+  } catch {
+    return false;
+  }
+
   const fetchSite = request.headers.get("sec-fetch-site");
   return !fetchSite || fetchSite === "same-origin";
 }

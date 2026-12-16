@@ -512,7 +512,7 @@ export async function sendNewsroomWelcomeEmail(input: {
   const role = NEWSROOM_ROLE_DESCRIPTIONS[input.role];
   const safeRole = escape(role.title);
   const description = escape(role.description);
-  const dashboardUrl = `${siteUrl}/newsroom`;
+  const homeUrl = `${siteUrl}/`;
   const guidelinesUrl = `${siteUrl}/editorial-policy`;
   const supportEmail = escape(BUSINESS_DETAILS.email);
   const html = `<!doctype html>
@@ -523,7 +523,7 @@ export async function sendNewsroomWelcomeEmail(input: {
       <h1 style="margin:0 0 16px;font-family:Georgia,serif;font-size:28px;font-weight:600">Welcome to the newsroom, ${safeName}</h1>
       <p style="font-size:15px;line-height:1.65;color:#4a5059">Your invitation was accepted. Your newsroom role is <strong>${safeRole}</strong>.</p>
       <p style="font-size:14px;line-height:1.65;color:#4a5059">${description}</p>
-      <p style="margin:24px 0;text-align:center"><a href="${dashboardUrl}" style="display:inline-block;padding:14px 26px;background:#c8102e;color:#fff;text-decoration:none;font-size:15px;font-weight:700">Open newsroom dashboard</a></p>
+      <p style="margin:24px 0;text-align:center"><a href="${homeUrl}" style="display:inline-block;padding:14px 26px;background:#c8102e;color:#fff;text-decoration:none;font-size:15px;font-weight:700">Open home page</a></p>
       <h2 style="font-family:Georgia,serif;font-size:19px">Editorial guidelines</h2>
       <p style="font-size:14px;line-height:1.65;color:#4a5059">Verify claims against reliable sources, distinguish fact from opinion, disclose conflicts of interest, and correct errors promptly. Never fabricate quotations, images or data. Please review our <a href="${guidelinesUrl}" style="color:#c8102e">publication policies</a>.</p>
       <p style="font-size:14px;line-height:1.65;color:#4a5059">Available tools include story drafting, media library, story submissions, editorial review and the newsroom dashboard, depending on your role.</p>
@@ -538,7 +538,7 @@ export async function sendNewsroomWelcomeEmail(input: {
     `Hello ${input.name},`,
     `Your invitation was accepted. Your role is ${role.title}.`,
     role.description,
-    `Newsroom dashboard: ${dashboardUrl}`,
+    `Home page: ${homeUrl}`,
     "",
     "Editorial guidelines: Verify claims against reliable sources, distinguish fact from opinion, disclose conflicts of interest, correct errors promptly, and never fabricate quotations, images or data.",
     `Publication policies: ${guidelinesUrl}`,
