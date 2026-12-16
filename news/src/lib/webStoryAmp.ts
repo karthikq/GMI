@@ -1,4 +1,12 @@
 import type { WebStory } from "./webStories";
+import {
+  AMP_STORY_BASE_FONT_SIZE,
+  resolveStoryRenderModel,
+  STORY_CANVAS_HEIGHT,
+  STORY_CANVAS_WIDTH,
+  STORY_CREDIT_FONT_SIZE,
+  storyGoogleFontsUrl,
+} from "./webStoryRendering.ts";
 
 export const STORY_TEMPLATES = [
   "Breaking News",
@@ -51,6 +59,11 @@ export function storySlug(value: string): string {
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 120);
 }
 
+export function storySlugForInput(value: unknown, title: string): string {
+  const provided = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return provided || storySlug(title);
+}
+
 function esc(value: unknown): string {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -66,51 +79,63 @@ function ampUrl(value: string): string {
 }
 
 const SITE_NAME = "Good Morning Indian";
-
-export function renderAmpStory(story: WebStory, options: { preview?: boolean } = {}): string {
+export function renderAmpStory(story: WebStory, options: { preview?: boolean; debug?: boolean } = {}): string {
   const storyUrl = canonical(`/web-stories/${story.slug}`);
   const poster = ampUrl(story.posters.portrait);
   const logo = ampUrl(story.publisherLogo);
+  const debug = options.preview === true && options.debug === true && process.env.NODE_ENV !== "production";
   const pageHtml = story.slides.map((slide) => {
-    const bg = slide.background;
+    const model = resolveStoryRenderModel(slide);
+    const bg = model.background;
     const backgroundStyle = bg.type === "gradient"
-      ? `background:linear-gradient(145deg,${bg.gradientStart},${bg.gradientEnd})`
+      ? `background:linear-gradient(145deg,${esc(bg.gradientStart)},${esc(bg.gradientEnd)})`
       : bg.type === "color" ? `background:${bg.color}` : "";
     const background = bg.type === "image"
-      ? `<amp-img src="${esc(ampUrl(bg.src!))}" alt="${esc(bg.alt)}" width="720" height="1280" layout="fill"></amp-img>`
+      ? `<amp-img src="${esc(ampUrl(bg.src!))}" alt="${esc(bg.alt)}" width="720" height="1280" layout="fill" style="object-fit:${bg.fit ?? "cover"};object-position:${bg.positionX ?? 50}% ${bg.positionY ?? 50}%"></amp-img>`
       : bg.type === "video"
-        ? `<amp-video src="${esc(ampUrl(bg.src!))}" poster="${esc(ampUrl(bg.poster || poster))}" width="720" height="1280" layout="fill" autoplay loop muted>${bg.captions ? `<track kind="captions" src="${esc(ampUrl(bg.captions))}" srclang="en" label="Captions">` : ""}</amp-video>`
+        ? `<amp-video src="${esc(ampUrl(bg.src!))}" poster="${esc(ampUrl(bg.poster || poster))}" width="720" height="1280" layout="fill" autoplay loop muted style="object-fit:${bg.fit ?? "cover"};object-position:${bg.positionX ?? 50}% ${bg.positionY ?? 50}%">${bg.captions ? `<track kind="captions" src="${esc(ampUrl(bg.captions))}" srclang="en" label="Captions">` : ""}</amp-video>`
         : "";
-    const elements = [...slide.elements].sort((a, b) => a.zIndex - b.zIndex).map((element) => {
-      const style = `left:${element.x}%;top:${element.y}%;width:${element.width}%;height:${element.height}%;z-index:${element.zIndex}`;
+    const elements = model.elements.map((renderElement) => {
+      const { source: element, bounds } = renderElement;
+      const style = `left:${bounds.x}%;top:${bounds.y}%;width:${bounds.width}%;height:${bounds.height}%;z-index:${renderElement.zIndex}`;
       const animation = element.animation
         ? ` animate-in="${element.animation}" animate-in-delay="${element.animationDelay ?? 0}ms" animate-in-duration="${element.animationDuration ?? 500}ms"`
         : "";
       if (element.type === "text") {
-        const backdrop = element.backdropGradient === "bottom"
+        const text = renderElement.text!;
+        const backdrop = text.backdropGradient === "bottom"
           ? ";background:linear-gradient(to top,rgba(0,0,0,.78),transparent)"
-          : element.backdropGradient === "top"
+          : text.backdropGradient === "top"
             ? ";background:linear-gradient(to bottom,rgba(0,0,0,.78),transparent)"
             : "";
-        return `<div class="story-text" style="${style};font-family:${element.fontFamily};font-size:${element.fontSize}px;font-weight:${element.fontWeight};color:${element.color};text-align:${element.align}${backdrop}"${animation}>${esc(element.text).replace(/\n/g, "<br>")}</div>`;
+        return `<div class="story-text" style="${style};font-family:${esc(text.fontStack)};font-size:${text.ampFontSizeEm}em;font-weight:${text.fontWeight};line-height:${text.lineHeight};letter-spacing:${text.ampLetterSpacingEm}em;padding:${text.ampPaddingEm}em;opacity:${renderElement.opacity};transform:rotate(${renderElement.rotation}deg);color:${esc(text.color)};text-align:${text.align};text-shadow:${text.ampShadow}${backdrop}"${animation}>${esc(text.value)}</div>`;
       }
       if (element.type === "image") {
-        return `<div class="story-image-layer" style="${style}"${animation}><amp-img src="${esc(ampUrl(element.src!))}" alt="${esc(element.alt)}" width="720" height="720" layout="fill" style="object-position:${element.imagePositionX ?? 50}% ${element.imagePositionY ?? 50}%"></amp-img>${element.attribution ? `<span class="story-credit">${esc(element.attribution)}</span>` : ""}</div>`;
+        const image = renderElement.image!;
+        return `<div class="story-image-layer" style="${style};opacity:${renderElement.opacity};transform:rotate(${renderElement.rotation}deg);border-radius:${image.ampBorderRadiusEm}em" ${animation}><amp-img src="${esc(ampUrl(image.src))}" alt="${esc(image.alt)}" width="720" height="720" layout="fill" style="object-fit:${image.fit};object-position:${image.positionX}% ${image.positionY}%"></amp-img>${image.attribution ? `<span class="story-credit">${esc(image.attribution)}</span>` : ""}</div>`;
       }
-      return `<div class="story-shape ${element.shape}" style="${style};background:${element.fill}"${animation} aria-hidden="true"></div>`;
+      const shape = renderElement.shape!;
+      const borderRadius = shape.type === "circle" ? "50%" : shape.type === "line" ? "0" : `${shape.ampBorderRadiusEm}em`;
+      return `<div class="story-shape ${shape.type}" style="${style};background:${esc(shape.fill)};opacity:${renderElement.opacity};transform:rotate(${renderElement.rotation}deg);border-radius:${borderRadius}"${animation} aria-hidden="true"></div>`;
     }).join("");
+    const debugBounds = debug ? model.elements.map(({ source, bounds }) =>
+      `<div class="story-debug-bounds" style="left:${bounds.x}%;top:${bounds.y}%;width:${bounds.width}%;height:${bounds.height}%"><span>${esc(source.id)} · ${bounds.x},${bounds.y} · ${bounds.width}×${bounds.height}%</span></div>`,
+    ).join("") : "";
     const related = slide.relatedArticle
       ? `<amp-story-page-outlink layout="nodisplay"><a href="${esc(canonical(`/article/${slide.relatedArticle}`))}">Read the related article</a></amp-story-page-outlink>`
       : "";
-    const pageBackdrop = slide.backdrop === "bottom"
+    const pageBackdrop = model.backdrop === "bottom"
       ? '<div class="story-backdrop" style="background:linear-gradient(to top,rgba(0,0,0,.68),transparent)"></div>'
-      : slide.backdrop === "top"
+      : model.backdrop === "top"
         ? '<div class="story-backdrop" style="background:linear-gradient(to bottom,rgba(0,0,0,.68),transparent)"></div>'
         : "";
     const attribution = bg.attribution
       ? `<span class="story-credit">${esc(bg.attribution)}</span>`
       : "";
-    return `<amp-story-page id="page-${esc(slide.id)}" aria-label="${esc(slide.accessibility?.label || slide.accessibility?.description || story.title)}" auto-advance-after="${slide.duration}s"><amp-story-grid-layer template="fill"><div class="story-background" style="${backgroundStyle}">${background}</div></amp-story-grid-layer><amp-story-grid-layer template="fill"><div class="story-canvas">${pageBackdrop}${elements}${attribution}</div></amp-story-grid-layer>${related}</amp-story-page>`;
+    const debugLabel = debug
+      ? `<div class="story-debug-label">Slide ${esc(slide.id)} · ${STORY_CANVAS_WIDTH}×${STORY_CANVAS_HEIGHT}</div>`
+      : "";
+    return `<amp-story-page id="page-${esc(slide.id)}" aria-label="${esc(slide.accessibility?.label || slide.accessibility?.description || story.title)}" auto-advance-after="${slide.duration}s"><amp-story-grid-layer template="fill"><div class="story-background" style="${backgroundStyle}">${background}</div></amp-story-grid-layer><amp-story-grid-layer template="fill" aspect-ratio="9:16"><div class="story-canvas">${pageBackdrop}${elements}${attribution}${debugBounds}${debugLabel}</div></amp-story-grid-layer>${related}</amp-story-page>`;
   }).join("");
   const structured = JSON.stringify({
     "@context": "https://schema.org",
@@ -126,10 +151,14 @@ export function renderAmpStory(story: WebStory, options: { preview?: boolean } =
   }).replace(/</g, "\\u003c");
   const analyticsEndpoint = `${canonical("/api/web-stories/analytics")}?slug=${encodeURIComponent(story.slug)}`;
   const canonicalUrl = esc(storyUrl);
-  const poppinsFont = story.slides.some((slide) =>
-    slide.elements.some((element) => element.type === "text" && element.fontFamily === "Poppins"),
-  )
-    ? '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&amp;display=swap">'
+  const fontFamilies = new Set(story.slides.flatMap((slide) =>
+    slide.elements
+      .filter((element) => element.type === "text")
+      .map((element) => element.fontFamily ?? "Newsreader")
+  ));
+  const fontStylesheet = storyGoogleFontsUrl(fontFamilies);
+  const ampFontStylesheet = fontStylesheet
+    ? `<link rel="stylesheet" href="${esc(fontStylesheet)}">`
     : "";
   return `<!doctype html>
 <html amp lang="${esc(story.language)}">
@@ -137,7 +166,7 @@ export function renderAmpStory(story: WebStory, options: { preview?: boolean } =
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,minimum-scale=1,initial-scale=1">
 <link rel="canonical" href="${canonicalUrl}">
-${poppinsFont}
+${ampFontStylesheet}
 <title>${esc(story.seo.title || story.title)}</title>
 <meta name="description" content="${esc(story.seo.description || story.description)}">
 ${options.preview ? '<meta name="robots" content="noindex,nofollow">' : ""}
@@ -152,7 +181,7 @@ ${options.preview ? '<meta name="robots" content="noindex,nofollow">' : ""}
 <script async custom-element="amp-analytics" src="https://cdn.ampproject.org/v0/amp-analytics-0.1.js"></script>
 <script type="application/ld+json">${structured}</script>
 <style amp-boilerplate>body{-webkit-animation:-amp-start 8s steps(1,end) 0s 1 normal both;-moz-animation:-amp-start 8s steps(1,end) 0s 1 normal both;-ms-animation:-amp-start 8s steps(1,end) 0s 1 normal both;animation:-amp-start 8s steps(1,end) 0s 1 normal both}@-webkit-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@-moz-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@-ms-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@-o-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}</style><noscript><style amp-boilerplate>body{-webkit-animation:none;-moz-animation:none;-ms-animation:none;animation:none}</style></noscript>
-<style amp-custom>html,body{margin:0;width:100%;height:100%;font-family:Arial,sans-serif}.story-background{position:absolute;inset:0}.story-canvas{position:absolute;inset:0}.story-backdrop{position:absolute;inset:0;z-index:0;pointer-events:none}.story-text,.story-image-layer,.story-shape{position:absolute;box-sizing:border-box}.story-text{display:flex;align-items:center;line-height:1.15;text-shadow:0 2px 6px rgba(0,0,0,.4);overflow-wrap:anywhere}.story-image-layer amp-img{object-fit:cover}.story-shape.rectangle{border-radius:8px}.story-shape.circle{border-radius:50%}.story-shape.line{height:2px}.story-credit{position:absolute;right:2%;bottom:2%;z-index:20;color:#fff;font:10px Arial,sans-serif;text-shadow:0 1px 3px #000}.amp-story-page-outlink{font-family:Arial,sans-serif}.story-related{color:#fff}.amp-story-page{background:#171717}</style>
+<style amp-custom>html,body{margin:0;width:100%;height:100%;font-family:Arial,sans-serif}.story-background{position:absolute;inset:0}.story-background amp-img,.story-background amp-video{object-fit:cover;object-position:center}.story-canvas{position:absolute;inset:0}.story-backdrop{position:absolute;inset:0;z-index:0;pointer-events:none}.story-text,.story-image-layer,.story-shape{position:absolute;box-sizing:border-box}.story-text{display:flex;align-items:center;margin:0;white-space:pre-wrap;overflow-wrap:break-word}.story-image-layer{overflow:hidden}.story-image-layer amp-img{object-fit:cover}.story-credit{position:absolute;right:2%;bottom:2%;z-index:20;max-width:96%;color:#fff;font-family:Arial,sans-serif;font-size:${STORY_CREDIT_FONT_SIZE / AMP_STORY_BASE_FONT_SIZE}em;line-height:1.2;text-align:right;text-shadow:0 ${1 / STORY_CREDIT_FONT_SIZE}em ${3 / STORY_CREDIT_FONT_SIZE}em #000}.story-debug-bounds{position:absolute;z-index:9998;box-sizing:border-box;border:1px dashed #ff00ff;pointer-events:none}.story-debug-bounds span{position:absolute;top:0;left:0;padding:2px;background:#a000a0;color:#fff;font:10px/1.2 monospace;white-space:nowrap}.story-debug-label{position:absolute;top:1%;left:1%;z-index:9999;padding:2px 4px;background:#000b;color:#fff;font:10px/1.2 monospace;pointer-events:none}.amp-story-page-outlink{font-family:Arial,sans-serif}.story-related{color:#fff}.amp-story-page{background:#171717}</style>
 </head>
 <body>
 <amp-story standalone title="${esc(story.title)}" publisher="${esc(SITE_NAME)}" publisher-logo-src="${esc(logo)}" poster-portrait-src="${esc(poster)}">

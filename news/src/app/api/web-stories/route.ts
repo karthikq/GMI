@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     sort: ["newest", "oldest", "views"].includes(url.searchParams.get("sort") || "")
       ? url.searchParams.get("sort") as "newest" | "oldest" | "views" : "newest",
     page: Number(url.searchParams.get("page")) || 1,
-    limit: Number(url.searchParams.get("limit")) || 20,
+    limit: Number(url.searchParams.get("limit")) || 10,
     ...(user.role === "journalist" ? { ownBy: user.id } : {}),
   });
   return Response.json(result, { headers: { "Cache-Control": "private, no-store" } });

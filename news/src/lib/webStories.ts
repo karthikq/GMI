@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 import amphtmlValidator from "amphtml-validator";
 import { collections, connect } from "./db";
-import { renderAmpStory, safeStoryUrl } from "./webStoryAmp";
+import { renderAmpStory, safeStoryUrl, storySlugForInput } from "./webStoryAmp";
 import { canPublishWebStory, type StoryStatus } from "./webStoryPermissions";
 export { renderAmpStory, safeStoryUrl, storySlug, STORY_TEMPLATES, templateSlideHeadings } from "./webStoryAmp";
 export { canPublishWebStory } from "./webStoryPermissions";
@@ -20,6 +20,20 @@ export type StoryAnimation =
   | "zoom-in"
   | "pulse";
 
+export type StoryFontFamily =
+  | "Inter"
+  | "Newsreader"
+  | "Manrope"
+  | "Bricolage Grotesque"
+  | "Roboto"
+  | "Playfair Display"
+  | "Montserrat"
+  | "Noto Sans"
+  | "Poppins"
+  | "Arial"
+  | "Georgia"
+  | "sans-serif";
+
 export type StoryElement = {
   id: string;
   type: "text" | "image" | "shape";
@@ -34,9 +48,16 @@ export type StoryElement = {
   attribution?: string;
   imagePositionX?: number;
   imagePositionY?: number;
+  fit?: "cover" | "contain";
+  opacity?: number;
+  borderRadius?: number;
+  rotation?: number;
+  lineHeight?: number;
+  letterSpacing?: number;
+  padding?: number;
   shape?: "rectangle" | "circle" | "line";
   fill?: string;
-  fontFamily?: "Newsreader" | "Poppins" | "Arial" | "Georgia" | "sans-serif";
+  fontFamily?: StoryFontFamily;
   fontSize?: number;
   fontWeight?: "400" | "500" | "600" | "700" | "800";
   color?: string;
@@ -54,6 +75,9 @@ export type StorySlide = {
   background: {
     type: "image" | "video" | "color" | "gradient";
     src?: string;
+    fit?: "cover" | "contain";
+    positionX?: number;
+    positionY?: number;
     poster?: string;
     color?: string;
     gradientStart?: string;
@@ -110,7 +134,10 @@ const ANIMATIONS = new Set<StoryAnimation>([
 ]);
 const SLUG = /^[a-z0-9][a-z0-9-]{0,119}$/;
 const COLOR = /^#[0-9a-f]{3,8}$/i;
-const FONT_FAMILIES = new Set(["Newsreader", "Poppins", "Arial", "Georgia", "sans-serif"]);
+const FONT_FAMILIES = new Set<string>([
+  "Inter", "Newsreader", "Manrope", "Bricolage Grotesque", "Roboto", "Playfair Display",
+  "Montserrat", "Noto Sans", "Poppins", "Arial", "Georgia", "sans-serif",
+]);
 const WEIGHTS = new Set(["400", "500", "600", "700", "800"]);
 const ALIGNMENTS = new Set(["left", "center", "right"]);
 
@@ -133,6 +160,9 @@ function cleanElement(value: unknown): StoryElement | null {
     width: bounded(raw.width, 2, 100, 84),
     height: bounded(raw.height, 2, 100, 20),
     zIndex: Math.floor(bounded(raw.zIndex, 0, 20, 1)),
+    opacity: bounded(raw.opacity, 0, 1, 1),
+    rotation: bounded(raw.rotation, -180, 180, 0),
+    borderRadius: bounded(raw.borderRadius, 0, 100, 0),
   };
   if (type === "text") {
     if (typeof raw.text !== "string" || !raw.text.trim() || raw.text.length > 1000) return null;
@@ -142,6 +172,9 @@ function cleanElement(value: unknown): StoryElement | null {
     base.fontSize = bounded(raw.fontSize, 12, 72, 30);
     base.fontWeight = WEIGHTS.has(String(raw.fontWeight))
       ? raw.fontWeight as StoryElement["fontWeight"] : "600";
+    base.lineHeight = bounded(raw.lineHeight, 0.8, 2.5, 1.15);
+    base.letterSpacing = bounded(raw.letterSpacing, -5, 20, 0);
+    base.padding = bounded(raw.padding, 0, 100, 3);
     base.color = typeof raw.color === "string" && COLOR.test(raw.color) ? raw.color : "#ffffff";
     base.align = ALIGNMENTS.has(String(raw.align)) ? raw.align as StoryElement["align"] : "left";
     if (raw.backdropGradient === "bottom" || raw.backdropGradient === "top") {
@@ -155,10 +188,12 @@ function cleanElement(value: unknown): StoryElement | null {
     base.attribution = typeof raw.attribution === "string" ? raw.attribution.trim().slice(0, 300) : "";
     base.imagePositionX = bounded(raw.imagePositionX, 0, 100, 50);
     base.imagePositionY = bounded(raw.imagePositionY, 0, 100, 50);
+    base.fit = raw.fit === "contain" ? "contain" : "cover";
   } else {
     base.shape = ["rectangle", "circle", "line"].includes(String(raw.shape))
       ? raw.shape as StoryElement["shape"] : "rectangle";
     base.fill = typeof raw.fill === "string" && COLOR.test(raw.fill) ? raw.fill : "#b5122b";
+    base.borderRadius = bounded(raw.borderRadius, 0, 100, 8);
   }
   if (typeof raw.animation === "string" && ANIMATIONS.has(raw.animation as StoryAnimation)) {
     base.animation = raw.animation as StoryAnimation;
@@ -196,6 +231,9 @@ function cleanSlide(value: unknown, index: number): StorySlide | null {
     background: {
       type,
       ...(src ? { src } : {}),
+      fit: bg.fit === "contain" ? "contain" : "cover",
+      positionX: bounded(bg.positionX, 0, 100, 50),
+      positionY: bounded(bg.positionY, 0, 100, 50),
       ...(safeStoryUrl(bg.poster) ? { poster: safeStoryUrl(bg.poster) } : {}),
       color,
       gradientStart,
@@ -223,7 +261,7 @@ export function validateStoryInput(input: unknown): { story?: StoryInput; error?
   if (!input || typeof input !== "object" || Array.isArray(input)) return { error: "Story data must be an object." };
   const raw = input as Record<string, unknown>;
   const title = typeof raw.title === "string" ? raw.title.trim().slice(0, 110) : "";
-  const slug = typeof raw.slug === "string" ? raw.slug.trim().toLowerCase() : "";
+  const slug = storySlugForInput(raw.slug, title);
   if (title.length < 5) return { error: "Title must be at least five characters." };
   if (!SLUG.test(slug)) return { error: "Enter a valid story slug." };
   if (typeof raw.description !== "string" || !raw.description.trim() || raw.description.length > 300) {
@@ -384,12 +422,14 @@ export async function listWebStories(options: {
 export async function dashboardWebStoryCounts(ownBy?: string) {
   await connect();
   const filter = ownBy ? { createdBy: ownBy } : {};
-  const [total, published, drafts, pending, rejected, views, validationFailures] = await Promise.all([
+  const [total, published, drafts, pending, rejected, approved, unpublished, views, validationFailures] = await Promise.all([
     collections.webStories.countDocuments(filter),
     collections.webStories.countDocuments({ ...filter, status: "published" }),
     collections.webStories.countDocuments({ ...filter, status: "draft" }),
     collections.webStories.countDocuments({ ...filter, status: "pending" }),
     collections.webStories.countDocuments({ ...filter, status: "rejected" }),
+    collections.webStories.countDocuments({ ...filter, status: "approved" }),
+    collections.webStories.countDocuments({ ...filter, status: "unpublished" }),
     collections.webStories.aggregate([{ $match: filter }, { $group: {
       _id: null,
       views: { $sum: "$analytics.views" },
@@ -405,9 +445,11 @@ export async function dashboardWebStoryCounts(ownBy?: string) {
     drafts,
     pending,
     rejected,
+    approved,
+    unpublished,
     views: analytics.views,
-    completionRate: analytics.views ? Math.round((analytics.completions / analytics.views) * 100) : 0,
-    averageSlidesViewed: analytics.views ? Math.round((analytics.slidesViewed / analytics.views) * 10) / 10 : 0,
+    completionRate: analytics.views ? Math.round((analytics.completions / analytics.views) * 100) : null,
+    averageSlidesViewed: analytics.views ? Math.round((analytics.slidesViewed / analytics.views) * 10) / 10 : null,
     validationFailures,
   };
 }

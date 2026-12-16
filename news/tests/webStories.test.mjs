@@ -5,8 +5,16 @@ import {
   STORY_TEMPLATES,
   renderAmpStory,
   safeStoryUrl,
+  storySlugForInput,
   templateSlideHeadings,
 } from "../src/lib/webStoryAmp.ts";
+import {
+  fitStoryCanvasScale,
+  resolveStoryRenderModel,
+  STORY_CANVAS_HEIGHT,
+  STORY_CANVAS_WIDTH,
+  storyGoogleFontsUrl,
+} from "../src/lib/webStoryRendering.ts";
 import { canPublishWebStory } from "../src/lib/webStoryPermissions.ts";
 
 const storyFor = (template) => ({
@@ -102,7 +110,7 @@ test("every template's representative story renders valid AMP4STORY", async () =
 test("AMP renderer validates image and captioned video slide media", async () => {
   const validator = await amphtmlValidator.getInstance();
   for (const background of [
-    { type: "image", src: "https://example.com/background.jpg", alt: "A background" },
+    { type: "image", src: "https://example.com/background.jpg", alt: "A background", fit: "contain", positionX: 35, positionY: 60 },
     {
       type: "video",
       src: "https://example.com/clip.mp4",
@@ -118,9 +126,118 @@ test("AMP renderer validates image and captioned video slide media", async () =>
       alt: "Inline image", x: 8, y: 55, width: 84, height: 25, zIndex: 2,
       imagePositionX: 25, imagePositionY: 70,
     });
-    const result = validator.validateString(renderAmpStory(story), "AMP4STORY");
+    const rendered = renderAmpStory(story);
+    const result = validator.validateString(rendered, "AMP4STORY");
     assert.equal(result.status, "PASS", result.errors.map((error) => error.message).join("; "));
-    assert.match(renderAmpStory(story), /object-position:25% 70%/);
+    assert.match(rendered, /\.story-background amp-img,\.story-background amp-video\{object-fit:cover;object-position:center\}/);
+    if (background.type === "image") assert.match(rendered, /object-fit:contain;object-position:35% 60%/);
+    assert.match(rendered, /object-position:25% 70%/);
+  }
+});
+
+test("a missing story slug is generated from the title while explicit slugs are preserved", () => {
+  assert.equal(storySlugForInput("", "Morning Report: India & More"), "morning-report-india-more");
+  assert.equal(storySlugForInput(" Existing-URL ", "A new headline"), "existing-url");
+});
+
+test("AMP output preserves font styling and renders circle geometry", () => {
+  const story = storyFor("Breaking News");
+  story.slides[0].elements[0].fontFamily = "Manrope";
+  story.slides[0].elements[0].lineHeight = 1.4;
+  story.slides[0].elements[0].letterSpacing = 1.5;
+  story.slides[0].elements.push({
+    id: "circle",
+    type: "shape",
+    shape: "circle",
+    fill: "#b5122b",
+    x: 20,
+    y: 60,
+    width: 20,
+    height: 20,
+    zIndex: 2,
+  });
+  const document = renderAmpStory(story);
+  assert.match(document, /font-family:Manrope, Arial, sans-serif/);
+  assert.match(document, /font-size:0\.25em;font-weight:700;line-height:1\.4;letter-spacing:0\.046875em;padding:0\.09375em/);
+  assert.match(document, /<amp-story-grid-layer template="fill" aspect-ratio="9:16">/);
+  assert.match(document, /class="story-shape circle"[^>]*border-radius:50%/);
+});
+
+test("shared story render model scales saved geometry and typography consistently", () => {
+  const slide = storyFor("Breaking News").slides[0];
+  slide.elements[0].fontSize = 32;
+  slide.elements[0].letterSpacing = 1.5;
+  slide.elements[0].padding = 3;
+  slide.elements.push({
+    id: "rounded-image", type: "image", src: "https://example.com/image.jpg",
+    x: 10, y: 50, width: 40, height: 30, zIndex: 2, borderRadius: 8,
+  });
+
+  const model = resolveStoryRenderModel(slide);
+  const heading = model.elements[0];
+  const image = model.elements[1];
+  assert.deepEqual(heading.bounds, { x: 8, y: 12, width: 84, height: 22 });
+  assert.equal(heading.text.canvasFontSize, 48);
+  assert.equal(heading.text.ampFontSizeEm, 0.25);
+  assert.equal(heading.text.canvasLetterSpacing, 2.25);
+  assert.equal(heading.text.ampLetterSpacingEm, 1.5 / 32);
+  assert.equal(heading.text.canvasPadding, 4.5);
+  assert.equal(heading.text.ampPaddingEm, 3 / 32);
+  assert.equal(image.image.canvasBorderRadius, 12);
+  assert.equal(image.image.ampBorderRadiusEm, 8 / 128);
+});
+
+test("Fit uses the measured viewport and 25% zoom keeps the 270×480 canvas", () => {
+  assert.equal(fitStoryCanvasScale(0, 0), 0);
+  assert.equal(fitStoryCanvasScale(216, 384), 0.2);
+  assert.equal(STORY_CANVAS_WIDTH * 0.25, 270);
+  assert.equal(STORY_CANVAS_HEIGHT * 0.25, 480);
+});
+
+test("AMP text wrapping, shadows, and attribution use story-relative units", async () => {
+  const story = storyFor("Breaking News");
+  story.slides[0].background.attribution = "Photo credit";
+  story.slides[0].elements[0].text = "First line\nSecond line";
+  story.slides[0].elements[0].padding = 6;
+  story.slides[0].elements.push({
+    id: "photo", type: "image", src: "https://example.com/image.jpg", attribution: "Image credit",
+    x: 8, y: 60, width: 84, height: 25, zIndex: 2,
+  });
+  const document = renderAmpStory(story);
+  const validator = await amphtmlValidator.getInstance();
+  const result = validator.validateString(document, "AMP4STORY");
+  assert.equal(result.status, "PASS", result.errors.map((error) => error.message).join("; "));
+  assert.match(document, /text-shadow:0 0\.0625em 0\.1875em rgba\(0,0,0,\.4\)/);
+  assert.match(document, /white-space:pre-wrap;overflow-wrap:break-word/);
+  assert.match(document, /font-size:0\.078125em/);
+  assert.equal((document.match(/class="story-credit"/g) ?? []).length, 2);
+  assert.doesNotMatch(document, /First line<br>Second line/);
+});
+
+test("editor and AMP build the same Google font stylesheet URL", () => {
+  assert.equal(
+    storyGoogleFontsUrl(["Newsreader", "Inter"]),
+    "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:wght@400;500;600;700;800&display=swap",
+  );
+});
+
+test("render diagnostics are available only in development previews", async () => {
+  const story = storyFor("Breaking News");
+  const previousEnvironment = process.env.NODE_ENV;
+  try {
+    process.env.NODE_ENV = "development";
+    const debugDocument = renderAmpStory(story, { preview: true, debug: true });
+    assert.match(debugDocument, /class="story-debug-bounds"/);
+    assert.match(debugDocument, /story-debug-label">Slide cover · 1080×1920/);
+    const validator = await amphtmlValidator.getInstance();
+    const result = validator.validateString(debugDocument, "AMP4STORY");
+    assert.equal(result.status, "PASS", result.errors.map((error) => error.message).join("; "));
+
+    process.env.NODE_ENV = "production";
+    assert.doesNotMatch(renderAmpStory(story, { preview: true, debug: true }), /<div class="story-debug-bounds"/);
+  } finally {
+    if (previousEnvironment === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousEnvironment;
   }
 });
 

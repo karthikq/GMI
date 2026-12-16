@@ -26,7 +26,7 @@ export default async function AdminWebStoriesPage({ searchParams }: Props) {
       q: params.q,
       sort,
       page,
-      limit: 20,
+      limit: 10,
       ...(user.role === "journalist" ? { ownBy: user.id } : {}),
     }),
     dashboardWebStoryCounts(user.role === "journalist" ? user.id : undefined),
@@ -37,7 +37,7 @@ export default async function AdminWebStoriesPage({ searchParams }: Props) {
       <p>Draft, review, validate and publish standalone AMP stories. <Link className="more" href="/admin/layouts">Configure homepage blocks →</Link></p>
     </header>
     <WebStoryDashboard stories={result.stories} total={result.total} page={result.page} pages={result.pages}
-      filters={{ q: params.q ?? "", desk: params.desk ?? "", status: params.status ?? "", sort }}
+      filters={{ q: params.q ?? "", desk: params.desk ?? "", status: status ?? "", sort }}
       counts={counts} desks={desks ?? []} role={user.role} />
   </main>;
 }

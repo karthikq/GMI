@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import FeatureImagePicker, { type PickedImage } from "@/components/FeatureImagePicker";
 import type { Section } from "@/lib/api";
 import {
@@ -10,7 +10,16 @@ import {
   templateSlideHeadings,
   storySlug,
 } from "@/lib/webStoryAmp";
-import type { StoryElement, StorySlide, StoryStatus } from "@/lib/webStories";
+import {
+  fitStoryCanvasScale,
+  resolveStoryRenderModel,
+  storyGoogleFontsUrl,
+  STORY_CANVAS_HEIGHT,
+  STORY_CANVAS_SCALE,
+  STORY_CANVAS_WIDTH,
+  STORY_CREDIT_FONT_SIZE,
+} from "@/lib/webStoryRendering";
+import type { StoryElement, StoryFontFamily, StorySlide, StoryStatus } from "@/lib/webStories";
 
 type StoryDraft = {
   title: string;
@@ -32,7 +41,7 @@ type StoryDraft = {
 const defaultSlide = (id = crypto.randomUUID()): StorySlide => ({
   id,
   order: 0,
-  background: { type: "gradient", color: "#171717", gradientStart: "#171717", gradientEnd: "#b5122b", alt: "" },
+  background: { type: "gradient", color: "#171717", gradientStart: "#171717", gradientEnd: "#b5122b", fit: "cover", positionX: 50, positionY: 50, alt: "" },
   duration: 8,
   accessibility: { label: "", description: "" },
   elements: [],
@@ -55,6 +64,11 @@ const freshDraft = (): StoryDraft => ({
   featured: false,
 });
 
+const STORY_FONT_OPTIONS: StoryFontFamily[] = [
+  "Inter", "Newsreader", "Manrope", "Bricolage Grotesque", "Roboto", "Playfair Display",
+  "Montserrat", "Noto Sans", "Poppins", "Arial", "Georgia", "sans-serif",
+];
+
 function templateSlides(template: string, title: string): StorySlide[] {
   const headings = templateSlideHeadings(template);
   return headings.map((heading, index) => {
@@ -70,7 +84,7 @@ function templateSlides(template: string, title: string): StorySlide[] {
       {
         id: crypto.randomUUID(), type: "text", x: 8, y: 58, width: 84, height: 22,
         zIndex: 2, text: index === 0 ? "Add verified introductory context." : "Add verified information from your sources.",
-        fontFamily: "Arial", fontSize: 20, fontWeight: "400", color: "#ffffff", align: "left",
+        fontFamily: "Inter", fontSize: 20, fontWeight: "400", color: "#ffffff", align: "left",
       },
     ];
     return slide;
@@ -78,7 +92,8 @@ function templateSlides(template: string, title: string): StorySlide[] {
 }
 
 const SlideThumbnail = memo(function SlideThumbnail({ slide }: { slide: StorySlide }) {
-  const background = slide.background;
+  const model = resolveStoryRenderModel(slide);
+  const background = model.background;
   return (
     <div
       className="story-slide-thumbnail"
@@ -86,42 +101,65 @@ const SlideThumbnail = memo(function SlideThumbnail({ slide }: { slide: StorySli
         background: background.type === "gradient"
           ? `linear-gradient(145deg,${background.gradientStart},${background.gradientEnd})`
           : background.type === "color" ? background.color : "#171717",
-        ...(background.type === "image" && background.src
-          ? { backgroundImage: `url("${background.src.replace(/["\\]/g, "")}")`, backgroundSize: "cover", backgroundPosition: "center" }
+        ...((background.type === "image" && background.src) ||
+        (background.type === "video" && background.poster)
+          ? {
+              backgroundImage: `url("${(background.type === "image" ? background.src : background.poster)!.replace(/["\\]/g, "")}")`,
+              backgroundSize: background.fit ?? "cover",
+              backgroundPosition: `${background.positionX ?? 50}% ${background.positionY ?? 50}%`,
+            }
           : {}),
       }}
       aria-hidden="true"
     >
-      {slide.elements.filter((element) => element.type === "text" || element.type === "shape" || element.type === "image")
-        .slice().sort((a, b) => a.zIndex - b.zIndex).map((element) => (
+      {model.elements.map((renderElement) => {
+        const { source: element, bounds, text, image, shape } = renderElement;
+        return (
           <div
             key={element.id}
             className={`story-slide-thumbnail-element ${element.type}`}
             style={{
-              left: `${element.x}%`,
-              top: `${element.y}%`,
-              width: `${element.width}%`,
-              height: `${element.height}%`,
-              zIndex: element.zIndex,
-              ...(element.type === "text" ? {
-                color: element.color,
-                fontFamily: element.fontFamily,
-                fontSize: `min(${element.fontSize ?? 18}px, 9cqw)`,
-                fontWeight: element.fontWeight,
-                textAlign: element.align,
+              left: `${bounds.x}%`,
+              top: `${bounds.y}%`,
+              width: `${bounds.width}%`,
+              height: `${bounds.height}%`,
+              zIndex: renderElement.zIndex,
+              opacity: renderElement.opacity,
+              transform: renderElement.rotation ? `rotate(${renderElement.rotation}deg)` : undefined,
+              ...(text ? {
+                color: text.color,
+                fontFamily: text.fontStack,
+                fontSize: `${text.canvasFontSize / 10.8}cqw`,
+                fontWeight: text.fontWeight,
+                textAlign: text.align,
+                lineHeight: text.lineHeight,
+                letterSpacing: `${text.ampLetterSpacingEm}em`,
+                padding: `${text.ampPaddingEm}em`,
+                textShadow: text.canvasShadow,
+                ...(text.backdropGradient ? {
+                  background: text.backdropGradient === "bottom"
+                    ? "linear-gradient(to top,rgba(0,0,0,.78),transparent)"
+                    : "linear-gradient(to bottom,rgba(0,0,0,.78),transparent)",
+                } : {}),
               } : {}),
-              ...(element.type === "shape" ? {
-                background: element.fill,
-                borderRadius: element.shape === "circle" ? "50%" : element.shape === "line" ? 0 : 4,
+              ...(shape ? {
+                background: shape.fill,
+                borderRadius: shape.type === "circle" ? "50%" : shape.type === "line" ? 0 : `${shape.canvasBorderRadius / 10.8}cqw`,
               } : {}),
-              ...(element.type === "image" && element.src
-                ? { backgroundImage: `url("${element.src.replace(/["\\]/g, "")}")` }
+              ...(image && image.src
+                ? {
+                    backgroundImage: `url("${image.src.replace(/["\\]/g, "")}")`,
+                    backgroundSize: image.fit,
+                    backgroundPosition: `${image.positionX}% ${image.positionY}%`,
+                    borderRadius: `${image.canvasBorderRadius / 10.8}cqw`,
+                  }
                 : {}),
             }}
           >
-            {element.type === "text" ? element.text : null}
+            {text?.value}
           </div>
-        ))}
+        );
+      })}
     </div>
   );
 });
@@ -182,7 +220,19 @@ export default function WebStoryEditor({
 }) {
   const router = useRouter();
   const studioRef = useRef<HTMLDivElement>(null);
+  const canvasViewportRef = useRef<HTMLDivElement>(null);
+  const timelineRef = useRef<HTMLDivElement>(null);
   const [story, setStory] = useState<StoryDraft>(() => toDraft(initial));
+  const storyRef = useRef(story);
+  const recordIdRef = useRef(storyId ?? "");
+  const didUpdateRouteRef = useRef(Boolean(storyId));
+  const editRevisionRef = useRef(0);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const activeSaveCountRef = useRef(0);
+  const initialModifiedAt = initial?.modifiedAt instanceof Date
+    ? initial.modifiedAt.getTime()
+    : typeof initial?.modifiedAt === "string" ? Date.parse(initial.modifiedAt) : Number.NaN;
+  const savedRevisionRef = useRef<number | null>(Number.isFinite(initialModifiedAt) ? initialModifiedAt : null);
   const [storyStatus, setStoryStatus] = useState<StoryStatus>(
     initial?.status === "pending" || initial?.status === "rejected" || initial?.status === "approved" ||
       initial?.status === "published" || initial?.status === "unpublished"
@@ -199,9 +249,13 @@ export default function WebStoryEditor({
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [showProperties, setShowProperties] = useState(false);
+  const [timelineExpanded, setTimelineExpanded] = useState(true);
+  const [debugMode, setDebugMode] = useState(false);
+  const [loadedStoryFontStylesheet, setLoadedStoryFontStylesheet] = useState("");
   const [activeTool, setActiveTool] = useState<"templates" | "text" | "media" | "shapes" | "backgrounds" | "layers" | "animations" | "settings" | null>(null);
   const [settingsTab, setSettingsTab] = useState<"general" | "editorial" | "posters" | "seo" | "publishing">("general");
-  const [zoom, setZoom] = useState(100);
+  const [zoom, setZoom] = useState<number | "fit">("fit");
+  const [canvasViewportSize, setCanvasViewportSize] = useState({ width: 0, height: 0 });
   const [showPublishing, setShowPublishing] = useState(false);
   const [assetChecksPending, setAssetChecksPending] = useState(false);
   const [assetCheckErrors, setAssetCheckErrors] = useState<string[]>([]);
@@ -226,10 +280,96 @@ export default function WebStoryEditor({
     mode: "move" | "resize" | "pan-image";
   } | null>(null);
   const generated = useRef(false);
+  const slugEdited = useRef(Boolean(storyId));
   const currentSlide = story.slides[slideIndex] ?? story.slides[0];
+  const renderModel = resolveStoryRenderModel(currentSlide);
   const selectedElement = currentSlide?.elements.find((item) => item.id === selectedElementId);
+  const fitScale = fitStoryCanvasScale(canvasViewportSize.width, canvasViewportSize.height);
+  const canvasScale = zoom === "fit" ? fitScale : zoom / 100;
+  const canvasWidth = STORY_CANVAS_WIDTH * canvasScale;
+  const canvasHeight = STORY_CANVAS_HEIGHT * canvasScale;
+  const canvasOverflows = zoom !== "fit" && canvasScale > fitScale;
+  const storyFonts = Array.from(new Set(story.slides.flatMap((slide) =>
+    slide.elements.filter((element) => element.type === "text").map((element) => element.fontFamily ?? "Newsreader"),
+  )));
+  const storyFontStylesheet = storyGoogleFontsUrl(storyFonts);
+  const storyFontsReady = !storyFontStylesheet || loadedStoryFontStylesheet === storyFontStylesheet;
+
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production" || new URLSearchParams(window.location.search).get("debug") !== "1") return;
+    const frame = window.requestAnimationFrame(() => setDebugMode(true));
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  useLayoutEffect(() => {
+    storyRef.current = story;
+  }, [story]);
+
+  useEffect(() => {
+    if (!storyFontStylesheet) return;
+    let active = true;
+    let link = document.head.querySelector<HTMLLinkElement>('link[data-web-story-fonts="true"]');
+    if (!link) {
+      link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.dataset.webStoryFonts = "true";
+      document.head.append(link);
+    }
+    const markReady = () => {
+      if (link?.href !== storyFontStylesheet) return;
+      void document.fonts.ready.then(() => {
+        if (active && link?.href === storyFontStylesheet) setLoadedStoryFontStylesheet(storyFontStylesheet);
+      });
+    };
+    const markFallbackReady = () => {
+      if (active && link?.href === storyFontStylesheet) setLoadedStoryFontStylesheet(storyFontStylesheet);
+    };
+    link.addEventListener("load", markReady);
+    link.addEventListener("error", markFallbackReady);
+    if (link.href === storyFontStylesheet && link.sheet) markReady();
+    else link.href = storyFontStylesheet;
+    return () => {
+      active = false;
+      link?.removeEventListener("load", markReady);
+      link?.removeEventListener("error", markFallbackReady);
+    };
+  }, [storyFontStylesheet]);
+
+  useEffect(() => () => {
+    document.head.querySelector('link[data-web-story-fonts="true"]')?.remove();
+  }, []);
+
+  useEffect(() => {
+    const viewport = canvasViewportRef.current;
+    if (!viewport) return;
+    const measure = () => {
+      const { width, height } = viewport.getBoundingClientRect();
+      const styles = window.getComputedStyle(viewport);
+      setCanvasViewportSize({
+        width: Math.max(0, width - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight)),
+        height: Math.max(0, height - parseFloat(styles.paddingTop) - parseFloat(styles.paddingBottom)),
+      });
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
+      setCanvasViewportSize({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    timelineRef.current?.querySelector<HTMLElement>(".studio-timeline-slide.active")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  }, [slideIndex]);
 
   const updateStory = useCallback((mutate: (current: StoryDraft) => StoryDraft, remember = true) => {
+    editRevisionRef.current += 1;
     setStory((current) => {
       if (remember) {
         history.current.push(current);
@@ -242,6 +382,15 @@ export default function WebStoryEditor({
     });
     setDirty(true);
   }, []);
+  const updateTitle = (title: string) => updateStory((current) => ({
+    ...current,
+    title,
+    ...(!recordId && !slugEdited.current ? { slug: storySlug(title) } : {}),
+  }));
+  const updateSlug = (slug: string) => {
+    slugEdited.current = true;
+    updateStory((current) => ({ ...current, slug: storySlug(slug) }));
+  };
 
   const replaceSlide = (mutate: (slide: StorySlide) => StorySlide, remember = true) => {
     updateStory((current) => ({
@@ -257,57 +406,114 @@ export default function WebStoryEditor({
   };
 
   const save = useCallback(async (silent = false) => {
-    if (!story.title.trim()) {
+    const snapshot = storyRef.current;
+    const editRevision = editRevisionRef.current;
+    if (!snapshot.title.trim()) {
       if (!silent) setMessage("Add a story title before saving.");
       return false;
     }
-    if (!story.deskSlug || !story.deskId) {
+    if (!snapshot.deskSlug || !snapshot.deskId) {
       if (!silent) setMessage("Choose the editorial desk for this story.");
       return false;
     }
+    activeSaveCountRef.current += 1;
     setBusy(true);
-    try {
-      const payload = {
-        ...story,
-        slug: story.slug || storySlug(story.title),
-        seo: { title: story.seo.title || story.title, description: story.seo.description || story.description },
-      };
-      const response = await fetch(recordId ? `/api/web-stories/${recordId}` : "/api/web-stories", {
-        method: recordId ? "PATCH" : "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const result = await response.json();
-      if (!response.ok) {
-        setMessage(result.error || "Story could not be saved.");
+    const request = saveQueueRef.current.then(async () => {
+      try {
+        const id = recordIdRef.current;
+        const payload = {
+          ...snapshot,
+          slug: snapshot.slug || storySlug(snapshot.title),
+          seo: {
+            title: snapshot.seo.title || snapshot.title,
+            description: snapshot.seo.description || snapshot.description,
+          },
+        };
+        const response = await fetch(id ? `/api/web-stories/${id}` : "/api/web-stories", {
+          method: id ? "PATCH" : "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const result = await response.json();
+        if (!response.ok) {
+          setMessage(result.error || "Story could not be saved.");
+          return false;
+        }
+        const savedId = String(result.story?._id ?? id);
+        const savedAt = new Date(result.story?.modifiedAt).getTime();
+        if (!savedId || !Number.isFinite(savedAt)) {
+          setMessage("The save response did not include a story ID and revision. Reload before previewing.");
+          return false;
+        }
+        recordIdRef.current = savedId;
+        savedRevisionRef.current = savedAt;
+        if (result.story?.status) setStoryStatus(result.story.status as StoryStatus);
+        if (savedId !== id) {
+          setRecordId(savedId);
+        }
+        if (!didUpdateRouteRef.current && editRevision === editRevisionRef.current) {
+          didUpdateRouteRef.current = true;
+          router.replace(`/admin/web-stories/${savedId}`);
+        }
+        if (editRevision === editRevisionRef.current) setDirty(false);
+        if (!silent) setMessage(editRevision === editRevisionRef.current
+          ? result.story?.status === "pending"
+            ? "Changes saved. This story is awaiting editorial review."
+            : result.story?.status === "published"
+              ? "Changes saved to the published story."
+              : "Saved as a private draft."
+          : "Earlier changes saved. Newer edits still need saving.");
+        return true;
+      } catch {
+        setMessage("The story could not be saved. Check your connection and try again.");
         return false;
       }
-      const savedId = String(result.story?._id ?? recordId);
-      if (result.story?.status) setStoryStatus(result.story.status as StoryStatus);
-      if (savedId && savedId !== recordId) {
-        setRecordId(savedId);
-        router.replace(`/admin/web-stories/${savedId}`);
-      }
-      setDirty(false);
-      if (!silent) setMessage(result.story?.status === "pending"
-        ? "Changes saved. This story is awaiting editorial review."
-        : result.story?.status === "published"
-          ? "Changes saved to the published story."
-          : "Saved as a private draft.");
-      return true;
-    } catch {
-      setMessage("The story could not be saved. Check your connection and try again.");
-      return false;
+    });
+    saveQueueRef.current = request.then(() => undefined, () => undefined);
+    try {
+      return await request;
     } finally {
-      setBusy(false);
+      activeSaveCountRef.current -= 1;
+      setBusy(activeSaveCountRef.current > 0);
     }
-  }, [recordId, router, story]);
+  }, [router]);
+
+  const previewStory = async () => {
+    const previewWindow = window.open("about:blank", "_blank");
+    if (!previewWindow) {
+      setMessage("Allow pop-ups to open the story preview.");
+      return;
+    }
+    previewWindow.opener = null;
+    let revisionMatched = false;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const currentEditRevision = editRevisionRef.current;
+      if (!(await save())) {
+        previewWindow.close();
+        return;
+      }
+      if (currentEditRevision === editRevisionRef.current) {
+        revisionMatched = true;
+        break;
+      }
+    }
+    const savedId = recordIdRef.current;
+    const savedAt = savedRevisionRef.current;
+    if (!revisionMatched || !savedId || savedAt === null) {
+      previewWindow.close();
+      setMessage("The story kept changing while saving. Save again before previewing.");
+      return;
+    }
+    const query = new URLSearchParams({ revision: String(savedAt) });
+    if (debugMode && process.env.NODE_ENV !== "production") query.set("debug", "1");
+    previewWindow.location.replace(`/api/web-stories/${savedId}/preview?${query.toString()}`);
+  };
 
   useEffect(() => {
     if (!recordId || !dirty) return;
     const timeout = window.setTimeout(() => void save(true), 1200);
     return () => window.clearTimeout(timeout);
-  }, [dirty, recordId, save]);
+  }, [dirty, recordId, save, story]);
 
   useEffect(() => {
     if ((!articleSlug && !discoveryId) || generated.current) return;
@@ -343,6 +549,8 @@ export default function WebStoryEditor({
           ],
         }));
         const image = typeof result.sourceImage === "string" ? result.sourceImage : "";
+        slugEdited.current = false;
+        editRevisionRef.current += 1;
         setStory({
           ...freshDraft(),
           title: result.title,
@@ -380,6 +588,7 @@ export default function WebStoryEditor({
     future.current.push(story);
     setHistoryDepth(history.current.length);
     setFutureDepth(future.current.length);
+    editRevisionRef.current += 1;
     setStory(previous);
     setDirty(true);
   };
@@ -389,6 +598,7 @@ export default function WebStoryEditor({
     history.current.push(story);
     setHistoryDepth(history.current.length);
     setFutureDepth(future.current.length);
+    editRevisionRef.current += 1;
     setStory(next);
     setDirty(true);
   };
@@ -495,17 +705,23 @@ export default function WebStoryEditor({
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const active = drag.current;
     if (!active || active.pointer !== event.pointerId) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const deltaX = (event.clientX - active.x) / rect.width * 100;
-    const deltaY = (event.clientY - active.y) / rect.height * 100;
+    const canvas = event.currentTarget.querySelector<HTMLElement>(".story-canvas-preview");
+    const rect = canvas?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return;
+    const actualScaleX = rect.width / STORY_CANVAS_WIDTH;
+    const actualScaleY = rect.height / STORY_CANVAS_HEIGHT;
+    const pointerDeltaX = event.clientX - active.x;
+    const pointerDeltaY = event.clientY - active.y;
+    const deltaX = pointerDeltaX / actualScaleX / STORY_CANVAS_WIDTH * 100;
+    const deltaY = pointerDeltaY / actualScaleY / STORY_CANVAS_HEIGHT * 100;
     const activeElement = currentSlide.elements.find((element) => element.id === active.id);
     if (active.mode === "pan-image") {
       updateElement(active.id, {
         imagePositionX: active.overflowX > 0
-          ? Math.max(0, Math.min(100, active.originX - (event.clientX - active.x) / active.overflowX * 100))
+          ? Math.max(0, Math.min(100, active.originX - pointerDeltaX / active.overflowX * 100))
           : active.originX,
         imagePositionY: active.overflowY > 0
-          ? Math.max(0, Math.min(100, active.originY - (event.clientY - active.y) / active.overflowY * 100))
+          ? Math.max(0, Math.min(100, active.originY - pointerDeltaY / active.overflowY * 100))
           : active.originY,
       }, false);
     } else if (active.mode === "move") {
@@ -680,14 +896,12 @@ export default function WebStoryEditor({
   const publishReady = metadataReady && assetsReady && imagesAccessible && ampValidationStatus === "valid" && mayPublish;
 
   return (
-    <div className="story-editor story-studio" ref={studioRef}>
+    <div className={`story-editor story-studio${timelineExpanded ? "" : " timeline-collapsed"}`} ref={studioRef}>
       <header className="studio-topbar">
         <Link href="/admin/web-stories" className="studio-back" title="Back to Web Stories">← <span>Stories</span></Link>
         <div className="studio-title-block">
           <label className="story-editor-title"><span className="sr-only">Story title</span>
-          <input value={story.title} placeholder="Untitled Web Story" onChange={(event) => updateStory((current) => ({
-            ...current, title: event.target.value, slug: current.slug ? current.slug : storySlug(event.target.value),
-          }))} />
+          <input value={story.title} placeholder="Untitled Web Story" onChange={(event) => updateTitle(event.target.value)} />
           </label>
           <span className={`studio-status status-${storyStatus}`}>{storyStatus}</span>
           <span className={`studio-save-state${dirty ? " is-dirty" : ""}`} role="status">{saveLabel}</span>
@@ -695,10 +909,11 @@ export default function WebStoryEditor({
         <div className="studio-top-actions">
           <button type="button" className="studio-icon-button" title="Undo (Ctrl+Z)" aria-label="Undo" onClick={undo} disabled={!historyDepth}>↶</button>
           <button type="button" className="studio-icon-button" title="Redo (Ctrl+Y)" aria-label="Redo" onClick={redo} disabled={!futureDepth}>↷</button>
-          {recordId && <Link className="studio-action" href={`/api/web-stories/${recordId}/preview`} target="_blank">Preview</Link>}
+          {recordId && <button type="button" className="studio-action" onClick={() => void previewStory()} disabled={busy || !storyFontsReady}
+            title={!storyFontsReady ? "Waiting for the story fonts to load" : undefined}>Preview</button>}
           <button type="button" className="studio-action" onClick={() => toggleTool("settings")}>Story settings</button>
           <button type="button" className="studio-action" onClick={() => void save()} disabled={busy}>Save draft</button>
-          {role !== "admin" && ["draft", "rejected"].includes(storyStatus) && <button type="button" className="studio-action primary" onClick={() => void submitForApproval()} disabled={busy || !recordId}>Submit for approval</button>}
+          {role !== "admin" && ["draft", "rejected"].includes(storyStatus) && <button type="button" className="studio-action primary" onClick={() => void submitForApproval()} disabled={busy || !recordId}>Submit for review</button>}
           {((role === "admin" && ["draft", "rejected"].includes(storyStatus)) ||
             (["admin", "editor"].includes(role) && ["approved", "unpublished"].includes(storyStatus))) &&
             <button type="button" className="studio-action primary" onClick={() => void openPublisher()} disabled={busy || !recordId}>Publish</button>}
@@ -762,6 +977,15 @@ export default function WebStoryEditor({
             {currentSlide.background.type === "image" && <>
               {currentSlide.background.src && <div className="studio-image-preview"><img src={currentSlide.background.src} alt={currentSlide.background.alt ?? ""} /></div>}
               <button type="button" className="studio-wide-button secondary" onClick={() => { setPickerTarget("background"); setPickerOpen(true); }}>Choose background image</button>
+              <label>Image fit<select value={currentSlide.background.fit ?? "cover"} onChange={(event) => replaceSlide((slide) => ({
+                ...slide, background: { ...slide.background, fit: event.target.value as "cover" | "contain" },
+              }))}><option value="cover">Cover</option><option value="contain">Contain</option></select></label>
+              <label>Focal point X<input type="range" min="0" max="100" value={currentSlide.background.positionX ?? 50} onChange={(event) => replaceSlide((slide) => ({
+                ...slide, background: { ...slide.background, positionX: Number(event.target.value) },
+              }))} /></label>
+              <label>Focal point Y<input type="range" min="0" max="100" value={currentSlide.background.positionY ?? 50} onChange={(event) => replaceSlide((slide) => ({
+                ...slide, background: { ...slide.background, positionY: Number(event.target.value) },
+              }))} /></label>
               <label>Alt text<input value={currentSlide.background.alt ?? ""} onChange={(event) => replaceSlide((slide) => ({ ...slide, background: { ...slide.background, alt: event.target.value } }))} /></label>
               <label>Attribution<input value={currentSlide.background.attribution ?? ""} onChange={(event) => replaceSlide((slide) => ({ ...slide, background: { ...slide.background, attribution: event.target.value } }))} /></label>
             </>}
@@ -810,9 +1034,9 @@ export default function WebStoryEditor({
             </div>
             <div className="studio-panel-content">
               {settingsTab === "general" && <>
-                <label>Story title<input value={story.title} maxLength={110} onChange={(event) => updateStory((current) => ({ ...current, title: event.target.value }))} /></label>
+                <label>Story title<input value={story.title} maxLength={110} onChange={(event) => updateTitle(event.target.value)} /></label>
                 <label>Description<textarea value={story.description} maxLength={300} onChange={(event) => updateStory((current) => ({ ...current, description: event.target.value }))} /></label>
-                <label>Story URL<input value={story.slug} onChange={(event) => updateStory((current) => ({ ...current, slug: storySlug(event.target.value) }))} /></label>
+                <label>Story URL<input value={story.slug} onChange={(event) => updateSlug(event.target.value)} /></label>
                 <label>Language<input value={story.language} onChange={(event) => updateStory((current) => ({ ...current, language: event.target.value }))} /></label>
                 <label>Tags<input value={story.tags.join(", ")} onChange={(event) => updateStory((current) => ({ ...current, tags: event.target.value.split(",").map((tag) => tag.trim()).filter(Boolean).slice(0, 20) }))} placeholder="Separate tags with commas" /></label>
                 <label>Related article slugs<input value={story.relatedArticleIds.join(", ")} onChange={(event) => updateStory((current) => ({ ...current, relatedArticleIds: event.target.value.split(",").map((slug) => slug.trim()).filter(Boolean).slice(0, 20) }))} placeholder="Separate slugs with commas" /></label>
@@ -860,44 +1084,90 @@ export default function WebStoryEditor({
           <div className="studio-canvas-controls">
             <span>Slide {slideIndex + 1} of {story.slides.length}</span>
             <div>
-              <button type="button" className="studio-icon-button" aria-label="Zoom out" title="Zoom out" onClick={() => setZoom((value) => Math.max(25, value - 10))} disabled={zoom <= 25}>−</button>
-              <span className="studio-zoom-label">{zoom}%</span>
-              <button type="button" className="studio-icon-button" aria-label="Zoom in" title="Zoom in" onClick={() => setZoom((value) => Math.min(200, value + 10))} disabled={zoom >= 200}>+</button>
-              <button type="button" className="studio-action" onClick={() => setZoom(100)}>Fit</button>
+              <button type="button" className="studio-icon-button" aria-label="Zoom out" title="Zoom out" onClick={() => setZoom((value) => value === "fit" ? 25 : Math.max(25, value - 25))} disabled={zoom !== "fit" && zoom <= 25}>−</button>
+              <label className="studio-zoom-select">
+                <span className="sr-only">Canvas zoom</span>
+                <select aria-label="Canvas zoom" value={zoom === "fit" ? "fit" : String(zoom)} onChange={(event) => setZoom(event.target.value === "fit" ? "fit" : Number(event.target.value) as 25 | 50 | 75 | 100)}>
+                  <option value="fit">Fit</option><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100">100%</option>
+                </select>
+              </label>
+              <button type="button" className="studio-icon-button" aria-label="Zoom in" title="Zoom in" onClick={() => setZoom((value) => value === "fit" ? 50 : Math.min(100, value + 25))} disabled={zoom === 100}>+</button>
+              <button type="button" className="studio-action" onClick={() => setZoom("fit")}>Reset zoom</button>
               <button type="button" className="studio-icon-button" title="Toggle full screen" aria-label="Toggle full screen" onClick={() => void toggleFullscreen()}>{fullscreen ? "⊡" : "⛶"}</button>
             </div>
           </div>
-          <div className="studio-canvas-viewport">
-            <div className="studio-canvas-zoom" style={{ transform: `scale(${zoom / 100})` }}>
-          <div className="story-canvas-frame" onPointerMove={onPointerMove} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
+          <div ref={canvasViewportRef} className={`studio-canvas-viewport${canvasOverflows ? " is-overflowing" : ""}`}>
+            <div className="studio-canvas-zoom" style={{ width: canvasWidth, height: canvasHeight }}>
+          <div className="story-canvas-frame" style={{
+          width: STORY_CANVAS_WIDTH,
+          height: STORY_CANVAS_HEIGHT,
+            transform: `scale(${canvasScale})`,
+          }} onPointerMove={onPointerMove} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
             <div className="story-canvas-preview" style={{
-              background: currentSlide.background.type === "gradient"
-                ? `linear-gradient(145deg,${currentSlide.background.gradientStart},${currentSlide.background.gradientEnd})`
-                : currentSlide.background.color || "#171717",
-              ...(currentSlide.background.type === "image" && currentSlide.background.src
-                ? { backgroundImage: `url("${currentSlide.background.src.replace(/["\\]/g, "")}")`, backgroundSize: "cover", backgroundPosition: "center" } : {}),
+            background: renderModel.background.type === "gradient"
+              ? `linear-gradient(145deg,${renderModel.background.gradientStart},${renderModel.background.gradientEnd})`
+              : renderModel.background.color || "#171717",
+            ...((renderModel.background.type === "image" || renderModel.background.type === "video") && renderModel.background.src
+                ? {
+                  backgroundImage: renderModel.background.type === "image"
+                    ? `url("${renderModel.background.src.replace(/["\\]/g, "")}")`
+                    : renderModel.background.poster
+                      ? `url("${renderModel.background.poster.replace(/["\\]/g, "")}")`
+                      : undefined,
+                  backgroundSize: renderModel.background.fit ?? "cover",
+                  backgroundPosition: `${renderModel.background.positionX ?? 50}% ${renderModel.background.positionY ?? 50}%`,
+                  } : {}),
             }}>
+            {renderModel.background.type === "video" && renderModel.background.src && <video
+              className="story-background-video"
+              src={renderModel.background.src}
+              poster={renderModel.background.poster}
+              autoPlay
+              loop
+              muted
+              playsInline
+              aria-hidden="true"
+              style={{
+                objectFit: renderModel.background.fit ?? "cover",
+                objectPosition: `${renderModel.background.positionX ?? 50}% ${renderModel.background.positionY ?? 50}%`,
+              }}
+            />}
               {currentSlide.backdrop && <div className="story-page-backdrop" aria-hidden="true" style={{
                 background: currentSlide.backdrop === "bottom"
                   ? "linear-gradient(to top,rgba(0,0,0,.68),transparent)"
                   : "linear-gradient(to bottom,rgba(0,0,0,.68),transparent)",
               }} />}
               <div className="studio-safe-area" aria-hidden="true"><span /><i /><b /></div>
-              {currentSlide.elements.slice().sort((a, b) => a.zIndex - b.zIndex).map((element) => (
+              {renderModel.elements.map((renderElement) => {
+                const { source: element, bounds, text, image, shape } = renderElement;
+                return (
                 <div key={element.id} className={`story-canvas-element${element.type === "image" ? " story-canvas-element-image" : ""}${selectedElementId === element.id ? " selected" : ""}`}
                   style={{
-                    left: `${element.x}%`, top: `${element.y}%`, width: `${element.width}%`, height: `${element.height}%`,
-                    zIndex: element.zIndex,
-                    ...(element.type === "text" ? {
-                      fontFamily: element.fontFamily, fontSize: `min(${element.fontSize}px, 9vw)`,
-                      fontWeight: element.fontWeight, color: element.color, textAlign: element.align,
-                      ...(element.backdropGradient ? {
-                        background: element.backdropGradient === "bottom"
+                    left: `${bounds.x}%`, top: `${bounds.y}%`, width: `${bounds.width}%`, height: `${bounds.height}%`,
+                    zIndex: renderElement.zIndex,
+                    opacity: renderElement.opacity,
+                    transform: renderElement.rotation ? `rotate(${renderElement.rotation}deg)` : undefined,
+                    ...(text ? {
+                      fontFamily: text.fontStack,
+                      fontSize: `${text.canvasFontSize}px`,
+                      fontWeight: text.fontWeight,
+                      color: text.color,
+                      textAlign: text.align,
+                      lineHeight: text.lineHeight,
+                      letterSpacing: `${text.canvasLetterSpacing}px`,
+                      padding: `${text.canvasPadding}px`,
+                      textShadow: text.canvasShadow,
+                      ...(text.backdropGradient ? {
+                        background: text.backdropGradient === "bottom"
                           ? "linear-gradient(to top,rgba(0,0,0,.78),transparent)"
                           : "linear-gradient(to bottom,rgba(0,0,0,.78),transparent)",
                       } : {}),
                     } : {}),
-                    ...(element.type === "shape" ? { background: element.fill, borderRadius: element.shape === "circle" ? "50%" : element.shape === "line" ? "0" : "8px" } : {}),
+                    ...(image ? { borderRadius: `${image.canvasBorderRadius}px` } : {}),
+                    ...(shape ? {
+                      background: shape.fill,
+                      borderRadius: shape.type === "circle" ? "50%" : shape.type === "line" ? "0" : `${shape.canvasBorderRadius}px`,
+                    } : {}),
                   }}
                   onPointerDown={(event) => {
                     if (event.target !== event.currentTarget) return;
@@ -908,7 +1178,9 @@ export default function WebStoryEditor({
                     const image = element.type === "image" ? event.currentTarget.querySelector("img") : null;
                     const bounds = event.currentTarget.getBoundingClientRect();
                     const scale = image?.naturalWidth && image.naturalHeight
-                      ? Math.max(bounds.width / image.naturalWidth, bounds.height / image.naturalHeight)
+                      ? (element.fit === "contain"
+                        ? Math.min(bounds.width / image.naturalWidth, bounds.height / image.naturalHeight)
+                        : Math.max(bounds.width / image.naturalWidth, bounds.height / image.naturalHeight))
                       : 0;
                     drag.current = {
                       id: element.id,
@@ -927,12 +1199,19 @@ export default function WebStoryEditor({
                   }}
                   onClick={() => setSelectedElementId(element.id)}
                 >
-                  {element.type === "text" ? element.text : element.type === "image" && element.src
+                  {text ? text.value : image && image.src
                     // This image is displayed inside the editor canvas, so next/image layout wrappers are unsuitable.
                     // eslint-disable-next-line @next/next/no-img-element
-                    ? <img className="story-element-image" src={element.src} alt={element.alt ?? ""} draggable={false}
-                        style={{ objectPosition: `${element.imagePositionX ?? 50}% ${element.imagePositionY ?? 50}%` }} />
+                    ? <img className="story-element-image" src={image.src} alt={image.alt} draggable={false}
+                        style={{
+                          objectFit: image.fit,
+                          objectPosition: `${image.positionX}% ${image.positionY}%`,
+                        }} />
                     : null}
+                  {image?.attribution && <span className="story-credit" style={{
+                    fontSize: `${STORY_CREDIT_FONT_SIZE * STORY_CANVAS_SCALE}px`,
+                    textShadow: `0 ${STORY_CANVAS_SCALE}px ${3 * STORY_CANVAS_SCALE}px #000`,
+                  }}>{image.attribution}</span>}
                   {selectedElementId === element.id && <button type="button" className="story-resize-handle" aria-label="Resize element"
                     onPointerDown={(event) => {
                       event.stopPropagation();
@@ -955,7 +1234,19 @@ export default function WebStoryEditor({
                       };
                     }} />}
                 </div>
-              ))}
+                );
+              })}
+              {renderModel.background.attribution && <span className="story-credit" style={{
+                fontSize: `${STORY_CREDIT_FONT_SIZE * STORY_CANVAS_SCALE}px`,
+                textShadow: `0 ${STORY_CANVAS_SCALE}px ${3 * STORY_CANVAS_SCALE}px #000`,
+              }}>{renderModel.background.attribution}</span>}
+              {debugMode && <>
+                {renderModel.elements.map(({ source, bounds }) => <div key={`debug-${source.id}`} className="story-debug-bounds"
+                  style={{ left: `${bounds.x}%`, top: `${bounds.y}%`, width: `${bounds.width}%`, height: `${bounds.height}%` }}>
+                  <span>{source.id} · {bounds.x},{bounds.y} · {bounds.width}×{bounds.height}%</span>
+                </div>)}
+                <div className="story-debug-label">Slide {currentSlide.id} · {STORY_CANVAS_WIDTH}×{STORY_CANVAS_HEIGHT}</div>
+              </>}
             </div>
           </div>
             </div>
@@ -973,11 +1264,15 @@ export default function WebStoryEditor({
             {selectedElement ? <>
               {selectedElement.type === "text" && <>
                 <label>Text<textarea value={selectedElement.text ?? ""} onChange={(event) => updateElement(selectedElement.id, { text: event.target.value })} /></label>
-                <label>Font family<select value={selectedElement.fontFamily ?? "Newsreader"} onChange={(event) => updateElement(selectedElement.id, { fontFamily: event.target.value as StoryElement["fontFamily"] })}><option>Newsreader</option><option>Poppins</option><option>Arial</option><option>Georgia</option><option>sans-serif</option></select></label>
+                <label>Font family<select value={selectedElement.fontFamily ?? "Newsreader"} onChange={(event) => updateElement(selectedElement.id, { fontFamily: event.target.value as StoryFontFamily })}>{STORY_FONT_OPTIONS.map((font) => <option key={font}>{font}</option>)}</select></label>
                 <label>Font size<input type="number" min="12" max="72" value={selectedElement.fontSize ?? 28} onChange={(event) => updateElement(selectedElement.id, { fontSize: Number(event.target.value) })} /></label>
                 <label>Font weight<select value={selectedElement.fontWeight ?? "600"} onChange={(event) => updateElement(selectedElement.id, { fontWeight: event.target.value as StoryElement["fontWeight"] })}>{["400", "500", "600", "700", "800"].map((weight) => <option key={weight}>{weight}</option>)}</select></label>
+                <label>Line height<input type="number" min="0.8" max="2.5" step="0.05" value={selectedElement.lineHeight ?? 1.15} onChange={(event) => updateElement(selectedElement.id, { lineHeight: Number(event.target.value) })} /></label>
+                <label>Letter spacing (px)<input type="number" min="-5" max="20" step="0.5" value={selectedElement.letterSpacing ?? 0} onChange={(event) => updateElement(selectedElement.id, { letterSpacing: Number(event.target.value) })} /></label>
                 <label>Alignment<select value={selectedElement.align ?? "left"} onChange={(event) => updateElement(selectedElement.id, { align: event.target.value as StoryElement["align"] })}><option>left</option><option>center</option><option>right</option></select></label>
                 <label>Text color<input type="color" value={selectedElement.color ?? "#ffffff"} onChange={(event) => updateElement(selectedElement.id, { color: event.target.value })} /></label>
+                <label>Opacity<input type="range" min="0" max="1" step="0.05" value={selectedElement.opacity ?? 1} onChange={(event) => updateElement(selectedElement.id, { opacity: Number(event.target.value) })} /></label>
+                <label>Rotation (degrees)<input type="number" min="-180" max="180" value={selectedElement.rotation ?? 0} onChange={(event) => updateElement(selectedElement.id, { rotation: Number(event.target.value) })} /></label>
                 <label>Text backdrop<select value={selectedElement.backdropGradient ?? ""} onChange={(event) => updateElement(selectedElement.id, { backdropGradient: (event.target.value || undefined) as StoryElement["backdropGradient"] })}>
                   <option value="">None</option><option value="bottom">Black to transparent · bottom</option><option value="top">Black to transparent · top</option>
                 </select></label>
@@ -985,12 +1280,21 @@ export default function WebStoryEditor({
               {selectedElement.type === "image" && <>
                 {selectedElement.src && <div className="studio-image-preview"><img src={selectedElement.src} alt={selectedElement.alt ?? ""} /></div>}
                 <button type="button" className="studio-wide-button secondary" onClick={() => { setPickerTarget("replace-element"); setPickerOpen(true); }}>Replace image</button>
+                <label>Image fit<select value={selectedElement.fit ?? "cover"} onChange={(event) => updateElement(selectedElement.id, { fit: event.target.value as "cover" | "contain" })}><option value="cover">Cover</option><option value="contain">Contain</option></select></label>
                 <label>Alt text<input value={selectedElement.alt ?? ""} onChange={(event) => updateElement(selectedElement.id, { alt: event.target.value })} /></label>
                 <label>Attribution<input value={selectedElement.attribution ?? ""} onChange={(event) => updateElement(selectedElement.id, { attribution: event.target.value })} /></label>
                 <label>Horizontal crop<input type="range" min="0" max="100" value={selectedElement.imagePositionX ?? 50} onChange={(event) => updateElement(selectedElement.id, { imagePositionX: Number(event.target.value) })} /></label>
                 <label>Vertical crop<input type="range" min="0" max="100" value={selectedElement.imagePositionY ?? 50} onChange={(event) => updateElement(selectedElement.id, { imagePositionY: Number(event.target.value) })} /></label>
+                <label>Opacity<input type="range" min="0" max="1" step="0.05" value={selectedElement.opacity ?? 1} onChange={(event) => updateElement(selectedElement.id, { opacity: Number(event.target.value) })} /></label>
+                <label>Border radius (px)<input type="number" min="0" max="100" value={selectedElement.borderRadius ?? 0} onChange={(event) => updateElement(selectedElement.id, { borderRadius: Number(event.target.value) })} /></label>
               </>}
-              {selectedElement.type === "shape" && <><label>Shape<select value={selectedElement.shape ?? "rectangle"} onChange={(event) => updateElement(selectedElement.id, { shape: event.target.value as StoryElement["shape"] })}><option>rectangle</option><option>circle</option><option>line</option></select></label><label>Fill<input type="color" value={selectedElement.fill ?? "#b5122b"} onChange={(event) => updateElement(selectedElement.id, { fill: event.target.value })} /></label></>}
+              {selectedElement.type === "shape" && <>
+                <label>Shape<select value={selectedElement.shape ?? "rectangle"} onChange={(event) => updateElement(selectedElement.id, { shape: event.target.value as StoryElement["shape"] })}><option>rectangle</option><option>circle</option><option>line</option></select></label>
+                <label>Fill<input type="color" value={selectedElement.fill ?? "#b5122b"} onChange={(event) => updateElement(selectedElement.id, { fill: event.target.value })} /></label>
+                <label>Opacity<input type="range" min="0" max="1" step="0.05" value={selectedElement.opacity ?? 1} onChange={(event) => updateElement(selectedElement.id, { opacity: Number(event.target.value) })} /></label>
+                <label>Rotation (degrees)<input type="number" min="-180" max="180" value={selectedElement.rotation ?? 0} onChange={(event) => updateElement(selectedElement.id, { rotation: Number(event.target.value) })} /></label>
+                {selectedElement.shape === "rectangle" && <label>Border radius (px)<input type="number" min="0" max="100" value={selectedElement.borderRadius ?? 8} onChange={(event) => updateElement(selectedElement.id, { borderRadius: Number(event.target.value) })} /></label>}
+              </>}
               <div className="studio-position-grid">
                 <label>X %<input type="number" min="0" max="100" value={Math.round(selectedElement.x)} onChange={(event) => updateElement(selectedElement.id, { x: Number(event.target.value) })} /></label>
                 <label>Y %<input type="number" min="0" max="100" value={Math.round(selectedElement.y)} onChange={(event) => updateElement(selectedElement.id, { y: Number(event.target.value) })} /></label>
@@ -1010,6 +1314,24 @@ export default function WebStoryEditor({
             </> : <>
               <p className="studio-help">Manage story details, desk, posters, and publishing from Story settings.</p>
               <button type="button" className="studio-wide-button secondary" onClick={() => toggleTool("settings")}>Open story settings</button>
+              <button type="button" className="studio-wide-button secondary" onClick={() => { setPickerTarget("background"); setPickerOpen(true); }}>Choose background image</button>
+              {currentSlide.background.type === "image" && <>
+                <label>Image fit<select value={currentSlide.background.fit ?? "cover"} onChange={(event) => replaceSlide((slide) => ({
+                  ...slide, background: { ...slide.background, fit: event.target.value as "cover" | "contain" },
+                }))}><option value="cover">Cover</option><option value="contain">Contain</option></select></label>
+                <label>Focal point X<input type="range" min="0" max="100" value={currentSlide.background.positionX ?? 50} onChange={(event) => replaceSlide((slide) => ({
+                  ...slide, background: { ...slide.background, positionX: Number(event.target.value) },
+                }))} /></label>
+                <label>Focal point Y<input type="range" min="0" max="100" value={currentSlide.background.positionY ?? 50} onChange={(event) => replaceSlide((slide) => ({
+                  ...slide, background: { ...slide.background, positionY: Number(event.target.value) },
+                }))} /></label>
+              </>}
+              {currentSlide.background.type === "color" && <label>Background color<input type="color" value={currentSlide.background.color ?? "#171717"} onChange={(event) => replaceSlide((slide) => ({
+                ...slide, background: { ...slide.background, color: event.target.value },
+              }))} /></label>}
+              <label>Overlay<select value={currentSlide.backdrop ?? ""} onChange={(event) => replaceSlide((slide) => ({
+                ...slide, backdrop: (event.target.value || undefined) as StorySlide["backdrop"],
+              }))}><option value="">None</option><option value="top">Dark at top</option><option value="bottom">Dark at bottom</option></select></label>
               <label>Slide duration (seconds)<input type="number" min="5" max="30" value={currentSlide.duration} onChange={(event) => replaceSlide((slide) => ({ ...slide, duration: Number(event.target.value) }))} /></label>
               <label>Accessibility label<input value={currentSlide.accessibility?.label ?? ""} onChange={(event) => replaceSlide((slide) => ({ ...slide, accessibility: { ...slide.accessibility, label: event.target.value } }))} /></label>
               <label>Accessibility description<textarea value={currentSlide.accessibility?.description ?? ""} onChange={(event) => replaceSlide((slide) => ({ ...slide, accessibility: { ...slide.accessibility, description: event.target.value } }))} /></label>
@@ -1017,18 +1339,36 @@ export default function WebStoryEditor({
           </div>
         </aside>
       </div>
-      <footer className="studio-timeline">
+      <footer className={`studio-timeline${timelineExpanded ? "" : " is-collapsed"}`}>
         <div className="studio-timeline-toolbar">
           <div><strong>Slides</strong><span>{story.slides.length} slides · {storyDuration}s total</span></div>
           <div>
+            <button type="button" className="studio-timeline-toggle"
+              aria-label={timelineExpanded ? "Collapse slides timeline" : "Expand slides timeline"}
+              aria-expanded={timelineExpanded} aria-controls="studio-timeline-list"
+              title={timelineExpanded ? "Collapse slides timeline" : "Expand slides timeline"}
+              onClick={() => setTimelineExpanded((expanded) => !expanded)}>
+              {timelineExpanded ? "⌃" : "⌄"}
+            </button>
             <button type="button" title="Duplicate selected slide" onClick={duplicateSlide}>Duplicate</button>
             <button type="button" title="Delete selected slide" onClick={deleteSlide} disabled={story.slides.length <= 1}>Delete</button>
             <button type="button" className="studio-add-slide" onClick={addSlide}>＋ Add slide</button>
           </div>
         </div>
-        <div className="studio-timeline-list">
+        <div id="studio-timeline-list" ref={timelineRef} className="studio-timeline-list" hidden={!timelineExpanded} role="group" aria-label="Story slides"
+          onKeyDown={(event) => {
+            if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+            event.preventDefault();
+            const nextIndex = event.key === "Home" ? 0
+              : event.key === "End" ? story.slides.length - 1
+                : Math.max(0, Math.min(story.slides.length - 1, slideIndex + (event.key === "ArrowRight" ? 1 : -1)));
+            setSlideIndex(nextIndex);
+            setSelectedElementId("");
+            timelineRef.current?.querySelectorAll<HTMLButtonElement>(".studio-timeline-slide")[nextIndex]?.focus();
+          }}>
           {story.slides.map((slide, index) => (
             <button type="button" draggable key={slide.id} className={`studio-timeline-slide${slideIndex === index ? " active" : ""}`}
+              aria-pressed={slideIndex === index}
               onClick={() => { setSlideIndex(index); setSelectedElementId(""); }}
               onDragStart={(event) => event.dataTransfer.setData("text/plain", String(index))}
               onDragOver={(event) => event.preventDefault()}
