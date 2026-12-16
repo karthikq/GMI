@@ -7,6 +7,7 @@ import {
   parseFeed,
   titleKey,
 } from "../../server/src/rss.js";
+import { registerDiscoveryRoutes } from "../../server/src/discovery.js";
 
 test("story URLs are canonicalized without tracking parameters", () => {
   assert.equal(
@@ -63,4 +64,41 @@ test("headline signatures support exact and near-duplicate checks", () => {
     titleKey("New bank rules — RBI issues"),
   );
   assert.ok(headlineSimilarity("RBI issues new bank rules", "New bank rules issued by RBI") >= 0.8);
+});
+
+test("journalists can search and select images but cannot manage newsroom discovery", () => {
+  const routes = new Map();
+  const app = {
+    use() {},
+    get(path, ...handlers) {
+      routes.set(`GET ${path}`, handlers);
+    },
+    post(path, ...handlers) {
+      routes.set(`POST ${path}`, handlers);
+    },
+    patch(path, ...handlers) {
+      routes.set(`PATCH ${path}`, handlers);
+    },
+    put(path, ...handlers) {
+      routes.set(`PUT ${path}`, handlers);
+    },
+  };
+  registerDiscoveryRoutes(app);
+
+  const checkAccess = (method, path, role) => {
+    let result;
+    routes.get(`${method} ${path}`)[0](
+      { headers: { "x-actor-role": role } },
+      {},
+      (error) => {
+        result = error ?? null;
+      },
+    );
+    return result;
+  };
+
+  assert.equal(checkAccess("GET", "/api/internal/news-discovery/images/search", "journalist"), null);
+  assert.equal(checkAccess("POST", "/api/internal/news-discovery/images/select", "journalist"), null);
+  assert.equal(checkAccess("GET", "/api/internal/news-discovery/dashboard", "journalist").status, 403);
+  assert.equal(checkAccess("GET", "/api/internal/news-discovery/images/search", "reader").status, 403);
 });

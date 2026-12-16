@@ -127,8 +127,7 @@ export function ClearHistoryButton() {
   );
 }
 
-// Admin-only: opens the newsroom invitation form inside a modal instead of
-// the old inline sidebar form. inviteEditorial re-checks the role server-side.
+// Admin-only: opens the newsroom invitation form inside a modal.
 export function InviteModalButton() {
   const [open, setOpen] = useState(false);
   return (
@@ -141,10 +140,10 @@ export function InviteModalButton() {
           <Modal label="Invite to the newsroom" onClose={() => setOpen(false)}>
             <div className="invite-modal">
               <h2>Invite to the newsroom</h2>
-              <p className="side-note">
-                The role is granted the next time that address signs in or registers.
-              </p>
               <InviteForm />
+              <Link href="/admin/invitations" className="more">
+                Manage invitations →
+              </Link>
             </div>
           </Modal>,
           document.body,

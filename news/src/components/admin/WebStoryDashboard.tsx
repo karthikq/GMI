@@ -99,7 +99,8 @@ export default function WebStoryDashboard({
               <td><div className="story-actions">
                 <Link href={`/admin/web-stories/${id}`}>Edit</Link>
                 <button disabled={busy !== ""} onClick={() => void perform(id, "duplicate")}>Duplicate</button>
-                {story.status === "draft" && role === "journalist" && <button disabled={busy !== ""} onClick={() => void perform(id, "submit")}>Submit</button>}
+                {["draft", "rejected"].includes(story.status) && role === "admin" && <button disabled={busy !== ""} onClick={() => void perform(id, "publish")}>Publish</button>}
+                {["draft", "rejected"].includes(story.status) && role !== "admin" && <button disabled={busy !== ""} onClick={() => void perform(id, "submit")}>Submit for approval</button>}
                 {story.status === "pending" && editorial && <><button disabled={busy !== ""} onClick={() => void perform(id, "approve")}>Approve</button><button disabled={busy !== ""} onClick={() => void perform(id, "reject")}>Reject</button></>}
                 {story.status === "approved" && editorial && <button disabled={busy !== ""} onClick={() => void perform(id, "publish")}>Publish</button>}
                 {story.status === "unpublished" && editorial && <button disabled={busy !== ""} onClick={() => void perform(id, "publish")}>Republish</button>}

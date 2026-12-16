@@ -141,6 +141,10 @@ async function AdminContent({
             Advertisements →
           </Link>
           {" "}
+          <Link href="/admin/invitations" className="more">
+            Newsroom invitations →
+          </Link>
+          {" "}
           <Link href="/admin/payments" className="more">
             Payments →
           </Link>

@@ -20,7 +20,7 @@ export default async function EditWebStoryPage({ params }: Props) {
     title: story.title, slug: story.slug, description: story.description, deskId: story.deskId,
     deskSlug: story.deskSlug, subsectionId: story.subsectionId, tags: story.tags, language: story.language,
     relatedArticleIds: story.relatedArticleIds, posters: story.posters, publisherLogo: story.publisherLogo,
-    slides: story.slides, seo: story.seo, featured: story.featured,
+    slides: story.slides, seo: story.seo, featured: story.featured, status: story.status,
   };
   return <main className="story-editor-page">
     <WebStoryEditor initial={initial} storyId={String(story._id)} desks={desks ?? []} role={user.role} />

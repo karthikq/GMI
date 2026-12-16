@@ -21,7 +21,7 @@ import {
 import { EMAIL_FORMATS, NEWSLETTERS } from "@/lib/newsletters";
 import { normalizeFormatId, normalizeFormatList } from "@/lib/newsletterFormats";
 import { PLANS } from "@/lib/plans";
-import { INVITABLE_ROLES, isEditorial, type Role } from "@/lib/roles";
+import { isEditorial, type Role } from "@/lib/roles";
 import { confirmSubscription } from "@/lib/cashfree";
 import { configuredPaymentProvider } from "@/lib/paymentProvider";
 import { initiatePayment } from "@/lib/paymentProviderService";
@@ -518,45 +518,6 @@ export async function changePassword(input: {
   return { ok: true };
 }
 
-// Admins invite journalists and editors by email; the role is assigned when
-// the invited person next registers or signs in (see claimInvite).
-export async function inviteEditorial(_previous: FormState, formData: FormData): Promise<FormState> {
-  const user = await getSessionUser();
-  if (user?.role !== "admin") {
-    return { ok: false, message: "Only admins can send newsroom invitations." };
-  }
-  const email = String(formData.get("email") ?? "")
-    .trim()
-    .toLowerCase();
-  const role = String(formData.get("role") ?? "");
-  if (!/^\S+@\S+\.\S+$/.test(email)) {
-    return { ok: false, message: "Enter a valid email address." };
-  }
-  if (!INVITABLE_ROLES.includes(role as Role)) {
-    return { ok: false, message: "Choose a valid role." };
-  }
-  try {
-    await collections.invites.updateOne(
-      { email },
-      {
-        $set: {
-          role,
-          invitedBy: new ObjectId(user.id),
-          createdAt: new Date(),
-          claimedAt: null,
-        },
-      },
-      { upsert: true },
-    );
-  } catch {
-    return { ok: false, message: "Couldn't save the invitation. Try again." };
-  }
-  return {
-    ok: true,
-    message: `${email} will get ${role} access next time they sign in or register.`,
-  };
-}
-
 // Admin manual send from the subscriber dashboard — fires one issue email
 // for an address regardless of its cadence schedule. A "skipped" result means
 // Brevo isn't configured, so surface that instead of pretending it went out.
@@ -840,6 +801,12 @@ export async function setLocationActive(
 const discoveryEditor = async () => {
   const user = await getSessionUser();
   if (!user || (user.role !== "admin" && user.role !== "editor")) return null;
+  return { id: user.id, name: user.name || user.email, role: user.role };
+};
+
+const imageSearchActor = async () => {
+  const user = await getSessionUser();
+  if (!user || !isEditorial(user.role)) return null;
   return { id: user.id, name: user.name || user.email, role: user.role };
 };
 
@@ -1164,8 +1131,8 @@ export async function updateStoryImageUsage(
 export async function searchFeatureImages(
   query: string,
 ): Promise<{ ok: true; providers: DiscoveryImageProvider[]; candidates: DiscoveryImageCandidate[] } | { error: string }> {
-  const actor = await discoveryEditor();
-  if (!actor) return { error: "Only admins and editors can search images." };
+  const actor = await imageSearchActor();
+  if (!actor) return { error: "Only editorial staff can search images." };
   try {
     const result = await searchDiscoveryImages(String(query ?? ""), actor);
     return { ok: true, providers: result.providers, candidates: result.candidates };
@@ -1180,8 +1147,8 @@ export async function confirmImageSelection(input: {
   provider?: string;
   downloadUrl?: string;
 }): Promise<{ ok: true } | { error: string }> {
-  const actor = await discoveryEditor();
-  if (!actor) return { error: "Only admins and editors can select images." };
+  const actor = await imageSearchActor();
+  if (!actor) return { error: "Only editorial staff can select images." };
   try {
     await selectDiscoveryImage(input, actor);
     return { ok: true };

@@ -14,7 +14,8 @@
     "seed:categories": "node --env-file-if-exists=.env src/seed-categories.js",
     "gen:categories": "node src/gen-categories.js",
     "migrate:taxonomy": "node --env-file-if-exists=.env src/migrate-taxonomy.js",
-    "migrate:taxonomy:dry-run": "node --env-file-if-exists=.env src/migrate-taxonomy.js --dry-run"
+    "migrate:taxonomy:dry-run": "node --env-file-if-exists=.env src/migrate-taxonomy.js --dry-run",
+    "migrate:comments": "node --env-file-if-exists=.env src/migrate-comments.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

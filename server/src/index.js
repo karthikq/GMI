@@ -8,6 +8,7 @@ import { closeMongo } from "./mongo.js";
 import { registerAiRoutes } from "./ai.js";
 import { registerDiscoveryRoutes } from "./discovery.js";
 import { registerPushRoutes } from "./push.js";
+import { registerCommentRoutes } from "./comments.js";
 import { seed, seedCategories } from "./seed.js";
 import { isArticleType } from "./taxonomy.js";
 
@@ -687,6 +688,12 @@ app.post("/api/articles", async (req, res) => {
     related,
     articleType,
     sponsored,
+    commentsEnabled: input.commentsEnabled !== false,
+    commentModeration:
+      input.commentModeration === "pre" || input.commentModeration === "post"
+        ? input.commentModeration
+        : "inherit",
+    commentCount: 0,
     relatedSections,
     relatedSectionIds,
     relatedSubsections: relatedSubsections.map(({ section: sec, slug: subSlug }) => ({ section: sec, slug: subSlug })),
@@ -754,6 +761,7 @@ app.post("/api/subscribe", async (req, res) => {
 
 registerPushRoutes(app);
 registerDiscoveryRoutes(app);
+registerCommentRoutes(app, { collections, db });
 registerAiRoutes(app);
 
 app.use((req, res) => res.status(404).json({ error: "Not found" }));

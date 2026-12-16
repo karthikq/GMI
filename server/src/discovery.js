@@ -135,6 +135,11 @@ function requireEditorial(req, _res, next) {
   next(Object.assign(new Error("Only admins and editors can manage newsroom stories."), { status: 403 }));
 }
 
+function requireImageSearchAccess(req, _res, next) {
+  if (["admin", "editor", "journalist"].includes(actorFrom(req).role)) return next();
+  next(Object.assign(new Error("Only editorial staff can search images."), { status: 403 }));
+}
+
 function requireAdmin(req, _res, next) {
   if (actorFrom(req).role === "admin") return next();
   next(Object.assign(new Error("Only admins can manage newsroom settings and sources."), { status: 403 }));
@@ -1631,8 +1636,8 @@ export function registerDiscoveryRoutes(app) {
   app.post(`${base}/stories/:id/converted`, requireEditorial, route(markConverted));
   app.post(`${base}/stories/:id/images/find`, requireEditorial, route(findImages));
   app.post(`${base}/stories/:id/images/status`, requireEditorial, route(setImageStatus));
-  app.get(`${base}/images/search`, requireEditorial, route(imageSearch));
-  app.post(`${base}/images/select`, requireEditorial, route(async (req) => recordImageSelect(req.body)));
+  app.get(`${base}/images/search`, requireImageSearchAccess, route(imageSearch));
+  app.post(`${base}/images/select`, requireImageSearchAccess, route(async (req) => recordImageSelect(req.body)));
   app.post(`${base}/clusters/merge`, requireEditorial, route(mergeClusters));
   app.post(`${base}/clusters/:id/split`, requireEditorial, route(splitCluster));
   app.post(`${base}/clusters/:id/assign`, requireEditorial, route(updateClusterAssignment));

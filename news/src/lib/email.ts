@@ -16,6 +16,7 @@ import { NEWSLETTERS } from "./newsletters";
 import { normalizeFormatId } from "./newsletterFormats";
 import type { Plan } from "./plans";
 import { recordDelivery } from "./queries";
+import { NEWSROOM_ROLE_DESCRIPTIONS } from "./roles";
 
 const TAGLINE = "World · Business · Culture — Reported with care";
 const escape = (value: string) =>
@@ -375,6 +376,184 @@ export async function sendWelcomeEmail(to: string, name: string): Promise<void> 
   const siteUrl = (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
   const logo = logoForEmail(siteUrl);
   await sendViaBrevo(to, name, "Welcome to Good Morning Indian", welcomeHtml(name, logo.src), logo.attachment);
+}
+
+function newsroomSiteUrl(): string {
+  const configured = process.env.SITE_URL ?? "http://localhost:3000";
+  try {
+    const url = new URL(configured);
+    if (url.protocol === "http:" || url.protocol === "https:") {
+      return url.toString().replace(/\/+$/, "");
+    }
+  } catch {}
+  return "http://localhost:3000";
+}
+
+function newsroomInvitationHtml(input: {
+  name: string;
+  role: "admin" | "editor" | "journalist";
+  inviterName: string;
+  personalMessage?: string;
+  expiresAt: Date;
+  acceptUrl: string;
+  declineUrl: string;
+  logoUrl: string;
+  siteUrl: string;
+}): string {
+  const safeName = escape(input.name);
+  const safeRole = escape(NEWSROOM_ROLE_DESCRIPTIONS[input.role].title);
+  const safeDescription = escape(NEWSROOM_ROLE_DESCRIPTIONS[input.role].description);
+  const safeInviter = escape(input.inviterName);
+  const safeMessage = input.personalMessage
+    ? `<div style="margin:22px 0;padding:16px;border-left:3px solid #c8102e;background:#fff;white-space:pre-wrap">${escape(input.personalMessage)}</div>`
+    : "";
+  const expiration = escape(
+    new Intl.DateTimeFormat("en", {
+      dateStyle: "long",
+      timeStyle: "short",
+      timeZone: "UTC",
+    }).format(input.expiresAt),
+  );
+  return `<!doctype html>
+<html><body style="margin:0;padding:0;background:#f5f4f0">
+  <div style="max-width:600px;margin:0 auto;padding:32px 22px;font-family:Arial,Helvetica,sans-serif;color:#14171c">
+    <div style="padding:20px 22px;background:#c8102e;color:#fff">
+      <img src="${input.logoUrl}" alt="Good Morning Indian" width="172" style="display:block;max-width:100%;height:auto" />
+      <p style="margin:16px 0 0;font-size:12px;letter-spacing:1.6px;text-transform:uppercase">Newsroom invitation</p>
+    </div>
+    <div style="padding:28px 22px;background:#fff">
+      <h1 style="margin:0 0 16px;font-family:Georgia,serif;font-size:28px;font-weight:600">You&rsquo;re invited to join the newsroom</h1>
+      <p style="margin:0 0 12px;font-size:15px;line-height:1.65">Hello ${safeName},</p>
+      <p style="margin:0 0 18px;font-size:15px;line-height:1.65;color:#4a5059">${safeInviter} has invited you to join Good Morning Indian as a <strong>${safeRole}</strong>.</p>
+      <div style="margin:20px 0;padding:18px;border:1px solid #e4e0dc;background:#faf9f7">
+        <p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#7a808a">Role and permissions</p>
+        <p style="margin:0;font-size:14px;line-height:1.6;color:#4a5059">${safeDescription}</p>
+      </div>
+      ${safeMessage}
+      <p style="margin:18px 0 5px;font-size:14px;color:#4a5059"><strong>Invited by:</strong> ${safeInviter}</p>
+      <p style="margin:0 0 22px;font-size:14px;color:#4a5059"><strong>Invitation expires:</strong> ${expiration} UTC</p>
+      <p style="margin:0 0 12px;text-align:center">
+        <a href="${input.acceptUrl}" style="display:inline-block;padding:14px 26px;background:#c8102e;color:#fff;text-decoration:none;font-size:15px;font-weight:700">Accept invitation</a>
+      </p>
+      <p style="margin:0;text-align:center;font-size:13px"><a href="${input.declineUrl}" style="color:#7a2434">Decline invitation</a></p>
+      <p style="margin:24px 0 0;font-size:12px;line-height:1.6;color:#7a808a">Opening either link will not change your access. You must confirm your choice on the secure invitation page. Newsroom access is granted only after you sign in with the invited email address and explicitly accept.</p>
+    </div>
+    <div style="padding:18px 22px;font-size:12px;line-height:1.6;color:#7a808a">
+      <p style="margin:0 0 8px">If you weren&rsquo;t expecting this invitation, you can ignore this email. Never forward invitation links; they are unique to you.</p>
+      <p style="margin:0 0 8px"><a href="${input.siteUrl}" style="color:#c8102e">Good Morning Indian</a></p>
+      <p style="margin:0">&copy; ${new Date().getFullYear()} Good Morning Indian. All rights reserved.</p>
+    </div>
+  </div>
+</body></html>`;
+}
+
+export async function sendNewsroomInvitationEmail(input: {
+  to: string;
+  name: string;
+  role: "admin" | "editor" | "journalist";
+  inviterName: string;
+  personalMessage?: string;
+  expiresAt: Date;
+  token: string;
+}): Promise<BrevoResult> {
+  const siteUrl = newsroomSiteUrl();
+  const tokenPath = `/newsroom/invitation/${encodeURIComponent(input.token)}`;
+  const acceptUrl = `${siteUrl}${tokenPath}`;
+  const declineUrl = `${acceptUrl}?action=decline`;
+  const logo = logoForEmail(siteUrl);
+  const description = NEWSROOM_ROLE_DESCRIPTIONS[input.role].description;
+  const expiration = new Intl.DateTimeFormat("en", {
+    dateStyle: "long",
+    timeStyle: "short",
+    timeZone: "UTC",
+  }).format(input.expiresAt);
+  const text = [
+    "You're invited to join the Good Morning Indian newsroom",
+    "",
+    `Hello ${input.name},`,
+    `${input.inviterName} invited you to join as ${NEWSROOM_ROLE_DESCRIPTIONS[input.role].title}.`,
+    description,
+    input.personalMessage ? `\nPersonal message:\n${input.personalMessage}` : "",
+    `Invitation expires ${expiration} UTC.`,
+    "",
+    `Accept invitation: ${acceptUrl}`,
+    `Decline invitation: ${declineUrl}`,
+    "",
+    "Opening a link does not change your access. Confirm your choice on the invitation page. Never forward this unique link.",
+    siteUrl,
+    `© ${new Date().getFullYear()} Good Morning Indian. All rights reserved.`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return sendViaBrevoDetailed(
+    input.to,
+    input.name,
+    "You're invited to join the Good Morning Indian newsroom",
+    newsroomInvitationHtml({
+      ...input,
+      acceptUrl,
+      declineUrl,
+      logoUrl: logo.src,
+      siteUrl,
+    }),
+    logo.attachment,
+    { tags: ["newsroom-invitation"], text },
+  );
+}
+
+export async function sendNewsroomWelcomeEmail(input: {
+  to: string;
+  name: string;
+  role: "admin" | "editor" | "journalist";
+}): Promise<BrevoResult> {
+  const siteUrl = newsroomSiteUrl();
+  const logo = logoForEmail(siteUrl);
+  const safeName = escape(input.name);
+  const role = NEWSROOM_ROLE_DESCRIPTIONS[input.role];
+  const safeRole = escape(role.title);
+  const description = escape(role.description);
+  const dashboardUrl = `${siteUrl}/newsroom`;
+  const guidelinesUrl = `${siteUrl}/editorial-policy`;
+  const supportEmail = escape(BUSINESS_DETAILS.email);
+  const html = `<!doctype html>
+<html><body style="margin:0;padding:0;background:#f5f4f0">
+  <div style="max-width:600px;margin:0 auto;padding:32px 22px;font-family:Arial,Helvetica,sans-serif;color:#14171c">
+    <div style="padding:20px 22px;background:#c8102e"><img src="${logo.src}" alt="Good Morning Indian" width="172" style="display:block;max-width:100%;height:auto" /></div>
+    <div style="padding:28px 22px;background:#fff">
+      <h1 style="margin:0 0 16px;font-family:Georgia,serif;font-size:28px;font-weight:600">Welcome to the newsroom, ${safeName}</h1>
+      <p style="font-size:15px;line-height:1.65;color:#4a5059">Your invitation was accepted. Your newsroom role is <strong>${safeRole}</strong>.</p>
+      <p style="font-size:14px;line-height:1.65;color:#4a5059">${description}</p>
+      <p style="margin:24px 0;text-align:center"><a href="${dashboardUrl}" style="display:inline-block;padding:14px 26px;background:#c8102e;color:#fff;text-decoration:none;font-size:15px;font-weight:700">Open newsroom dashboard</a></p>
+      <h2 style="font-family:Georgia,serif;font-size:19px">Editorial guidelines</h2>
+      <p style="font-size:14px;line-height:1.65;color:#4a5059">Verify claims against reliable sources, distinguish fact from opinion, disclose conflicts of interest, and correct errors promptly. Never fabricate quotations, images or data. Please review our <a href="${guidelinesUrl}" style="color:#c8102e">publication policies</a>.</p>
+      <p style="font-size:14px;line-height:1.65;color:#4a5059">Available tools include story drafting, media library, story submissions, editorial review and the newsroom dashboard, depending on your role.</p>
+      <p style="font-size:13px;line-height:1.6;color:#7a808a">For help, contact <a href="mailto:${supportEmail}" style="color:#c8102e">${supportEmail}</a>.</p>
+    </div>
+    <p style="padding:0 22px;font-size:12px;color:#7a808a">&copy; ${new Date().getFullYear()} Good Morning Indian. All rights reserved.</p>
+  </div>
+</body></html>`;
+  const text = [
+    "Welcome to the Good Morning Indian newsroom!",
+    "",
+    `Hello ${input.name},`,
+    `Your invitation was accepted. Your role is ${role.title}.`,
+    role.description,
+    `Newsroom dashboard: ${dashboardUrl}`,
+    "",
+    "Editorial guidelines: Verify claims against reliable sources, distinguish fact from opinion, disclose conflicts of interest, correct errors promptly, and never fabricate quotations, images or data.",
+    `Publication policies: ${guidelinesUrl}`,
+    "Available tools include story drafting, the media library, story submissions, editorial review and the newsroom dashboard, depending on your role.",
+    `Support: ${BUSINESS_DETAILS.email}`,
+    `© ${new Date().getFullYear()} Good Morning Indian. All rights reserved.`,
+  ].join("\n");
+  return sendViaBrevoDetailed(
+    input.to,
+    input.name,
+    "Welcome to the Good Morning Indian newsroom!",
+    html,
+    logo.attachment,
+    { tags: ["newsroom-welcome"], text },
+  );
 }
 
 // Confirms a newsletter subscription. Only call when the letter was newly

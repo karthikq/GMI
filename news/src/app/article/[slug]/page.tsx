@@ -15,6 +15,7 @@ import ReadTracker from "@/components/ReadTracker";
 import ReadingProgress from "@/components/ReadingProgress";
 import SaveButton from "@/components/SaveButton";
 import ShareButtons from "@/components/ShareButtons";
+import ArticleComments from "@/components/ArticleComments";
 import { PageSkeleton } from "@/components/States";
 import { articleAdInsertionIndex } from "@/lib/adContent";
 import { getArticle } from "@/lib/api";
@@ -560,6 +561,14 @@ async function ArticleContent({ params, searchParams }: Props) {
           <ArticleAudioSlot slug={article.slug} />
         </Suspense>
       </article>
+
+      {hasArticleContent && (
+        <ArticleComments
+          articleId={article.slug}
+          signedIn={Boolean(user)}
+          initialCount={Number(article.commentCount ?? 0)}
+        />
+      )}
 
       {hasArticleContent && related.length > 0 && (
         <section className="band related" aria-labelledby="related-heading">

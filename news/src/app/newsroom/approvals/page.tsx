@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { getSessionUser } from "@/lib/auth";
 import { fetchSections } from "@/lib/queries";
 import { approvalQueue, approvalStats } from "@/lib/reviewService";
+import { listWebStories } from "@/lib/webStories";
 import StatusChip from "@/components/StatusChip";
 
 // Session- and database-driven pages — blocking routes under cacheComponents.
@@ -67,7 +68,7 @@ export default async function ApprovalsPage({
     params.sort === "newest" || params.sort === "updated" ? params.sort : "oldest";
   const page = Math.max(1, Number(params.page) || 1);
 
-  const [result, stats, sections] = await Promise.all([
+  const [result, stats, sections, webStoryQueue] = await Promise.all([
     approvalQueue(actor, {
       tab,
       q,
@@ -79,6 +80,13 @@ export default async function ApprovalsPage({
     }),
     approvalStats(actor),
     fetchSections(),
+    listWebStories({
+      status: "pending",
+      page: 1,
+      limit: 10,
+      sort: "oldest",
+      ...(user.role === "editor" && user.desks?.length ? { desks: user.desks } : {}),
+    }),
   ]);
   if ("error" in result) redirect("/profile");
 
@@ -95,7 +103,8 @@ export default async function ApprovalsPage({
   const queueCount =
     (counts.pending_review ?? 0) +
     (counts.under_review ?? 0) +
-    (counts.changes_requested ?? 0);
+    (counts.changes_requested ?? 0) +
+    (tab === "pending" ? webStoryQueue.total : 0);
   const totalPages = Math.max(1, Math.ceil(result.total / result.pageSize));
 
   const buildUrl = (over: Record<string, string | number | undefined>) => {
@@ -175,12 +184,56 @@ export default async function ApprovalsPage({
         </button>
       </form>
 
+      <section className="story-approval-queue" aria-labelledby="web-story-approval-heading">
+        <div className="section-head">
+          <h2 id="web-story-approval-heading">Web Stories awaiting approval ({webStoryQueue.total})</h2>
+          <Link className="button small outline" href="/admin/web-stories?status=pending">
+            Review Web Stories
+          </Link>
+        </div>
+        {webStoryQueue.stories.length ? (
+          <ul className="sub-list">
+            {webStoryQueue.stories.map((story) => (
+              <li className="sub-row" key={String(story._id)}>
+                {story.posters.portrait ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img className="sub-thumb" src={story.posters.portrait} alt="" />
+                ) : (
+                  <span className="sub-thumb blank" aria-hidden="true" />
+                )}
+                <div className="sub-main">
+                  <Link className="sub-title" href={`/admin/web-stories/${story._id}`}>
+                    {story.title}
+                  </Link>
+                  <div className="sub-meta">
+                    <span className="sub-desk">{story.deskSlug}</span>
+                    <span>by {story.authorName}</span>
+                    <span>{story.slides.length} slides</span>
+                    <span>Updated {fmt.format(new Date(story.modifiedAt))}</span>
+                  </div>
+                </div>
+                <div className="sub-side">
+                  <StatusChip status="pending_review" />
+                  <Link className="button small" href="/admin/web-stories?status=pending">
+                    Review story
+                  </Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="side-note">
+            No Web Stories are awaiting approval. Save a draft and select “Submit for approval” in the story editor to add it here.
+          </p>
+        )}
+      </section>
+
       {result.rows.length === 0 ? (
         <div className="empty-state">
-          <h2>{queueCount === 0 && tab === "pending" ? "Queue is clear" : "Nothing here"}</h2>
+          <h2>{tab === "pending" ? (queueCount === 0 ? "Queue is clear" : "No article submissions") : "Nothing here"}</h2>
           <p>
             {tab === "pending"
-              ? "No stories are waiting for review right now."
+              ? "No article submissions are waiting for review right now."
               : "No submissions match these filters."}
           </p>
         </div>

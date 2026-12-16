@@ -135,6 +135,9 @@ export type StoredArticle = {
   seriesName?: string;
   // Paid placement — always labelled, never styled as news.
   sponsored?: boolean;
+  commentsEnabled?: boolean;
+  commentModeration?: "pre" | "post" | "inherit";
+  commentCount?: number;
   title: string;
   dek: string;
   // Rendered byline text — always derived server-side, never trusted from
@@ -2054,6 +2057,9 @@ export type ArticleInput = {
   series?: string;
   // Paid placement — labelled, never styled as editorial news.
   sponsored?: boolean;
+  commentsEnabled?: boolean;
+  commentModeration?: "pre" | "post" | "inherit";
+  commentCount?: number;
   dek: string;
   // Rendered byline — always derived server-side from the author type; the
   // client may echo a stored value back but it never wins for registered or
@@ -2122,6 +2128,8 @@ export type ArticleFields = {
   seriesSlug?: string;
   seriesName?: string;
   sponsored?: boolean;
+  commentsEnabled?: boolean;
+  commentModeration?: "pre" | "post" | "inherit";
   dek: string;
   author: string;
   authorType?: "registered" | "external" | "desk";
@@ -2628,6 +2636,11 @@ export async function prepareArticle(
       ...(topics.length ? { topics } : {}),
       ...(seriesId ? { seriesId, seriesSlug: seriesSlugOut, seriesName } : {}),
       ...(input.sponsored ? { sponsored: true } : {}),
+      commentsEnabled: input.commentsEnabled !== false,
+      commentModeration:
+        input.commentModeration === "pre" || input.commentModeration === "post"
+          ? input.commentModeration
+          : "inherit",
       dek,
       author,
       authorType,

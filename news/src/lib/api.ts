@@ -88,6 +88,9 @@ export type Article = {
   articleType?: string;
   typeName?: string;
   sponsored?: boolean;
+  commentsEnabled?: boolean;
+  commentModeration?: "pre" | "post" | "inherit";
+  commentCount?: number;
   topics?: string[];
   // Location names only — the full tagged set lives on the stored doc.
   locations?: string[];
@@ -195,6 +198,9 @@ export type EditableArticle = {
   topics?: string[];
   series?: string;
   sponsored?: boolean;
+  commentsEnabled?: boolean;
+  commentModeration?: "pre" | "post" | "inherit";
+  commentCount?: number;
   author: string;
   // Attribution picks as the editor made them — the server re-derives the
   // byline and links on save; `author` is only a display fallback.

@@ -6,6 +6,10 @@ export { client, db };
 export const collections = {
   sections: db.collection("sections"),
   articles: db.collection("articles"),
+  articleComments: db.collection("article_comments"),
+  articleCommentVotes: db.collection("article_comment_votes"),
+  articleCommentReports: db.collection("article_comment_reports"),
+  commentSettings: db.collection("commentSettings"),
   markets: db.collection("markets"),
   subscribers: db.collection("subscribers"),
   pushSubscriptions: db.collection("pushSubscriptions"),
@@ -89,6 +93,14 @@ async function initialise() {
     articles.createIndex({ seriesId: 1, publishedAt: -1 }),
     articles.createIndex({ publishedAt: -1 }),
     articles.createIndex({ reads: -1 }),
+    collections.articleComments.createIndex({ articleId: 1, status: 1, isPinned: -1, createdAt: -1 }),
+    collections.articleComments.createIndex({ articleId: 1, parentId: 1, status: 1, createdAt: -1 }),
+    collections.articleComments.createIndex({ rootId: 1, status: 1, createdAt: -1 }),
+    collections.articleComments.createIndex({ userId: 1, createdAt: -1 }),
+    collections.articleComments.createIndex({ status: 1, reportCount: -1, createdAt: -1 }),
+    collections.articleCommentVotes.createIndex({ commentId: 1, userId: 1 }, { unique: true }),
+    collections.articleCommentReports.createIndex({ commentId: 1, reportedBy: 1 }, { unique: true }),
+    collections.articleCommentReports.createIndex({ status: 1, createdAt: -1 }),
     subscribers.createIndex({ email: 1 }, { unique: true }),
     // One browser subscription per endpoint — upserts and duplicate
     // subscribes stay idempotent. Credentials are never listed publicly.

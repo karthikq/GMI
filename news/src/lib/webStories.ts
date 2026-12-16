@@ -2,9 +2,11 @@ import { ObjectId } from "mongodb";
 import amphtmlValidator from "amphtml-validator";
 import { collections, connect } from "./db";
 import { renderAmpStory, safeStoryUrl } from "./webStoryAmp";
+import { canPublishWebStory, type StoryStatus } from "./webStoryPermissions";
 export { renderAmpStory, safeStoryUrl, storySlug, STORY_TEMPLATES, templateSlideHeadings } from "./webStoryAmp";
+export { canPublishWebStory } from "./webStoryPermissions";
+export type { StoryStatus } from "./webStoryPermissions";
 
-export type StoryStatus = "draft" | "pending" | "rejected" | "approved" | "published" | "unpublished";
 export type StoryAnimation =
   | "fade-in"
   | "fly-in-left"
@@ -34,7 +36,7 @@ export type StoryElement = {
   imagePositionY?: number;
   shape?: "rectangle" | "circle" | "line";
   fill?: string;
-  fontFamily?: "Newsreader" | "Arial" | "Georgia" | "sans-serif";
+  fontFamily?: "Newsreader" | "Poppins" | "Arial" | "Georgia" | "sans-serif";
   fontSize?: number;
   fontWeight?: "400" | "500" | "600" | "700" | "800";
   color?: string;
@@ -108,7 +110,7 @@ const ANIMATIONS = new Set<StoryAnimation>([
 ]);
 const SLUG = /^[a-z0-9][a-z0-9-]{0,119}$/;
 const COLOR = /^#[0-9a-f]{3,8}$/i;
-const FONT_FAMILIES = new Set(["Newsreader", "Arial", "Georgia", "sans-serif"]);
+const FONT_FAMILIES = new Set(["Newsreader", "Poppins", "Arial", "Georgia", "sans-serif"]);
 const WEIGHTS = new Set(["400", "500", "600", "700", "800"]);
 const ALIGNMENTS = new Set(["left", "center", "right"]);
 
@@ -450,8 +452,18 @@ export async function transitionWebStory(
       ...(action === "reject" ? { $push: { reviewComments: comment!.trim().slice(0, 1000) } } : {}),
     } as never);
   } else if (action === "publish") {
-    if (!privileged || !["approved", "unpublished"].includes(story.status)) return { error: "Only approved or previously published stories can be published by editors or administrators." };
-    await collections.webStories.updateOne({ _id: new ObjectId(id) }, { $set: { status: "published", publishedAt: now, modifiedAt: now } });
+    const adminOverride = user.role === "admin" && ["draft", "rejected"].includes(story.status);
+    if (!canPublishWebStory(story.status, user.role)) {
+      return { error: "Only approved stories can be published. Administrators may publish drafts directly." };
+    }
+    await collections.webStories.updateOne({ _id: new ObjectId(id) }, {
+      $set: {
+        status: "published",
+        publishedAt: now,
+        modifiedAt: now,
+        ...(adminOverride ? { reviewedBy: user.id } : {}),
+      },
+    });
   } else {
     if (!privileged || story.status !== "published") return { error: "Only published stories can be unpublished by editors or administrators." };
     await collections.webStories.updateOne({ _id: new ObjectId(id) }, { $set: { status: "unpublished", modifiedAt: now, featured: false } });

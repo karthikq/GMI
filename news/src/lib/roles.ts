@@ -4,6 +4,27 @@ export type Role = "admin" | "editor" | "journalist" | "subscriber" | "reader";
 export const EDITORIAL_ROLES: Role[] = ["admin", "editor", "journalist"];
 export const INVITABLE_ROLES = EDITORIAL_ROLES;
 
+export const NEWSROOM_ROLE_DESCRIPTIONS: Record<
+  "admin" | "editor" | "journalist",
+  { title: string; description: string }
+> = {
+  journalist: {
+    title: "Journalist",
+    description:
+      "Research, write and edit your own stories, then submit them to an editor for review.",
+  },
+  editor: {
+    title: "Editor",
+    description:
+      "Review newsroom submissions, request changes, approve stories and help maintain editorial standards.",
+  },
+  admin: {
+    title: "Administrator",
+    description:
+      "Manage newsroom users, editorial settings and publishing permissions across the publication.",
+  },
+};
+
 export function isEditorial(role?: string): boolean {
   return EDITORIAL_ROLES.includes(role as Role);
 }

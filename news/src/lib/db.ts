@@ -296,6 +296,38 @@ export type ContactMessageDoc = Document & {
   createdAt: Date;
 };
 
+export type NewsroomInvitationStatus =
+  | "pending"
+  | "accepted"
+  | "declined"
+  | "expired"
+  | "revoked";
+
+export type NewsroomInvitationDoc = Document & {
+  email: string;
+  role: "admin" | "editor" | "journalist";
+  tokenHash: string;
+  invitedBy: ObjectId;
+  status: NewsroomInvitationStatus;
+  emailDeliveryStatus: "pending" | "sending" | "sent" | "failed";
+  createdAt: Date;
+  expiresAt: Date;
+  acceptedAt?: Date;
+  acceptedBy?: ObjectId;
+  declinedAt?: Date;
+  revokedAt?: Date;
+  lastSentAt?: Date;
+  resendCount: number;
+  personalMessage?: string;
+};
+
+export type InvitationRateLimitDoc = Document & {
+  bucket: string;
+  windowStart: Date;
+  count: number;
+  expiresAt: Date;
+};
+
 export type AuditDoc = Document & {
   userId?: string;
   userEmail?: string;
@@ -603,6 +635,10 @@ export type PaymentDoc = Document & {
 export const collections = {
   sections: db.collection<CategoryDoc>("sections"),
   articles: db.collection("articles"),
+  articleComments: db.collection("article_comments"),
+  articleCommentVotes: db.collection("article_comment_votes"),
+  articleCommentReports: db.collection("article_comment_reports"),
+  commentSettings: db.collection<{ _id: "global"; value: Record<string, unknown>; updatedAt: Date }>("commentSettings"),
   webStories: db.collection("webStories"),
   marketWatchlist: db.collection<MarketWatchDoc>("marketWatchlist"),
   marketAlerts: db.collection<MarketAlertDoc>("marketAlerts"),
@@ -624,7 +660,8 @@ export const collections = {
   sessions: db.collection("sessions"),
   bookmarks: db.collection("bookmarks"),
   reads: db.collection("reads"),
-  invites: db.collection("invites"),
+  invites: db.collection<NewsroomInvitationDoc>("invites"),
+  invitationRateLimits: db.collection<InvitationRateLimitDoc>("invitationRateLimits"),
   settings: db.collection<{ _id: string; value: string }>("settings"),
   layouts: db.collection<LayoutDoc>("layouts"),
   letterTemplates: db.collection<LetterTemplateDoc>("letterTemplates"),
@@ -898,6 +935,22 @@ export async function connect(): Promise<void> {
     // partial indexes that only enforce uniqueness when the id exists.
     await collections.userNotifications.dropIndex("userId_1_notificationId_1").catch(() => {});
     await collections.userNotifications.dropIndex("anonId_1_notificationId_1").catch(() => {});
+    await invites.dropIndex("email_1").catch(() => {});
+    await invites.updateMany(
+      { status: { $exists: false } },
+      {
+        $set: {
+          status: "revoked",
+          emailDeliveryStatus: "failed",
+          expiresAt: new Date(0),
+          resendCount: 0,
+        },
+      },
+    );
+    await articles.updateMany(
+      { commentsEnabled: { $exists: false } },
+      { $set: { commentsEnabled: true, commentCount: 0, commentModeration: "inherit" } },
+    );
     await Promise.all([
       sectionCollection.createIndex({ parent: 1, slug: 1 }, { unique: true }),
       sectionCollection.createIndex({ parent: 1, order: 1 }),
@@ -934,6 +987,21 @@ export async function connect(): Promise<void> {
       articles.createIndex({ views: -1 }),
       articles.createIndex({ publishedAt: -1 }),
       articles.createIndex({ reads: -1 }),
+      collections.articleComments.createIndex({ articleId: 1, status: 1, isPinned: -1, createdAt: -1 }),
+      collections.articleComments.createIndex({ articleId: 1, parentId: 1, status: 1, createdAt: -1 }),
+      collections.articleComments.createIndex({ rootId: 1, status: 1, createdAt: -1 }),
+      collections.articleComments.createIndex({ userId: 1, createdAt: -1 }),
+      collections.articleComments.createIndex({ status: 1, reportCount: -1, createdAt: -1 }),
+      collections.articleComments.createIndex({ createdAt: -1 }),
+      collections.articleCommentVotes.createIndex(
+        { commentId: 1, userId: 1 },
+        { unique: true },
+      ),
+      collections.articleCommentReports.createIndex(
+        { commentId: 1, reportedBy: 1 },
+        { unique: true },
+      ),
+      collections.articleCommentReports.createIndex({ status: 1, createdAt: -1 }),
       // Attribution: public author profiles join on authorId/authorIds, the
       // newsroom's "my stories" on createdBy.
       articles.createIndex({ authorId: 1, publishedAt: -1 }),
@@ -965,7 +1033,18 @@ export async function connect(): Promise<void> {
       bookmarks.createIndex({ userId: 1, slug: 1 }, { unique: true }),
       reads.createIndex({ userId: 1, slug: 1 }, { unique: true }),
       reads.createIndex({ userId: 1, readAt: -1 }),
-      invites.createIndex({ email: 1 }, { unique: true }),
+      // Old invitations have no status and remain inert; only one pending
+      // invite per email/role is now allowed.
+      invites.createIndex(
+        { email: 1, role: 1 },
+        { unique: true, partialFilterExpression: { status: "pending" } },
+      ),
+      invites.createIndex({ tokenHash: 1 }, { unique: true, sparse: true }),
+      invites.createIndex({ status: 1, createdAt: -1 }),
+      invites.createIndex({ emailDeliveryStatus: 1, createdAt: -1 }),
+      invites.createIndex({ invitedBy: 1, createdAt: -1 }),
+      collections.invitationRateLimits.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+      collections.invitationRateLimits.createIndex({ bucket: 1 }, { unique: true }),
       layouts.createIndex({ sectionSlug: 1, subsectionSlug: 1 }, { unique: true }),
       letterTemplates.createIndex({ id: 1 }, { unique: true }),
       letterEditions.createIndex({ templateId: 1, periodKey: 1 }, { unique: true }),

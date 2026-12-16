@@ -3,7 +3,6 @@ import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import { collections, connect } from "@/lib/db";
 import { sendWelcomeEmail } from "@/lib/email";
-import { claimInvite } from "@/lib/invites";
 import { verifyPassword } from "@/lib/password";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -28,7 +27,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!user?.passwordHash || !(await verifyPassword(password, user.passwordHash))) {
           return null;
         }
-        await claimInvite(email);
         return { id: String(user._id), email: user.email, name: user.name };
       },
     }),
@@ -39,7 +37,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async signIn({ user, account, profile }) {
       if (account?.provider !== "google") return true;
       const googleProfile = (profile ?? {}) as Record<string, unknown>;
-      const email = typeof googleProfile.email === "string" ? googleProfile.email : "";
+      const email =
+        typeof googleProfile.email === "string" ? googleProfile.email.trim().toLowerCase() : "";
       if (!email || googleProfile.email_verified === false) return false;
       try {
         await connect();
@@ -50,6 +49,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               name: (googleProfile.name as string) || email.split("@")[0],
               picture: googleProfile.picture,
               googleId: googleProfile.sub,
+              ...(googleProfile.email_verified === true ? { emailVerifiedAt: new Date() } : {}),
             },
             $setOnInsert: {
               email,
@@ -65,7 +65,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!doc) return false;
         user.id = String(doc._id);
         const isNewAccount = result.lastErrorObject?.updatedExisting === false;
-        await claimInvite(email);
         if (isNewAccount) {
           try {
             await sendWelcomeEmail(email, doc.name);

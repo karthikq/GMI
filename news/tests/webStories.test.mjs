@@ -7,6 +7,7 @@ import {
   safeStoryUrl,
   templateSlideHeadings,
 } from "../src/lib/webStoryAmp.ts";
+import { canPublishWebStory } from "../src/lib/webStoryPermissions.ts";
 
 const storyFor = (template) => ({
   id: `test-${template.toLowerCase().replace(/[^a-z]+/g, "-")}`,
@@ -77,6 +78,15 @@ test("story media URL policy rejects script and external HTTP schemes", () => {
   assert.equal(safeStoryUrl("/media/image.jpg"), "/media/image.jpg");
 });
 
+test("only administrators can directly publish drafts or rejected Web Stories", () => {
+  assert.equal(canPublishWebStory("draft", "admin"), true);
+  assert.equal(canPublishWebStory("rejected", "admin"), true);
+  assert.equal(canPublishWebStory("draft", "editor"), false);
+  assert.equal(canPublishWebStory("draft", "journalist"), false);
+  assert.equal(canPublishWebStory("pending", "admin"), false);
+  assert.equal(canPublishWebStory("approved", "editor"), true);
+});
+
 test("every template's representative story renders valid AMP4STORY", async () => {
   const validator = await amphtmlValidator.getInstance();
   for (const template of STORY_TEMPLATES) {
@@ -142,6 +152,17 @@ test("AMP renderer uses the configured element animation duration", async () => 
   const result = validator.validateString(document, "AMP4STORY");
   assert.equal(result.status, "PASS", result.errors.map((error) => error.message).join("; "));
   assert.match(document, /animate-in-duration="1800ms"/);
+});
+
+test("Poppins is accepted in story text and loaded in valid AMP output", async () => {
+  const story = storyFor("Breaking News");
+  story.slides[0].elements[0].fontFamily = "Poppins";
+  const document = renderAmpStory(story);
+  assert.match(document, /font-family:Poppins/);
+  assert.match(document, /fonts\.googleapis\.com\/css2\?family=Poppins/);
+  const validator = await amphtmlValidator.getInstance();
+  const result = validator.validateString(document, "AMP4STORY");
+  assert.equal(result.status, "PASS", result.errors.map((error) => error.message).join("; "));
 });
 
 test("AMP renderer escapes untrusted story text and preview is private", () => {

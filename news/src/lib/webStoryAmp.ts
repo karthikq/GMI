@@ -126,12 +126,18 @@ export function renderAmpStory(story: WebStory, options: { preview?: boolean } =
   }).replace(/</g, "\\u003c");
   const analyticsEndpoint = `${canonical("/api/web-stories/analytics")}?slug=${encodeURIComponent(story.slug)}`;
   const canonicalUrl = esc(storyUrl);
+  const poppinsFont = story.slides.some((slide) =>
+    slide.elements.some((element) => element.type === "text" && element.fontFamily === "Poppins"),
+  )
+    ? '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&amp;display=swap">'
+    : "";
   return `<!doctype html>
 <html amp lang="${esc(story.language)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,minimum-scale=1,initial-scale=1">
 <link rel="canonical" href="${canonicalUrl}">
+${poppinsFont}
 <title>${esc(story.seo.title || story.title)}</title>
 <meta name="description" content="${esc(story.seo.description || story.description)}">
 ${options.preview ? '<meta name="robots" content="noindex,nofollow">' : ""}

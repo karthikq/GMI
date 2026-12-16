@@ -1,6 +1,7 @@
 "use client";
 
 import { signIn as clientSignIn } from "next-auth/react";
+import { useSearchParams } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 import { signUp } from "@/app/actions";
 import PasswordInput, { PasswordRules } from "@/components/PasswordInput";
@@ -11,6 +12,7 @@ export default function SignUpForm() {
   // Controlled inputs keep everything the reader typed if validation fails.
   const [fields, setFields] = useState({ username: "", email: "", password: "", confirm: "" });
   const [clientError, setClientError] = useState<string>();
+  const searchParams = useSearchParams();
   const update = (event: React.ChangeEvent<HTMLInputElement>) =>
     setFields((current) => ({ ...current, [event.target.name]: event.target.value }));
 
@@ -28,14 +30,15 @@ export default function SignUpForm() {
         if (result?.error) {
           setClientError("Account created — sign in to continue.");
         } else {
+          const next = searchParams.get("next");
+          const target = next?.startsWith("/") && !next.startsWith("//") ? next : "/";
           // Hard navigation: a soft route change can keep the intercepted
           // sign-in modal mounted and wouldn't pick up the new session cookie.
-          // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-          window.location.assign("/");
+          window.location.assign(target);
         }
       })
       .catch(() => setClientError("Account created — sign in to continue."));
-  }, [state, fields]);
+  }, [state, fields, searchParams]);
 
   const busy = pending || (state?.ok === true && !clientError);
   const message = state?.ok === false ? state.message : clientError;

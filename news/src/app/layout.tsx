@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, Inter, JetBrains_Mono, Montserrat, Newsreader, Noto_Sans_Devanagari, Noto_Sans_Kannada, Noto_Serif_Devanagari, Noto_Serif_Kannada } from "next/font/google";
+import { Archivo, Inter, JetBrains_Mono, Montserrat, Newsreader, Noto_Sans_Devanagari, Noto_Sans_Kannada, Noto_Serif_Devanagari, Noto_Serif_Kannada, Poppins } from "next/font/google";
 import { Suspense } from "react";
 import AdsenseVerificationMeta from "@/components/AdsenseVerificationMeta";
 import Analytics from "@/components/Analytics";
@@ -19,6 +19,7 @@ const display2 = Newsreader({ variable: "--font-display", subsets: ["latin"] });
 const heading = Archivo({ variable: "--font-heading", subsets: ["latin"] });
 const sans = Inter({ variable: "--font-sans", subsets: ["latin"] });
 const mono = JetBrains_Mono({ variable: "--font-mono", subsets: ["latin"] });
+const poppins = Poppins({ variable: "--font-poppins", subsets: ["latin"], weight: ["400", "500", "600", "700", "800"] });
 // Geometric sans for the Corporate Report / Skyline Dispatch email formats.
 const geometric = Montserrat({ variable: "--font-geometric", subsets: ["latin"] });
 // Regional fonts for Hindi and Kannada
@@ -87,7 +88,7 @@ export default function RootLayout({
     <html
       lang="en"
       data-scroll-behavior="smooth"
-      className={`${display2.variable} ${heading.variable} ${sans.variable} ${mono.variable} ${geometric.variable} ${hindiSans.variable} ${hindiSerif.variable} ${kannadaSans.variable} ${kannadaSerif.variable}`}
+      className={`${display2.variable} ${heading.variable} ${sans.variable} ${mono.variable} ${poppins.variable} ${geometric.variable} ${hindiSans.variable} ${hindiSerif.variable} ${kannadaSans.variable} ${kannadaSerif.variable}`}
       suppressHydrationWarning
     >
       <head>
