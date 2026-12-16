@@ -5,8 +5,11 @@ export const STORY_CANVAS_HEIGHT = 1920;
 export const STORY_DESIGN_WIDTH = 720;
 export const STORY_DESIGN_HEIGHT = 1280;
 export const STORY_CANVAS_SCALE = STORY_CANVAS_WIDTH / STORY_DESIGN_WIDTH;
-export const AMP_STORY_BASE_FONT_SIZE = STORY_DESIGN_HEIGHT / 10;
 export const STORY_CREDIT_FONT_SIZE = 10;
+
+export function storyDesignUnitsToVh(value: number): number {
+  return value / STORY_DESIGN_HEIGHT * 100;
+}
 
 export function fitStoryCanvasScale(viewportWidth: number, viewportHeight: number): number {
   if (!Number.isFinite(viewportWidth) || !Number.isFinite(viewportHeight) || viewportWidth <= 0 || viewportHeight <= 0) {
@@ -68,7 +71,7 @@ export type StoryRenderElement = {
     fontStack: string;
     fontSize: number;
     canvasFontSize: number;
-    ampFontSizeEm: number;
+    ampFontSizeVh: number;
     fontWeight: NonNullable<StoryElement["fontWeight"]>;
     lineHeight: number;
     letterSpacing: number;
@@ -92,14 +95,14 @@ export type StoryRenderElement = {
     positionY: number;
     borderRadius: number;
     canvasBorderRadius: number;
-    ampBorderRadiusEm: number;
+    ampBorderRadiusVh: number;
   };
   shape?: {
     type: NonNullable<StoryElement["shape"]>;
     fill: string;
     borderRadius: number;
     canvasBorderRadius: number;
-    ampBorderRadiusEm: number;
+    ampBorderRadiusVh: number;
   };
 };
 
@@ -133,7 +136,7 @@ export function resolveStoryRenderModel(slide: StorySlide): StoryRenderModel {
           fontStack: storyFontStack(fontFamily),
           fontSize,
           canvasFontSize: fontSize * STORY_CANVAS_SCALE,
-          ampFontSizeEm: fontSize / AMP_STORY_BASE_FONT_SIZE,
+          ampFontSizeVh: storyDesignUnitsToVh(fontSize),
           fontWeight: source.fontWeight ?? "600",
           lineHeight: source.lineHeight ?? 1.15,
           letterSpacing,
@@ -159,7 +162,7 @@ export function resolveStoryRenderModel(slide: StorySlide): StoryRenderModel {
           positionY: source.imagePositionY ?? 50,
           borderRadius,
           canvasBorderRadius: borderRadius * STORY_CANVAS_SCALE,
-          ampBorderRadiusEm: borderRadius / AMP_STORY_BASE_FONT_SIZE,
+          ampBorderRadiusVh: storyDesignUnitsToVh(borderRadius),
         };
       } else {
         const borderRadius = source.borderRadius ?? 8;
@@ -168,7 +171,7 @@ export function resolveStoryRenderModel(slide: StorySlide): StoryRenderModel {
           fill: source.fill ?? "#000000",
           borderRadius,
           canvasBorderRadius: borderRadius * STORY_CANVAS_SCALE,
-          ampBorderRadiusEm: borderRadius / AMP_STORY_BASE_FONT_SIZE,
+          ampBorderRadiusVh: storyDesignUnitsToVh(borderRadius),
         };
       }
 

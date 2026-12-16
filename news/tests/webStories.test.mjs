@@ -158,8 +158,10 @@ test("AMP output preserves font styling and renders circle geometry", () => {
   });
   const document = renderAmpStory(story);
   assert.match(document, /font-family:Manrope, Arial, sans-serif/);
-  assert.match(document, /font-size:0\.25em;font-weight:700;line-height:1\.4;letter-spacing:0\.046875em;padding:0\.09375em/);
-  assert.match(document, /<amp-story-grid-layer template="fill" aspect-ratio="9:16">/);
+  assert.match(document, /font-size:2\.5vh;font-weight:700;line-height:1\.4;letter-spacing:0\.046875em;padding:0\.09375em/);
+  assert.match(document, /<amp-story-grid-layer template="fill" style="width:100%;margin-left:0"><div class="story-canvas"/);
+  assert.doesNotMatch(document, /aspect-ratio="9:16"/);
+  assert.equal((document.match(/<amp-story-grid-layer template="fill" style="width:100%;margin-left:0">/g) ?? []).length, story.slides.length * 2);
   assert.match(document, /class="story-shape circle"[^>]*border-radius:50%/);
 });
 
@@ -178,13 +180,13 @@ test("shared story render model scales saved geometry and typography consistentl
   const image = model.elements[1];
   assert.deepEqual(heading.bounds, { x: 8, y: 12, width: 84, height: 22 });
   assert.equal(heading.text.canvasFontSize, 48);
-  assert.equal(heading.text.ampFontSizeEm, 0.25);
+  assert.equal(heading.text.ampFontSizeVh, 2.5);
   assert.equal(heading.text.canvasLetterSpacing, 2.25);
   assert.equal(heading.text.ampLetterSpacingEm, 1.5 / 32);
   assert.equal(heading.text.canvasPadding, 4.5);
   assert.equal(heading.text.ampPaddingEm, 3 / 32);
   assert.equal(image.image.canvasBorderRadius, 12);
-  assert.equal(image.image.ampBorderRadiusEm, 8 / 128);
+  assert.equal(image.image.ampBorderRadiusVh, 8 / 1280 * 100);
 });
 
 test("Fit uses the measured viewport and 25% zoom keeps the 270×480 canvas", () => {
@@ -209,7 +211,7 @@ test("AMP text wrapping, shadows, and attribution use story-relative units", asy
   assert.equal(result.status, "PASS", result.errors.map((error) => error.message).join("; "));
   assert.match(document, /text-shadow:0 0\.0625em 0\.1875em rgba\(0,0,0,\.4\)/);
   assert.match(document, /white-space:pre-wrap;overflow-wrap:break-word/);
-  assert.match(document, /font-size:0\.078125em/);
+  assert.match(document, /font-size:0\.78125vh/);
   assert.equal((document.match(/class="story-credit"/g) ?? []).length, 2);
   assert.doesNotMatch(document, /First line<br>Second line/);
 });
@@ -258,7 +260,7 @@ test("AMP renderer includes a full-slide backdrop below slide elements", async (
   const validator = await amphtmlValidator.getInstance();
   const result = validator.validateString(document, "AMP4STORY");
   assert.equal(result.status, "PASS", result.errors.map((error) => error.message).join("; "));
-  assert.match(document, /<div class="story-backdrop" style="background:linear-gradient\(to top,rgba\(0,0,0,\.68\),transparent\)"><\/div><div class="story-text"/);
+  assert.match(document, /<div class="story-canvas"><div class="story-backdrop" style="background:linear-gradient\(to top,rgba\(0,0,0,\.68\),transparent\)"><\/div><div class="story-text"/);
 });
 
 test("AMP renderer uses the configured element animation duration", async () => {
