@@ -164,16 +164,21 @@ const SlideThumbnail = memo(function SlideThumbnail({ slide }: { slide: StorySli
   );
 });
 
-function checkImageDimensions(url: string, width: number, height: number, label: string): Promise<string | null> {
+function checkImageAsset(
+  url: string,
+  label: string,
+  minimumDimensions?: { width: number; height: number },
+): Promise<string | null> {
   if (!url) return Promise.resolve(`${label} image is required.`);
   return new Promise((resolve) => {
     const image = new Image();
     const timeout = window.setTimeout(() => resolve(`${label} image could not be checked in time.`), 10_000);
     image.onload = () => {
       window.clearTimeout(timeout);
-      resolve(image.naturalWidth >= width && image.naturalHeight >= height
+      resolve(!minimumDimensions ||
+        (image.naturalWidth >= minimumDimensions.width && image.naturalHeight >= minimumDimensions.height)
         ? null
-        : `${label} must be at least ${width}×${height}px (found ${image.naturalWidth}×${image.naturalHeight}px).`);
+        : `${label} must be at least ${minimumDimensions.width}×${minimumDimensions.height}px (found ${image.naturalWidth}×${image.naturalHeight}px).`);
     };
     image.onerror = () => {
       window.clearTimeout(timeout);
@@ -792,10 +797,10 @@ export default function WebStoryEditor({
     setValidationErrors([]);
     setAmpValidationStatus("not-run");
     const imageChecks = Promise.all([
-      checkImageDimensions(story.posters.portrait, 640, 853, "Portrait poster"),
-      checkImageDimensions(story.posters.square, 640, 640, "Square poster"),
-      checkImageDimensions(story.posters.landscape, 853, 640, "Landscape poster"),
-      checkImageDimensions(story.publisherLogo, 96, 96, "Publisher logo"),
+      checkImageAsset(story.posters.portrait, "Portrait poster"),
+      checkImageAsset(story.posters.square, "Square poster"),
+      checkImageAsset(story.posters.landscape, "Landscape poster"),
+      checkImageAsset(story.publisherLogo, "Publisher logo"),
     ]);
     if (!(await save(true))) {
       setValidationErrors(["Complete the required story metadata and save before running AMP validation."]);
@@ -1390,7 +1395,7 @@ export default function WebStoryEditor({
               {metadataReady ? "✓" : "!"} Story title, description, and editorial desk
             </li>
             <li className={assetsReady ? "ready" : "needs-attention"}>
-              {assetChecksPending ? "…" : assetsReady ? "✓" : "!"} Poster and publisher logo image dimensions
+              {assetChecksPending ? "…" : assetsReady ? "✓" : "!"} Poster and publisher logo images load
             </li>
             <li className={imagesAccessible ? "ready" : "needs-attention"}>
               {imagesAccessible ? "✓" : "!"} Image accessibility text on all slides
