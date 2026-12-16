@@ -20253,7 +20253,6 @@ a.srch-f-reset {
 .web-story-pagination a { color: var(--accent); font-weight: 600; }
 .home-web-stories { margin: 52px 0; }
 .home-web-stories .section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
-.home-web-stories .section-head h2 { font-size: 24px; }
 .home-web-story-card { position: relative; display: block; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 8px; background: #171717; color: #fff; }
 .home-web-story-card img { width: 100%; height: 100%; object-fit: cover; }
 .home-web-story-card span { position: absolute; inset: auto 0 0; display: grid; gap: 6px; padding: 36px 12px 12px; background: linear-gradient(transparent, rgb(0 0 0 / 85%)); }
