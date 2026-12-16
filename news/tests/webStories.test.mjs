@@ -3,6 +3,7 @@ import test from "node:test";
 import amphtmlValidator from "amphtml-validator";
 import {
   STORY_TEMPLATES,
+  formatAmpValidationErrors,
   renderAmpStory,
   safeStoryUrl,
   storySlugForInput,
@@ -129,8 +130,13 @@ test("AMP renderer validates image and captioned video slide media", async () =>
     const rendered = renderAmpStory(story);
     const result = validator.validateString(rendered, "AMP4STORY");
     assert.equal(result.status, "PASS", result.errors.map((error) => error.message).join("; "));
-    assert.match(rendered, /\.story-background amp-img,\.story-background amp-video\{object-fit:cover;object-position:center\}/);
-    if (background.type === "image") assert.match(rendered, /object-fit:contain;object-position:35% 60%/);
+    if (background.type === "image") {
+      assert.match(rendered, /background-image:url\(&quot;https:\/\/example\.com\/background\.jpg&quot;\);background-size:contain;background-position:35% 60%/);
+      assert.match(rendered, /role="img" aria-label="A background"/);
+      assert.doesNotMatch(rendered, /<amp-img src="https:\/\/example\.com\/background\.jpg"/);
+    } else {
+      assert.match(rendered, /object-fit:cover;object-position:50% 50%/);
+    }
     assert.match(rendered, /object-position:25% 70%/);
   }
 });
@@ -241,6 +247,20 @@ test("render diagnostics are available only in development previews", async () =
     if (previousEnvironment === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = previousEnvironment;
   }
+});
+
+test("AMP validation errors identify their slide and element", async () => {
+  const story = storyFor("Breaking News");
+  story.slides[0].elements[0].animation = "not-a-supported-animation";
+  const html = renderAmpStory(story, { validationPaths: true });
+  const validator = await amphtmlValidator.getInstance();
+  const result = validator.validateString(html, "AMP4STORY");
+  const errors = formatAmpValidationErrors(
+    html,
+    result.errors.filter((error) => error.severity === "ERROR"),
+  );
+  assert.ok(errors.length > 0);
+  assert.match(errors[0], /Slide 1 > text layer 1 \(headline\) — Line \d+, column \d+:/);
 });
 
 test("AMP renderer includes the selected text backdrop gradient", async () => {

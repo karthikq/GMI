@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 import amphtmlValidator from "amphtml-validator";
 import { collections, connect } from "./db";
-import { renderAmpStory, safeStoryUrl, storySlugForInput } from "./webStoryAmp";
+import { formatAmpValidationErrors, renderAmpStory, safeStoryUrl, storySlugForInput } from "./webStoryAmp";
 import { canPublishWebStory, type StoryStatus } from "./webStoryPermissions";
 export { renderAmpStory, safeStoryUrl, storySlug, STORY_TEMPLATES, templateSlideHeadings } from "./webStoryAmp";
 export { canPublishWebStory } from "./webStoryPermissions";
@@ -542,15 +542,15 @@ export async function recordStoryEvent(slug: string, event: string, slideId?: st
 }
 
 export async function validateWebStory(story: WebStory): Promise<{ status: "valid" | "invalid"; errors: string[] }> {
-  const html = renderAmpStory(story);
+  const html = renderAmpStory(story, { validationPaths: true });
   const validator = await amphtmlValidator.getInstance();
   const result = validator.validateString(html, "AMP4STORY");
   return {
     status: result.status === "PASS" ? "valid" : "invalid",
-    errors: result.errors
-      .filter((error) => error.severity === "ERROR")
-      .slice(0, 50)
-      .map((error) => `Line ${error.line}, column ${error.col}: ${error.message}`),
+    errors: formatAmpValidationErrors(
+      html,
+      result.errors.filter((error) => error.severity === "ERROR").slice(0, 50),
+    ),
   };
 }
 
