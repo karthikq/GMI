@@ -2,6 +2,10 @@ import { ObjectId } from "mongodb";
 import { collections, connect } from "@/lib/db";
 import { err, isResponse, readJson, requireUser } from "@/lib/notifications/http";
 import { plainText } from "@/lib/comments";
+import {
+  enqueueArticleCommentNotification,
+  reconcileArticleCommentNotification,
+} from "@/lib/notifications/articleComments";
 
 export async function PATCH(
   request: Request,
@@ -51,5 +55,18 @@ export async function PATCH(
     detail: String(status),
     at: now,
   });
+  if (status === "approved" && comment.status !== "approved") {
+    try {
+      await enqueueArticleCommentNotification(id);
+    } catch (error) {
+      console.error("[notifications] Could not queue approved comment notification:", error);
+    }
+  } else if (status !== "approved" && comment.status === "approved") {
+    try {
+      await reconcileArticleCommentNotification(id);
+    } catch (error) {
+      console.error("[notifications] Could not reconcile moderated comment notification:", error);
+    }
+  }
   return Response.json({ ok: true, status });
 }

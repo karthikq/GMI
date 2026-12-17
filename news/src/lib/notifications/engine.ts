@@ -98,6 +98,9 @@ export function sanitizeCampaignInput(input: unknown): CampaignInput | { error: 
   const type = str(src.type) as NotificationType;
   const priority = str(src.priority) as Priority;
   if (!NOTIFICATION_TYPES.includes(type)) return { error: "Choose a notification type." };
+  if (type === "ARTICLE_COMMENT") {
+    return { error: "Article comment notifications are delivered in the in-app inbox only." };
+  }
   if (!PRIORITIES.includes(priority)) return { error: "Choose a valid priority." };
   if (!name) return { error: "Give the campaign an internal name." };
 
@@ -256,10 +259,10 @@ export async function duplicateCampaign(
 // ── Durable jobs ───────────────────────────────────────────────────────────
 
 export async function enqueueJob(job: {
-  kind: "deliver-campaign" | "run-rule" | "article-notify" | "article-audio";
+  kind: "deliver-campaign" | "run-rule" | "article-notify" | "article-comment" | "article-comment-reconcile" | "article-audio";
   idempotencyKey: string;
   runAt: Date;
-  payload: { campaignId?: ObjectId; ruleId?: string; slug?: string };
+  payload: { campaignId?: ObjectId; ruleId?: string; slug?: string; commentId?: ObjectId };
 }): Promise<{ ok: true } | { error: string }> {
   await connect();
   const now = new Date();
@@ -431,6 +434,13 @@ export async function executeCampaign(campaignId: ObjectId): Promise<{ ok: true;
   const campaign = claimed;
 
   try {
+    if (campaign.type === "ARTICLE_COMMENT") {
+      await collections.notificationCampaigns.updateOne(
+        { _id: campaignId },
+        { $set: { status: "FAILED", error: "Article comment notifications are inbox-only.", updatedAt: now } },
+      );
+      return { error: "Article comment notifications are delivered in the in-app inbox only." };
+    }
     // One notification doc per campaign — find-or-create keeps retries safe.
     const notification = (await collections.notifications.findOneAndUpdate(
       { campaignId },
@@ -634,12 +644,24 @@ export async function processPushQueue(now: Date, limit = PUSH_BATCH): Promise<{
   );
 
   const items: PushSendItem[] = [];
-  const skipped: NotificationDeliveryLogDoc[] = [];
+  const skipped: { log: NotificationDeliveryLogDoc; status: "SKIPPED" | "EXPIRED"; error: string }[] = [];
   for (const log of batch) {
     const notification = notifications.get(String(log.notificationId));
     const expired = notification?.expiresAt && notification.expiresAt.getTime() < now.getTime();
+    if (notification?.type === "ARTICLE_COMMENT") {
+      skipped.push({
+        log,
+        status: "SKIPPED",
+        error: "Article comment notifications are inbox-only.",
+      });
+      continue;
+    }
     if (!notification || expired) {
-      skipped.push(log);
+      skipped.push({
+        log,
+        status: "EXPIRED",
+        error: "Notification expired before send.",
+      });
       continue;
     }
     items.push({
@@ -660,8 +682,8 @@ export async function processPushQueue(now: Date, limit = PUSH_BATCH): Promise<{
     );
   };
 
-  for (const log of skipped) {
-    await release(log, { status: "EXPIRED", error: "Notification expired before send." });
+  for (const item of skipped) {
+    await release(item.log, { status: item.status, error: item.error });
   }
 
   let sent = 0;
@@ -674,7 +696,7 @@ export async function processPushQueue(now: Date, limit = PUSH_BATCH): Promise<{
     // Push service unreachable — requeue the whole claimed batch after a
     // short backoff rather than marking anything.
     for (const log of batch) {
-      if (skipped.includes(log)) continue;
+      if (skipped.some((item) => String(item.log._id) === String(log._id))) continue;
       await release(log, {
         status: "QUEUED",
         nextRetryAt: new Date(now.getTime() + backoffMs(log.attempts + 1)),

@@ -1,7 +1,8 @@
 // Read-side queries for the notification centre: the reader inbox and every
 // admin dashboard fetch. Mongo-only; callers do auth.
 import { ObjectId } from "mongodb";
-import { collections, connect } from "../db";
+import { client, collections, connect } from "../db";
+import { plainText } from "../comments";
 import type {
   DeliveryStatus,
   NotificationDoc,
@@ -51,6 +52,15 @@ export type InboxItem = {
   readAt?: string;
   clickedAt?: string;
   articleSlugs?: string[];
+  articleId?: string;
+  articleSlug?: string;
+  articleTitle?: string;
+  commentCount?: number;
+  uniqueActorCount?: number;
+  recentActors?: { userId: string; displayName: string; avatar: string | null }[];
+  latestCommentId?: string;
+  latestCommentExcerpt?: string;
+  version?: number;
   meta?: Record<string, unknown>;
 };
 
@@ -68,6 +78,21 @@ export async function fetchInbox(params: {
     ...identityFilter(params.identity),
     dismissedAt: { $exists: false },
   };
+  const wanted = params.types ?? (params.group && INBOX_GROUPS[params.group]);
+  const commentsOnly = wanted?.length === 1 && wanted[0] === "ARTICLE_COMMENT";
+  if (commentsOnly) {
+    const commentNotifications = params.identity.userId
+      ? await collections.notifications
+          .find({
+            recipientId: params.identity.userId,
+            type: "ARTICLE_COMMENT",
+            hidden: { $ne: true },
+          })
+          .project({ _id: 1 })
+          .toArray()
+      : [];
+    filter.notificationId = { $in: commentNotifications.map((item) => item._id) };
+  }
   if (params.tab === "unread") filter.readAt = { $exists: false };
   if (params.cursor) {
     const [ms, id] = params.cursor.split(":");
@@ -83,20 +108,39 @@ export async function fetchInbox(params: {
   const rows = (await collections.userNotifications
     .find(filter)
     .sort({ createdAt: -1, _id: -1 })
-    .limit(limit * 3)
+    .limit(commentsOnly ? limit + 1 : limit * 3)
     .toArray()) as UserNotificationDoc[];
   if (!rows.length) return { items: [], nextCursor: null };
 
-  const wanted = params.types ?? (params.group && INBOX_GROUPS[params.group]);
   const notifications = new Map(
     (
       await collections.notifications
         .find({
           _id: { $in: rows.map((row) => row.notificationId) },
+          hidden: { $ne: true },
           ...(wanted ? { type: { $in: wanted } } : {}),
         })
         .toArray()
     ).map((doc) => [String(doc._id), doc as NotificationDoc & { _id: ObjectId }]),
+  );
+  const latestCommentIds = [...notifications.values()]
+    .filter((notification) => notification.type === "ARTICLE_COMMENT" && notification.latestCommentId)
+    .map((notification) => notification.latestCommentId!);
+  const visibleLatestComments = latestCommentIds.length
+    ? await collections.articleComments
+        .find({
+          _id: { $in: latestCommentIds },
+          status: "approved",
+          deletedAt: null,
+        })
+        .project({ _id: 1, content: 1 })
+        .toArray()
+    : [];
+  const latestCommentText = new Map(
+    visibleLatestComments.map((comment) => [
+      String(comment._id),
+      plainText(comment.content, 160),
+    ]),
   );
 
   const items: InboxItem[] = [];
@@ -118,6 +162,25 @@ export async function fetchInbox(params: {
       ...(row.readAt ? { readAt: row.readAt.toISOString() } : {}),
       ...(row.clickedAt ? { clickedAt: row.clickedAt.toISOString() } : {}),
       ...(notification.articleSlugs ? { articleSlugs: notification.articleSlugs } : {}),
+      ...(notification.articleId ? { articleId: String(notification.articleId) } : {}),
+      ...(notification.articleSlug ? { articleSlug: notification.articleSlug } : {}),
+      ...(notification.articleTitle ? { articleTitle: notification.articleTitle } : {}),
+      ...(typeof notification.commentCount === "number" ? { commentCount: notification.commentCount } : {}),
+      ...(typeof notification.uniqueActorCount === "number" ? { uniqueActorCount: notification.uniqueActorCount } : {}),
+      ...(notification.recentActors
+        ? {
+            recentActors: notification.recentActors.map((actor) => ({
+              userId: String(actor.userId),
+              displayName: actor.displayName,
+              avatar: actor.avatar,
+            })),
+          }
+        : {}),
+      ...(notification.latestCommentId ? { latestCommentId: String(notification.latestCommentId) } : {}),
+      ...(notification.latestCommentId && latestCommentText.has(String(notification.latestCommentId))
+        ? { latestCommentExcerpt: latestCommentText.get(String(notification.latestCommentId)) ?? "" }
+        : {}),
+      ...(typeof notification.version === "number" ? { version: notification.version } : {}),
       ...(notification.meta ? { meta: notification.meta } : {}),
     });
     last = row;
@@ -149,10 +212,23 @@ async function ownRow(id: string, identity: InboxIdentity): Promise<ObjectId | n
   return row?._id ?? null;
 }
 
-export async function markRead(id: string, identity: InboxIdentity, read: boolean): Promise<{ error: string } | { ok: true }> {
+export async function markRead(
+  id: string,
+  identity: InboxIdentity,
+  read: boolean,
+  version?: number,
+): Promise<{ error: string } | { ok: true }> {
   await connect();
   const _id = await ownRow(id, identity);
   if (!_id) return { error: "Notification not found." };
+  const row = await collections.userNotifications.findOne({ _id });
+  const notification = row
+    ? await collections.notifications.findOne({ _id: row.notificationId }, { projection: { type: 1 } })
+    : null;
+  if (notification?.type === "ARTICLE_COMMENT") {
+    if (!read) return { error: "Article comment groups can't be marked unread." };
+    return updateArticleCommentRead(row!, identity, version, false);
+  }
   await collections.userNotifications.updateOne(
     { _id },
     read ? { $set: { readAt: new Date() } } : { $unset: { readAt: "" } },
@@ -160,15 +236,101 @@ export async function markRead(id: string, identity: InboxIdentity, read: boolea
   return { ok: true as const };
 }
 
+export async function markArticleCommentRead(
+  id: string,
+  identity: InboxIdentity,
+  version: number | undefined,
+  clicked: boolean,
+): Promise<{ error: string } | { ok: true; url?: string }> {
+  await connect();
+  const _id = await ownRow(id, identity);
+  if (!_id) return { error: "Notification not found." };
+  const row = await collections.userNotifications.findOne({ _id });
+  if (!row) return { error: "Notification not found." };
+  return updateArticleCommentRead(row, identity, version, clicked);
+}
+
+async function updateArticleCommentRead(
+  row: UserNotificationDoc,
+  identity: InboxIdentity,
+  expectedVersion: number | undefined,
+  clicked: boolean,
+): Promise<{ error: string } | { ok: true; url?: string }> {
+  if (typeof expectedVersion !== "number" || !Number.isInteger(expectedVersion)) {
+    return { error: "The notification version is required." };
+  }
+  const session = client.startSession();
+  try {
+    const result = await session.withTransaction(async () => {
+      const notification = await collections.notifications.findOne(
+        { _id: row.notificationId, type: "ARTICLE_COMMENT", recipientId: identity.userId },
+        { session },
+      );
+      if (!notification) return { error: "Notification not found." };
+      if (notification.version !== expectedVersion) {
+        return { error: "Notification changed. Refresh and try again." };
+      }
+      const now = new Date();
+      if (!notification.read) {
+        const updated = await collections.notifications.updateOne(
+          { _id: notification._id, read: false, version: expectedVersion },
+          {
+            $set: { read: true, readAt: now, ...(clicked ? { clickedAt: now } : {}) },
+            $inc: { version: 1 },
+          },
+          { session },
+        );
+        if (!updated.modifiedCount) {
+          return { error: "Notification changed. Refresh and try again." };
+        }
+      } else if (clicked) {
+        await collections.notifications.updateOne(
+          { _id: notification._id, version: expectedVersion },
+          { $set: { clickedAt: now } },
+          { session },
+        );
+      }
+      await collections.userNotifications.updateOne(
+        { _id: row._id },
+        {
+          $set: {
+            readAt: now,
+            ...(clicked ? { clickedAt: now } : {}),
+          },
+        },
+        { session },
+      );
+      return { ok: true as const, ...(clicked ? { url: notification.url } : {}) };
+    });
+    return result ?? { error: "Could not update notification." };
+  } finally {
+    await session.endSession();
+  }
+}
+
 // Click = read + click timestamp + campaign stat. Done in one shot when a
 // reader opens the destination.
 export async function recordClick(
   id: string,
   identity: InboxIdentity,
+  version?: number,
 ): Promise<{ error: string } | { ok: true; url: string }> {
   await connect();
   const _id = await ownRow(id, identity);
   if (!_id) return { error: "Notification not found." };
+  const existingRow = await collections.userNotifications.findOne({ _id });
+  const existingNotification = existingRow
+    ? await collections.notifications.findOne(
+        { _id: existingRow.notificationId },
+        { projection: { type: 1 } },
+      )
+    : null;
+  if (existingRow && existingNotification?.type === "ARTICLE_COMMENT") {
+    const result = await updateArticleCommentRead(existingRow, identity, version, true);
+    return "error" in result
+      ? result
+      : { ok: true, url: result.url ?? "/" };
+  }
   const row = await collections.userNotifications.findOneAndUpdate(
     { _id },
     { $set: { readAt: new Date(), clickedAt: new Date() } },
@@ -188,17 +350,54 @@ export async function recordClick(
 
 export async function markAllRead(identity: InboxIdentity): Promise<number> {
   await connect();
-  const result = await collections.userNotifications.updateMany(
-    { ...identityFilter(identity), readAt: { $exists: false } } as never,
-    { $set: { readAt: new Date() } },
-  );
-  return result.modifiedCount;
+  const session = client.startSession();
+  try {
+    return await session.withTransaction(async () => {
+      const filter = {
+        ...identityFilter(identity),
+        readAt: { $exists: false },
+        dismissedAt: { $exists: false },
+      };
+      const rows = await collections.userNotifications
+        .find(filter as never, { session })
+        .project({ _id: 1, notificationId: 1 })
+        .toArray();
+      const now = new Date();
+      const articleNotificationIds = rows.map((row) => row.notificationId);
+      if (articleNotificationIds.length) {
+        await collections.notifications.updateMany(
+          {
+            _id: { $in: articleNotificationIds },
+            type: "ARTICLE_COMMENT",
+            read: false,
+          },
+          { $set: { read: true, readAt: now }, $inc: { version: 1 } },
+          { session },
+        );
+      }
+      const result = await collections.userNotifications.updateMany(
+        filter as never,
+        { $set: { readAt: now } },
+        { session },
+      );
+      return result.modifiedCount;
+    }) ?? 0;
+  } finally {
+    await session.endSession();
+  }
 }
 
 export async function dismiss(id: string, identity: InboxIdentity): Promise<{ error: string } | { ok: true }> {
   await connect();
   const _id = await ownRow(id, identity);
   if (!_id) return { error: "Notification not found." };
+  const row = await collections.userNotifications.findOne({ _id });
+  const notification = row
+    ? await collections.notifications.findOne({ _id: row.notificationId }, { projection: { type: 1 } })
+    : null;
+  if (notification?.type === "ARTICLE_COMMENT") {
+    return { error: "Use Mark as read to close an article comment notification." };
+  }
   await collections.userNotifications.updateOne(
     { _id },
     { $set: { dismissedAt: new Date(), readAt: new Date() } },

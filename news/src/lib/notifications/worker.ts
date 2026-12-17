@@ -223,6 +223,12 @@ export async function runNotificationTick(
           outcome = await executeRule(job.payload.ruleId);
         } else if (job.kind === "article-notify") {
           outcome = await executeArticleNotify(job, now);
+        } else if (job.kind === "article-comment" && job.payload.commentId) {
+          const { notifyArticleCommentAuthor } = await import("./articleComments");
+          outcome = await notifyArticleCommentAuthor(job.payload.commentId);
+        } else if (job.kind === "article-comment-reconcile" && job.payload.commentId) {
+          const { reconcileArticleCommentNotification } = await import("./articleComments");
+          await reconcileArticleCommentNotification(job.payload.commentId);
         } else if (job.kind === "article-audio" && job.payload.slug) {
           // Dynamic import keeps the TTS/storage clients out of the tick's
           // steady-state module graph.

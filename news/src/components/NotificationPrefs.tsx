@@ -23,6 +23,7 @@ type Prefs = {
   frequency: "essential" | "balanced" | "frequent";
   quietHours: { enabled: boolean; start: string; end: string; timeZone: string };
   pushDailyLimit: number;
+  articleComments: boolean;
 };
 
 const CATEGORIES: { id: string; label: string; hint?: string }[] = [
@@ -49,9 +50,11 @@ const FREQUENCIES: { id: Prefs["frequency"]; label: string }[] = [
 export default function NotificationPrefs({
   desks,
   editable,
+  canManageArticleComments = false,
 }: {
   desks: { slug: string; name: string }[];
   editable: boolean;
+  canManageArticleComments?: boolean;
 }) {
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [pushOn, setPushOn] = useState<boolean | null>(null);
@@ -200,6 +203,35 @@ export default function NotificationPrefs({
               </li>
             ))}
           </ul>
+
+          {canManageArticleComments && (
+            <>
+              <h3 className="notifprefs-sub">Article engagement</h3>
+              <div className="notifprefs-row">
+                <span>
+                  <strong>Comments on your articles</strong>
+                  <em>Receive notifications when readers comment on your published articles.</em>
+                  <em>
+                    Notifications will appear only in your Notifications tab. No browser push
+                    notifications, emails or pop-up alerts will be sent.
+                  </em>
+                </span>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={prefs.articleComments ?? false}
+                    disabled={!editable || saving}
+                    onChange={(event) => {
+                      const articleComments = event.target.checked;
+                      setPrefs({ ...prefs, articleComments });
+                      save({ articleComments });
+                    }}
+                  />
+                  On
+                </label>
+              </div>
+            </>
+          )}
 
           {desks.length > 0 && (
             <>

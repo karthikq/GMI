@@ -5,6 +5,7 @@
 // consistent with the editorial design. Never fabricates data: if a variant
 // lacks its metadata it falls back to the plain card.
 import type { InboxItem } from "@/lib/notifications/queries";
+import { useState } from "react";
 
 function relTime(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
@@ -33,6 +34,150 @@ function Preview({ item }: { item: InboxItem }) {
   ) : null;
 }
 
+type ArticleCommentItem = {
+  id: string;
+  name: string;
+  avatar: string | null;
+  excerpt: string;
+  createdAt: string;
+  url: string;
+};
+
+function ArticleCommentGroupCard({
+  item,
+  onOpen,
+  onMarkRead,
+  busy,
+}: {
+  item: InboxItem;
+  onOpen: (item: InboxItem, version?: number, url?: string) => void;
+  onMarkRead: (id: string, version?: number) => void;
+  busy?: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [comments, setComments] = useState<ArticleCommentItem[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function loadComments(nextCursor?: string | null) {
+    setLoading(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({ limit: "5" });
+      if (nextCursor) params.set("cursor", nextCursor);
+      const response = await fetch(
+        `/api/notifications/${encodeURIComponent(item.id)}/comments?${params}`,
+        { credentials: "same-origin", cache: "no-store" },
+      );
+      const data = await response.json() as {
+        items?: ArticleCommentItem[];
+        nextCursor?: string | null;
+        error?: string;
+      };
+      if (!response.ok) throw new Error(data.error ?? "Couldn't load comments.");
+      setComments((current) => nextCursor ? [...current, ...(data.items ?? [])] : data.items ?? []);
+      setCursor(data.nextCursor ?? null);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Couldn't load comments.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function toggleExpanded() {
+    const opening = !expanded;
+    setExpanded(opening);
+    if (opening && comments.length === 0 && !loading) void loadComments();
+  }
+
+  return (
+    <article className={`ncard ncard-comment${item.readAt ? "" : " unread"}`}>
+      <div className="ncard-comment-content">
+        <div className="ncard-comment-actors" aria-label={`${item.uniqueActorCount ?? 0} commenters`}>
+          {(item.recentActors ?? []).slice(0, 3).map((actor) => (
+            <span className="ncard-comment-avatar" key={actor.userId}>
+              {actor.avatar ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={actor.avatar} alt="" />
+              ) : (
+                actor.displayName.slice(0, 1).toUpperCase()
+              )}
+            </span>
+          ))}
+        </div>
+        <div className="ncard-comment-main">
+          <h3>{item.title}</h3>
+          <p className="ncard-comment-article">{item.articleTitle}</p>
+          {item.latestCommentExcerpt && (
+            <p className="ncard-comment-excerpt">
+              <strong>Latest comment:</strong> “{item.latestCommentExcerpt}”
+            </p>
+          )}
+          <span className="ncard-sub">
+            {item.body} · {relTime(item.createdAt)}
+          </span>
+          <div className="ncard-comment-actions">
+            <button onClick={() => onOpen(item, item.version, item.url)} disabled={busy}>
+              View discussion
+            </button>
+            <button onClick={toggleExpanded} aria-expanded={expanded} disabled={busy}>
+              {expanded ? "Hide comments" : "Expand comments"}
+            </button>
+            {!item.readAt && (
+              <button onClick={() => onMarkRead(item.id, item.version)} disabled={busy}>
+                Mark as read
+              </button>
+            )}
+          </div>
+          {expanded && (
+            <div className="ncard-comment-details">
+              {loading && comments.length === 0 && <p>Loading comments…</p>}
+              {error && <p role="alert">{error}</p>}
+              {comments.map((comment) => (
+                <div className="ncard-comment-entry" key={comment.id}>
+                  <span className="ncard-comment-avatar">
+                    {comment.avatar ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={comment.avatar} alt="" />
+                    ) : (
+                      comment.name.slice(0, 1).toUpperCase()
+                    )}
+                  </span>
+                  <div>
+                    <strong>{comment.name}</strong>
+                    <p>{comment.excerpt}</p>
+                    <span className="ncard-sub">{relTime(comment.createdAt)}</span>
+                  </div>
+                  <button
+                    className="ncard-comment-view"
+                    onClick={() => onOpen(item, item.version, comment.url)}
+                    disabled={busy}
+                  >
+                    View comment
+                  </button>
+                </div>
+              ))}
+              {cursor && (
+                <button
+                  className="ncard-comment-more"
+                  onClick={() => void loadComments(cursor)}
+                  disabled={loading}
+                >
+                  {loading ? "Loading…" : "Load more"}
+                </button>
+              )}
+              {comments.length === 0 && !loading && !error && (
+                <p>This comment is no longer available.</p>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
+
 export default function NotificationCard({
   item,
   onOpen,
@@ -42,12 +187,22 @@ export default function NotificationCard({
   busy,
 }: {
   item: InboxItem;
-  onOpen: (item: InboxItem) => void;
-  onMarkRead: (id: string) => void;
+  onOpen: (item: InboxItem, version?: number, url?: string) => void;
+  onMarkRead: (id: string, version?: number) => void;
   onMarkUnread: (id: string) => void;
   onDismiss: (id: string) => void;
   busy?: boolean;
 }) {
+  if (item.type === "ARTICLE_COMMENT") {
+    return (
+      <ArticleCommentGroupCard
+        item={item}
+        onOpen={onOpen}
+        onMarkRead={onMarkRead}
+        busy={busy}
+      />
+    );
+  }
   const meta = item.meta ?? {};
   const previewHeadlines = strList(meta.previewHeadlines ?? meta.preview);
   const articleCount = num(meta.articleCount ?? meta.count);

@@ -34,7 +34,7 @@ export function defaultPreferences(id: string): NotificationPreferenceDoc {
     frequency: "balanced",
     quietHours: { enabled: true, start: "22:00", end: "07:00", timeZone: DEFAULT_TIME_ZONE },
     pushDailyLimit: DEFAULT_PUSH_DAILY_LIMIT,
-    articleComments: true,
+    articleComments: false,
     commentReplies: true,
     updatedAt: new Date(),
   };
@@ -56,7 +56,7 @@ export async function getPreferences(key: string): Promise<NotificationPreferenc
     categories: { ...base.categories, ...(doc.categories ?? {}) },
     quietHours: { ...base.quietHours, ...(doc.quietHours ?? {}) },
     desks: Array.isArray(doc.desks) ? doc.desks : [],
-    articleComments: typeof doc.articleComments === "boolean" ? doc.articleComments : base.articleComments,
+    articleComments: typeof doc.articleComments === "boolean" ? doc.articleComments : false,
     commentReplies: typeof doc.commentReplies === "boolean" ? doc.commentReplies : base.commentReplies,
   };
 }

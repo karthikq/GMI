@@ -10,6 +10,8 @@ import {
   type SportsExploreConfig,
 } from "./layouts";
 import type {
+  ArticleCommentNotificationActorDoc,
+  ArticleCommentNotificationEventDoc,
   NotificationCampaignDoc,
   NotificationDeliveryLogDoc,
   NotificationDoc,
@@ -697,6 +699,10 @@ export const collections = {
   notificationTemplates:
     db.collection<NotificationTemplateDoc>("notificationTemplates"),
   notificationJobs: db.collection<NotificationJobDoc>("notificationJobs"),
+  notificationEvents:
+    db.collection<ArticleCommentNotificationEventDoc>("notification_events"),
+  notificationActors:
+    db.collection<ArticleCommentNotificationActorDoc>("notification_actors"),
   notificationRuns: db.collection<NotificationRunDoc>("notificationRuns"),
   pushEvents: db.collection("pushEvents"),
   // Reader following — unified model for desks (kept in sync with the legacy
@@ -920,6 +926,49 @@ async function backfillReviewStates() {
   );
 }
 
+async function migrateArticleCommentPreferenceDefault() {
+  const migrationId = "migration.notification-preferences.article-comments-default-off-v1";
+  const now = new Date();
+  let claimed = false;
+  try {
+    const result = await collections.settings.findOneAndUpdate(
+      {
+        _id: migrationId,
+        $or: [
+          { value: { $exists: false } },
+          { value: "pending" },
+          { leaseUntil: { $lt: now } },
+        ],
+      } as never,
+      {
+        $set: { value: "running", leaseUntil: new Date(now.getTime() + 120_000) },
+      } as never,
+      { upsert: true, returnDocument: "after" },
+    );
+    claimed = Boolean(result);
+  } catch (error) {
+    if ((error as { code?: number }).code !== 11000) throw error;
+  }
+  if (!claimed) return;
+
+  try {
+    await collections.notificationPreferences.updateMany(
+      {},
+      { $set: { articleComments: false } },
+    );
+    await collections.settings.updateOne(
+      { _id: migrationId },
+      { $set: { value: "done" }, $unset: { leaseUntil: "" } } as never,
+    );
+  } catch (error) {
+    await collections.settings.updateOne(
+      { _id: migrationId },
+      { $set: { value: "pending", leaseUntil: new Date(0) } } as never,
+    );
+    throw error;
+  }
+}
+
 // Init runs once per process (not per module reload): the promise is kept on
 // globalThis so dev hot reloads don't rebuild every index, and concurrent
 // callers share the same in-flight run. A failure clears the cache so the
@@ -1078,6 +1127,26 @@ export async function connect(): Promise<void> {
       // ── Notification centre ──────────────────────────────────────────
       collections.notifications.createIndex({ createdAt: -1 }),
       collections.notifications.createIndex({ type: 1, createdAt: -1 }),
+      collections.notifications.createIndex(
+        { recipientId: 1, articleId: 1, type: 1 },
+        {
+          name: "unique_unread_article_comment_group",
+          unique: true,
+          partialFilterExpression: { type: "ARTICLE_COMMENT", read: false },
+        },
+      ),
+      collections.notifications.createIndex({ recipientId: 1, read: 1, lastActivityAt: -1 }),
+      collections.notifications.createIndex({ recipientId: 1, type: 1, lastActivityAt: -1 }),
+      collections.notificationEvents.createIndex(
+        { recipientId: 1, commentId: 1, type: 1 },
+        { name: "unique_article_comment_event", unique: true },
+      ),
+      collections.notificationEvents.createIndex({ notificationId: 1, createdAt: -1 }),
+      collections.notificationActors.createIndex(
+        { notificationId: 1, actorId: 1 },
+        { name: "unique_article_comment_actor", unique: true },
+      ),
+      collections.notificationActors.createIndex({ notificationId: 1, lastActivityAt: -1 }),
       collections.notificationCampaigns.createIndex({ status: 1, createdAt: -1 }),
       collections.notificationCampaigns.createIndex({ createdAt: -1 }),
       // One inbox row per recipient per notification — duplicates from a
@@ -1201,6 +1270,7 @@ export async function connect(): Promise<void> {
     await upsertLayoutDefaults();
     await upsertLetterTemplates();
     await backfillReviewStates();
+    await migrateArticleCommentPreferenceDefault();
   })().catch((error) => {
     globalForDb.mongoAppReady = undefined;
     throw error;

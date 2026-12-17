@@ -1,4 +1,4 @@
-import { err, verifiedIdentity } from "@/lib/notifications/http";
+import { err, readJson, verifiedIdentity } from "@/lib/notifications/http";
 import { recordClick } from "@/lib/notifications/queries";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -10,7 +10,11 @@ export async function POST(request: Request, ctx: Ctx) {
   if (!identity) return err("Sign in or subscribe first.", 401);
   const { id } = await ctx.params;
   if (!id) return err("Missing notification id.");
-  const result = await recordClick(id, identity);
-  if ("error" in result) return err(result.error, 404);
+  const body = await readJson(request) as { version?: unknown } | null;
+  const version = typeof body?.version === "number" ? body.version : undefined;
+  const result = await recordClick(id, identity, version);
+  if ("error" in result) {
+    return err(result.error, result.error.startsWith("Notification changed") ? 409 : result.error.includes("version") ? 400 : 404);
+  }
   return Response.json(result);
 }

@@ -1,3 +1,4 @@
+import { getSessionUser } from "@/lib/auth";
 import { err, readJson, verifiedIdentity } from "@/lib/notifications/http";
 import { getPreferences, savePreferences } from "@/lib/notifications/preferences";
 
@@ -22,7 +23,14 @@ export async function PUT(request: Request) {
   if (!identity || !key) return err("Sign in or subscribe first.", 401);
   const body = await readJson(request);
   if (!body || typeof body !== "object") return err("Invalid preferences payload.");
-  const result = await savePreferences(key, body as Record<string, unknown>);
+  const input = body as Record<string, unknown>;
+  if (typeof input.articleComments === "boolean") {
+    const user = await getSessionUser();
+    if (!user || !["admin", "editor", "journalist", "editorial"].includes(user.role)) {
+      return err("Only publishing authors can manage article comment notifications.", 403);
+    }
+  }
+  const result = await savePreferences(key, input);
   if ("error" in result) return err(result.error);
   return Response.json({ preferences: await getPreferences(key) });
 }

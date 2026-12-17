@@ -16,13 +16,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
-type Filter = "all" | "unread" | "breaking" | "articles" | "desks" | "newsletters" | "account";
+type Filter = "all" | "unread" | "breaking" | "articles" | "comments" | "desks" | "newsletters" | "account";
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "unread", label: "Unread" },
   { id: "breaking", label: "Breaking" },
   { id: "articles", label: "Articles" },
+  { id: "comments", label: "Comments" },
   { id: "desks", label: "Desk updates" },
   { id: "newsletters", label: "Newsletters" },
   { id: "account", label: "Account" },
@@ -31,6 +32,7 @@ const FILTERS: { id: Filter; label: string }[] = [
 const TYPE_FILTERS: Record<Exclude<Filter, "all" | "unread">, string[]> = {
   breaking: ["BREAKING_NEWS", "LIVE_COVERAGE"],
   articles: ["ARTICLE", "ARTICLE_ROUNDUP", "EDITORIAL_PICK", "PREMIUM_CONTENT", "TRENDING", "RECOMMENDED", "BOOKMARKED_ARTICLE_UPDATE"],
+  comments: ["ARTICLE_COMMENT"],
   desks: ["DESK_UPDATE", "MARKET_UPDATE"],
   newsletters: ["NEWSLETTER"],
   account: ["ANNOUNCEMENT", "SUBSCRIPTION", "PROMOTIONAL", "SYSTEM"],
@@ -122,11 +124,21 @@ export default function NotificationsClient() {
     });
   }, [qc, filter, load]);
 
-  function open(item: InboxItem) {
-    click.mutate(item.id, {
-      onSuccess: (data) => router.push(data.url ?? item.url ?? "/"),
-      onError: () => router.push(item.url || "/"),
-    });
+  function open(item: InboxItem, version?: number, url?: string) {
+    click.mutate(
+      item.type === "ARTICLE_COMMENT" ? { id: item.id, version } : item.id,
+      {
+      onSuccess: (data) => router.push(url ?? data.url ?? item.url ?? "/"),
+      onError: () => {
+        if (item.type === "ARTICLE_COMMENT") {
+          setError("New comments arrived. The notification was refreshed; open it again.");
+          void load(filter, null, false);
+          return;
+        }
+        router.push(item.url || "/");
+      },
+      },
+    );
   }
 
   function more() {
@@ -226,7 +238,11 @@ export default function NotificationsClient() {
                       key={item.id}
                       item={item}
                       onOpen={open}
-                      onMarkRead={(id) => markRead.mutate(id)}
+                      onMarkRead={(id, version) =>
+                        markRead.mutate(
+                          item.type === "ARTICLE_COMMENT" ? { id, version } : id,
+                        )
+                      }
                       onMarkUnread={(id) => markUnread.mutate(id)}
                       onDismiss={(id) => dismiss.mutate(id)}
                       busy={markRead.isPending || markUnread.isPending || dismiss.isPending}

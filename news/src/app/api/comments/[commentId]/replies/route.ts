@@ -4,6 +4,9 @@ import { collections, connect } from "@/lib/db";
 import { err, isResponse, readJson, requireUser } from "@/lib/notifications/http";
 import { authorSlug } from "@/lib/text";
 import { commentVisibilityFilter, createComment, plainText, resolveArticle } from "@/lib/comments";
+import {
+  enqueueArticleCommentNotification,
+} from "@/lib/notifications/articleComments";
 
 export async function GET(
   request: Request,
@@ -102,6 +105,13 @@ export async function POST(
         ? new ObjectId(String(body?.replyToUserId))
         : parent.userId,
     });
+    if (comment.status === "approved") {
+      try {
+        await enqueueArticleCommentNotification(comment._id);
+      } catch (error) {
+        console.error("[notifications] Could not queue article reply notification:", error);
+      }
+    }
     return Response.json({ comment: { ...comment, id: String(comment._id) }, pendingApproval: comment.status === "pending" }, { status: 201 });
   } catch (error) {
     const status = error instanceof Error && "status" in error

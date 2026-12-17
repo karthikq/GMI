@@ -35,7 +35,7 @@ import {
 
 type Props = {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ scheduled?: string }>;
+  searchParams: Promise<{ scheduled?: string; comment?: string }>;
 };
 
 export async function generateMetadata({ params }: Props) {
@@ -125,7 +125,7 @@ function OwnerStats({ stats }: { stats: { views: number; readers: number; saved:
 
 async function ArticleContent({ params, searchParams }: Props) {
   const { slug } = await params;
-  const { scheduled } = await searchParams;
+  const { scheduled, comment } = await searchParams;
   const viewer = await getViewer();
   const user = viewer.user;
   const data = await getArticle(
@@ -565,6 +565,7 @@ async function ArticleContent({ params, searchParams }: Props) {
       {hasArticleContent && (
         <ArticleComments
           articleId={article.slug}
+          initialCommentId={comment}
           signedIn={Boolean(user)}
           userId={user?.id ?? null}
           canModerate={user?.role === "admin" || user?.role === "editor"}

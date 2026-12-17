@@ -74,14 +74,14 @@ export default function NotificationBell({ signedIn }: { signedIn: boolean }) {
   }, [open]);
 
   function openItem(item: InboxItem) {
-    click.mutate(item.id, {
+    click.mutate(item.type === "ARTICLE_COMMENT" ? { id: item.id, version: item.version } : item.id, {
       onSuccess: (data) => {
         setOpen(false);
         router.push(data.url ?? item.url ?? "/");
       },
       onError: () => {
         setOpen(false);
-        router.push(item.url || "/");
+        if (item.type !== "ARTICLE_COMMENT") router.push(item.url || "/");
       },
     });
   }
@@ -151,18 +151,24 @@ export default function NotificationBell({ signedIn }: { signedIn: boolean }) {
                     <button
                       aria-label="Mark as read"
                       title="Mark as read"
-                      onClick={() => markRead.mutate(item.id)}
+                      onClick={() =>
+                        markRead.mutate(
+                          item.type === "ARTICLE_COMMENT"
+                            ? { id: item.id, version: item.version }
+                            : item.id,
+                        )
+                      }
                     >
                       ✓
                     </button>
                   )}
-                  <button
+                  {item.type !== "ARTICLE_COMMENT" && <button
                     aria-label="Dismiss"
                     title="Dismiss"
                     onClick={() => dismiss.mutate(item.id)}
                   >
                     ×
-                  </button>
+                  </button>}
                 </div>
               </div>
             ))}

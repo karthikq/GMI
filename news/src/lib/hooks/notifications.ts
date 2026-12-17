@@ -7,6 +7,11 @@ import type { InboxItem } from "@/lib/notifications/queries";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 export type InboxResponse = { items: InboxItem[]; nextCursor: string | null };
+export type NotificationVersionAction = string | { id: string; version?: number };
+
+function actionPayload(value: NotificationVersionAction) {
+  return typeof value === "string" ? { id: value } : value;
+}
 
 function identityParam(): string {
   if (typeof window === "undefined") return "";
@@ -52,7 +57,14 @@ export function useInbox(params: { tab?: "all" | "unread"; group?: string; limit
 export function useMarkRead() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => fetchJson(`/api/notifications/${id}/read?x=1${identityParam()}`, { method: "PATCH" }),
+    mutationFn: (value: NotificationVersionAction) => {
+      const { id, version } = actionPayload(value);
+      return fetchJson(`/api/notifications/${id}/read?x=1${identityParam()}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ version }),
+      });
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: notificationKeys.all }),
   });
 }
@@ -85,8 +97,14 @@ export function useDismissNotification() {
 export function useRecordClick() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) =>
-      fetchJson<{ ok: boolean; url?: string }>(`/api/notifications/${id}/click?x=1${identityParam()}`, { method: "POST" }),
+    mutationFn: (value: NotificationVersionAction) => {
+      const { id, version } = actionPayload(value);
+      return fetchJson<{ ok: boolean; url?: string }>(`/api/notifications/${id}/click?x=1${identityParam()}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ version }),
+      });
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: notificationKeys.all }),
   });
 }

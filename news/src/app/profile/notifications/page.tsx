@@ -28,6 +28,7 @@ async function NotificationSettings() {
       </p>
       <NotificationPrefs
         editable
+        canManageArticleComments={["admin", "editor", "journalist", "editorial"].includes(user.role)}
         desks={sections.map((section) => ({ slug: section.slug, name: section.name }))}
       />
     </section>

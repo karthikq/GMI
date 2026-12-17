@@ -1,11 +1,83 @@
 import { ObjectId } from "mongodb";
+import { authorSlug } from "@/lib/text";
 import { collections, connect } from "@/lib/db";
 import { err, isResponse, readJson, requireUser } from "@/lib/notifications/http";
-import { commentSettings, effectiveModeration, plainText } from "@/lib/comments";
+import {
+  articleCommentAccess,
+  commentSettings,
+  effectiveModeration,
+  plainText,
+} from "@/lib/comments";
 import { shouldRequireCommentApproval } from "@/lib/commentPolicy";
+import {
+  reconcileArticleCommentNotification,
+  refreshArticleCommentNotification,
+} from "@/lib/notifications/articleComments";
 
 function commentId(value: string) {
   return ObjectId.isValid(value) ? new ObjectId(value) : null;
+}
+
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ commentId: string }> },
+) {
+  const { commentId: raw } = await context.params;
+  const id = commentId(raw);
+  if (!id) return err("This comment is no longer available.", 404);
+  await connect();
+  const comment = await collections.articleComments.findOne({
+    _id: id,
+    status: "approved",
+    deletedAt: null,
+  });
+  if (!comment) return err("This comment is no longer available.", 404);
+  const articleKey = new URL(request.url).searchParams.get("articleId");
+  if (!articleKey) return err("This comment is no longer available.", 404);
+  const article = await collections.articles.findOne(
+    ObjectId.isValid(articleKey)
+      ? { $or: [{ _id: new ObjectId(articleKey) }, { slug: articleKey }] }
+      : { slug: articleKey },
+    { projection: { slug: 1 } },
+  );
+  if (
+    !article ||
+    String(article._id) !== String(comment.articleId) ||
+    !(await articleCommentAccess(article)) ||
+    article.commentsEnabled === false ||
+    (await commentSettings()).enabled === false
+  ) {
+    return err("This comment is no longer available.", 404);
+  }
+  const [user] = await collections.users
+    .find({ _id: comment.userId })
+    .project({ name: 1, username: 1, picture: 1, avatar: 1, role: 1 })
+    .limit(1)
+    .toArray();
+  const name = String(user?.name ?? "Reader");
+  const role = String(user?.role ?? "reader");
+  const username = typeof user?.username === "string" ? user.username.trim() : "";
+  const hasPublicProfile = ["admin", "editor", "journalist", "editorial"].includes(role.toLowerCase());
+  return Response.json({
+    comment: {
+      id: String(comment._id),
+      articleId: String(comment.articleId),
+      parentId: comment.parentId ? String(comment.parentId) : null,
+      rootId: comment.rootId ? String(comment.rootId) : null,
+      content: comment.content,
+      createdAt: comment.createdAt,
+      upvoteCount: comment.upvoteCount,
+      downvoteCount: comment.downvoteCount,
+      replyCount: comment.replyCount,
+      author: {
+        id: String(comment.userId),
+        name,
+        picture: user?.picture ?? user?.avatar ?? null,
+        role,
+        ...(hasPublicProfile ? { profileSlug: username || authorSlug(name) } : {}),
+      },
+    },
+  });
 }
 
 export async function PATCH(
@@ -43,6 +115,15 @@ export async function PATCH(
   } else if (comment.status !== "approved" && status === "approved") {
     await collections.articles.updateOne({ _id: comment.articleId }, { $inc: { commentCount: 1 } });
   }
+  try {
+    if (comment.status === "approved" && status !== "approved") {
+      await reconcileArticleCommentNotification(id);
+    } else if (status === "approved") {
+      await refreshArticleCommentNotification(id);
+    }
+  } catch (error) {
+    console.error("[notifications] Could not refresh edited comment notification:", error);
+  }
   return Response.json({ ok: true, status });
 }
 
@@ -74,6 +155,11 @@ export async function DELETE(
   }
   if (comment.status === "approved") {
     await collections.articles.updateOne({ _id: comment.articleId }, { $inc: { commentCount: -1 } });
+  }
+  try {
+    await reconcileArticleCommentNotification(id);
+  } catch (error) {
+    console.error("[notifications] Could not reconcile deleted comment notification:", error);
   }
   return Response.json({ ok: true });
 }

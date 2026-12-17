@@ -15,6 +15,7 @@ export const collections = {
   pushSubscriptions: db.collection("pushSubscriptions"),
   pushEvents: db.collection("pushEvents"),
   notificationDeliveryLogs: db.collection("notificationDeliveryLogs"),
+  notificationJobs: db.collection("notificationJobs"),
   approvalEvents: db.collection("approvalEvents"),
   // Editorial taxonomy additions: series records and admin-managed locations.
   series: db.collection("series"),
@@ -112,6 +113,8 @@ async function initialise() {
     pushSubscriptions.createIndex({ status: 1, lastSeenAt: -1 }),
     pushEvents.createIndex({ notificationId: 1, event: 1 }),
     pushEvents.createIndex({ at: -1 }),
+    collections.notificationJobs.createIndex({ idempotencyKey: 1 }, { unique: true }),
+    collections.notificationJobs.createIndex({ status: 1, runAt: 1 }),
     collections.series.createIndex({ slug: 1 }, { unique: true }),
     collections.locations.createIndex({ locId: 1 }, { unique: true }),
     collections.auditLog.createIndex({ at: -1 }),

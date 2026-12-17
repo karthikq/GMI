@@ -156,6 +156,7 @@ export type NotificationDoc = Document & {
   latestCommentId?: ObjectId;
   latestCommentExcerpt?: string;
   latestActorId?: ObjectId;
+  version?: number;
   deliveryChannel?: "notification_center";
   read?: boolean;
   readAt?: Date | null;
@@ -255,6 +256,7 @@ export type ArticleCommentNotificationEventDoc = Document & {
   articleId: ObjectId;
   commentId: ObjectId;
   actorId: ObjectId;
+  type: "ARTICLE_COMMENT";
   displayName: string;
   avatar: string | null;
   createdAt: Date;
@@ -343,11 +345,11 @@ export type NotificationTemplateDoc = Document & {
 };
 
 export type NotificationJobDoc = Document & {
-  kind: "deliver-campaign" | "run-rule" | "article-notify" | "article-audio";
+  kind: "deliver-campaign" | "run-rule" | "article-notify" | "article-comment" | "article-comment-reconcile" | "article-audio";
   idempotencyKey: string; // unique — prevents duplicate delivery jobs
   runAt: Date;
   status: "QUEUED" | "PROCESSING" | "DONE" | "FAILED" | "CANCELLED";
-  payload: { campaignId?: ObjectId; ruleId?: string; slug?: string };
+  payload: { campaignId?: ObjectId; ruleId?: string; slug?: string; commentId?: ObjectId };
   attempts: number;
   nextRetryAt?: Date;
   leaseOwner?: string;

@@ -75,12 +75,14 @@ function CommentAuthorName({ author }: { author: Author }) {
 
 export default function ArticleComments({
   articleId,
+  initialCommentId,
   signedIn = false,
   userId = null,
   canModerate = false,
   initialCount = 0,
 }: {
   articleId: string;
+  initialCommentId?: string;
   signedIn?: boolean;
   userId?: string | null;
   canModerate?: boolean;
@@ -99,6 +101,7 @@ export default function ArticleComments({
   const [message, setMessage] = useState("");
   const [disabled, setDisabled] = useState(false);
   const [openReplies, setOpenReplies] = useState<Record<string, Comment[]>>({});
+  const [highlightedCommentId, setHighlightedCommentId] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [replyToName, setReplyToName] = useState<string | null>(null);
   const rootRef = useRef<HTMLElement>(null);
@@ -206,8 +209,72 @@ export default function ArticleComments({
   async function loadReplies(commentId: string) {
     const response = await fetch(`/api/comments/${commentId}/replies?limit=5`);
     const data = await response.json();
-    if (response.ok) setOpenReplies((current) => ({ ...current, [commentId]: data.replies }));
+    if (!response.ok) return [];
+    setOpenReplies((current) => ({ ...current, [commentId]: data.replies }));
+    return data.replies as Comment[];
   }
+
+  useEffect(() => {
+    if (!initialCommentId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch(
+          `/api/comments/${encodeURIComponent(initialCommentId)}?articleId=${encodeURIComponent(articleId)}`,
+          { cache: "no-store" },
+        );
+        if (!response.ok) throw new Error();
+        const data = await response.json() as { comment: Comment & { parentId: string | null; rootId: string | null } };
+        if (cancelled) return;
+        const target = data.comment;
+        if (target.parentId) {
+          const rootId = target.rootId ?? target.parentId;
+          const rootResponse = await fetch(
+            `/api/comments/${encodeURIComponent(rootId)}?articleId=${encodeURIComponent(articleId)}`,
+            { cache: "no-store" },
+          );
+          if (!rootResponse.ok) throw new Error();
+          const rootData = await rootResponse.json() as { comment: Comment };
+          if (cancelled) return;
+          setComments((current) =>
+            current.some((comment) => comment.id === rootId)
+              ? current
+              : [rootData.comment, ...current],
+          );
+          const replies = await loadReplies(rootId);
+          if (!replies.some((reply) => reply.id === target.id)) {
+            setOpenReplies((current) => ({
+              ...current,
+              [rootId]: [...(current[rootId] ?? replies), target],
+            }));
+          }
+        } else {
+          setComments((current) =>
+            current.some((comment) => comment.id === target.id)
+              ? current
+              : [target, ...current],
+          );
+        }
+        setHighlightedCommentId(target.id);
+      } catch {
+        if (!cancelled) setMessage("This comment is no longer available.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Load the target once for each article/comment deep link.
+  }, [articleId, initialCommentId]);
+
+  useEffect(() => {
+    if (!highlightedCommentId) return;
+    const timer = window.setTimeout(() => setHighlightedCommentId(null), 6000);
+    requestAnimationFrame(() => {
+      document.getElementById(`comment-${highlightedCommentId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    return () => window.clearTimeout(timer);
+  }, [highlightedCommentId]);
 
   async function deleteComment(commentId: string, parentId?: string) {
     setDeletingCommentId(commentId);
@@ -245,7 +312,7 @@ export default function ArticleComments({
   }
 
   return (
-    <section className="article-comments" ref={rootRef} aria-labelledby="comments-heading">
+    <section id="comments" className="article-comments" ref={rootRef} aria-labelledby="comments-heading">
       <div className="comments-head">
         <h2 id="comments-heading">Discussion <span>{count}</span></h2>
         <label>
@@ -308,7 +375,11 @@ export default function ArticleComments({
         <div className="comment-list">
           {comments.length === 0 && <p className="comments-empty">No comments yet. Be the first to respond.</p>}
           {comments.map((comment) => (
-            <article className="comment-card" id={`comment-${comment.id}`} key={comment.id}>
+            <article
+              className={`comment-card${highlightedCommentId === comment.id ? " comment-highlight" : ""}`}
+              id={`comment-${comment.id}`}
+              key={comment.id}
+            >
               <CommentAvatar author={comment.author} />
               <div className="comment-main">
                 <header>
@@ -352,7 +423,11 @@ export default function ArticleComments({
                   openReplies[comment.id]
                     ? <div className="comment-replies">
                         {openReplies[comment.id].map((reply) => (
-                          <article className="comment-reply" id={`comment-${reply.id}`} key={reply.id}>
+                          <article
+                            className={`comment-reply${highlightedCommentId === reply.id ? " comment-highlight" : ""}`}
+                            id={`comment-${reply.id}`}
+                            key={reply.id}
+                          >
                             {reply.replyToName && <span className="reply-to">Replying to {reply.replyToName}</span>}
                             <div className="comment-reply-row">
                               <CommentAvatar author={reply.author} className="comment-reply-avatar" />

@@ -5,6 +5,36 @@ const text = (value, max = 2000) =>
     ? value.replace(/<[^>]*>/g, "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim().slice(0, max)
     : "";
 
+async function enqueueCommentNotificationJob(collections, commentId, kind) {
+  const now = new Date();
+  const id = String(commentId);
+  const idempotencyKey = `${kind}:${id}`;
+  const payload = { commentId };
+  await collections.notificationJobs.updateOne(
+    { idempotencyKey, status: { $in: ["DONE", "FAILED", "CANCELLED"] } },
+    {
+      $set: { kind, runAt: now, status: "QUEUED", payload, attempts: 0, updatedAt: now },
+      $unset: { nextRetryAt: "", error: "", finishedAt: "", leaseOwner: "", leaseExpiresAt: "" },
+    },
+  );
+  await collections.notificationJobs.updateOne(
+    { idempotencyKey },
+    {
+      $setOnInsert: {
+        kind,
+        idempotencyKey,
+        runAt: now,
+        status: "QUEUED",
+        payload,
+        attempts: 0,
+        createdAt: now,
+      },
+      $set: { updatedAt: now },
+    },
+    { upsert: true },
+  );
+}
+
 export function registerCommentRoutes(app, { collections, db }) {
   const authorized = (req, res, next) => {
     const secret = process.env.EDITORIAL_API_TOKEN;
@@ -60,6 +90,19 @@ export function registerCommentRoutes(app, { collections, db }) {
     );
     const delta = status === "approved" && comment.status !== "approved" ? 1 : status !== "approved" && comment.status === "approved" ? -1 : 0;
     if (delta) await collections.articles.updateOne({ _id: comment.articleId }, { $inc: { commentCount: delta } });
+    if (status === "approved" && comment.status !== "approved") {
+      try {
+        await enqueueCommentNotificationJob(collections, id, "article-comment");
+      } catch (error) {
+        console.error("[notifications] Could not queue approved comment notification:", error);
+      }
+    } else if (status !== "approved" && comment.status === "approved") {
+      try {
+        await enqueueCommentNotificationJob(collections, id, "article-comment-reconcile");
+      } catch (error) {
+        console.error("[notifications] Could not queue comment notification reconciliation:", error);
+      }
+    }
     res.json({ ok: true, status });
   });
 

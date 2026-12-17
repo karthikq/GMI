@@ -11,6 +11,7 @@ import {
   plainText,
   resolveArticle,
 } from "@/lib/comments";
+import { enqueueArticleCommentNotification } from "@/lib/notifications/articleComments";
 
 export async function GET(
   request: Request,
@@ -120,6 +121,13 @@ export async function POST(
       user,
       content: plainText(body?.content, Number(settings.maxLength) || 2000),
     });
+    if (comment.status === "approved") {
+      try {
+        await enqueueArticleCommentNotification(comment._id);
+      } catch (error) {
+        console.error("[notifications] Could not queue article comment notification:", error);
+      }
+    }
     return Response.json({
       comment: { ...comment, id: String(comment._id) },
       status: comment.status,
