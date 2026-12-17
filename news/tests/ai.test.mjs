@@ -1,16 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  acquireStoryLock,
   articleToEditorBlocks,
   articleToTipTap,
   callOpenRouter,
   extractArticleText,
+  extractJson,
   generationFingerprint,
   isFreeTextModel,
+  listOpenRouterModels,
   normalizeGenerationOptions,
   recordUsage,
+  resetAiModelCache,
   reserveAiRequest,
   sanitizeGeneratedArticle,
+  validateGeneratedArticle,
 } from "../../server/src/ai.js";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -52,10 +57,17 @@ function fakeUsageCollection() {
   };
 }
 
-const okResponse = (payload, status = 200) => ({
+const okResponse = (payload, status = 200, retryAfterValue = "") => ({
   ok: status >= 200 && status < 300,
   status,
-  json: async () => payload,
+  headers: { get: (name) => name.toLowerCase() === "retry-after" ? retryAfterValue : null },
+  text: async () => payload === null ? "" : JSON.stringify(payload),
+});
+const rawResponse = (body, status = 200) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  headers: { get: () => null },
+  text: async () => body,
 });
 
 const ARTICLE_JSON = JSON.stringify({
@@ -78,6 +90,8 @@ test("free models need zero pricing, text output and the chat endpoint", () => {
     pricing: { prompt: "0", completion: "0" },
     architecture: { output_modalities: ["text"] },
     endpoints: ["/api/v1/chat/completions"],
+    context_length: 8192,
+    supported_parameters: ["structured_outputs"],
   };
   assert.equal(isFreeTextModel(base), true);
   assert.equal(
@@ -95,6 +109,81 @@ test("free models need zero pricing, text output and the chat endpoint", () => {
   );
   assert.equal(isFreeTextModel({ ...base, endpoints: [] }), false);
   assert.equal(isFreeTextModel({ ...base, pricing: {} }), false);
+  assert.equal(isFreeTextModel({ ...base, pricing: { prompt: "0", completion: "0", request: "0.001" } }), false);
+});
+
+test("JSON extraction handles fences and surrounding explanation", () => {
+  assert.deepEqual(extractJson('Here is the result:\n```json\n{"ok":true}\n```'), { ok: true });
+  assert.deepEqual(extractJson('Result: {"ok":true} Done.'), { ok: true });
+});
+
+test("structured-output capable free models receive json_schema and non-streaming requests", async (t) => {
+  process.env.AI_DAILY_GENERATION_LIMIT = "2";
+  t.after(() => delete process.env.AI_DAILY_GENERATION_LIMIT);
+  resetAiModelCache();
+  const catalogModel = {
+    id: "vendor/structured-free",
+    name: "Structured free",
+    context_length: 8192,
+    pricing: { prompt: "0", completion: "0" },
+    architecture: { output_modalities: ["text"], modality: "text->text" },
+    endpoints: ["/api/v1/chat/completions"],
+    supported_parameters: ["structured_outputs"],
+  };
+  await listOpenRouterModels({
+    force: true,
+    fetchImpl: async () => okResponse({ data: [catalogModel] }),
+  });
+  let requestBody;
+  await callOpenRouter({
+    model: catalogModel.id,
+    prompt: { system: "s", user: "u" },
+    options: normalizeGenerationOptions({}),
+    responseSchema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"] },
+    apiKey: "sk-or-test",
+    usageCollection: fakeUsageCollection(),
+    fetchImpl: async (_url, init) => {
+      requestBody = JSON.parse(init.body);
+      return okResponse({ choices: [{ message: { content: '{"ok":true}' } }], usage: {} });
+    },
+  });
+  assert.equal(requestBody.stream, false);
+  assert.equal(requestBody.response_format.type, "json_schema");
+});
+
+test("models with insufficient context are skipped before completion requests", async (t) => {
+  process.env.AI_DAILY_GENERATION_LIMIT = "1";
+  t.after(() => delete process.env.AI_DAILY_GENERATION_LIMIT);
+  resetAiModelCache();
+  const model = (id, context_length) => ({
+    id,
+    name: id,
+    context_length,
+    pricing: { prompt: "0", completion: "0" },
+    architecture: { output_modalities: ["text"], modality: "text->text" },
+    endpoints: ["/api/v1/chat/completions"],
+    supported_parameters: [],
+  });
+  await listOpenRouterModels({
+    force: true,
+    fetchImpl: async () => okResponse({ data: [model("vendor/short-context", 4096), model("vendor/large-context", 8192)] }),
+  });
+  let actualModel = "";
+  await callOpenRouter({
+    model: "vendor/short-context",
+    modelCandidates: ["vendor/large-context"],
+    prompt: { system: "s", user: "x".repeat(12_000) },
+    options: normalizeGenerationOptions({ length: "short" }),
+    maxTokens: 500,
+    maxOutputTokens: 500,
+    apiKey: "sk-or-test",
+    usageCollection: fakeUsageCollection(),
+    fetchImpl: async (_url, init) => {
+      actualModel = JSON.parse(init.body).model;
+      return okResponse({ choices: [{ message: { content: ARTICLE_JSON } }], usage: {} });
+    },
+  });
+  assert.equal(actualModel, "vendor/large-context");
 });
 
 test("generation options normalize to the allowed sets", () => {
@@ -122,6 +211,32 @@ test("generation options normalize to the allowed sets", () => {
   assert.equal(normalizeGenerationOptions({ format: "deep-dive" }).format, "deep-dive");
 });
 
+test("Zod validates article structure and strips fields the user did not request", () => {
+  const options = normalizeGenerationOptions({
+    seo: false,
+    tags: false,
+    image: false,
+    keyTakeaways: false,
+  });
+  const payload = {
+    headline: "A sufficiently long verified headline",
+    dek: "A sufficiently long verified standfirst.",
+    lead: "This lead is long enough to contain more than thirty characters.",
+    body: [{ type: "paragraph", text: "A source-grounded paragraph." }],
+    seoTitle: "Unrequested SEO title",
+    tags: ["unrequested"],
+    imageSuggestion: "Unrequested image",
+  };
+  const parsed = validateGeneratedArticle(payload, options);
+  assert.equal("seoTitle" in parsed, false);
+  assert.equal("tags" in parsed, false);
+  assert.equal("imageSuggestion" in parsed, false);
+  assert.throws(
+    () => validateGeneratedArticle({ ...payload, body: [] }, options),
+    /required article structure|complete article/i,
+  );
+});
+
 test("generation fingerprints dedupe identical story+option+model requests", () => {
   const options = normalizeGenerationOptions({});
   const a = generationFingerprint("507f1f77bcf86cd799439011", options, "openrouter/free");
@@ -142,6 +257,31 @@ test("generation fingerprints dedupe identical story+option+model requests", () 
   assert.notEqual(a, c);
   assert.notEqual(a, d);
   assert.notEqual(a, withOneSource);
+});
+
+test("the story lock rejects a duplicate concurrent generation", async () => {
+  const locks = new Map();
+  const dbCollections = {
+    aiGenerationLocks: {
+      async findOneAndUpdate(filter, update) {
+        const current = locks.get(filter._id);
+        if (current && current.expiresAt > new Date()) {
+          throw Object.assign(new Error("duplicate key"), { code: 11000 });
+        }
+        const doc = { _id: filter._id, ...update.$set };
+        locks.set(filter._id, doc);
+        return doc;
+      },
+      async findOne(filter) { return locks.get(filter._id) ?? null; },
+      async deleteOne(filter) {
+        locks.delete(filter._id);
+        return { deletedCount: 1 };
+      },
+    },
+    aiArticleGenerations: { async findOne() { return null; }, async updateOne() {} },
+  };
+  await acquireStoryLock("story-1", "generation-1", dbCollections);
+  await assert.rejects(() => acquireStoryLock("story-1", "generation-2", dbCollections), /already being generated/i);
 });
 
 test("daily quota counts every request and refuses over-limit calls", async (t) => {
@@ -219,7 +359,103 @@ test("array-form message content is flattened before parsing", async (t) => {
   assert.equal(result.article.headline.startsWith("RBI holds"), true);
 });
 
-test("malformed article JSON gets one repair attempt", async (t) => {
+test("empty, missing-choice and reasoning-only responses are retried and never accepted", async (t) => {
+  process.env.AI_DAILY_GENERATION_LIMIT = "10";
+  t.after(() => delete process.env.AI_DAILY_GENERATION_LIMIT);
+  for (const payload of [
+      { choices: [{ message: { content: "" } }] },
+      { choices: [] },
+      { choices: [{ message: { content: null, reasoning: "I should write about the event." } }] },
+  ]) {
+      let calls = 0;
+      await assert.rejects(() => callOpenRouter({
+        model: "vendor/free-model",
+        prompt: { system: "s", user: "u" },
+        options: normalizeGenerationOptions({}),
+        apiKey: "sk-or-test",
+        usageCollection: fakeUsageCollection(),
+        fetchImpl: async () => {
+          calls += 1;
+          return okResponse(payload);
+        },
+      }), /no article content|no choices/i);
+      assert.equal(calls, 3);
+  }
+});
+
+test("empty non-JSON OpenRouter bodies become explicit provider errors", async (t) => {
+  process.env.AI_DAILY_GENERATION_LIMIT = "1";
+  t.after(() => delete process.env.AI_DAILY_GENERATION_LIMIT);
+  await assert.rejects(() => callOpenRouter({
+    model: "vendor/free-model",
+    prompt: { system: "s", user: "u" },
+    options: normalizeGenerationOptions({}),
+    apiKey: "sk-or-test",
+    maxAttempts: 1,
+    usageCollection: fakeUsageCollection(),
+    fetchImpl: async () => rawResponse(""),
+  }), /empty response/i);
+});
+
+test("token exhaustion is detected from finish_reason", async (t) => {
+  process.env.AI_DAILY_GENERATION_LIMIT = "2";
+  t.after(() => delete process.env.AI_DAILY_GENERATION_LIMIT);
+  await assert.rejects(() => callOpenRouter({
+      model: "vendor/free-model",
+      prompt: { system: "s", user: "u" },
+      options: normalizeGenerationOptions({}),
+      apiKey: "sk-or-test",
+      usageCollection: fakeUsageCollection(),
+      fetchImpl: async () => okResponse({
+        choices: [{ finish_reason: "length", message: { content: '{"headline":"cut off' } }],
+      }),
+  }), /truncated at its token limit/i);
+});
+
+test("successful free-model fallback uses another model after provider failure", async (t) => {
+  process.env.AI_DAILY_GENERATION_LIMIT = "5";
+  t.after(() => delete process.env.AI_DAILY_GENERATION_LIMIT);
+  const models = [];
+  const result = await callOpenRouter({
+      model: "vendor/primary",
+      modelCandidates: ["vendor/fallback"],
+      prompt: { system: "s", user: "u" },
+      options: normalizeGenerationOptions({}),
+      apiKey: "sk-or-test",
+      usageCollection: fakeUsageCollection(),
+      fetchImpl: async (_url, init) => {
+        const current = JSON.parse(init.body).model;
+        models.push(current);
+        return current === "vendor/primary"
+          ? okResponse({ error: { message: "provider unavailable" } }, 503)
+          : okResponse({ choices: [{ message: { content: ARTICLE_JSON } }], usage: {} });
+      },
+  });
+  assert.deepEqual(models, ["vendor/primary", "vendor/fallback"]);
+  assert.equal(result.model, "vendor/fallback");
+  assert.equal(result.fallbackModel, "vendor/fallback");
+});
+
+test("three unavailable free models fail after exactly three total attempts", async (t) => {
+  process.env.AI_DAILY_GENERATION_LIMIT = "5";
+  t.after(() => delete process.env.AI_DAILY_GENERATION_LIMIT);
+  const models = [];
+  await assert.rejects(() => callOpenRouter({
+      model: "vendor/one",
+      modelCandidates: ["vendor/two", "vendor/three"],
+      prompt: { system: "s", user: "u" },
+      options: normalizeGenerationOptions({}),
+      apiKey: "sk-or-test",
+      usageCollection: fakeUsageCollection(),
+      fetchImpl: async (_url, init) => {
+        models.push(JSON.parse(init.body).model);
+        return okResponse({ error: { message: "unavailable" } }, 503);
+      },
+  }), /unavailable/i);
+  assert.deepEqual(models, ["vendor/one", "vendor/two", "vendor/three"]);
+});
+
+test("malformed article JSON retries without treating the malformed output as article content", async (t) => {
   process.env.AI_DAILY_GENERATION_LIMIT = "5";
   t.after(() => delete process.env.AI_DAILY_GENERATION_LIMIT);
   const usage = fakeUsageCollection();
@@ -247,8 +483,7 @@ test("malformed article JSON gets one repair attempt", async (t) => {
   assert.equal(result.article.headline.startsWith("RBI holds"), true);
   assert.equal(result.attempts, 2);
   assert.equal(seen.length, 2);
-  assert.equal(seen[1].messages[2].content.includes("unfinished"), true);
-  assert.match(seen[1].messages[3].content, /not valid JSON/i);
+  assert.equal(seen[1].messages.length, 2);
   assert.equal(usage.docs.get(today()).requests, 2);
 });
 
@@ -265,7 +500,7 @@ test("a retryable provider error consumes a second quota slot", async (t) => {
     usageCollection: usage,
     fetchImpl: async () => {
       calls += 1;
-      if (calls === 1) return okResponse({ error: { message: "rate limited" } }, 429);
+      if (calls === 1)       return okResponse({ error: { message: "rate limited" } }, 429, "0.001");
       return okResponse({ choices: [{ message: { content: ARTICLE_JSON } }], usage: {} });
     },
   });
@@ -320,7 +555,7 @@ test("exhausted quota rejects before any provider call", async (t) => {
   assert.equal(calls, 0);
 });
 
-test("malformed provider output fails without a retry", async (t) => {
+test("malformed provider output fails after bounded attempts", async (t) => {
   process.env.AI_DAILY_GENERATION_LIMIT = "5";
   t.after(() => delete process.env.AI_DAILY_GENERATION_LIMIT);
   let calls = 0;
@@ -339,7 +574,7 @@ test("malformed provider output fails without a retry", async (t) => {
       }),
     /non-JSON/i,
   );
-  assert.equal(calls, 1);
+  assert.equal(calls, 3);
 });
 
 test("source pages reduce to bounded article text without scripts", () => {

@@ -19431,7 +19431,9 @@ a.srch-f-reset {
   letter-spacing: .08em;
   text-transform: uppercase;
 }
-.ai-option-grid select {
+.ai-option-grid select,
+.ai-option-grid input[type="number"],
+.ai-option-grid input[type="date"] {
   width: 100%;
   padding: 8px 10px;
   border: 1px solid var(--line);
@@ -19441,10 +19443,30 @@ a.srch-f-reset {
   font: inherit;
   font-size: 14px;
 }
-.ai-option-grid select:focus {
+.ai-option-grid select:focus,
+.ai-option-grid input[type="number"]:focus,
+.ai-option-grid input[type="date"]:focus {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
   border-color: var(--accent);
+}
+.ai-option-grid select[multiple] {
+  min-height: 120px;
+}
+.ai-setting-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: var(--ink);
+  font-size: 14px;
+}
+.ai-setting-check input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+.ai-log-filters {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin-bottom: 14px;
 }
 .ai-checks {
   display: grid;

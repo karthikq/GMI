@@ -34,6 +34,7 @@ export const collections = {
   aiArticleGenerations: db.collection("aiArticleGenerations"),
   aiSettings: db.collection("aiSettings"),
   aiUsage: db.collection("aiUsage"),
+  aiModelHealth: db.collection("aiModelHealth"),
   aiGenerationLocks: db.collection("aiGenerationLocks"),
   // Feature-image discovery: short-lived cache of provider search results.
   imageSearchCache: db.collection("imageSearchCache"),
@@ -67,6 +68,7 @@ async function initialise() {
     aiArticleGenerations,
     aiSettings,
     aiUsage,
+    aiModelHealth,
     aiGenerationLocks,
   } = collections;
   // The original global unique slug index predates subsections — two
@@ -146,6 +148,8 @@ async function initialise() {
     aiArticleGenerations.createIndex({ status: 1, createdAt: -1 }),
     aiArticleGenerations.createIndex({ createdAt: -1 }),
     aiUsage.createIndex({ day: 1 }, { unique: true }),
+    aiModelHealth.createIndex({ excludedUntil: 1 }),
+    aiModelHealth.createIndex({ lastFinishedAt: -1 }),
     aiGenerationLocks.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     // Provider image search results expire with the cache TTL.
     collections.imageSearchCache.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),

@@ -64,8 +64,11 @@ import { enqueueJob } from "@/lib/notifications/engine";
 import { sanitizeNotifySpec } from "@/lib/notifications/publishNotify";
 import type { Section } from "@/lib/api";
 import {
+  cancelAiGeneration,
   generateAiDraft,
+  getAiGenerationProgress,
   saveAiModel,
+  saveAiSettings,
   type AiGeneration,
   type AiGenerationOptions,
 } from "@/lib/ai";
@@ -945,6 +948,52 @@ export async function updateAiModel(
     return { ok: true };
   } catch (error) {
     return { error: discoveryMessage(error, "Couldn't update the AI model.") };
+  }
+}
+
+export async function updateAiGenerationSettings(settings: {
+  model?: string;
+  fallbackModels?: string[];
+  automaticFallback?: boolean;
+  maxAttempts?: number;
+  requestTimeoutMs?: number;
+  dailyGenerationLimit?: number;
+  maxOutputTokens?: number;
+}): Promise<{ ok: true } | { error: string }> {
+  const actor = await discoveryAdmin();
+  if (!actor) return { error: "Only admins can change AI settings." };
+  try {
+    await saveAiSettings(settings, actor);
+    revalidatePath("/admin/ai-settings", "page");
+    return { ok: true };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't update AI settings.") };
+  }
+}
+
+export async function getAiArticleGenerationProgress(
+  storyId: string,
+): Promise<{ ok: true; generation: AiGeneration | null } | { error: string }> {
+  const actor = await discoveryEditor();
+  if (!actor) return { error: "Only admins and editors can check AI generation progress." };
+  try {
+    const result = await getAiGenerationProgress(String(storyId ?? ""), actor);
+    return { ok: true, generation: result.generation };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't load AI generation progress.") };
+  }
+}
+
+export async function cancelAiArticleGeneration(
+  generationId: string,
+): Promise<{ ok: true; cancelled: boolean } | { error: string }> {
+  const actor = await discoveryEditor();
+  if (!actor) return { error: "Only admins and editors can cancel AI generation." };
+  try {
+    const result = await cancelAiGeneration(String(generationId ?? ""), actor);
+    return { ok: true, cancelled: result.cancelled };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't cancel the AI generation.") };
   }
 }
 

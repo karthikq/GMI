@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import AiGenerationLogs from "@/components/ai/AiGenerationLogs";
 import AiModelPicker from "@/components/ai/AiModelPicker";
 import { PageSkeleton } from "@/components/States";
-import { getAiStatus, type AiGeneration } from "@/lib/ai";
+import { getAiStatus } from "@/lib/ai";
 import { getSessionUser } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "AI settings", robots: { index: false } };
@@ -18,48 +19,6 @@ function formatDate(value?: string | null) {
   if (!value) return "—";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "—" : dateTime.format(date);
-}
-
-const STATUS_CHIP: Record<AiGeneration["status"], string> = {
-  completed: "send-chip pass",
-  failed: "send-chip fail",
-  processing: "send-chip attention",
-};
-
-function HistoryRow({ item }: { item: AiGeneration }) {
-  return (
-    <tr>
-      <td>
-        <span className="subs-mail ai-history-story" title={item.storyTitle || item.storyId}>
-          {item.storyTitle || item.storyId}
-        </span>
-        <span className="subs-name">{item.storySource || "—"}</span>
-      </td>
-      <td>
-        <span className={STATUS_CHIP[item.status] ?? "send-chip"}>
-          <em>{item.status}</em>
-        </span>
-        {item.cached && <span className="subs-name">cached</span>}
-      </td>
-      <td>{item.modelName || item.model}</td>
-      <td>{item.userName || "—"}</td>
-      <td>{item.attempts}</td>
-      <td>{item.tokenUsage.total.toLocaleString("en-IN")}</td>
-      <td className="subs-since">{formatDate(item.createdAt)}</td>
-      <td>
-        {item.status === "completed" && (
-          <Link href={`/write?generation=${item.id}`} className="button outline">
-            Reopen
-          </Link>
-        )}
-        {item.status === "failed" && item.error && (
-          <span className="subs-name" title={item.error}>
-            {item.error.length > 60 ? `${item.error.slice(0, 59)}…` : item.error}
-          </span>
-        )}
-      </td>
-    </tr>
-  );
 }
 
 async function AiSettingsContent() {
@@ -170,40 +129,44 @@ async function AiSettingsContent() {
           <AiModelPicker
             models={status.models}
             current={status.model}
+            fallbackModels={status.fallbackModels}
+            automaticFallback={status.automaticFallback}
+            maxAttempts={status.maxAttempts}
+            requestTimeoutMs={status.requestTimeoutMs}
+            dailyGenerationLimit={status.dailyGenerationLimit}
+            maxOutputTokens={status.maxOutputTokens}
             modelsError={status.modelsError}
           />
         </section>
       </div>
 
-      <section className="section-block" aria-label="Generation history">
-        <div className="section-head">
-          <h2>Generation history</h2>
-        </div>
-        {status.history.length ? (
+      <section className="section-block" aria-label="Free model health">
+        <div className="section-head"><h2>Free model health</h2></div>
+        {status.modelHealth.length ? (
           <div className="subs-table-wrap ai-history-wrap">
             <table className="subs-table">
-              <thead>
-                <tr>
-                  <th>Story</th>
-                  <th>Status</th>
-                  <th>Model</th>
-                  <th>By</th>
-                  <th>Attempts</th>
-                  <th>Tokens</th>
-                  <th>Created</th>
-                  <th></th>
+              <thead><tr><th>Model</th><th>Success rate</th><th>Average response time</th><th>Last success</th><th>Health</th></tr></thead>
+              <tbody>{status.modelHealth.map((item) => (
+                <tr key={item.id}>
+                  <td>{item.id}</td>
+                  <td>{item.successRate === null ? "No attempts" : `${item.successRate}%`}</td>
+                  <td>{item.averageResponseTimeMs === null ? "—" : `${(item.averageResponseTimeMs / 1000).toFixed(1)}s`}</td>
+                  <td>{formatDate(item.lastSuccessfulAt)}</td>
+                  <td>{item.excludedUntil && new Date(item.excludedUntil) > new Date() ? `Cooling down until ${formatDate(item.excludedUntil)}` : "Available"}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {status.history.map((item) => (
-                  <HistoryRow key={item.id} item={item} />
-                ))}
-              </tbody>
+              ))}</tbody>
             </table>
           </div>
-        ) : (
-          <p className="side-note">No AI generations yet.</p>
-        )}
+        ) : <p className="side-note">No model health data yet.</p>}
+      </section>
+
+      <section className="section-block" aria-label="Generation history">
+        <div className="section-head">
+          <h2>AI generation logs</h2>
+        </div>
+        {status.history.length
+          ? <AiGenerationLogs entries={status.history} />
+          : <p className="side-note">No AI generations yet.</p>}
       </section>
     </>
   );

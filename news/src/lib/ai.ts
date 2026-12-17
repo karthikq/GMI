@@ -47,7 +47,8 @@ export type AiDraft = {
 
 export type AiGeneration = {
   id: string;
-  status: "processing" | "completed" | "failed";
+  status: "processing" | "completed" | "failed" | "cancelled";
+  stage: string;
   storyId: string;
   storyTitle: string;
   storySource: string;
@@ -60,6 +61,15 @@ export type AiGeneration = {
   draft?: AiDraft;
   tokenUsage: { prompt: number; completion: number; total: number };
   attempts: number;
+  requestedModel: string;
+  httpStatus: number | null;
+  finishReason: string;
+  responseLength: number;
+  durationMs: number;
+  retryCount: number;
+  fallbackModel: string;
+  validationResult: string;
+  errorCategory: string;
   cached: boolean;
   error: string;
   createdAt: string | null;
@@ -73,6 +83,16 @@ export type AiModel = {
   contextLength: number | null;
   modality: string;
   free: true;
+  supportsJsonSchema?: boolean;
+  supportsJsonObject?: boolean;
+};
+
+export type AiModelHealth = {
+  id: string;
+  successRate: number | null;
+  averageResponseTimeMs: number | null;
+  lastSuccessfulAt: string | null;
+  excludedUntil: string | null;
 };
 
 export type AiUsage = {
@@ -93,6 +113,13 @@ export type AiStatus = {
   model: string;
   modelVerified: boolean;
   models: AiModel[];
+  fallbackModels: string[];
+  automaticFallback: boolean;
+  maxAttempts: number;
+  requestTimeoutMs: number;
+  dailyGenerationLimit: number;
+  maxOutputTokens: number;
+  modelHealth: AiModelHealth[];
   modelsError: string;
   usage: AiUsage;
   history: AiGeneration[];
@@ -195,4 +222,38 @@ export function saveAiModel(model: string, actor?: Actor) {
     actor,
     timeoutMs: 30_000,
   });
+}
+
+export function saveAiSettings(
+  settings: {
+    model?: string;
+    fallbackModels?: string[];
+    automaticFallback?: boolean;
+    maxAttempts?: number;
+    requestTimeoutMs?: number;
+    dailyGenerationLimit?: number;
+    maxOutputTokens?: number;
+  },
+  actor?: Actor,
+) {
+  return call<{ ok: true; settings: Record<string, unknown> }>("/settings", {
+    method: "PATCH",
+    body: settings,
+    actor,
+    timeoutMs: 30_000,
+  });
+}
+
+export function getAiGenerationProgress(storyId: string, actor?: Actor) {
+  return call<{ generation: AiGeneration | null }>(
+    `/stories/${encodeURIComponent(storyId)}/generation-progress`,
+    { actor },
+  );
+}
+
+export function cancelAiGeneration(generationId: string, actor?: Actor) {
+  return call<{ generation: AiGeneration; cancelled: boolean }>(
+    `/generations/${encodeURIComponent(generationId)}/cancel`,
+    { method: "POST", body: {}, actor },
+  );
 }

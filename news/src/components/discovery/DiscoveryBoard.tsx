@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
+  cancelAiArticleGeneration,
+  getAiArticleGenerationProgress,
   findStoryImages,
   generateAiArticle,
   newsroomNotificationPreference,
@@ -13,7 +15,7 @@ import {
 } from "@/app/actions";
 import Modal from "@/components/Modal";
 import NewsroomPanels from "@/components/discovery/NewsroomPanels";
-import type { AiGenerationOptions } from "@/lib/ai";
+import type { AiGeneration, AiGenerationOptions } from "@/lib/ai";
 import type { Section } from "@/lib/api";
 import type {
   DiscoveryDashboard,
@@ -320,6 +322,11 @@ export default function DiscoveryBoard({
   const [aiOptions, setAiOptions] = useState<AiGenerationOptions>(DEFAULT_AI_OPTIONS);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState("");
+  const [aiProgress, setAiProgress] = useState("");
+  const [aiGeneration, setAiGeneration] = useState<AiGeneration | null>(null);
+  const [activeGenerationId, setActiveGenerationId] = useState("");
+  const [aiCanceling, setAiCanceling] = useState(false);
+  const cancelRequested = useRef(false);
   const deskNames = new Map(desks.map((desk) => [desk.slug, desk.name]));
   const subNames = new Map(
     desks.flatMap((desk) => (desk.children ?? []).map((sub) => [sub.slug, sub.name])),
@@ -381,21 +388,53 @@ export default function DiscoveryBoard({
     setAiStory(story);
     setAiOptions(DEFAULT_AI_OPTIONS);
     setAiError("");
+    setAiProgress("Reading source article");
+    setAiGeneration(null);
+    setActiveGenerationId("");
+    setAiCanceling(false);
+    cancelRequested.current = false;
   };
 
   const closeGenerate = () => {
     if (aiBusy) return;
     setAiStory(null);
     setAiError("");
+    setAiGeneration(null);
   };
 
   const submitGenerate = () => {
     if (!aiStory || aiBusy) return;
     setAiBusy(true);
     setAiError("");
+    setAiProgress("Reading source article");
+    setActiveGenerationId("");
+    setAiCanceling(false);
+    cancelRequested.current = false;
     startRefresh(async () => {
+      let polling = true;
+      const progressLoop = async () => {
+        while (polling && !cancelRequested.current) {
+          const progress = await getAiArticleGenerationProgress(aiStory.id);
+          if ("ok" in progress && progress.generation) {
+            setActiveGenerationId(progress.generation.id);
+            const stageLabels: Record<string, string> = {
+              reading_source: "Reading source article",
+              preparing_brief: "Preparing story brief",
+              generating_article: "Generating article",
+              retrying_model: "Retrying with another free AI model",
+              validating_content: "Validating generated content",
+              preparing_draft: "Preparing draft",
+            };
+            setAiProgress(stageLabels[progress.generation.stage] ?? "Generating article");
+          }
+          await new Promise((resolve) => window.setTimeout(resolve, 900));
+        }
+      };
+      void progressLoop();
       const result = await generateAiArticle(aiStory.id, aiOptions);
+      polling = false;
       setAiBusy(false);
+      if (cancelRequested.current) return;
       if ("error" in result) {
         setAiError(result.error);
         return;
@@ -404,11 +443,34 @@ export default function DiscoveryBoard({
         setAiError(result.generation.error || "The AI draft couldn't be generated.");
         return;
       }
-      const generationId = result.generation.id;
-      setAiStory(null);
-      router.push(`/write?generation=${generationId}`);
-      router.refresh();
+      setAiProgress("Preparing draft");
+      setAiError("");
+      setAiGeneration(result.generation);
     });
+  };
+
+  const cancelGenerate = async () => {
+    if (!activeGenerationId || !aiBusy) return;
+    cancelRequested.current = true;
+    setAiCanceling(true);
+    setAiProgress("Cancelling generation");
+    const result = await cancelAiArticleGeneration(activeGenerationId);
+    if ("error" in result) {
+      cancelRequested.current = false;
+      setAiCanceling(false);
+      setAiError(result.error);
+      setAiProgress("Generating article");
+      return;
+    }
+    if (!result.cancelled) {
+      cancelRequested.current = false;
+      setAiCanceling(false);
+      setAiError("The generation finished before it could be cancelled.");
+      return;
+    }
+    setAiBusy(false);
+    setAiCanceling(false);
+    setAiError("Generation cancelled. You can retry or open a regular draft.");
   };
 
   const page = data.pagination.page;
@@ -776,7 +838,14 @@ export default function DiscoveryBoard({
             )}
             {aiBusy && (
               <p className="form-note" role="status">
-                Generating the draft — this can take up to a minute on free models.
+                {aiProgress || "Generating article"} — this can take up to a minute on free models.
+              </p>
+            )}
+            {aiGeneration && (
+              <p className="form-note ok" role="status">
+                Draft ready with {aiGeneration.modelName || aiGeneration.model || "a verified free model"}
+                {aiGeneration.durationMs ? ` in ${(aiGeneration.durationMs / 1000).toFixed(1)} seconds` : ""}.
+                {aiGeneration.fallbackModel ? ` Fallback used: ${aiGeneration.fallbackModel}.` : ""}
               </p>
             )}
 
@@ -786,11 +855,33 @@ export default function DiscoveryBoard({
                   Open regular draft
                 </Link>
               )}
+              {aiGeneration && (
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => {
+                    router.push(`/write?generation=${aiGeneration.id}`);
+                    router.refresh();
+                  }}
+                >
+                  Open generated draft
+                </button>
+              )}
+              {aiBusy && (
+                <button
+                  type="button"
+                  className="button outline"
+                  onClick={() => void cancelGenerate()}
+                  disabled={!activeGenerationId || aiCanceling}
+                >
+                  {aiCanceling ? "Cancelling…" : "Cancel generation"}
+                </button>
+              )}
               <button type="button" className="button outline" onClick={closeGenerate} disabled={aiBusy}>
                 Cancel
               </button>
-              <button type="button" className="button" onClick={submitGenerate} disabled={aiBusy}>
-                {aiBusy ? "Generating…" : "Generate draft"}
+              <button type="button" className="button" onClick={submitGenerate} disabled={aiBusy || Boolean(aiGeneration)}>
+                {aiBusy ? "Generating…" : aiError ? "Retry generation" : "Generate draft"}
               </button>
             </div>
             <p className="compose-hint">
