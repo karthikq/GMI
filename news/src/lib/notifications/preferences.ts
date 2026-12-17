@@ -34,6 +34,8 @@ export function defaultPreferences(id: string): NotificationPreferenceDoc {
     frequency: "balanced",
     quietHours: { enabled: true, start: "22:00", end: "07:00", timeZone: DEFAULT_TIME_ZONE },
     pushDailyLimit: DEFAULT_PUSH_DAILY_LIMIT,
+    articleComments: true,
+    commentReplies: true,
     updatedAt: new Date(),
   };
 }
@@ -54,6 +56,8 @@ export async function getPreferences(key: string): Promise<NotificationPreferenc
     categories: { ...base.categories, ...(doc.categories ?? {}) },
     quietHours: { ...base.quietHours, ...(doc.quietHours ?? {}) },
     desks: Array.isArray(doc.desks) ? doc.desks : [],
+    articleComments: typeof doc.articleComments === "boolean" ? doc.articleComments : base.articleComments,
+    commentReplies: typeof doc.commentReplies === "boolean" ? doc.commentReplies : base.commentReplies,
   };
 }
 
@@ -108,6 +112,12 @@ export async function savePreferences(
   }
   if (typeof input.pushDailyLimit === "number") {
     next.pushDailyLimit = Math.min(Math.max(Math.trunc(input.pushDailyLimit), 0), 50);
+  }
+  if (typeof input.articleComments === "boolean") {
+    next.articleComments = input.articleComments;
+  }
+  if (typeof input.commentReplies === "boolean") {
+    next.commentReplies = input.commentReplies;
   }
 
   await collections.notificationPreferences.updateOne(
