@@ -19,6 +19,7 @@ import {
   BLOCK_SORTS,
   DEFAULT_ANIMATION_DURATION,
   DEFAULT_STAGGER_DELAY,
+  DESK_COLLECTION_SLUGS,
   LAYOUT_TYPES,
   LAYOUTS,
   SPORTS_WIDGET_TYPES,
@@ -134,6 +135,10 @@ export default function LayoutManager({
   docs: Record<string, SectionLayoutConfig> | null;
 }) {
   const router = useRouter();
+  const deskCollectionOptions = DESK_COLLECTION_SLUGS.flatMap((slug) => {
+    const section = sections.find((item) => item.slug === slug);
+    return section ? [section] : [];
+  });
 
   // Flattened scope list: each section, then each of its subsections.
   const scopes = useMemo(
@@ -580,6 +585,31 @@ export default function LayoutManager({
                     ))}
                   </select>
                 </label>
+              )}
+              {page === "home" && block.homepageBlockType === "desk-collections" && (
+                <div className="cms-field small lm-wide">
+                  <span>Desk collections</span>
+                  <div className="lm-desk-options">
+                    {deskCollectionOptions.map((section) => {
+                      const selectedDesks = block.deskCollectionSlugs ?? deskCollectionOptions.map((item) => item.slug);
+                      return (
+                        <label key={section.slug}>
+                          <input
+                            type="checkbox"
+                            checked={selectedDesks.includes(section.slug)}
+                            onChange={(event) => setBlock(index, {
+                              deskCollectionSlugs: event.target.checked
+                                ? [...new Set([...selectedDesks, section.slug])]
+                                : selectedDesks.filter((slug) => slug !== section.slug),
+                            })}
+                          />
+                          {section.name}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <small>Select the desks to show. All desks are selected by default.</small>
+                </div>
               )}
               {page === "home" && block.homepageBlockType === "web-stories" && (
                 <div className="lm-fields">

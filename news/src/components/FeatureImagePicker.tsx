@@ -41,6 +41,14 @@ const TABS = [
 
 type Tab = (typeof TABS)[number]["id"];
 
+type FeatureImagePickerProps = {
+  // News Discovery story id — enables the Original source tab.
+  discoveryId?: string;
+  headline: string;
+  onSelect: (picked: PickedImage) => void;
+  onClose: () => void;
+};
+
 type LibraryImage = {
   url: string;
   title: string;
@@ -121,18 +129,12 @@ function CandidateCard({
   );
 }
 
-export default function FeatureImagePicker({
+function FeatureImagePickerContent({
   discoveryId,
   headline,
   onSelect,
   onClose,
-}: {
-  // News Discovery story id — enables the Original source tab.
-  discoveryId?: string;
-  headline: string;
-  onSelect: (picked: PickedImage) => void;
-  onClose: () => void;
-}) {
+}: FeatureImagePickerProps) {
   const [tab, setTab] = useState<Tab>(discoveryId ? "source" : "search");
   const [busy, startTransition] = useTransition();
   const [error, setError] = useState("");
@@ -291,6 +293,7 @@ export default function FeatureImagePicker({
                 type="search"
                 value={query}
                 placeholder="Search free image libraries"
+                autoComplete="off"
                 maxLength={120}
                 onChange={(event) => setQuery(event.target.value)}
               />
@@ -402,4 +405,8 @@ export default function FeatureImagePicker({
       </div>
     </Modal>
   );
+}
+
+export default function FeatureImagePicker(props: FeatureImagePickerProps) {
+  return <FeatureImagePickerContent key={props.headline} {...props} />;
 }

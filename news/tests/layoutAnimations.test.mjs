@@ -69,3 +69,13 @@ test("invalid animation settings do not invalidate or hide a legacy block", () =
   assert.ok(saved);
   assert.equal(blockAnimation(saved).type, "fade-up");
 });
+
+test("desk collection selections are validated and preserved", () => {
+  const saved = sanitizeBlock(block({
+    homepageBlockType: "desk-collections",
+    deskCollectionSlugs: ["science", "business", "science", "not-a-desk"],
+  }), []);
+
+  assert.deepEqual(saved?.deskCollectionSlugs, ["science", "business"]);
+  assert.equal(sanitizeBlock(block({ homepageBlockType: "desk-collections" }), [])?.deskCollectionSlugs, undefined);
+});

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import {
   cancelAiArticleGeneration,
   getAiArticleGenerationProgress,
+  getAiArticleGenerationStatus,
   findStoryImages,
   generateAiArticle,
   newsroomNotificationPreference,
@@ -70,6 +71,15 @@ const DEFAULT_AI_OPTIONS: AiGenerationOptions = {
   tags: true,
   image: true,
   keyTakeaways: true,
+};
+
+const AI_GENERATION_STAGES: Record<string, string> = {
+  reading_source: "Reading source article",
+  preparing_brief: "Preparing story brief",
+  generating_article: "Generating article",
+  retrying_model: "Retrying with another free AI model",
+  validating_content: "Validating generated content",
+  preparing_draft: "Preparing draft",
 };
 
 const dateTime = new Intl.DateTimeFormat("en-IN", {
@@ -327,8 +337,18 @@ export default function DiscoveryBoard({
   const [aiProgress, setAiProgress] = useState("");
   const [aiGeneration, setAiGeneration] = useState<AiGeneration | null>(null);
   const [activeGenerationId, setActiveGenerationId] = useState("");
+  const [aiTracking, setAiTracking] = useState(false);
+  const [readyGenerationId, setReadyGenerationId] = useState("");
   const [aiCanceling, setAiCanceling] = useState(false);
   const cancelRequested = useRef(false);
+  const generationTrackingActive = useRef(false);
+  const generationTrackingTimer = useRef<number | null>(null);
+  useEffect(() => () => {
+    generationTrackingActive.current = false;
+    if (generationTrackingTimer.current !== null) {
+      window.clearTimeout(generationTrackingTimer.current);
+    }
+  }, []);
   const deskNames = new Map(desks.map((desk) => [desk.slug, desk.name]));
   const subNames = new Map(
     desks.flatMap((desk) => (desk.children ?? []).map((sub) => [sub.slug, sub.name])),
@@ -386,22 +406,95 @@ export default function DiscoveryBoard({
     });
   };
 
+  const stopGenerationTracking = () => {
+    generationTrackingActive.current = false;
+    if (generationTrackingTimer.current !== null) {
+      window.clearTimeout(generationTrackingTimer.current);
+      generationTrackingTimer.current = null;
+    }
+    setAiTracking(false);
+  };
+
+  const trackGeneration = (storyId: string, waitForStart = false) => {
+    stopGenerationTracking();
+    generationTrackingActive.current = true;
+    setAiTracking(true);
+    setAiProgress(waitForStart ? "Connecting to the active generation" : "Checking for an active generation");
+    let generationId = "";
+
+    const poll = async () => {
+      if (!generationTrackingActive.current) return;
+      try {
+        const progress = await getAiArticleGenerationProgress(storyId);
+        if (!generationTrackingActive.current) return;
+        if ("error" in progress) {
+          setAiError(progress.error);
+          stopGenerationTracking();
+          return;
+        }
+
+        if (progress.generation) {
+          generationId = progress.generation.id;
+          setActiveGenerationId(generationId);
+          setAiProgress(AI_GENERATION_STAGES[progress.generation.stage] ?? "Generating article");
+        } else if (generationId) {
+          const result = await getAiArticleGenerationStatus(generationId);
+          if (!generationTrackingActive.current) return;
+          if ("error" in result) {
+            setAiError(result.error);
+            stopGenerationTracking();
+            return;
+          }
+          if (result.generation.status === "completed") {
+            setReadyGenerationId(generationId);
+            setAiProgress("Draft ready to open");
+            stopGenerationTracking();
+            return;
+          }
+          if (result.generation.status === "failed" || result.generation.status === "cancelled") {
+            setReadyGenerationId(generationId);
+            setAiError(result.generation.error || `AI generation ${result.generation.status}.`);
+            stopGenerationTracking();
+            return;
+          }
+          setAiProgress(AI_GENERATION_STAGES[result.generation.stage] ?? "Generating article");
+        } else if (!waitForStart) {
+          stopGenerationTracking();
+          return;
+        }
+
+        generationTrackingTimer.current = window.setTimeout(() => { void poll(); }, 1000);
+      } catch (error) {
+        if (!generationTrackingActive.current) return;
+        setAiError(error instanceof Error ? error.message : "Couldn't check AI generation progress.");
+        stopGenerationTracking();
+      }
+    };
+
+    void poll();
+  };
+
   const openGenerate = (story: DiscoveryStory) => {
+    stopGenerationTracking();
     setAiStory(story);
     setAiOptions(DEFAULT_AI_OPTIONS);
     setAiError("");
-    setAiProgress("Reading source article");
+    setAiProgress("");
     setAiGeneration(null);
+    setReadyGenerationId("");
     setActiveGenerationId("");
     setAiCanceling(false);
     cancelRequested.current = false;
+    trackGeneration(story.id);
   };
 
   const closeGenerate = () => {
     if (aiBusy) return;
+    stopGenerationTracking();
     setAiStory(null);
     setAiError("");
     setAiGeneration(null);
+    setReadyGenerationId("");
   };
 
   const submitGenerate = () => {
@@ -410,6 +503,7 @@ export default function DiscoveryBoard({
     setAiError("");
     setAiProgress("Reading source article");
     setActiveGenerationId("");
+    setReadyGenerationId("");
     setAiCanceling(false);
     cancelRequested.current = false;
     startRefresh(async () => {
@@ -438,6 +532,10 @@ export default function DiscoveryBoard({
       setAiBusy(false);
       if (cancelRequested.current) return;
       if ("error" in result) {
+        if (result.error.toLowerCase().includes("already being generated")) {
+          trackGeneration(aiStory.id, true);
+          return;
+        }
         setAiError(result.error);
         return;
       }
@@ -448,6 +546,7 @@ export default function DiscoveryBoard({
       setAiProgress("Preparing draft");
       setAiError("");
       setAiGeneration(result.generation);
+      setReadyGenerationId(result.generation.id);
     });
   };
 
@@ -738,7 +837,7 @@ export default function DiscoveryBoard({
                 <span>Article format</span>
                 <select
                   value={aiOptions.format}
-                  disabled={aiBusy}
+                  disabled={aiBusy || aiTracking}
                   onChange={(event) =>
                     setAiOptions((current) => ({
                       ...current,
@@ -756,7 +855,7 @@ export default function DiscoveryBoard({
                 <span>Article length</span>
                 <select
                   value={aiOptions.length}
-                  disabled={aiBusy}
+                  disabled={aiBusy || aiTracking}
                   onChange={(event) =>
                     setAiOptions((current) => ({
                       ...current,
@@ -773,7 +872,7 @@ export default function DiscoveryBoard({
                 <span>Writing tone</span>
                 <select
                   value={aiOptions.tone}
-                  disabled={aiBusy}
+                  disabled={aiBusy || aiTracking}
                   onChange={(event) =>
                     setAiOptions((current) => ({
                       ...current,
@@ -793,7 +892,7 @@ export default function DiscoveryBoard({
                 <input
                   type="checkbox"
                   checked={aiOptions.seo}
-                  disabled={aiBusy}
+                  disabled={aiBusy || aiTracking}
                   onChange={(event) =>
                     setAiOptions((current) => ({ ...current, seo: event.target.checked }))
                   }
@@ -804,7 +903,7 @@ export default function DiscoveryBoard({
                 <input
                   type="checkbox"
                   checked={aiOptions.tags}
-                  disabled={aiBusy}
+                  disabled={aiBusy || aiTracking}
                   onChange={(event) =>
                     setAiOptions((current) => ({ ...current, tags: event.target.checked }))
                   }
@@ -815,7 +914,7 @@ export default function DiscoveryBoard({
                 <input
                   type="checkbox"
                   checked={aiOptions.image}
-                  disabled={aiBusy}
+                  disabled={aiBusy || aiTracking}
                   onChange={(event) =>
                     setAiOptions((current) => ({ ...current, image: event.target.checked }))
                   }
@@ -826,7 +925,7 @@ export default function DiscoveryBoard({
                 <input
                   type="checkbox"
                   checked={aiOptions.keyTakeaways}
-                  disabled={aiBusy}
+                  disabled={aiBusy || aiTracking}
                   onChange={(event) =>
                     setAiOptions((current) => ({ ...current, keyTakeaways: event.target.checked }))
                   }
@@ -845,11 +944,21 @@ export default function DiscoveryBoard({
                 {aiProgress || "Generating article"} — this can take up to a minute on free models.
               </p>
             )}
+            {aiTracking && (
+              <p className="form-note" role="status" aria-live="polite">
+                {aiProgress || "Checking generation status"}…
+              </p>
+            )}
             {aiGeneration && (
               <p className="form-note ok" role="status">
                 Draft ready with {aiGeneration.modelName || aiGeneration.model || "a verified free model"}
                 {aiGeneration.durationMs ? ` in ${(aiGeneration.durationMs / 1000).toFixed(1)} seconds` : ""}.
                 {aiGeneration.fallbackModel ? ` Fallback used: ${aiGeneration.fallbackModel}.` : ""}
+              </p>
+            )}
+            {!aiGeneration && readyGenerationId && !aiError && (
+              <p className="form-note ok" role="status">
+                The AI draft is ready.
               </p>
             )}
 
@@ -871,6 +980,18 @@ export default function DiscoveryBoard({
                   Open generated draft
                 </button>
               )}
+              {!aiGeneration && readyGenerationId && (
+                <Link
+                  className="button"
+                  href={`/write?generation=${encodeURIComponent(readyGenerationId)}`}
+                  onClick={() => {
+                    setAiStory(null);
+                    setReadyGenerationId("");
+                  }}
+                >
+                  Open generated draft
+                </Link>
+              )}
               {aiBusy && (
                 <button
                   type="button"
@@ -884,8 +1005,8 @@ export default function DiscoveryBoard({
               <button type="button" className="button outline" onClick={closeGenerate} disabled={aiBusy}>
                 Cancel
               </button>
-              <button type="button" className="button" onClick={submitGenerate} disabled={aiBusy || Boolean(aiGeneration)}>
-                {aiBusy ? "Generating…" : aiError ? "Retry generation" : "Generate draft"}
+              <button type="button" className="button" onClick={submitGenerate} disabled={aiBusy || aiTracking || Boolean(aiGeneration)}>
+                {aiBusy ? "Generating…" : aiTracking ? "Generation in progress…" : aiError ? "Retry generation" : "Generate draft"}
               </button>
             </div>
             <p className="compose-hint">

@@ -133,6 +133,8 @@ export const ARTICLE_SOURCES: ArticleSource[] = [
 export type BlockSort = "newest" | "oldest" | "most-read";
 export const BLOCK_SORTS: BlockSort[] = ["newest", "oldest", "most-read"];
 
+export const DESK_COLLECTION_SLUGS = ["world", "business", "technology", "culture", "science"] as const;
+
 export type HomepageBlockType =
   | "main-hero"
   | "latest-news"
@@ -182,6 +184,7 @@ export type LayoutBlock = {
   articleCount: number;
   // Hand-picked article slugs; shown first for "featured"/"manual" blocks.
   selectedArticles?: string[];
+  deskCollectionSlugs?: string[];
   sort?: BlockSort;
   // Optional window for "most-read" blocks; unset means all time.
   timeRangeDays?: number;
@@ -547,6 +550,11 @@ export function sanitizeBlock(input: unknown, validSubSlugs: string[]): LayoutBl
         .filter((slug): slug is string => typeof slug === "string" && SLUG.test(slug))
         .slice(0, 20))]
     : undefined;
+  const deskCollectionSlugs = Array.isArray(raw.deskCollectionSlugs)
+    ? [...new Set(raw.deskCollectionSlugs
+        .filter((slug): slug is (typeof DESK_COLLECTION_SLUGS)[number] =>
+          typeof slug === "string" && DESK_COLLECTION_SLUGS.includes(slug as (typeof DESK_COLLECTION_SLUGS)[number])))]
+    : undefined;
   const animationType = enumValue(raw.animationType, ANIMATION_TYPES);
   const animationDuration =
     typeof raw.animationDuration === "number" && raw.animationDuration >= 100 && raw.animationDuration <= 2000
@@ -613,6 +621,7 @@ export function sanitizeBlock(input: unknown, validSubSlugs: string[]): LayoutBl
     ...(sportsLayout ? { sportsLayout } : {}),
     ...(webStoriesSort ? { webStoriesSort } : {}),
     ...(webStoriesDeskSlugs ? { webStoriesDeskSlugs } : {}),
+    ...(deskCollectionSlugs ? { deskCollectionSlugs } : {}),
     ...(webStoriesLayout ? { webStoriesLayout } : {}),
     ...(typeof raw.animationEnabled === "boolean" ? { animationEnabled: raw.animationEnabled } : {}),
     ...(animationType ? { animationType } : {}),

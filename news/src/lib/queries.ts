@@ -15,6 +15,7 @@ import {
 import {
   defaultSectionConfig,
   defaultPageConfig,
+  DESK_COLLECTION_SLUGS,
   ensureSportsEditorialBlocks,
   FEED_PAGE_SIZE,
   type CollectionsConfig,
@@ -236,7 +237,7 @@ export type ImageMeta = {
 };
 
 const HOUR = 60 * 60 * 1000;
-const DESKS = ["world", "business", "technology", "culture", "science"];
+const DESKS: readonly string[] = DESK_COLLECTION_SLUGS;
 const SEARCH_FIELDS = ["title", "dek", "author", "city", "lead", "body", "tags", "topics", "seriesName"];
 // List views never show the story text, so it is left out of those queries.
 export const LIST = { projection: { body: 0, lead: 0 } };
@@ -1581,10 +1582,24 @@ export async function fetchHome(): Promise<HomeData> {
         break;
       }
       case "desk-collections":
-        desks = deskSections.slice(0, count).flatMap((section) => {
-          const [feature, ...list] = takeBlock(block, inSection(section.slug), 3);
-          return feature ? [{ section, feature, list }] : [];
-        });
+        desks = deskSections
+          .filter((section) =>
+            !block.deskCollectionSlugs || block.deskCollectionSlugs.includes(section.slug))
+          .slice(0, count)
+          .flatMap((section) => {
+            const articles = inSection(section.slug);
+            const sectionBlock = {
+              ...block,
+              selectedArticles: (block.selectedArticles ?? [])
+                .filter((slug) => articles.some((article) => article.slug === slug)),
+            };
+            const freshArticles = takeBlock(sectionBlock, articles, 3);
+            const collectionArticles = freshArticles.length
+              ? freshArticles
+              : takeBlock({ ...sectionBlock, excludePreviouslyDisplayedArticles: false }, articles, 1);
+            const [feature, ...list] = collectionArticles;
+            return feature ? [{ section, feature, list }] : [];
+          });
         break;
       case "most-read": {
         const ranked = [...docs].sort((a, b) => b.reads - a.reads);
