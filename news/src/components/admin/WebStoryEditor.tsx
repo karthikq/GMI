@@ -47,6 +47,10 @@ const defaultSlide = (id = crypto.randomUUID()): StorySlide => ({
   elements: [],
 });
 
+function orderSlides(slides: StorySlide[]): StorySlide[] {
+  return slides.map((slide, index) => slide.order === index ? slide : { ...slide, order: index });
+}
+
 const freshDraft = (): StoryDraft => ({
   title: "",
   slug: "",
@@ -164,6 +168,78 @@ const SlideThumbnail = memo(function SlideThumbnail({ slide }: { slide: StorySli
   );
 });
 
+const StoryboardSlideCard = memo(function StoryboardSlideCard({
+  slide,
+  index,
+  slideCount,
+  selected,
+  onSelect,
+  onDuplicate,
+  onDelete,
+  onMoveLeft,
+  onMoveRight,
+  onReorder,
+}: {
+  slide: StorySlide;
+  index: number;
+  slideCount: number;
+  selected: boolean;
+  onSelect: (slideId: string) => void;
+  onDuplicate: (slideId: string) => void;
+  onDelete: (slideId: string) => void;
+  onMoveLeft: (slideId: string) => void;
+  onMoveRight: (slideId: string) => void;
+  onReorder: (fromId: string, toId: string) => void;
+}) {
+  const title = slide.elements.find((element) => element.type === "text")?.text?.replace(/\s+/g, " ").trim()
+    || `Slide ${index + 1}`;
+  const runAction = (event: React.MouseEvent<HTMLButtonElement>, action: () => void) => {
+    event.currentTarget.closest("details")?.removeAttribute("open");
+    action();
+  };
+
+  return (
+    <div className={`studio-timeline-card${index === slideCount - 1 && index > 0 ? " menu-align-end" : ""}`}>
+      <button
+        type="button"
+        draggable
+        className={`studio-timeline-slide${selected ? " active" : ""}`}
+        aria-label={`Select slide ${index + 1}: ${title}`}
+        aria-pressed={selected}
+        onClick={() => onSelect(slide.id)}
+        onDragStart={(event) => {
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", slide.id);
+        }}
+        onDragOver={(event) => {
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "move";
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          const draggedSlideId = event.dataTransfer.getData("text/plain");
+          if (draggedSlideId) onReorder(draggedSlideId, slide.id);
+        }}
+      >
+        <SlideThumbnail slide={slide} />
+        <span className="studio-slide-number">{index + 1}</span>
+        <span className="studio-slide-duration">{slide.duration}s</span>
+        <small title={title}>{title}</small>
+      </button>
+      <details className="studio-slide-actions">
+        <summary aria-label={`Actions for slide ${index + 1}`} title="Slide actions">⋯</summary>
+        <div className="studio-slide-actions-menu">
+          <button type="button" onClick={(event) => runAction(event, () => onDuplicate(slide.id))}>Duplicate</button>
+          <button type="button" disabled={index === 0} onClick={(event) => runAction(event, () => onMoveLeft(slide.id))}>Move left</button>
+          <button type="button" disabled={index === slideCount - 1} onClick={(event) => runAction(event, () => onMoveRight(slide.id))}>Move right</button>
+          <button type="button" className="danger" disabled={slideCount <= 1}
+            onClick={(event) => runAction(event, () => onDelete(slide.id))}>Delete</button>
+        </div>
+      </details>
+    </div>
+  );
+});
+
 function checkImageAsset(
   url: string,
   label: string,
@@ -188,14 +264,15 @@ function checkImageAsset(
   });
 }
 
-function toDraft(value?: Record<string, unknown> | null): StoryDraft {
+function toDraft(value: Record<string, unknown> | null | undefined, desks: Section[]): StoryDraft {
   if (!value) return freshDraft();
+  const deskSlug = String(value.deskSlug ?? "");
   return {
     title: String(value.title ?? ""),
     slug: String(value.slug ?? ""),
     description: String(value.description ?? ""),
-    deskId: String(value.deskId ?? ""),
-    deskSlug: String(value.deskSlug ?? ""),
+    deskId: String(value.deskId ?? "") || desks.find((desk) => desk.slug === deskSlug)?.id || "",
+    deskSlug,
     subsectionId: typeof value.subsectionId === "string" ? value.subsectionId : "",
     tags: Array.isArray(value.tags) ? value.tags.filter((tag): tag is string => typeof tag === "string") : [],
     language: String(value.language ?? "en"),
@@ -215,6 +292,7 @@ export default function WebStoryEditor({
   role,
   articleSlug,
   discoveryId,
+  returnTo,
 }: {
   initial?: Record<string, unknown> | null;
   storyId?: string;
@@ -222,12 +300,17 @@ export default function WebStoryEditor({
   role: string;
   articleSlug?: string;
   discoveryId?: string;
+  returnTo?: string;
 }) {
   const router = useRouter();
   const studioRef = useRef<HTMLDivElement>(null);
   const canvasViewportRef = useRef<HTMLDivElement>(null);
   const timelineRef = useRef<HTMLDivElement>(null);
-  const [story, setStory] = useState<StoryDraft>(() => toDraft(initial));
+  const suppressStoryboardClickRef = useRef(false);
+  const settingsTabsRef = useRef<HTMLDivElement>(null);
+  const settingsTabsDragRef = useRef<{ pointerId: number; startX: number; startScrollLeft: number; moved: boolean } | null>(null);
+  const suppressSettingsTabClickRef = useRef(false);
+  const [story, setStory] = useState<StoryDraft>(() => toDraft(initial, desks));
   const storyRef = useRef(story);
   const recordIdRef = useRef(storyId ?? "");
   const didUpdateRouteRef = useRef(Boolean(storyId));
@@ -249,12 +332,17 @@ export default function WebStoryEditor({
   const [selectedElementId, setSelectedElementId] = useState("");
   const [template, setTemplate] = useState("Breaking News");
   const [message, setMessage] = useState("");
+  const [messageType, setMessageType] = useState<"info" | "error">("info");
+  const [showMetadataErrors, setShowMetadataErrors] = useState(false);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [ampValidationStatus, setAmpValidationStatus] = useState<"not-run" | "valid" | "invalid">("not-run");
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [showProperties, setShowProperties] = useState(false);
   const [timelineExpanded, setTimelineExpanded] = useState(true);
+  const [settingsTabsDragging, setSettingsTabsDragging] = useState(false);
+  const [settingsTabsCanScrollLeft, setSettingsTabsCanScrollLeft] = useState(false);
+  const [settingsTabsCanScrollRight, setSettingsTabsCanScrollRight] = useState(false);
   const [debugMode, setDebugMode] = useState(false);
   const [loadedStoryFontStylesheet, setLoadedStoryFontStylesheet] = useState("");
   const [activeTool, setActiveTool] = useState<"templates" | "text" | "media" | "shapes" | "backgrounds" | "layers" | "animations" | "settings" | null>(null);
@@ -267,6 +355,10 @@ export default function WebStoryEditor({
   const [fullscreen, setFullscreen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<"background" | "portrait" | "square" | "landscape" | "publisher-logo" | "element" | "replace-element">("background");
+  const reportMessage = useCallback((text: string, type: "info" | "error" = "info") => {
+    setMessage(text);
+    setMessageType(type);
+  }, []);
   const history = useRef<StoryDraft[]>([]);
   const future = useRef<StoryDraft[]>([]);
   const [historyDepth, setHistoryDepth] = useState(0);
@@ -294,6 +386,7 @@ export default function WebStoryEditor({
   const canvasWidth = STORY_CANVAS_WIDTH * canvasScale;
   const canvasHeight = STORY_CANVAS_HEIGHT * canvasScale;
   const canvasOverflows = zoom !== "fit" && canvasScale > fitScale;
+  const resolvedDeskId = story.deskId || desks.find((desk) => desk.slug === story.deskSlug)?.id || "";
   const storyFonts = Array.from(new Set(story.slides.flatMap((slide) =>
     slide.elements.filter((element) => element.type === "text").map((element) => element.fontFamily ?? "Newsreader"),
   )));
@@ -373,6 +466,31 @@ export default function WebStoryEditor({
       ?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
   }, [slideIndex]);
 
+  const updateSettingsTabsScroll = useCallback(() => {
+    const tabs = settingsTabsRef.current;
+    if (!tabs) return;
+    setSettingsTabsCanScrollLeft(tabs.scrollLeft > 1);
+    setSettingsTabsCanScrollRight(tabs.scrollWidth - tabs.clientWidth - tabs.scrollLeft > 1);
+  }, []);
+
+  useEffect(() => {
+    if (activeTool !== "settings") return;
+    const tabs = settingsTabsRef.current;
+    if (!tabs) return;
+    updateSettingsTabsScroll();
+    tabs.addEventListener("scroll", updateSettingsTabsScroll, { passive: true });
+    window.addEventListener("resize", updateSettingsTabsScroll);
+    const observer = typeof ResizeObserver === "undefined"
+      ? null
+      : new ResizeObserver(updateSettingsTabsScroll);
+    observer?.observe(tabs);
+    return () => {
+      tabs.removeEventListener("scroll", updateSettingsTabsScroll);
+      window.removeEventListener("resize", updateSettingsTabsScroll);
+      observer?.disconnect();
+    };
+  }, [activeTool, updateSettingsTabsScroll]);
+
   const updateStory = useCallback((mutate: (current: StoryDraft) => StoryDraft, remember = true) => {
     editRevisionRef.current += 1;
     setStory((current) => {
@@ -412,26 +530,38 @@ export default function WebStoryEditor({
 
   const save = useCallback(async (silent = false) => {
     const snapshot = storyRef.current;
+    const snapshotDeskId = snapshot.deskId ||
+      desks.find((desk) => desk.slug === snapshot.deskSlug)?.id || "";
     const editRevision = editRevisionRef.current;
     if (!snapshot.title.trim()) {
-      if (!silent) setMessage("Add a story title before saving.");
+      setShowMetadataErrors(true);
+      setActiveTool("settings");
+      setSettingsTab("general");
+      reportMessage("Add a story title in Story settings before saving or previewing.", "error");
       return false;
     }
-    if (!snapshot.deskSlug || !snapshot.deskId) {
-      if (!silent) setMessage("Choose the editorial desk for this story.");
+    if (!snapshot.deskSlug || !snapshotDeskId) {
+      setShowMetadataErrors(true);
+      setActiveTool("settings");
+      setSettingsTab("editorial");
+      reportMessage("Choose the editorial desk in Story settings > Editorial before saving or previewing.", "error");
       return false;
     }
+    const saveSnapshot = snapshotDeskId === snapshot.deskId
+      ? snapshot
+      : { ...snapshot, deskId: snapshotDeskId };
+    setShowMetadataErrors(false);
     activeSaveCountRef.current += 1;
     setBusy(true);
     const request = saveQueueRef.current.then(async () => {
       try {
         const id = recordIdRef.current;
         const payload = {
-          ...snapshot,
-          slug: snapshot.slug || storySlug(snapshot.title),
+          ...saveSnapshot,
+          slug: saveSnapshot.slug || storySlug(saveSnapshot.title),
           seo: {
-            title: snapshot.seo.title || snapshot.title,
-            description: snapshot.seo.description || snapshot.description,
+            title: saveSnapshot.seo.title || saveSnapshot.title,
+            description: saveSnapshot.seo.description || saveSnapshot.description,
           },
         };
         const response = await fetch(id ? `/api/web-stories/${id}` : "/api/web-stories", {
@@ -441,13 +571,13 @@ export default function WebStoryEditor({
         });
         const result = await response.json();
         if (!response.ok) {
-          setMessage(result.error || "Story could not be saved.");
+          reportMessage(result.error || "Story could not be saved.", "error");
           return false;
         }
         const savedId = String(result.story?._id ?? id);
         const savedAt = new Date(result.story?.modifiedAt).getTime();
         if (!savedId || !Number.isFinite(savedAt)) {
-          setMessage("The save response did not include a story ID and revision. Reload before previewing.");
+          reportMessage("The save response did not include a story ID and revision. Reload before previewing.", "error");
           return false;
         }
         recordIdRef.current = savedId;
@@ -458,10 +588,11 @@ export default function WebStoryEditor({
         }
         if (!didUpdateRouteRef.current && editRevision === editRevisionRef.current) {
           didUpdateRouteRef.current = true;
-          router.replace(`/admin/web-stories/${savedId}`);
+          const returnQuery = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : "";
+          router.replace(`/admin/web-stories/${savedId}${returnQuery}`);
         }
         if (editRevision === editRevisionRef.current) setDirty(false);
-        if (!silent) setMessage(editRevision === editRevisionRef.current
+        if (!silent) reportMessage(editRevision === editRevisionRef.current
           ? result.story?.status === "pending"
             ? "Changes saved. This story is awaiting editorial review."
             : result.story?.status === "published"
@@ -470,7 +601,7 @@ export default function WebStoryEditor({
           : "Earlier changes saved. Newer edits still need saving.");
         return true;
       } catch {
-        setMessage("The story could not be saved. Check your connection and try again.");
+        reportMessage("The story could not be saved. Check your connection and try again.", "error");
         return false;
       }
     });
@@ -481,12 +612,12 @@ export default function WebStoryEditor({
       activeSaveCountRef.current -= 1;
       setBusy(activeSaveCountRef.current > 0);
     }
-  }, [router]);
+  }, [desks, reportMessage, router, returnTo]);
 
   const previewStory = async () => {
     const previewWindow = window.open("about:blank", "_blank");
     if (!previewWindow) {
-      setMessage("Allow pop-ups to open the story preview.");
+      reportMessage("Allow pop-ups to open the story preview.", "error");
       return;
     }
     previewWindow.opener = null;
@@ -506,7 +637,7 @@ export default function WebStoryEditor({
     const savedAt = savedRevisionRef.current;
     if (!revisionMatched || !savedId || savedAt === null) {
       previewWindow.close();
-      setMessage("The story kept changing while saving. Save again before previewing.");
+      reportMessage("The story kept changing while saving. Save again before previewing.", "error");
       return;
     }
     const query = new URLSearchParams({ revision: String(savedAt) });
@@ -524,7 +655,7 @@ export default function WebStoryEditor({
     if ((!articleSlug && !discoveryId) || generated.current) return;
     generated.current = true;
     void (async () => {
-      setMessage("Preparing a source-grounded story outline…");
+      reportMessage("Preparing a source-grounded story outline…");
       try {
         const response = await fetch("/api/web-stories/generate", {
           method: "POST",
@@ -533,7 +664,7 @@ export default function WebStoryEditor({
         });
         const result = await response.json();
         if (!response.ok) {
-          setMessage(result.error || "Story generation is unavailable. You can still create a story manually.");
+          reportMessage(result.error || "Story generation is unavailable. You can still create a story manually.", "error");
           return;
         }
         const slides: StorySlide[] = result.slides.map((item: { title: string; text: string }, index: number) => ({
@@ -561,7 +692,8 @@ export default function WebStoryEditor({
           title: result.title,
           slug: result.slug,
           description: result.description,
-          deskId: result.deskId,
+          deskId: String(result.deskId ?? "") ||
+            desks.find((desk) => desk.slug === String(result.deskSlug ?? ""))?.id || "",
           deskSlug: result.deskSlug,
           subsectionId: result.subsectionId ?? "",
           relatedArticleIds: result.sourceSlug ? [result.sourceSlug] : [],
@@ -580,12 +712,12 @@ export default function WebStoryEditor({
         });
         setTemplate("News Explainer");
         setDirty(true);
-        setMessage(result.notice || "Source-grounded draft prepared. Review every slide before submission.");
+        reportMessage(result.notice || "Source-grounded draft prepared. Review every slide before submission.");
       } catch {
-        setMessage("Story generation is unavailable. You can still create a story manually.");
+        reportMessage("Story generation is unavailable. You can still create a story manually.", "error");
       }
     })();
-  }, [articleSlug, discoveryId]);
+  }, [articleSlug, discoveryId, desks, reportMessage]);
 
   const undo = () => {
     const previous = history.current.pop();
@@ -622,40 +754,96 @@ export default function WebStoryEditor({
       setPickerOpen(true);
     }
   };
-  const addSlide = () => {
+  const addSlide = useCallback(() => {
+    const newSlide = defaultSlide();
+    const newIndex = storyRef.current.slides.length;
     updateStory((current) => {
-      const next = [...current.slides, defaultSlide()];
-      return { ...current, slides: next.map((slide, index) => ({ ...slide, order: index })) };
+      return { ...current, slides: orderSlides([...current.slides, newSlide]) };
     });
-    setSlideIndex(story.slides.length);
-  };
-  const duplicateSlide = () => {
-    const duplicate = { ...currentSlide, id: crypto.randomUUID(), elements: currentSlide.elements.map((element) => ({ ...element, id: crypto.randomUUID() })) };
+    setSlideIndex(newIndex);
+    setSelectedElementId("");
+  }, [updateStory]);
+  const duplicateSlideAt = useCallback((slideId: string) => {
+    const source = storyRef.current.slides.find((slide) => slide.id === slideId);
+    const sourceIndex = storyRef.current.slides.findIndex((slide) => slide.id === slideId);
+    if (!source || sourceIndex < 0) return;
+    const duplicate = {
+      ...source,
+      id: crypto.randomUUID(),
+      elements: source.elements.map((element) => ({ ...element, id: crypto.randomUUID() })),
+    };
     updateStory((current) => {
       const slides = [...current.slides];
-      slides.splice(slideIndex + 1, 0, duplicate);
-      return { ...current, slides: slides.map((slide, index) => ({ ...slide, order: index })) };
+      const currentIndex = slides.findIndex((slide) => slide.id === slideId);
+      if (currentIndex < 0) return current;
+      slides.splice(currentIndex + 1, 0, duplicate);
+      return { ...current, slides: orderSlides(slides) };
     });
-    setSlideIndex(slideIndex + 1);
+    setSlideIndex(sourceIndex + 1);
+    setSelectedElementId("");
+  }, [updateStory]);
+  const deleteSlideAt = useCallback((slideId: string) => {
+    const slides = storyRef.current.slides;
+    if (slides.length <= 1) return;
+    const deleteIndex = slides.findIndex((slide) => slide.id === slideId);
+    if (deleteIndex < 0) return;
+    const selectedSlideId = slides[slideIndex]?.id;
+    const nextSelectedId = selectedSlideId === slideId
+      ? slides[deleteIndex === 0 ? 1 : deleteIndex - 1]?.id
+      : selectedSlideId;
+    const remaining = slides.filter((slide) => slide.id !== slideId);
+    updateStory((current) => {
+      return { ...current, slides: orderSlides(current.slides.filter((slide) => slide.id !== slideId)) };
+    });
+    setSlideIndex(Math.max(0, remaining.findIndex((slide) => slide.id === nextSelectedId)));
+    if (selectedSlideId === slideId) setSelectedElementId("");
+  }, [slideIndex, updateStory]);
+  const reorderSlides = useCallback((fromId: string, toId: string) => {
+    const slides = storyRef.current.slides;
+    const from = slides.findIndex((slide) => slide.id === fromId);
+    const to = slides.findIndex((slide) => slide.id === toId);
+    if (from < 0 || to < 0 || from === to) return;
+    const selectedSlideId = slides[slideIndex]?.id;
+    const reordered = [...slides];
+    const [moved] = reordered.splice(from, 1);
+    reordered.splice(to, 0, moved);
+    updateStory((current) => {
+      return { ...current, slides: orderSlides(reordered) };
+    });
+    const selectedIndex = reordered.findIndex((slide) => slide.id === selectedSlideId);
+    if (selectedIndex >= 0) setSlideIndex(selectedIndex);
+  }, [slideIndex, updateStory]);
+  const moveSlideLeft = useCallback((slideId: string) => {
+    const slides = storyRef.current.slides;
+    const index = slides.findIndex((slide) => slide.id === slideId);
+    if (index > 0) reorderSlides(slideId, slides[index - 1].id);
+  }, [reorderSlides]);
+  const moveSlideRight = useCallback((slideId: string) => {
+    const slides = storyRef.current.slides;
+    const index = slides.findIndex((slide) => slide.id === slideId);
+    if (index >= 0 && index < slides.length - 1) reorderSlides(slideId, slides[index + 1].id);
+  }, [reorderSlides]);
+  const reorderDraggedSlides = useCallback((fromId: string, toId: string) => {
+    if (fromId === toId) return;
+    suppressStoryboardClickRef.current = true;
+    window.setTimeout(() => { suppressStoryboardClickRef.current = false; }, 0);
+    reorderSlides(fromId, toId);
+  }, [reorderSlides]);
+  const duplicateSlide = () => {
+    const slideId = storyRef.current.slides[slideIndex]?.id;
+    if (slideId) duplicateSlideAt(slideId);
   };
   const deleteSlide = () => {
-    if (story.slides.length <= 1) return;
-    updateStory((current) => {
-      const slides = current.slides.filter((_, index) => index !== slideIndex).map((slide, index) => ({ ...slide, order: index }));
-      return { ...current, slides };
-    });
-    setSlideIndex(Math.max(0, slideIndex - 1));
+    const slideId = storyRef.current.slides[slideIndex]?.id;
+    if (slideId) deleteSlideAt(slideId);
   };
-  const reorderSlides = (from: number, to: number) => {
-    if (from === to) return;
-    updateStory((current) => {
-      const slides = [...current.slides];
-      const [moved] = slides.splice(from, 1);
-      slides.splice(to, 0, moved);
-      return { ...current, slides: slides.map((slide, index) => ({ ...slide, order: index })) };
-    });
-    setSlideIndex(to);
-  };
+  const selectStoryboardSlide = useCallback((slideId: string) => {
+    if (suppressStoryboardClickRef.current) return;
+    const index = storyRef.current.slides.findIndex((slide) => slide.id === slideId);
+    if (index < 0) return;
+    setSlideIndex(index);
+    setSelectedElementId("");
+  }, []);
 
   const submitForApproval = async () => {
     if (!(await save(true)) || !recordId) return;
@@ -665,9 +853,11 @@ export default function WebStoryEditor({
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "submit" }),
       });
       const result = await response.json();
-      if (!response.ok) { setMessage(result.error || "Submission failed."); return; }
+      if (!response.ok) { reportMessage(result.error || "Submission failed.", "error"); return; }
       setStoryStatus("pending");
-      setMessage("Submitted for editorial approval.");
+      reportMessage("Submitted for editorial approval.");
+    } catch {
+      reportMessage("Submission failed. Check your connection and try again.", "error");
     } finally {
       setBusy(false);
     }
@@ -684,12 +874,14 @@ export default function WebStoryEditor({
       });
       const result = await response.json();
       if (!response.ok) {
-        setMessage(result.error || "Publishing failed.");
+        reportMessage(result.error || "Publishing failed.", "error");
         setValidationErrors(result.validation?.errors ?? []);
         return;
       }
       setStoryStatus("published");
-      setMessage("Web Story published.");
+      reportMessage("Web Story published.");
+    } catch {
+      reportMessage("Publishing failed. Check your connection and try again.", "error");
     } finally {
       setBusy(false);
     }
@@ -703,7 +895,12 @@ export default function WebStoryEditor({
       const result = await response.json();
       setValidationErrors(result.validation?.errors ?? [result.error || "AMP validation failed."]);
       setAmpValidationStatus(result.validation?.status ?? "invalid");
-      setMessage(result.validation?.status === "valid" ? "AMP validation passed." : "Fix AMP validation errors before publishing.");
+      const valid = result.validation?.status === "valid";
+      reportMessage(valid ? "AMP validation passed." : "Fix AMP validation errors before publishing.", valid ? "info" : "error");
+    } catch {
+      setValidationErrors(["AMP validation could not run. Check your connection and try again."]);
+      setAmpValidationStatus("invalid");
+      reportMessage("AMP validation could not run. Check your connection and try again.", "error");
     } finally { setBusy(false); }
   };
 
@@ -787,6 +984,48 @@ export default function WebStoryEditor({
     setActiveTool((current) => current === tool ? null : tool);
     if (tool === "settings") setSettingsTab("general");
   };
+  const onSettingsTabsPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "mouse" || event.button !== 0) return;
+    const scroller = event.currentTarget;
+    const scrollbarHeight = scroller.offsetHeight - scroller.clientHeight;
+    if (scrollbarHeight > 0 && event.clientY >= scroller.getBoundingClientRect().bottom - scrollbarHeight) return;
+    settingsTabsDragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startScrollLeft: event.currentTarget.scrollLeft,
+      moved: false,
+    };
+  };
+  const onSettingsTabsPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = settingsTabsDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const delta = event.clientX - drag.startX;
+    if (!drag.moved && Math.abs(delta) > 4) {
+      drag.moved = true;
+      setSettingsTabsDragging(true);
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    if (drag.moved) {
+      event.currentTarget.scrollLeft = drag.startScrollLeft - delta;
+      event.preventDefault();
+    }
+  };
+  const onSettingsTabsPointerEnd = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = settingsTabsDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (drag.moved) {
+      suppressSettingsTabClickRef.current = true;
+      window.setTimeout(() => { suppressSettingsTabClickRef.current = false; }, 0);
+    }
+    settingsTabsDragRef.current = null;
+    setSettingsTabsDragging(false);
+  };
+  const onSettingsTabsClickCapture = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (!suppressSettingsTabClickRef.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    suppressSettingsTabClickRef.current = false;
+  };
   const openPublisher = async () => {
     if (!recordId) return;
     setShowPublishing(true);
@@ -807,6 +1046,7 @@ export default function WebStoryEditor({
       setAmpValidationStatus("invalid");
       setAssetCheckErrors((await imageChecks).filter((error): error is string => Boolean(error)));
       setAssetChecksPending(false);
+      reportMessage("Complete the required story metadata before publishing.", "error");
       return;
     }
     try {
@@ -815,14 +1055,16 @@ export default function WebStoryEditor({
       if (!response.ok) {
         setValidationErrors([result.error || "AMP validation could not run."]);
         setAmpValidationStatus("invalid");
+        reportMessage(result.error || "AMP validation could not run.", "error");
       } else {
         setValidationErrors(result.validation?.errors ?? []);
         setAmpValidationStatus(result.validation?.status ?? "invalid");
-        if (result.validation?.status !== "valid") setMessage("Fix the validation issues before publishing.");
+        if (result.validation?.status !== "valid") reportMessage("Fix the validation issues before publishing.", "error");
       }
     } catch {
       setValidationErrors(["AMP validation could not run. Check your connection and try again."]);
       setAmpValidationStatus("invalid");
+      reportMessage("AMP validation could not run. Check your connection and try again.", "error");
     } finally {
       setAssetCheckErrors((await imageChecks).filter((error): error is string => Boolean(error)));
       setAssetChecksPending(false);
@@ -879,7 +1121,7 @@ export default function WebStoryEditor({
 
   const saveLabel = busy ? "Saving…" : dirty ? "Unsaved changes" : recordId ? "All changes saved" : "Not saved yet";
   const storyDuration = story.slides.reduce((total, slide) => total + slide.duration, 0);
-  const metadataReady = story.title.trim().length >= 5 && Boolean(story.description.trim()) && Boolean(story.deskId);
+  const metadataReady = story.title.trim().length >= 5 && Boolean(story.description.trim()) && Boolean(resolvedDeskId);
   const imagesAccessible = story.slides.every((slide) =>
     (slide.background.type !== "image" || Boolean(slide.background.alt?.trim())) &&
     slide.elements.every((element) => element.type !== "image" || Boolean(element.alt?.trim())),
@@ -903,7 +1145,9 @@ export default function WebStoryEditor({
   return (
     <div className={`story-editor story-studio${timelineExpanded ? "" : " timeline-collapsed"}`} ref={studioRef}>
       <header className="studio-topbar">
-        <Link href="/admin/web-stories" className="studio-back" title="Back to Web Stories">← <span>Stories</span></Link>
+        <Link href={returnTo ?? "/admin/web-stories"} className="studio-back" title={returnTo ? "Back to source" : "Back to Web Stories"}>
+          ← <span>{returnTo ? "Source" : "Stories"}</span>
+        </Link>
         <div className="studio-title-block">
           <label className="story-editor-title"><span className="sr-only">Story title</span>
           <input value={story.title} placeholder="Untitled Web Story" onChange={(event) => updateTitle(event.target.value)} />
@@ -914,8 +1158,8 @@ export default function WebStoryEditor({
         <div className="studio-top-actions">
           <button type="button" className="studio-icon-button" title="Undo (Ctrl+Z)" aria-label="Undo" onClick={undo} disabled={!historyDepth}>↶</button>
           <button type="button" className="studio-icon-button" title="Redo (Ctrl+Y)" aria-label="Redo" onClick={redo} disabled={!futureDepth}>↷</button>
-          {recordId && <button type="button" className="studio-action" onClick={() => void previewStory()} disabled={busy || !storyFontsReady}
-            title={!storyFontsReady ? "Waiting for the story fonts to load" : undefined}>Preview</button>}
+          <button type="button" className="studio-action" onClick={() => void previewStory()} disabled={busy || !storyFontsReady}
+            title={!storyFontsReady ? "Waiting for the story fonts to load" : undefined}>Preview</button>
           <button type="button" className="studio-action" onClick={() => toggleTool("settings")}>Story settings</button>
           <button type="button" className="studio-action" onClick={() => void save()} disabled={busy}>Save draft</button>
           {role !== "admin" && ["draft", "rejected"].includes(storyStatus) && <button type="button" className="studio-action primary" onClick={() => void submitForApproval()} disabled={busy || !recordId}>Submit for review</button>}
@@ -925,9 +1169,10 @@ export default function WebStoryEditor({
           {storyStatus === "pending" && <span className="studio-pending">Awaiting approval</span>}
         </div>
       </header>
-      {message && <p className="studio-live-message" role="status">{message}</p>}
+      {message && <p className={`studio-live-message${messageType === "error" ? " is-error" : ""}`}
+        role={messageType === "error" ? "alert" : "status"}>{message}</p>}
       <div className={`story-editor-workspace studio-workspace${activeTool ? " has-tool-panel" : ""}`}>
-        <nav className="studio-tool-rail" aria-label="Story tools">
+        <nav className="studio-tool-rail custom-scrollbar" aria-label="Story tools">
           {([
             ["templates", "▦", "Templates"],
             ["text", "T", "Text"],
@@ -949,7 +1194,7 @@ export default function WebStoryEditor({
             <h2>{activeTool === "settings" ? "Story settings" : activeTool[0].toUpperCase() + activeTool.slice(1)}</h2>
             <button type="button" className="studio-close" onClick={() => setActiveTool(null)} aria-label="Close panel">×</button>
           </div>
-          {activeTool === "templates" && <div className="studio-panel-content">
+          {activeTool === "templates" && <div className="studio-panel-content custom-scrollbar">
             <label>Story template<select value={template} onChange={(event) => setTemplate(event.target.value)}>{STORY_TEMPLATES.map((item) => <option key={item}>{item}</option>)}</select></label>
             <button type="button" className="studio-wide-button" onClick={() => {
               updateStory((current) => ({ ...current, slides: templateSlides(template, current.title) }));
@@ -957,20 +1202,20 @@ export default function WebStoryEditor({
               setSelectedElementId("");
             }}>Apply template</button>
           </div>}
-          {activeTool === "text" && <div className="studio-panel-content">
+          {activeTool === "text" && <div className="studio-panel-content custom-scrollbar">
             <p className="studio-help">Add text to this slide, then edit its style in the inspector.</p>
             <button type="button" className="studio-add-card" onClick={() => addElement("text")}><strong>T</strong><span>Add text box</span></button>
           </div>}
-          {activeTool === "media" && <div className="studio-panel-content">
+          {activeTool === "media" && <div className="studio-panel-content custom-scrollbar">
             <p className="studio-help">Search free image libraries, browse your media library, or upload an image.</p>
             <button type="button" className="studio-wide-button" onClick={() => addElement("image")}>Choose media</button>
             <button type="button" className="studio-wide-button secondary" onClick={() => { setPickerTarget("background"); setPickerOpen(true); }}>Set as background</button>
           </div>}
-          {activeTool === "shapes" && <div className="studio-panel-content">
+          {activeTool === "shapes" && <div className="studio-panel-content custom-scrollbar">
             <p className="studio-help">Add a shape, then choose its shape and color in the inspector.</p>
             <button type="button" className="studio-add-card" onClick={() => addElement("shape")}><strong>◇</strong><span>Add shape</span></button>
           </div>}
-          {activeTool === "backgrounds" && <div className="studio-panel-content">
+          {activeTool === "backgrounds" && <div className="studio-panel-content custom-scrollbar">
             <label>Background type<select value={currentSlide.background.type} onChange={(event) => replaceSlide((slide) => ({
               ...slide, background: { ...slide.background, type: event.target.value as StorySlide["background"]["type"] },
             }))}><option value="gradient">Gradient</option><option value="color">Solid color</option><option value="image">Image</option><option value="video">Video</option></select></label>
@@ -1003,7 +1248,7 @@ export default function WebStoryEditor({
               <option value="">None</option><option value="bottom">Black to transparent · bottom</option><option value="top">Black to transparent · top</option>
             </select></label>
           </div>}
-          {activeTool === "layers" && <div className="studio-panel-content studio-layer-list">
+          {activeTool === "layers" && <div className="studio-panel-content studio-layer-list custom-scrollbar">
             {!currentSlide.elements.length && <p className="studio-help">Elements you add to this slide will appear here.</p>}
             {currentSlide.elements.slice().sort((a, b) => b.zIndex - a.zIndex).map((element) => (
               <div className={`studio-layer${selectedElementId === element.id ? " selected" : ""}`} key={element.id}>
@@ -1021,7 +1266,7 @@ export default function WebStoryEditor({
               </div>
             ))}
           </div>}
-          {activeTool === "animations" && <div className="studio-panel-content">
+          {activeTool === "animations" && <div className="studio-panel-content custom-scrollbar">
             {selectedElement ? <>
               <p className="studio-help">Animation applies to the selected element.</p>
               <label>Entrance animation<select value={selectedElement.animation ?? ""} onChange={(event) => updateElement(selectedElement.id, { animation: (event.target.value || undefined) as StoryElement["animation"] })}>
@@ -1031,15 +1276,39 @@ export default function WebStoryEditor({
             </> : <p className="studio-help">Select an element to edit its animation.</p>}
           </div>}
           {activeTool === "settings" && <div className="studio-settings-panel">
-            <div className="studio-settings-tabs" role="tablist" aria-label="Story settings">
-              {(["general", "editorial", "posters", "seo", "publishing"] as const).map((tab) => (
-                <button key={tab} type="button" role="tab" aria-selected={settingsTab === tab}
-                  className={settingsTab === tab ? "active" : ""} onClick={() => setSettingsTab(tab)}>{tab}</button>
-              ))}
+            <div className="studio-settings-tabs-row">
+              {settingsTabsCanScrollLeft && <button type="button" className="studio-settings-tabs-nav"
+                aria-label="Scroll settings tabs left" aria-controls="studio-settings-tabs" title="Scroll tabs left"
+                onClick={() => settingsTabsRef.current?.scrollBy({ left: -120, behavior: "smooth" })}>‹</button>}
+              <div
+                id="studio-settings-tabs"
+                ref={settingsTabsRef}
+                tabIndex={0}
+                className={`studio-settings-tabs custom-scrollbar${settingsTabsDragging ? " is-dragging" : ""}`}
+                role="tablist"
+                aria-label="Story settings"
+                onPointerDown={onSettingsTabsPointerDown}
+                onPointerMove={onSettingsTabsPointerMove}
+                onPointerUp={onSettingsTabsPointerEnd}
+                onPointerCancel={onSettingsTabsPointerEnd}
+                onClickCapture={onSettingsTabsClickCapture}
+              >
+                {(["general", "editorial", "posters", "seo", "publishing"] as const).map((tab) => (
+                  <button key={tab} type="button" role="tab" aria-selected={settingsTab === tab}
+                    className={settingsTab === tab ? "active" : ""} onClick={() => setSettingsTab(tab)}>{tab}</button>
+                ))}
+              </div>
+              {settingsTabsCanScrollRight && <button type="button" className="studio-settings-tabs-nav"
+                aria-label="Scroll settings tabs right" aria-controls="studio-settings-tabs" title="Scroll tabs right"
+                onClick={() => settingsTabsRef.current?.scrollBy({ left: 120, behavior: "smooth" })}>›</button>}
             </div>
-            <div className="studio-panel-content">
+            <div className="studio-panel-content custom-scrollbar">
               {settingsTab === "general" && <>
-                <label>Story title<input value={story.title} maxLength={110} onChange={(event) => updateTitle(event.target.value)} /></label>
+                <label>Story title<input value={story.title} maxLength={110}
+                  aria-invalid={showMetadataErrors && !story.title.trim()}
+                  onChange={(event) => updateTitle(event.target.value)} />
+                  {showMetadataErrors && !story.title.trim() && <small className="studio-field-error">Enter a title to save or preview.</small>}
+                </label>
                 <label>Description<textarea value={story.description} maxLength={300} onChange={(event) => updateStory((current) => ({ ...current, description: event.target.value }))} /></label>
                 <label>Story URL<input value={story.slug} onChange={(event) => updateSlug(event.target.value)} /></label>
                 <label>Language<input value={story.language} onChange={(event) => updateStory((current) => ({ ...current, language: event.target.value }))} /></label>
@@ -1047,10 +1316,13 @@ export default function WebStoryEditor({
                 <label>Related article slugs<input value={story.relatedArticleIds.join(", ")} onChange={(event) => updateStory((current) => ({ ...current, relatedArticleIds: event.target.value.split(",").map((slug) => slug.trim()).filter(Boolean).slice(0, 20) }))} placeholder="Separate slugs with commas" /></label>
               </>}
               {settingsTab === "editorial" && <>
-                <label>Editorial desk<select value={story.deskSlug} onChange={(event) => {
-                  const desk = desks.find((item) => item.slug === event.target.value);
-                  updateStory((current) => ({ ...current, deskSlug: desk?.slug ?? "", deskId: desk?.id ?? "", subsectionId: "" }));
-                }}><option value="">Choose desk</option>{desks.map((desk) => <option value={desk.slug} key={desk.slug}>{desk.name}</option>)}</select></label>
+                <label>Editorial desk<select value={story.deskSlug} aria-invalid={showMetadataErrors && !resolvedDeskId}
+                  onChange={(event) => {
+                    const desk = desks.find((item) => item.slug === event.target.value);
+                    updateStory((current) => ({ ...current, deskSlug: desk?.slug ?? "", deskId: desk?.id ?? "", subsectionId: "" }));
+                  }}><option value="">Choose desk</option>{desks.map((desk) => <option value={desk.slug} key={desk.slug}>{desk.name}</option>)}</select>
+                  {showMetadataErrors && !resolvedDeskId && <small className="studio-field-error">Choose a desk to save or preview.</small>}
+                </label>
                 {desks.find((desk) => desk.slug === story.deskSlug)?.children?.length ? <label>Subsection<select value={story.subsectionId ?? ""} onChange={(event) => updateStory((current) => ({ ...current, subsectionId: event.target.value }))}>
                   <option value="">Entire desk</option>
                   {desks.find((desk) => desk.slug === story.deskSlug)?.children?.map((subsection) => <option key={subsection.id ?? subsection.slug} value={subsection.id ?? ""}>{subsection.name}</option>)}
@@ -1265,7 +1537,7 @@ export default function WebStoryEditor({
               {showProperties ? "Hide" : "Properties"}
             </button>
           </div>
-          <div className="studio-inspector-content">
+          <div className="studio-inspector-content custom-scrollbar">
             {selectedElement ? <>
               {selectedElement.type === "text" && <>
                 <label>Text<textarea value={selectedElement.text ?? ""} onChange={(event) => updateElement(selectedElement.id, { text: event.target.value })} /></label>
@@ -1346,12 +1618,12 @@ export default function WebStoryEditor({
       </div>
       <footer className={`studio-timeline${timelineExpanded ? "" : " is-collapsed"}`}>
         <div className="studio-timeline-toolbar">
-          <div><strong>Slides</strong><span>{story.slides.length} slides · {storyDuration}s total</span></div>
-          <div>
+          <div className="studio-timeline-heading"><strong>Storyboard</strong><span>{story.slides.length} slides · {storyDuration}s total</span></div>
+          <div className="studio-timeline-actions">
             <button type="button" className="studio-timeline-toggle"
-              aria-label={timelineExpanded ? "Collapse slides timeline" : "Expand slides timeline"}
+              aria-label={timelineExpanded ? "Collapse storyboard" : "Expand storyboard"}
               aria-expanded={timelineExpanded} aria-controls="studio-timeline-list"
-              title={timelineExpanded ? "Collapse slides timeline" : "Expand slides timeline"}
+              title={timelineExpanded ? "Collapse storyboard" : "Expand storyboard"}
               onClick={() => setTimelineExpanded((expanded) => !expanded)}>
               {timelineExpanded ? "⌃" : "⌄"}
             </button>
@@ -1360,8 +1632,9 @@ export default function WebStoryEditor({
             <button type="button" className="studio-add-slide" onClick={addSlide}>＋ Add slide</button>
           </div>
         </div>
-        <div id="studio-timeline-list" ref={timelineRef} className="studio-timeline-list" hidden={!timelineExpanded} role="group" aria-label="Story slides"
+        <div id="studio-timeline-list" ref={timelineRef} className="studio-timeline-list custom-scrollbar" hidden={!timelineExpanded} role="group" aria-label="Storyboard slides"
           onKeyDown={(event) => {
+            if (!(event.target as HTMLElement).closest(".studio-timeline-slide")) return;
             if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
             event.preventDefault();
             const nextIndex = event.key === "Home" ? 0
@@ -1372,22 +1645,19 @@ export default function WebStoryEditor({
             timelineRef.current?.querySelectorAll<HTMLButtonElement>(".studio-timeline-slide")[nextIndex]?.focus();
           }}>
           {story.slides.map((slide, index) => (
-            <button type="button" draggable key={slide.id} className={`studio-timeline-slide${slideIndex === index ? " active" : ""}`}
-              aria-pressed={slideIndex === index}
-              onClick={() => { setSlideIndex(index); setSelectedElementId(""); }}
-              onDragStart={(event) => event.dataTransfer.setData("text/plain", String(index))}
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={(event) => { event.preventDefault(); reorderSlides(Number(event.dataTransfer.getData("text/plain")), index); }}>
-              <SlideThumbnail slide={slide} />
-              <span className="studio-slide-number">{index + 1}</span>
-              <small>{slide.duration}s · {slide.elements.find((element) => element.type === "text")?.text?.slice(0, 20) || "Slide"}</small>
-            </button>
+            <StoryboardSlideCard key={slide.id} slide={slide} index={index} slideCount={story.slides.length}
+              selected={slideIndex === index} onSelect={selectStoryboardSlide} onDuplicate={duplicateSlideAt}
+              onDelete={deleteSlideAt} onMoveLeft={moveSlideLeft} onMoveRight={moveSlideRight}
+              onReorder={reorderDraggedSlides} />
           ))}
-          <button type="button" className="studio-timeline-add-tile" onClick={addSlide}>＋<span>Add slide</span></button>
+          <button type="button" className="studio-timeline-add-tile" aria-label="Add slide" onClick={addSlide}>
+            <span className="studio-timeline-add-preview" aria-hidden="true">＋</span>
+            <small>Add slide</small>
+          </button>
         </div>
       </footer>
       {showPublishing && <div className="studio-dialog-backdrop" role="presentation" onClick={() => setShowPublishing(false)}>
-        <section className="studio-publish-dialog" role="dialog" aria-modal="true" aria-labelledby="studio-publish-title" onClick={(event) => event.stopPropagation()}>
+        <section className="studio-publish-dialog custom-scrollbar" role="dialog" aria-modal="true" aria-labelledby="studio-publish-title" onClick={(event) => event.stopPropagation()}>
           <div className="studio-panel-heading"><h2 id="studio-publish-title">Publishing readiness</h2><button type="button" className="studio-close" onClick={() => setShowPublishing(false)} aria-label="Close">×</button></div>
           <p>Review the checks below before publishing this Web Story.</p>
           <ul className="studio-readiness-list">

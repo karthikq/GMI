@@ -3,13 +3,14 @@ import { redirect } from "next/navigation";
 import WebStoryEditor from "@/components/admin/WebStoryEditor";
 import { getSectionTree } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
+import { safeDiscoveryReturnHref } from "@/lib/discoveryNavigation";
 
 export const metadata: Metadata = { title: "Create Web Story", robots: { index: false } };
 
 export default async function NewWebStoryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ article?: string; discovery?: string }>;
+  searchParams: Promise<{ article?: string; discovery?: string; returnTo?: string }>;
 }) {
   const user = await getSessionUser();
   if (!user) redirect("/signin");
@@ -20,5 +21,6 @@ export default async function NewWebStoryPage({
     role={user.role}
     articleSlug={params.article}
     discoveryId={params.discovery}
+    returnTo={safeDiscoveryReturnHref(params.returnTo)}
   /></main>;
 }

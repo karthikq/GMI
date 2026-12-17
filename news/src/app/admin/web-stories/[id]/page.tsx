@@ -4,15 +4,19 @@ import WebStoryEditor from "@/components/admin/WebStoryEditor";
 import { getSectionTree } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { getWebStoryById } from "@/lib/webStories";
+import { safeDiscoveryReturnHref } from "@/lib/discoveryNavigation";
 
 export const metadata: Metadata = { title: "Edit Web Story", robots: { index: false } };
-type Props = { params: Promise<{ id: string }> };
+type Props = {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ returnTo?: string }>;
+};
 
-export default async function EditWebStoryPage({ params }: Props) {
+export default async function EditWebStoryPage({ params, searchParams }: Props) {
   const user = await getSessionUser();
   if (!user) redirect("/signin");
   if (!["admin", "editor", "journalist"].includes(user.role)) notFound();
-  const { id } = await params;
+  const [{ id }, query] = await Promise.all([params, searchParams]);
   const [story, desks] = await Promise.all([getWebStoryById(id), getSectionTree()]);
   if (!story || (user.role === "journalist" && story.createdBy !== user.id)) notFound();
   if (user.role === "journalist" && !["draft", "rejected"].includes(story.status)) notFound();
@@ -24,6 +28,7 @@ export default async function EditWebStoryPage({ params }: Props) {
     modifiedAt: story.modifiedAt,
   };
   return <main className="story-editor-page">
-    <WebStoryEditor initial={initial} storyId={String(story._id)} desks={desks ?? []} role={user.role} />
+    <WebStoryEditor initial={initial} storyId={String(story._id)} desks={desks ?? []} role={user.role}
+      returnTo={safeDiscoveryReturnHref(query.returnTo)} />
   </main>;
 }

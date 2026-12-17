@@ -217,7 +217,7 @@ export default function FeatureImagePicker({
   const disabledProviders = providers.filter((provider) => !provider.enabled);
 
   return (
-    <Modal label="Choose feature image" onClose={onClose} size="wide">
+    <Modal label="Choose feature image" onClose={onClose} size="wide" panelClassName="studio-image-picker-modal">
       <div className="image-picker">
         <p className="kicker">Featured image</p>
         <h2>Choose a feature image</h2>
@@ -245,7 +245,7 @@ export default function FeatureImagePicker({
         )}
 
         {tab === "source" && (
-          <div className="image-picker-pane">
+          <div className="image-picker-pane custom-scrollbar">
             <p className="compose-hint">
               Images from the feed and the original article page. These belong to the
               publisher — picking one marks it <em>unverified</em> until an editor confirms
@@ -279,7 +279,7 @@ export default function FeatureImagePicker({
         )}
 
         {tab === "search" && (
-          <div className="image-picker-pane">
+          <div className="image-picker-pane custom-scrollbar">
             <form
               className="image-picker-search"
               onSubmit={(event) => {
@@ -326,7 +326,7 @@ export default function FeatureImagePicker({
         )}
 
         {tab === "library" && (
-          <div className="image-picker-pane">
+          <div className="image-picker-pane custom-scrollbar">
             {library === null && !error ? (
               <p className="form-note" role="status">
                 Loading the media library…
@@ -368,7 +368,7 @@ export default function FeatureImagePicker({
         )}
 
         {tab === "upload" && (
-          <div className="image-picker-pane">
+          <div className="image-picker-pane custom-scrollbar">
             <p className="compose-hint">
               Upload an image the desk owns or is licensed to use. It goes straight to the
               media host and stays with the story.

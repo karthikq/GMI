@@ -133,11 +133,13 @@ function StoryCard({
   onStatus,
   onGenerate,
   onFindImage,
+  returnTo,
 }: {
   story: DiscoveryStory;
   deskNames: Map<string, string>;
   subNames: Map<string, string>;
   busy: string | null;
+  returnTo: string;
   onStatus: (story: DiscoveryStory, status: "new" | "saved" | "dismissed" | "duplicate") => void;
   onGenerate: (story: DiscoveryStory) => void;
   onFindImage: (story: DiscoveryStory) => void;
@@ -209,7 +211,7 @@ function StoryCard({
           View original
         </a>
         {canGenerate && (
-          <Link href={`/admin/web-stories/new?discovery=${encodeURIComponent(story.id)}`} className="button outline">
+          <Link href={`/admin/web-stories/new?${new URLSearchParams({ discovery: story.id, returnTo }).toString()}`} className="button outline">
             Generate Web Story
           </Link>
         )}
@@ -475,6 +477,7 @@ export default function DiscoveryBoard({
 
   const page = data.pagination.page;
   const totalPages = data.pagination.totalPages;
+  const sourceReturnHref = hrefWith(filters, { page: String(page) });
   const tabs = [
     { id: "overview", label: "Overview", patch: { tab: "overview", status: "", page: "1" } },
     { id: "radar", label: "Breaking News Radar", patch: { tab: "radar", status: "", page: "1" } },
@@ -671,6 +674,7 @@ export default function DiscoveryBoard({
               deskNames={deskNames}
               subNames={subNames}
               busy={busy}
+              returnTo={sourceReturnHref}
               onStatus={runStatus}
               onGenerate={openGenerate}
               onFindImage={findImage}
