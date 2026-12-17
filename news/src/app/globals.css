@@ -1230,10 +1230,16 @@ main [id] {
   transition: color 0.15s ease, background-color 0.15s ease;
 }
 
+.nav-more-panel.nav-mega .nav-mega-col a {
+  display: inline-block;
+  max-width: 100%;
+  white-space: normal;
+}
+
 .nav-more-panel.nav-mega a:hover,
 .nav-more-panel.nav-mega a[aria-current="page"] {
-  background: var(--band);
-  color: var(--accent);
+  background: var(--accent);
+  color: #fff;
 }
 
 /* Explore footer — horizontal strip under the five columns. */
@@ -18554,9 +18560,6 @@ a.srch-f-reset {
 [data-theme="dark"] .nav-mega-foot a:hover svg,
 [data-theme="dark"] .nav-mega-label,
 [data-theme="dark"] .nav-more-panel a:hover,
-[data-theme="dark"] .nav-more-panel a[aria-current="page"],
-[data-theme="dark"] .nav-more-panel.nav-mega a:hover,
-[data-theme="dark"] .nav-more-panel.nav-mega a[aria-current="page"],
 [data-theme="dark"] .nav-more:hover,
 [data-theme="dark"] .nav-more[aria-expanded="true"],
 [data-theme="dark"] .nav-more[aria-current="true"],
@@ -18623,8 +18626,6 @@ a.srch-f-reset {
 [data-theme="dark"] .story-kicker,
 [data-theme="dark"] .story-sources a,
 [data-theme="dark"] .sub-title:hover,
-[data-theme="dark"] .subnav-drop-link:hover,
-[data-theme="dark"] .subnav-drop-link[aria-current="page"],
 [data-theme="dark"] .subnav-drop-title,
 [data-theme="dark"] .subnav-links a:hover,
 [data-theme="dark"] .subnav-links a[aria-current="page"],
@@ -18641,6 +18642,19 @@ a.srch-f-reset {
 [data-theme="dark"] h3 a:hover,
 [data-theme="dark"] h1 a:hover {
   color: var(--accent-dark);
+}
+
+[data-theme="dark"] .subnav-drop-link,
+[data-theme="dark"] .subnav-drop-link:hover,
+[data-theme="dark"] .subnav-drop-link[aria-current="page"] {
+  color: #fff;
+  background: transparent;
+}
+
+[data-theme="dark"] .nav-more-panel.nav-mega a,
+[data-theme="dark"] .nav-more-panel.nav-mega a:hover,
+[data-theme="dark"] .nav-more-panel.nav-mega a[aria-current="page"] {
+  color: #fff;  background: transparent;
 }
 
 /* Shared dark surfaces and controls */
