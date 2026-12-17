@@ -1420,7 +1420,12 @@ export default function WebStoryEditor({
           </div>
         </section>
       </div>}
-      {pickerOpen && <FeatureImagePicker headline={story.title || "Web Story image"} onSelect={chooseImage} onClose={() => setPickerOpen(false)} />}
+      {pickerOpen && <FeatureImagePicker
+        discoveryId={discoveryId}
+        headline={story.title || "Web Story image"}
+        onSelect={chooseImage}
+        onClose={() => setPickerOpen(false)}
+      />}
     </div>
   );
 }
