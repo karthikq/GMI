@@ -77,6 +77,8 @@ export type AiGeneration = {
   completedAt: string | null;
 };
 
+export type AiGenerationProgress = Pick<AiGeneration, "id" | "status" | "stage" | "storyId" | "error">;
+
 export type AiModel = {
   id: string;
   name: string;
@@ -245,7 +247,7 @@ export function saveAiSettings(
 }
 
 export function getAiGenerationProgress(storyId: string, actor?: Actor) {
-  return call<{ generation: AiGeneration | null }>(
+  return call<{ generation: AiGenerationProgress | null }>(
     `/stories/${encodeURIComponent(storyId)}/generation-progress`,
     { actor },
   );

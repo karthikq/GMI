@@ -1525,17 +1525,23 @@ async function getGeneration(req) {
 
 async function getStoryGenerationProgress(req) {
   const storyId = oid(req.params.storyId);
-  const actor = actorFrom(req);
   const generation = await collections.aiArticleGenerations
     .find({
       storyId,
       status: "processing",
-      ...(actor.role === "admin" ? {} : { userId: actor.id }),
-    }, { projection: { draft: 0 } })
+    }, { projection: { status: 1, stage: 1, storyId: 1, error: 1 } })
     .sort({ createdAt: -1 })
     .limit(1)
     .next();
-  return { generation: generation ? generationView(generation, false) : null };
+  return {
+    generation: generation ? {
+      id: String(generation._id),
+      status: generation.status,
+      stage: generation.stage ?? "",
+      storyId: String(generation.storyId),
+      error: generation.error ?? "",
+    } : null,
+  };
 }
 
 async function cancelGeneration(req) {

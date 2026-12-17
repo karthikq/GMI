@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import {
   addDiscoveryEditorialNote,
   assignDiscoveryStory,
   dismissDiscoveryCluster,
+  getAiArticleGenerationProgress,
+  getAiArticleGenerationStatus,
   generateAiArticle,
   markDiscoveryBreaking,
   mergeDiscoveryClusters,
@@ -15,7 +17,7 @@ import {
   splitDiscoveryCluster,
 } from "@/app/actions";
 import Modal from "@/components/Modal";
-import type { AiGenerationOptions } from "@/lib/ai";
+import type { AiGeneration, AiGenerationOptions } from "@/lib/ai";
 import type { Section } from "@/lib/api";
 import type { StoryCluster, StoryCoverage, TrendingTopic } from "@/lib/discovery";
 
@@ -30,6 +32,17 @@ const AI_OPTIONS: AiGenerationOptions = {
   image: false,
   keyTakeaways: true,
 };
+
+const AI_GENERATION_STAGES: Record<string, string> = {
+  reading_source: "Reading selected sources",
+  preparing_brief: "Preparing the story brief",
+  generating_article: "Writing the draft",
+  retrying_model: "Trying another AI model",
+  validating_content: "Checking the generated draft",
+  preparing_draft: "Preparing the draft for editing",
+};
+
+type TrackedAiGeneration = Pick<AiGeneration, "id" | "status" | "stage" | "error">;
 
 const priorityClass: Record<StoryCluster["priorityLevel"], string> = {
   critical: "status-chip red",
@@ -333,6 +346,143 @@ function Coverage({
   const [note, setNote] = useState("");
   const [busy, startTransition] = useTransition();
   const [message, setMessage] = useState("");
+  const [generationStoryId, setGenerationStoryId] = useState("");
+  const [trackedGeneration, setTrackedGeneration] = useState<TrackedAiGeneration | null>(null);
+  const initialGenerationStoryId = coverage.articles[0]?.id ?? "";
+
+  useEffect(() => {
+    if (!initialGenerationStoryId) return;
+    let stopped = false;
+    void getAiArticleGenerationProgress(initialGenerationStoryId)
+      .then((progress) => {
+        if (stopped) return;
+        if ("error" in progress) {
+          setMessage(progress.error);
+          return;
+        }
+        if (!progress.generation) return;
+        setGenerationStoryId(initialGenerationStoryId);
+        setTrackedGeneration({
+          id: progress.generation.id,
+          status: progress.generation.status,
+          stage: progress.generation.stage,
+          error: progress.generation.error,
+        });
+      })
+      .catch((error: unknown) => {
+        if (!stopped) {
+          setMessage(error instanceof Error ? error.message : "Couldn't check AI generation progress.");
+        }
+      });
+    return () => { stopped = true; };
+  }, [initialGenerationStoryId]);
+
+  useEffect(() => {
+    if (!generationStoryId) return;
+    let stopped = false;
+    let timer: number | undefined;
+    let observedGenerationId = "";
+
+    const poll = async () => {
+      try {
+        const progress = await getAiArticleGenerationProgress(generationStoryId);
+        if (stopped) return;
+        if ("error" in progress) {
+          setMessage(progress.error);
+          setGenerationStoryId("");
+          setTrackedGeneration(null);
+          return;
+        }
+
+        if (progress.generation) {
+          observedGenerationId = progress.generation.id;
+          setTrackedGeneration({
+            id: progress.generation.id,
+            status: progress.generation.status,
+            stage: progress.generation.stage,
+            error: progress.generation.error,
+          });
+        } else if (observedGenerationId) {
+          const status = await getAiArticleGenerationStatus(observedGenerationId);
+          if (stopped) return;
+          if ("error" in status) {
+            setMessage(status.error);
+            setGenerationStoryId("");
+            setTrackedGeneration(null);
+            return;
+          }
+          setTrackedGeneration(status.generation);
+          if (status.generation.status !== "processing") {
+            setGenerationStoryId("");
+            return;
+          }
+        }
+
+        timer = window.setTimeout(poll, 1200);
+      } catch (error) {
+        if (stopped) return;
+        setMessage(error instanceof Error ? error.message : "Couldn't check AI generation progress.");
+        setGenerationStoryId("");
+        setTrackedGeneration(null);
+      }
+    };
+
+    void poll();
+    return () => {
+      stopped = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [generationStoryId]);
+
+  const generateSelectedDraft = () => {
+    const anchor = coverage.articles.find((article) => selectedSources.includes(article.id))
+      ?? coverage.articles[0];
+    if (!anchor || !selectedSources.length) {
+      setMessage("Select at least one source article before drafting.");
+      return;
+    }
+
+    setMessage("");
+    setGenerationStoryId(anchor.id);
+    setTrackedGeneration({ id: "", status: "processing", stage: "reading_source", error: "" });
+    startTransition(async () => {
+      try {
+        const result = await generateAiArticle(anchor.id, AI_OPTIONS, selectedSources);
+        if ("error" in result) {
+          const alreadyRunning = result.error.toLowerCase().includes("already being generated");
+          setMessage(alreadyRunning
+            ? "An AI draft is already generating. Its progress will appear here."
+            : result.error);
+          if (!alreadyRunning) {
+            setGenerationStoryId("");
+            setTrackedGeneration(null);
+          }
+          return;
+        }
+
+        const generation = result.generation;
+        setTrackedGeneration({
+          id: generation.id,
+          status: generation.status,
+          stage: generation.stage,
+          error: generation.error,
+        });
+        if (generation.status === "completed") {
+          setGenerationStoryId("");
+          router.push(`/write?generation=${encodeURIComponent(generation.id)}`);
+        } else if (generation.status !== "processing") {
+          setGenerationStoryId("");
+          if (generation.status === "failed") {
+            setMessage(generation.error || "The AI draft couldn't be generated.");
+          }
+        }
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : "Couldn't generate the AI draft.");
+        setGenerationStoryId("");
+        setTrackedGeneration(null);
+      }
+    });
+  };
 
   const perform = (operation: () => Promise<{ ok: true } | { error: string }>, success: string) => {
     startTransition(async () => {
@@ -437,25 +587,46 @@ function Coverage({
           <button
             type="button"
             className="button"
-            onClick={() => startTransition(async () => {
-              const anchor = coverage.articles.find((article) => selectedSources.includes(article.id)) ?? coverage.articles[0];
-              if (!anchor || !selectedSources.length) {
-                setMessage("Select at least one source article before drafting.");
-                return;
-              }
-              const result = await generateAiArticle(anchor.id, AI_OPTIONS, selectedSources);
-              if ("error" in result) {
-                setMessage(result.error);
-              } else {
-                router.push(`/write?generation=${result.generation.id}`);
-              }
-            })}
-            disabled={busy || selectedSources.length === 0}
+            onClick={generateSelectedDraft}
+            disabled={busy || selectedSources.length === 0 || trackedGeneration?.status === "processing"}
           >
-            {busy ? "Working…" : "Generate draft from selected sources"}
+            {trackedGeneration?.status === "processing"
+              ? "AI draft generating…"
+              : busy ? "Working…" : "Generate draft from selected sources"}
           </button>
           <Link className="button outline" href={`/write?discovery=${coverage.articles[0]?.id ?? ""}`}>Create regular draft</Link>
         </div>
+        {trackedGeneration && (
+          <div className="coverage-ai-generation" role="status" aria-live="polite">
+            {trackedGeneration.status === "processing" ? (
+              <>
+                <div>
+                  <strong>AI draft generation in progress</strong>
+                  <p>{AI_GENERATION_STAGES[trackedGeneration.stage] ?? "Generating the draft"}…</p>
+                </div>
+                <progress aria-label="AI draft generation progress" />
+              </>
+            ) : trackedGeneration.status === "completed" ? (
+              <>
+                <p><strong>AI draft ready.</strong> You can open it in the editor.</p>
+                {trackedGeneration.id && (
+                  <Link className="button outline" href={`/write?generation=${encodeURIComponent(trackedGeneration.id)}`}>
+                    Open generated draft
+                  </Link>
+                )}
+              </>
+            ) : (
+              <>
+                <p><strong>AI draft {trackedGeneration.status}.</strong> {trackedGeneration.error || "Check the generation result for details."}</p>
+                {trackedGeneration.id && (
+                  <Link className="button outline" href={`/write?generation=${encodeURIComponent(trackedGeneration.id)}`}>
+                    View generation details
+                  </Link>
+                )}
+              </>
+            )}
+          </div>
+        )}
         <p className="compose-hint">AI drafts use only selected source material and source references. An editor must independently fact-check and approve every draft before publication.</p>
         {message && <p className={message.startsWith("Couldn't") ? "form-note error" : "form-note"} role="status">{message}</p>}
       </div>

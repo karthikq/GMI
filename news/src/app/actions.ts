@@ -66,10 +66,12 @@ import type { Section } from "@/lib/api";
 import {
   cancelAiGeneration,
   generateAiDraft,
+  getAiGeneration,
   getAiGenerationProgress,
   saveAiModel,
   saveAiSettings,
   type AiGeneration,
+  type AiGenerationProgress,
   type AiGenerationOptions,
 } from "@/lib/ai";
 import {
@@ -973,7 +975,7 @@ export async function updateAiGenerationSettings(settings: {
 
 export async function getAiArticleGenerationProgress(
   storyId: string,
-): Promise<{ ok: true; generation: AiGeneration | null } | { error: string }> {
+): Promise<{ ok: true; generation: AiGenerationProgress | null } | { error: string }> {
   const actor = await discoveryEditor();
   if (!actor) return { error: "Only admins and editors can check AI generation progress." };
   try {
@@ -981,6 +983,30 @@ export async function getAiArticleGenerationProgress(
     return { ok: true, generation: result.generation };
   } catch (error) {
     return { error: discoveryMessage(error, "Couldn't load AI generation progress.") };
+  }
+}
+
+export async function getAiArticleGenerationStatus(
+  generationId: string,
+): Promise<{
+  ok: true;
+  generation: Pick<AiGeneration, "id" | "status" | "stage" | "error">;
+} | { error: string }> {
+  const actor = await discoveryEditor();
+  if (!actor) return { error: "Only admins and editors can check AI generation status." };
+  try {
+    const { generation } = await getAiGeneration(String(generationId ?? ""), actor);
+    return {
+      ok: true,
+      generation: {
+        id: generation.id,
+        status: generation.status,
+        stage: generation.stage,
+        error: generation.error,
+      },
+    };
+  } catch (error) {
+    return { error: discoveryMessage(error, "Couldn't load AI generation status.") };
   }
 }
 

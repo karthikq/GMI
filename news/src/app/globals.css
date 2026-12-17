@@ -20427,6 +20427,34 @@ a.srch-f-reset {
   gap: 10px;
   margin-top: 22px;
 }
+.coverage-ai-generation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.coverage-ai-generation p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+.coverage-ai-generation > div {
+  min-width: 180px;
+}
+.coverage-ai-generation > div p {
+  margin-top: 3px;
+}
+.coverage-ai-generation progress {
+  width: min(220px, 100%);
+  height: 7px;
+  accent-color: var(--accent);
+}
 .editorial-notes {
   list-style: none;
   padding: 0 !important;
