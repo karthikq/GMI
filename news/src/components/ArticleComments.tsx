@@ -108,7 +108,9 @@ export default function ArticleComments({
   const composerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const router = useRouter();
-  const callbackPath = typeof window === "undefined" ? "" : window.location.pathname;
+  const callbackPath = typeof window === "undefined"
+    ? ""
+    : window.location.pathname + window.location.search + window.location.hash;
 
   async function load(reset = false) {
     setLoading(true);
@@ -145,7 +147,7 @@ export default function ArticleComments({
   async function submitReply(parentId: string | null = null) {
     if (!signedIn) {
       const next = encodeURIComponent(window.location.pathname + window.location.search + window.location.hash);
-      router.push(`/signin?callbackUrl=${next}`);
+      router.push(`/signin?next=${next}`);
       return;
     }
     const text = content.trim();
@@ -170,7 +172,9 @@ export default function ArticleComments({
       setContent("");
       setReplyTo(null);
       setReplyToName(null);
-      setMessage(data.pendingApproval ? "Your comment is awaiting review." : "");
+      setMessage(data.pendingApproval
+        ? "Your comment is awaiting review. Paid subscribers can comment without pre-publication review."
+        : "");
       if (!data.pendingApproval && !parentId) setCount((value) => value + 1);
       if (!parentId) void load(true);
       else void loadReplies(parentId);
@@ -181,7 +185,7 @@ export default function ArticleComments({
   async function vote(commentId: string, vote: "up" | "down") {
     if (!signedIn) {
       const next = encodeURIComponent(window.location.pathname + window.location.search + window.location.hash);
-      router.push(`/signin?callbackUrl=${next}`);
+      router.push(`/signin?next=${next}`);
       return;
     }
     setComments((current) =>
@@ -360,12 +364,15 @@ export default function ArticleComments({
                 </button>
               </div>
             </>
-          ) : (
-            <Link className="button" href={`/signin?callbackUrl=${encodeURIComponent(typeof window === "undefined" ? "" : window.location.pathname)}`}>
-              Sign in to join the discussion
-            </Link>
-          )}
-          <Link className="guidelines-link" href="/community-guidelines">Community guidelines</Link>
+          ) : null}
+          <div className="comment-composer-footer">
+            {!signedIn && (
+              <Link className="button" href={`/signin?next=${encodeURIComponent(callbackPath)}`}>
+                Sign in to join the discussion
+              </Link>
+            )}
+            <Link className="guidelines-link" href="/community-guidelines">Community guidelines</Link>
+          </div>
           {message && <p className="form-note" role="status">{message}</p>}
         </div>
       )}
@@ -401,7 +408,7 @@ export default function ArticleComments({
                       {signedIn ? (
                         <button type="button" onClick={() => startReply(comment)}>Reply</button>
                       ) : (
-                        <Link href={`/signin?callbackUrl=${encodeURIComponent(callbackPath)}`}>Reply</Link>
+                        <Link href={`/signin?next=${encodeURIComponent(callbackPath)}`}>Reply</Link>
                       )}
                     </>
                   )}

@@ -31,7 +31,9 @@ padding: 0 20px;
 .comment-composer textarea { width: 100%; min-height: 92px; resize: vertical; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); padding: 12px; font: inherit; }
 .composer-meta { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; color: var(--ink-mute); font-size: 12px; }
 .comment-composer .button.primary { color: #fff; }
-.guidelines-link { display: inline-block; margin-top: 8px; color: var(--ink-soft); font-size: 12px; }
+.comment-composer-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.comment-composer-footer .button { max-width: 100%; height: auto; min-height: 40px; white-space: normal; text-align: center; line-height: 1.35; }
+.guidelines-link { display: inline-block; color: var(--ink-soft); font-size: 12px; }
 .comment-list { display: grid; gap: 4px; }
 .comment-card { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; border-top: 1px solid var(--line); padding: 16px 0; }
 .comment-avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: var(--band); color: var(--accent); font-weight: 800; }
@@ -11962,9 +11964,9 @@ div[data-youtube-video][data-align="right"] {
 
 .notif-tabs button.active,
 .notif-filters button.active {
-  border-color: var(--line);
-  background: var(--band);
-  color: var(--ink);
+  border-color: color-mix(in srgb, var(--accent) 25%, var(--line));
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--accent);
 }
 
 .notif-filters {
