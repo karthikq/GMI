@@ -17,6 +17,7 @@ import {
   fetchDeliveryDetail,
   fetchDeliveryPage,
   fetchEditionsPage,
+  fetchMissedDeliveriesPreview,
   fetchNewsletterOverview,
   fetchSchedulerStatus,
   subscriberCounts,
@@ -55,6 +56,7 @@ function fmtTime(iso?: string | Date) {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
+    timeZone: "Asia/Kolkata",
   }).format(d);
 }
 
@@ -98,9 +100,9 @@ async function Overview({ range }: { range: number }) {
           </Link>
         </div>
         <p className="side-note">
-          Last heartbeat <strong>{fmtTime(scheduler.state?.heartbeatAt)}</strong>
-          {" · "}last run <strong>{fmtTime(scheduler.state?.lastRunFinishedAt)}</strong>
-          {" · "}status <strong>{scheduler.state?.lastRunStatus ?? "never run"}</strong>
+          Health <strong>{scheduler.health}</strong>
+          {" · "}last successful heartbeat <strong>{fmtTime(scheduler.lastSuccessfulHeartbeatAt ?? undefined)}</strong>
+          {" · "}next expected <strong>{fmtTime(scheduler.nextExpectedAt ?? undefined)}</strong>
           {" · "}overdue deliveries <strong>{scheduler.overdue}</strong>
         </p>
       </section>
@@ -385,7 +387,7 @@ async function Subscribers() {
 }
 
 function Settings() {
-  const siteUrl = (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+  const siteUrl = (process.env.SITE_URL ?? "https://goodmorningindian.com").replace(/\/+$/, "");
   const row = (label: string, value: React.ReactNode) => (
     <tr>
       <td>{label}</td>
@@ -399,18 +401,20 @@ function Settings() {
           {row("Email provider", "Brevo (api.brevo.com/v3/smtp/email)")}
           {row("BREVO_API_KEY", process.env.BREVO_API_KEY ? "Configured" : "Not set — sends are skipped")}
           {row("BREVO_SENDER", `${process.env.BREVO_SENDER_NAME ?? BUSINESS_DETAILS.name} <${process.env.BREVO_SENDER_EMAIL ?? BUSINESS_DETAILS.email}>`)}
-          {row("CRON_SECRET", process.env.CRON_SECRET ? "Configured — endpoint requires it" : "Not set — endpoint is open")}
+          {row("CRON_SECRET", process.env.CRON_SECRET ? "Configured" : "Not set — authenticated cron requests will return HTTP 503")}
           {row("BREVO_WEBHOOK_SECRET", process.env.BREVO_WEBHOOK_SECRET ? "Configured" : "Not set")}
           {row("Catch-up window", `${process.env.DELIVERY_CATCH_UP_HOURS ?? 24} hours`)}
           {row("Batch per tick", process.env.DELIVERY_BATCH_SIZE ?? 20)}
           {row("Max send attempts", process.env.DELIVERY_MAX_ATTEMPTS ?? 5)}
+          {row("Scheduler interval", `${process.env.SCHEDULER_INTERVAL_MINUTES ?? 1} minute(s)`)}
+          {row("Scheduler grace", `${process.env.SCHEDULER_GRACE_MINUTES ?? 2} minute(s)`)}
           {row("Default timezone", process.env.DELIVERY_TZ ?? "Asia/Kolkata")}
-          {row("Scheduler endpoint", <code>GET {siteUrl}/api/cron/deliver</code>)}
+          {row("Scheduler endpoint", <code>GET {siteUrl}/api/cron/deliver (CRON_SECRET)</code>)}
           {row("Webhook endpoint", <code>POST {siteUrl}/api/webhooks/brevo?token=&lt;secret&gt;</code>)}
           {row(
             "Cron setup",
             <span>
-              Trigger the scheduler every minute: <code>* * * * * curl -s -H &quot;Authorization: Bearer $CRON_SECRET&quot; {siteUrl}/api/cron/deliver</code>
+              Hostinger schedule: every minute. Set <code>SCHEDULER_INTERVAL_MINUTES</code> to match the job interval.
             </span>,
           )}
         </tbody>
@@ -478,8 +482,8 @@ async function Body({ searchParams }: Props) {
       </>
     );
   } else if (tab === "scheduler") {
-    const status = await fetchSchedulerStatus();
-    content = <SchedulerPanel status={status} />;
+    const [status, missed] = await Promise.all([fetchSchedulerStatus(), fetchMissedDeliveriesPreview()]);
+    content = <SchedulerPanel status={status} missed={missed} />;
   } else if (tab === "settings") {
     content = <Settings />;
   }

@@ -10304,6 +10304,11 @@ div[data-youtube-video][data-align="right"] {
 .nc-sent, .nc-delivered { color: #1e6b34; }
 .nc-delayed, .nc-bounced { color: #9a4d00; }
 .nc-failed, .nc-missed { color: var(--accent); }
+.nc-health-healthy { color: #1e6b34; }
+.nc-health-running { color: #365f9e; }
+.nc-health-delayed { color: #9a4d00; }
+.nc-health-stalled, .nc-health-failed { color: var(--accent); }
+.nc-health-never-run { color: var(--ink-soft); }
 .nc-skipped, .nc-suppressed, .nc-cancelled { color: var(--ink-soft); }
 .nc-reason {
   display: block;
@@ -18400,6 +18405,23 @@ a.srch-f-reset {
 [data-theme="dark"] .nc-delayed,
 [data-theme="dark"] .nc-bounced {
   color: #fbbf24;
+}
+
+[data-theme="dark"] .nc-health-healthy {
+  color: var(--up);
+}
+
+[data-theme="dark"] .nc-health-running {
+  color: #9db8dd;
+}
+
+[data-theme="dark"] .nc-health-delayed {
+  color: #fbbf24;
+}
+
+[data-theme="dark"] .nc-health-stalled,
+[data-theme="dark"] .nc-health-failed {
+  color: var(--accent);
 }
 
 [data-theme="dark"] .chip.info {

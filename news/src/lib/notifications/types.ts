@@ -20,6 +20,7 @@ export const NOTIFICATION_TYPES = [
   "SUBSCRIPTION",
   "PROMOTIONAL",
   "SYSTEM",
+  "ARTICLE_COMMENT",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -91,6 +92,7 @@ export const TYPE_TO_PREF: Record<NotificationType, PrefCategory | null> = {
   SUBSCRIPTION: null,
   PROMOTIONAL: "promotional",
   SYSTEM: null,
+  ARTICLE_COMMENT: null,
 };
 
 export const FREQUENCY_MODES = ["essential", "balanced", "frequent"] as const;
@@ -143,6 +145,23 @@ export type NotificationDoc = Document & {
   expiresAt?: Date;
   createdAt: Date;
   campaignId?: ObjectId;
+  recipientId?: ObjectId;
+  articleId?: ObjectId;
+  articleTitle?: string;
+  isGrouped?: boolean;
+  groupKey?: string;
+  commentCount?: number;
+  uniqueActorCount?: number;
+  recentActors?: { userId: ObjectId; displayName: string; avatar: string | null }[];
+  latestCommentId?: ObjectId;
+  latestCommentExcerpt?: string;
+  latestActorId?: ObjectId;
+  deliveryChannel?: "notification_center";
+  read?: boolean;
+  readAt?: Date | null;
+  updatedAt?: Date;
+  lastActivityAt?: Date;
+  hidden?: boolean;
 };
 
 export type CampaignStats = {
@@ -225,7 +244,29 @@ export type NotificationPreferenceDoc = Document & {
   frequency: FrequencyMode;
   quietHours: { enabled: boolean; start: string; end: string; timeZone: string };
   pushDailyLimit: number;
+  articleComments: boolean;
+  commentReplies: boolean;
   updatedAt: Date;
+};
+
+export type ArticleCommentNotificationEventDoc = Document & {
+  recipientId: ObjectId;
+  notificationId: ObjectId;
+  articleId: ObjectId;
+  commentId: ObjectId;
+  actorId: ObjectId;
+  displayName: string;
+  avatar: string | null;
+  createdAt: Date;
+  visible: boolean;
+};
+
+export type ArticleCommentNotificationActorDoc = Document & {
+  notificationId: ObjectId;
+  actorId: ObjectId;
+  displayName: string;
+  avatar: string | null;
+  lastActivityAt: Date;
 };
 
 export type NotificationDeliveryLogDoc = Document & {

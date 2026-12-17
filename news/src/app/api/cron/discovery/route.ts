@@ -1,25 +1,41 @@
+import { randomUUID } from "node:crypto";
 import { runScheduledDiscoveryFetch } from "@/lib/discovery";
+import { cronAuthorizationError } from "@/lib/cronAuth";
 
-// Discovery scheduler entrypoint — same protected trigger model as the other
-// /api/cron jobs. The Express worker keeps a Mongo lock and per-source due
-// windows, so a frequent trigger cannot overlap or duplicate work.
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) {
-    return Response.json({ error: "Cron endpoint is not configured." }, { status: 503 });
-  }
-  if (request.headers.get("authorization") !== `Bearer ${secret}`) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const unauthorized = cronAuthorizationError(request);
+  if (unauthorized) return unauthorized;
+  const startedAt = Date.now();
+  const executionId = randomUUID();
   try {
     const result = await runScheduledDiscoveryFetch("cron");
-    return Response.json({ ok: true, ...result });
+    const failureCount = result.results.filter((item) => !item.ok).length;
+    return Response.json(
+      {
+        executionId,
+        status: failureCount ? "failed" : "ok",
+        durationMs: Date.now() - startedAt,
+        processedCount: result.checkedSources,
+        failureCount,
+        fetchedSources: result.fetchedSources,
+        inserted: result.inserted,
+        duplicates: result.duplicates,
+      },
+      { status: failureCount ? 502 : 200 },
+    );
   } catch (error) {
     return Response.json(
-      { ok: false, error: error instanceof Error ? error.message : "Discovery fetch failed." },
-      { status: 500 },
+      {
+        executionId,
+        status: "failed",
+        durationMs: Date.now() - startedAt,
+        processedCount: 0,
+        failureCount: 1,
+        error: "Discovery scheduler execution failed.",
+      },
+      { status: error instanceof Error && "status" in error && typeof error.status === "number" ? error.status : 500 },
     );
   }
 }

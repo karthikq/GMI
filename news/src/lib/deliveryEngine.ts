@@ -14,8 +14,8 @@
 // workers safe; the unique (editionId, email) index makes retries and
 // duplicate ticks idempotent.
 
-import { randomBytes } from "node:crypto";
-import { ObjectId, type Filter } from "mongodb";
+import { randomBytes, randomUUID } from "node:crypto";
+import { ObjectId, type Filter, type UpdateFilter } from "mongodb";
 import {
   collections,
   connect,
@@ -34,6 +34,8 @@ import {
 } from "./newsletterFormats";
 import { selectEditionArticles, requiredArticleCount } from "./articleSelection";
 import { dueSlots, recipientSendAt, GLOBAL_SEND_TIME, type Schedule } from "./scheduler";
+import { SCHEDULER_INTERVAL_MINUTES } from "./schedulerConfig";
+import { canRetryDelivery, interruptedDeliveryStatus } from "./deliveryRecovery";
 
 export const DEFAULT_TZ = "Asia/Kolkata";
 const HOUR_MS = 3_600_000;
@@ -41,9 +43,12 @@ const MIN_MS = 60_000;
 
 const CATCH_UP_HOURS = Number(process.env.DELIVERY_CATCH_UP_HOURS) || 24;
 const WORKER_BATCH = Number(process.env.DELIVERY_BATCH_SIZE) || 20;
-const MAX_ATTEMPTS = Number(process.env.DELIVERY_MAX_ATTEMPTS) || 5;
+export const DELIVERY_MAX_ATTEMPTS = Number(process.env.DELIVERY_MAX_ATTEMPTS) || 5;
 const LEASE_MS = Number(process.env.DELIVERY_LEASE_MS) || 120_000;
-const TICK_LOCK_MS = 90_000; // a hung tick's lock expires so the next run proceeds
+const TICK_LOCK_MS = Math.max(
+  10_000,
+  Number(process.env.SCHEDULER_LOCK_TTL_MS) || Math.max(120_000, SCHEDULER_INTERVAL_MINUTES * 120_000),
+);
 
 const workerId = process.env.HOSTNAME || `worker-${randomBytes(3).toString("hex")}`;
 
@@ -308,6 +313,7 @@ async function planEditionDeliveries(
 
 export type TickResult = {
   runId: string;
+  durationMs: number;
   plannedEditions: number;
   queued: number;
   claimed: number;
@@ -326,7 +332,7 @@ async function attempt(
   fields: Omit<DeliveryAttemptDoc, "_id" | "deliveryId" | "at" | "outcome">,
 ) {
   const doc = { deliveryId, at: new Date(), outcome, ...fields } as DeliveryAttemptDoc;
-  await collections.deliveryAttempts.insertOne(doc).catch(() => {});
+  await collections.deliveryAttempts.insertOne(doc);
 }
 
 function backoffMs(attempts: number, retryAfterSec?: number): number {
@@ -356,12 +362,47 @@ async function recipientEligible(
   return { ok: true };
 }
 
+async function updateClaimedDelivery(delivery: LetterDeliveryDoc, update: UpdateFilter<LetterDeliveryDoc>) {
+  const result = await collections.letterDeliveries.updateOne(
+    {
+      _id: delivery._id,
+      status: "PROCESSING",
+      leaseOwner: delivery.leaseOwner,
+      leaseExpiresAt: { $gt: new Date() },
+    },
+    update,
+  );
+  if (!result.modifiedCount) throw new Error("Delivery lease ownership was lost.");
+}
+
 async function sendDelivery(delivery: LetterDeliveryDoc, template: LetterTemplate): Promise<"sent" | "failed" | "skipped"> {
   const now = new Date();
+  if (!delivery.leaseOwner) throw new Error("Delivery lease owner is missing.");
+  const renewLease = async () => {
+    const leaseTime = new Date();
+    const renewed = await collections.letterDeliveries.updateOne(
+      {
+        _id: delivery._id,
+        status: "PROCESSING",
+        leaseOwner: delivery.leaseOwner,
+        leaseExpiresAt: { $gt: leaseTime },
+      },
+      { $set: { leaseExpiresAt: new Date(leaseTime.getTime() + LEASE_MS), updatedAt: leaseTime } },
+    );
+    if (!renewed.modifiedCount) throw new Error("Delivery lease ownership was lost.");
+  };
+  await renewLease();
+  let leaseError: string | null = null;
+  const leaseTimer = setInterval(() => {
+    renewLease().catch((error: unknown) => {
+      leaseError = error instanceof Error ? error.message : "Delivery lease renewal failed.";
+    });
+  }, Math.max(1_000, Math.floor(LEASE_MS / 3)));
+  try {
   const eligibility = await recipientEligible(template, delivery);
   if (!eligibility.ok) {
-    await collections.letterDeliveries.updateOne(
-      { _id: delivery._id },
+    await updateClaimedDelivery(
+      delivery,
       {
         $set: { status: eligibility.status, skipReason: eligibility.reason, updatedAt: now },
         $unset: { leaseOwner: "", leaseExpiresAt: "" },
@@ -374,8 +415,8 @@ async function sendDelivery(delivery: LetterDeliveryDoc, template: LetterTemplat
   const edition = await collections.letterEditions.findOne({ _id: delivery.editionId });
   if (!edition || edition.status !== "ready") {
     const reason = edition?.skipReason ?? "Edition unavailable.";
-    await collections.letterDeliveries.updateOne(
-      { _id: delivery._id },
+    await updateClaimedDelivery(
+      delivery,
       {
         $set: { status: "SKIPPED", skipReason: reason, updatedAt: now },
         $unset: { leaseOwner: "", leaseExpiresAt: "" },
@@ -392,7 +433,11 @@ async function sendDelivery(delivery: LetterDeliveryDoc, template: LetterTemplat
   if (getFormat(format).premium && !(await premiumEmails([delivery.email])).has(delivery.email)) {
     format = freeFallbackFormat(template);
   }
+  if (leaseError) throw new Error(leaseError);
 
+  await updateClaimedDelivery(delivery, {
+    $set: { sendStartedAt: new Date(), updatedAt: new Date() },
+  });
   const letter = newsletterForTemplate(template);
   const result = await sendEditionEmail({
     to: delivery.email,
@@ -411,8 +456,8 @@ async function sendDelivery(delivery: LetterDeliveryDoc, template: LetterTemplat
 
   const base = { updatedAt: new Date(), lastAttemptAt: now };
   if (result.outcome === "sent") {
-    await collections.letterDeliveries.updateOne(
-      { _id: delivery._id },
+    await updateClaimedDelivery(
+      delivery,
       {
         $set: {
           ...base,
@@ -421,7 +466,7 @@ async function sendDelivery(delivery: LetterDeliveryDoc, template: LetterTemplat
           ...(result.messageId ? { providerMessageId: result.messageId } : {}),
         },
         $inc: { attempts: 1 },
-        $unset: { leaseOwner: "", leaseExpiresAt: "", nextRetryAt: "", failReason: "" },
+        $unset: { leaseOwner: "", leaseExpiresAt: "", nextRetryAt: "", failReason: "", sendStartedAt: "" },
       },
     );
     await attempt(delivery._id, "sent", {
@@ -434,12 +479,12 @@ async function sendDelivery(delivery: LetterDeliveryDoc, template: LetterTemplat
   if (result.outcome === "ambiguous") {
     // Timeout/network failure after the request may have been accepted — do
     // NOT resend blind. Mark UNKNOWN; reconciliation or the admin decides.
-    await collections.letterDeliveries.updateOne(
-      { _id: delivery._id },
+    await updateClaimedDelivery(
+      delivery,
       {
         $set: { ...base, status: "UNKNOWN", providerCode: "timeout", failReason: result.detail },
         $inc: { attempts: 1 },
-        $unset: { leaseOwner: "", leaseExpiresAt: "" },
+        $unset: { leaseOwner: "", leaseExpiresAt: "", sendStartedAt: "" },
       },
     );
     await attempt(delivery._id, "failed", { by: "scheduler", detail: `Ambiguous: ${result.detail}` });
@@ -447,10 +492,10 @@ async function sendDelivery(delivery: LetterDeliveryDoc, template: LetterTemplat
   }
 
   const attempts = delivery.attempts + 1;
-  const exhausted = !result.retryable || attempts >= MAX_ATTEMPTS;
+  const exhausted = !result.retryable || attempts >= DELIVERY_MAX_ATTEMPTS;
   const nextRetryAt = exhausted ? undefined : new Date(now.getTime() + backoffMs(attempts, result.retryAfterSec));
-  await collections.letterDeliveries.updateOne(
-    { _id: delivery._id },
+  await updateClaimedDelivery(
+    delivery,
     {
       $set: {
         ...base,
@@ -464,6 +509,7 @@ async function sendDelivery(delivery: LetterDeliveryDoc, template: LetterTemplat
         leaseOwner: "",
         leaseExpiresAt: "",
         ...(nextRetryAt ? {} : { nextRetryAt: "" }),
+        sendStartedAt: "",
       } as never,
     },
   );
@@ -473,6 +519,9 @@ async function sendDelivery(delivery: LetterDeliveryDoc, template: LetterTemplat
     providerStatus: result.providerStatus,
   });
   return exhausted ? "failed" : "skipped";
+  } finally {
+    clearInterval(leaseTimer);
+  }
 }
 
 // Atomically claim due deliveries one at a time — a lease (owner + expiry)
@@ -487,7 +536,7 @@ async function claimOne(now: Date): Promise<LetterDeliveryDoc | null> {
     {
       $set: {
         status: "PROCESSING",
-        leaseOwner: workerId,
+        leaseOwner: `${workerId}:${randomUUID()}`,
         leaseExpiresAt: new Date(now.getTime() + LEASE_MS),
         updatedAt: now,
       },
@@ -499,10 +548,8 @@ async function claimOne(now: Date): Promise<LetterDeliveryDoc | null> {
 export async function runSchedulerTick(trigger: "cron" | "manual" | "reconcile"): Promise<TickResult | { error: string }> {
   await connect();
   const now = new Date();
+  const lockOwner = randomUUID();
 
-  // Tick-level mutual exclusion so overlapping triggers don't double-plan.
-  // A matching-but-locked doc makes the upsert try to insert _id "scheduler"
-  // and fail E11000 — that is the busy signal, not an error.
   let lock: unknown = null;
   try {
     lock = await collections.schedulerState.findOneAndUpdate(
@@ -517,7 +564,9 @@ export async function runSchedulerTick(trigger: "cron" | "manual" | "reconcile")
         $set: {
           heartbeatAt: now,
           runningUntil: new Date(now.getTime() + TICK_LOCK_MS),
-          runningBy: workerId,
+          runningBy: lockOwner,
+          runningWorkerId: workerId,
+          lastRunTrigger: trigger,
           timeZone: DEFAULT_TZ,
           lastRunStartedAt: now,
         },
@@ -530,21 +579,34 @@ export async function runSchedulerTick(trigger: "cron" | "manual" | "reconcile")
   }
   if (!lock) return { error: "Another scheduler tick is already running." };
 
-  const run = await collections.schedulerRuns.insertOne({
-    trigger,
-    workerId,
-    startedAt: now,
-    plannedEditions: 0,
-    queued: 0,
-    claimed: 0,
-    sent: 0,
-    failed: 0,
-    skipped: 0,
-    missedMarked: 0,
-    errors: [],
-  });
+  let run: Awaited<ReturnType<typeof collections.schedulerRuns.insertOne>>;
+  try {
+    run = await collections.schedulerRuns.insertOne({
+      trigger,
+      workerId,
+      startedAt: now,
+      plannedEditions: 0,
+      queued: 0,
+      claimed: 0,
+      sent: 0,
+      failed: 0,
+      skipped: 0,
+      missedMarked: 0,
+      errors: [],
+    });
+  } catch (error) {
+    await collections.schedulerState.updateOne(
+      { _id: "scheduler", runningBy: lockOwner },
+      {
+        $set: { heartbeatAt: new Date(), lastRunFinishedAt: new Date(), lastRunStatus: "error" },
+        $unset: { runningUntil: "", runningBy: "", runningWorkerId: "" },
+      },
+    );
+    throw error;
+  }
   const result: TickResult = {
     runId: String(run.insertedId),
+    durationMs: 0,
     plannedEditions: 0,
     queued: 0,
     claimed: 0,
@@ -557,13 +619,76 @@ export async function runSchedulerTick(trigger: "cron" | "manual" | "reconcile")
     errors: [],
   };
 
+  let heartbeatError: string | null = null;
+  const renewLock = async () => {
+    const heartbeatAt = new Date();
+    const renewed = await collections.schedulerState.updateOne(
+      { _id: "scheduler", runningBy: lockOwner, runningUntil: { $gt: heartbeatAt } },
+      {
+        $set: {
+          heartbeatAt,
+          runningUntil: new Date(heartbeatAt.getTime() + TICK_LOCK_MS),
+        },
+      },
+    );
+    if (!renewed.modifiedCount) throw new Error("Scheduler lock ownership was lost.");
+  };
+  const heartbeatTimer = setInterval(() => {
+    renewLock()
+      .then(() => {
+        heartbeatError = null;
+      })
+      .catch((error: unknown) => {
+        heartbeatError = error instanceof Error ? error.message : "Scheduler heartbeat renewal failed.";
+      });
+  }, Math.max(1_000, Math.floor(TICK_LOCK_MS / 3)));
+
   try {
     // 1. Take over jobs whose worker died mid-send.
+    const interrupted = await collections.letterDeliveries
+      .find({ status: "PROCESSING", leaseExpiresAt: { $lt: now }, sendStartedAt: { $exists: true } })
+      .sort({ leaseExpiresAt: 1 })
+      .limit(WORKER_BATCH)
+      .toArray();
+    for (const delivery of interrupted) {
+      const recoveryStatus = interruptedDeliveryStatus(delivery.sendStartedAt);
+      const recovered = await collections.letterDeliveries.updateOne(
+        {
+          _id: delivery._id,
+          status: "PROCESSING",
+          leaseOwner: delivery.leaseOwner,
+          leaseExpiresAt: { $lt: now },
+          sendStartedAt: { $exists: true },
+        },
+        {
+          $set: {
+            status: recoveryStatus,
+            ...(recoveryStatus === "UNKNOWN"
+              ? { failReason: "Worker lease expired while provider acceptance was unknown." }
+              : {}),
+            updatedAt: now,
+          },
+          $inc: { attempts: 1 },
+          $unset: { leaseOwner: "", leaseExpiresAt: "", sendStartedAt: "" },
+        },
+      );
+      if (recovered.modifiedCount) {
+        result.reaped += 1;
+        await attempt(delivery._id, "failed", {
+          by: "scheduler",
+          detail: "Worker lease expired during a provider send; delivery requires review.",
+        });
+      }
+    }
     const reaped = await collections.letterDeliveries.updateMany(
-      { status: "PROCESSING", leaseExpiresAt: { $lt: now } },
+      {
+        status: "PROCESSING",
+        leaseExpiresAt: { $lt: now },
+        sendStartedAt: { $exists: false },
+      },
       { $set: { status: "QUEUED", updatedAt: now }, $unset: { leaseOwner: "", leaseExpiresAt: "" } },
     );
-    result.reaped = reaped.modifiedCount;
+    result.reaped += reaped.modifiedCount;
 
     // 2. Promote scheduled deliveries whose time has arrived.
     const promoted = await collections.letterDeliveries.updateMany(
@@ -609,13 +734,14 @@ export async function runSchedulerTick(trigger: "cron" | "manual" | "reconcile")
     //    up by the next tick — the queue is durable, nothing is lost.
     const byId = new Map(templates.map((template) => [template.id, template]));
     while (result.claimed < WORKER_BATCH) {
+      if (heartbeatError) throw new Error(heartbeatError);
       const delivery = await claimOne(now);
       if (!delivery) break;
       result.claimed += 1;
       const template = byId.get(delivery.templateId) ?? (await getTemplate(delivery.templateId));
       if (!template) {
         await collections.letterDeliveries.updateOne(
-          { _id: delivery._id },
+          { _id: delivery._id, status: "PROCESSING", leaseOwner: delivery.leaseOwner },
           { $set: { status: "SKIPPED", skipReason: "Template removed.", updatedAt: new Date() }, $unset: { leaseOwner: "", leaseExpiresAt: "" } },
         );
         result.skipped += 1;
@@ -628,56 +754,134 @@ export async function runSchedulerTick(trigger: "cron" | "manual" | "reconcile")
         result.failed += 1;
         const message = error instanceof Error ? error.message : "send failed";
         result.errors.push(`${delivery.email}/${delivery.templateId}: ${message}`);
-        // Release the lease so a retry can pick it up after backoff.
-        await collections.letterDeliveries.updateOne(
-          { _id: delivery._id },
-          {
-            $set: {
-              status: "QUEUED",
-              failReason: message,
-              nextRetryAt: new Date(now.getTime() + backoffMs(delivery.attempts + 1)),
-              updatedAt: new Date(),
+        const activeDelivery = await collections.letterDeliveries.findOne({
+          _id: delivery._id,
+          status: "PROCESSING",
+          leaseOwner: delivery.leaseOwner,
+        });
+        if (activeDelivery) {
+          const sendMayHaveStarted = Boolean(activeDelivery.sendStartedAt);
+          const released = await collections.letterDeliveries.updateOne(
+            {
+              _id: delivery._id,
+              status: "PROCESSING",
+              leaseOwner: delivery.leaseOwner,
+              sendStartedAt: sendMayHaveStarted ? { $exists: true } : { $exists: false },
             },
-            $inc: { attempts: 1 },
-            $unset: { leaseOwner: "", leaseExpiresAt: "" },
-          },
-        );
-        await attempt(delivery._id, "retry-scheduled", { by: "scheduler", detail: message });
+            {
+              $set: sendMayHaveStarted
+                ? {
+                    status: "UNKNOWN",
+                    failReason: "Worker failed while provider acceptance was unknown.",
+                    updatedAt: new Date(),
+                  }
+                : {
+                    status: "QUEUED",
+                    failReason: message,
+                    nextRetryAt: new Date(now.getTime() + backoffMs(delivery.attempts + 1)),
+                    updatedAt: new Date(),
+                  },
+              $inc: { attempts: 1 },
+              $unset: { leaseOwner: "", leaseExpiresAt: "", sendStartedAt: "" },
+            },
+          );
+          if (released.modifiedCount) {
+            await attempt(
+              delivery._id,
+              sendMayHaveStarted ? "failed" : "retry-scheduled",
+              { by: "scheduler", detail: sendMayHaveStarted ? "Provider acceptance is unknown; inspect before retrying." : message },
+            );
+          }
+        }
       }
     }
 
+    await renewLock();
+    if (heartbeatError) result.errors.push(heartbeatError);
+    result.durationMs = Date.now() - now.getTime();
+    const runStatus = result.errors.length || result.failed ? "error" : "ok";
     await collections.schedulerRuns.updateOne(
       { _id: run.insertedId },
-      { $set: { finishedAt: new Date(), ...result, runId: undefined } },
-    );
-    await collections.schedulerState.updateOne(
-      { _id: "scheduler" },
       {
         $set: {
-          heartbeatAt: new Date(),
-          lastRunFinishedAt: new Date(),
-          lastRunStatus: "ok",
-          lastRunId: run.insertedId,
+          finishedAt: new Date(),
+          durationMs: result.durationMs,
+          status: runStatus,
+          plannedEditions: result.plannedEditions,
+          queued: result.queued,
+          claimed: result.claimed,
+          sent: result.sent,
+          failed: result.failed,
+          skipped: result.skipped,
+          missedMarked: result.missedMarked,
+          errors: result.errors,
         },
-        $unset: { runningUntil: "", runningBy: "" },
       },
     );
+    const completedAt = new Date();
+    const completion = await collections.schedulerState.updateOne(
+      { _id: "scheduler", runningBy: lockOwner },
+      {
+        $set: {
+          heartbeatAt: completedAt,
+          ...(runStatus === "ok" ? { lastSuccessfulHeartbeatAt: completedAt } : {}),
+          lastRunFinishedAt: completedAt,
+          lastRunStatus: runStatus,
+          lastRunId: run.insertedId,
+          lastRunDurationMs: result.durationMs,
+          lastRunTrigger: trigger,
+        },
+        $unset: { runningUntil: "", runningBy: "", runningWorkerId: "" },
+      },
+    );
+    if (!completion.modifiedCount) {
+      result.errors.push("Scheduler lock ownership was lost before completion.");
+      await collections.schedulerRuns.updateOne(
+        { _id: run.insertedId },
+        { $set: { status: "error", errors: result.errors } },
+      );
+    }
     return result;
   } catch (error) {
     const message = error instanceof Error ? error.message : "Scheduler run failed.";
     result.errors.push(message);
+    result.durationMs = Date.now() - now.getTime();
+    const completedAt = new Date();
     await collections.schedulerRuns.updateOne(
       { _id: run.insertedId },
-      { $set: { finishedAt: new Date(), ...result, runId: undefined } },
+      {
+        $set: {
+          finishedAt: completedAt,
+          durationMs: result.durationMs,
+          status: "error",
+          plannedEditions: result.plannedEditions,
+          queued: result.queued,
+          claimed: result.claimed,
+          sent: result.sent,
+          failed: result.failed,
+          skipped: result.skipped,
+          missedMarked: result.missedMarked,
+          errors: result.errors,
+        },
+      },
     );
     await collections.schedulerState.updateOne(
-      { _id: "scheduler" },
+      { _id: "scheduler", runningBy: lockOwner },
       {
-        $set: { lastRunFinishedAt: new Date(), lastRunStatus: "error", lastRunId: run.insertedId },
-        $unset: { runningUntil: "", runningBy: "" },
+        $set: {
+          heartbeatAt: completedAt,
+          lastRunFinishedAt: completedAt,
+          lastRunStatus: "error",
+          lastRunId: run.insertedId,
+          lastRunDurationMs: result.durationMs,
+          lastRunTrigger: trigger,
+        },
+        $unset: { runningUntil: "", runningBy: "", runningWorkerId: "" },
       },
     );
     return result;
+  } finally {
+    clearInterval(heartbeatTimer);
   }
 }
 
@@ -688,6 +892,7 @@ const RETRYABLE: LetterDeliveryDoc["status"][] = ["FAILED", "MISSED", "QUEUED", 
 export function retryableFilter(): Filter<LetterDeliveryDoc> {
   return {
     status: { $in: RETRYABLE },
+    attempts: { $lt: DELIVERY_MAX_ATTEMPTS },
     // Never retry while another worker holds a live lease.
     $or: [
       { leaseExpiresAt: { $exists: false } },
@@ -705,38 +910,82 @@ export async function retryDeliveries(
   await connect();
   const now = new Date();
   const eligible = await collections.letterDeliveries
-    .find({ ...retryableFilter(), ...filter }, { projection: { _id: 1, email: 1, status: 1 } })
+    .find(
+      { $and: [retryableFilter(), filter] },
+      {
+        projection: {
+          _id: 1,
+          email: 1,
+          templateId: 1,
+          status: 1,
+          attempts: 1,
+          sentAt: 1,
+          providerMessageId: 1,
+        },
+      },
+    )
     .limit(2000)
     .toArray();
   if (!eligible.length) return { error: "No eligible deliveries match that selection." };
 
   // Don't requeue recipients who have since unsubscribed or been suppressed.
   const emails = eligible.map((d) => d.email);
-  const [suppressed, subs] = await Promise.all([
+  const [suppressed, subs, sentAttempts] = await Promise.all([
     collections.suppressions.find({ email: { $in: emails } }, { projection: { email: 1 } }).toArray(),
     collections.subscribers.find({ email: { $in: emails } }).toArray(),
+    collections.deliveryAttempts
+      .find({ deliveryId: { $in: eligible.map((delivery) => delivery._id) }, outcome: "sent" })
+      .toArray(),
   ]);
   const suppressedSet = new Set(suppressed.map((s) => s.email));
   const letterSets = new Map(
     (subs as unknown as SubscriberRow[]).map((s) => [s.email, new Set(s.letters ?? [])]),
   );
-  const ids = eligible
-    .filter((d) => !suppressedSet.has(d.email))
-    .map((d) => d._id);
-
-  const res = await collections.letterDeliveries.updateMany(
-    { _id: { $in: ids } },
-    {
-      $set: { status: "QUEUED", nextRetryAt: now, source: "manual", updatedAt: now },
-      $unset: { failReason: "", skipReason: "", leaseOwner: "", leaseExpiresAt: "" },
-    },
+  const alreadySent = new Set(sentAttempts.map((attempt) => String(attempt.deliveryId)));
+  const retryable = eligible.filter(
+    (delivery) =>
+      canRetryDelivery({
+        status: delivery.status,
+        retryableStatuses: RETRYABLE,
+        attempts: delivery.attempts,
+        maxAttempts: DELIVERY_MAX_ATTEMPTS,
+        subscribed: letterSets.get(delivery.email)?.has(delivery.templateId) ?? false,
+        suppressed: suppressedSet.has(delivery.email),
+        alreadySent:
+          Boolean(delivery.sentAt || delivery.providerMessageId) || alreadySent.has(String(delivery._id)),
+      }),
   );
-  for (const id of ids) {
-    await attempt(id, "retry-scheduled", { by: "admin", userId: by.userId, detail: "Manual retry queued." });
+  const outcomes = await Promise.all(
+    retryable.map(async (delivery) => {
+      const update = await collections.letterDeliveries.updateOne(
+        {
+          _id: delivery._id,
+          status: { $in: RETRYABLE },
+          attempts: { $lt: DELIVERY_MAX_ATTEMPTS },
+          $or: [{ leaseExpiresAt: { $exists: false } }, { leaseExpiresAt: { $lt: now } }],
+        },
+        {
+          $set: { status: "QUEUED", nextRetryAt: now, source: "manual", updatedAt: now },
+          $unset: { failReason: "", skipReason: "", leaseOwner: "", leaseExpiresAt: "" },
+        },
+      );
+      if (update.modifiedCount) {
+        await attempt(delivery._id, "retry-scheduled", {
+          by: "admin",
+          userId: by.userId,
+          detail: "Manual retry queued.",
+        });
+      }
+      return update.modifiedCount;
+    }),
+  );
+  const queued = outcomes.reduce((total, count) => total + count, 0);
+  if (!queued) {
+    return {
+      error: "No selected deliveries remain eligible; check subscription, suppression, delivery history, and retry limit.",
+    };
   }
-  // Subscriptions that vanished entirely get noted too — visibility, not noise.
-  const gone = eligible.filter((d) => !letterSets.has(d.email)).length;
-  return { ok: true, queued: res.modifiedCount + (gone ? 0 : 0) };
+  return { ok: true, queued };
 }
 
 // Reconciliation: find expected sends with no delivery row, and demote

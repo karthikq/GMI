@@ -12,10 +12,17 @@ import {
 } from "./db";
 import { editionIssueHtml, sendEditionEmail } from "./email";
 import { RELEASED } from "./queries";
-import { getTemplates, pickEditionArticles } from "./deliveryEngine";
+import { DELIVERY_MAX_ATTEMPTS, getTemplates, pickEditionArticles } from "./deliveryEngine";
 import { newsletterForTemplate, type LetterTemplate } from "./letterTemplates";
 import { normalizeFormatId } from "./newsletterFormats";
 import { io } from "next/cache";
+import { canRetryDelivery } from "./deliveryRecovery";
+import {
+  getSchedulerHealth,
+  SCHEDULER_GRACE_MINUTES,
+  SCHEDULER_INTERVAL_MINUTES,
+  SCHEDULER_STALLED_AFTER_MS,
+} from "./schedulerConfig";
 
 // ── Templates ──────────────────────────────────────────────────────────────
 
@@ -510,14 +517,118 @@ export async function fetchSchedulerStatus() {
     scheduledAt: { $lt: new Date() },
   });
   const heartbeatAge = state?.heartbeatAt ? Date.now() - state.heartbeatAt.getTime() : null;
+  const expectedFrom = state?.heartbeatAt ?? state?.lastRunFinishedAt;
   return {
-    state,
+    state: state
+      ? {
+          heartbeatAt: state.heartbeatAt,
+          lastSuccessfulHeartbeatAt: state.lastSuccessfulHeartbeatAt,
+          runningUntil: state.runningUntil,
+          lastRunStartedAt: state.lastRunStartedAt,
+          lastRunFinishedAt: state.lastRunFinishedAt,
+          lastRunStatus: state.lastRunStatus,
+          lastRunId: state.lastRunId?.toString(),
+          lastRunDurationMs: state.lastRunDurationMs,
+          lastRunTrigger: state.lastRunTrigger,
+          timeZone: state.timeZone,
+        }
+      : null,
     queue: Object.fromEntries(queue.map((row) => [row._id, row.count])),
     overdue,
-    runs,
+    runs: runs.map((run) => ({
+      _id: String(run._id),
+      trigger: run.trigger,
+      workerId: run.workerId,
+      startedAt: run.startedAt,
+      finishedAt: run.finishedAt,
+      durationMs: run.durationMs,
+      status: run.status,
+      plannedEditions: run.plannedEditions,
+      queued: run.queued,
+      claimed: run.claimed,
+      sent: run.sent,
+      failed: run.failed,
+      skipped: run.skipped,
+      missedMarked: run.missedMarked,
+      errors: run.errors ?? [],
+    })),
     lastWebhookAt: webhook?.receivedAt?.toISOString() ?? null,
-    // A heartbeat fresher than 3 minutes means a worker is alive somewhere.
-    alive: heartbeatAge !== null && heartbeatAge < 3 * 60_000,
+    health: getSchedulerHealth(state),
+    lastSuccessfulHeartbeatAt:
+      state?.lastSuccessfulHeartbeatAt ?? (state?.lastRunStatus === "ok" ? state.heartbeatAt : null),
+    nextExpectedAt: expectedFrom
+      ? new Date(expectedFrom.getTime() + SCHEDULER_INTERVAL_MINUTES * 60_000)
+      : null,
+    intervalMinutes: SCHEDULER_INTERVAL_MINUTES,
+    graceMinutes: SCHEDULER_GRACE_MINUTES,
+    stalledAfterMs: SCHEDULER_STALLED_AFTER_MS,
+    alive: heartbeatAge !== null && heartbeatAge < SCHEDULER_STALLED_AFTER_MS,
+  };
+}
+
+export async function fetchMissedDeliveriesPreview(limit = 200) {
+  await connect();
+  const pageSize = Math.min(Math.max(limit, 1), 200);
+  const scanLimit = 2000;
+  const candidates = await collections.letterDeliveries
+    .find({ status: "MISSED", attempts: { $lt: DELIVERY_MAX_ATTEMPTS } })
+    .sort({ scheduledAt: 1 })
+    .limit(scanLimit)
+    .toArray();
+  if (!candidates.length) return { rows: [], truncated: false };
+
+  const emails = [...new Set(candidates.map((delivery) => delivery.email))];
+  const editionIds = [...new Set(candidates.map((delivery) => delivery.editionId))];
+  const [subscribers, suppressions, editions, sentAttempts] = await Promise.all([
+    collections.subscribers.find({ email: { $in: emails } }).toArray(),
+    collections.suppressions.find({ email: { $in: emails } }, { projection: { email: 1 } }).toArray(),
+    collections.letterEditions.find({ _id: { $in: editionIds } }).toArray(),
+    collections.deliveryAttempts
+      .find({ deliveryId: { $in: candidates.map((delivery) => delivery._id) }, outcome: "sent" })
+      .toArray(),
+  ]);
+  const activeLetters = new Map(
+    subscribers.map((subscriber) => [
+      subscriber.email,
+      new Set(Array.isArray(subscriber.letters) ? subscriber.letters : []),
+    ]),
+  );
+  const suppressed = new Set(suppressions.map((entry) => entry.email));
+  const byEdition = new Map(editions.map((edition) => [String(edition._id), edition]));
+  const alreadySent = new Set(sentAttempts.map((attempt) => String(attempt.deliveryId)));
+  const rows = candidates
+    .filter((delivery) => {
+      const edition = byEdition.get(String(delivery.editionId));
+      return (
+        canRetryDelivery({
+          status: delivery.status,
+          retryableStatuses: ["MISSED"],
+          attempts: delivery.attempts,
+          maxAttempts: DELIVERY_MAX_ATTEMPTS,
+          subscribed: activeLetters.get(delivery.email)?.has(delivery.templateId) ?? false,
+          suppressed: suppressed.has(delivery.email),
+          alreadySent:
+            Boolean(delivery.sentAt || delivery.providerMessageId) || alreadySent.has(String(delivery._id)),
+        }) &&
+        edition?.status === "ready"
+      );
+    })
+    .map((delivery) => {
+      const edition = byEdition.get(String(delivery.editionId))!;
+      return {
+        deliveryId: String(delivery._id),
+        email: delivery.email,
+        templateId: delivery.templateId,
+        subject: edition.subject,
+        editionDate: edition.editionDate,
+        scheduledAt: delivery.scheduledAt,
+        attempts: delivery.attempts,
+        reason: delivery.skipReason ?? delivery.failReason ?? "Missed schedule.",
+      };
+    });
+  return {
+    rows: rows.slice(0, pageSize),
+    truncated: rows.length > pageSize || candidates.length === scanLimit,
   };
 }
 

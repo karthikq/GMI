@@ -204,6 +204,7 @@ export type LetterDeliveryDoc = Document & {
   format: string;
   scheduledAt: Date; // recipient-effective send instant (their time, their zone)
   sentAt?: Date;
+  sendStartedAt?: Date;
   deliveredAt?: Date;
   status: DeliveryStatus;
   providerMessageId?: string;
@@ -252,6 +253,8 @@ export type SchedulerRunDoc = Document & {
   workerId: string;
   startedAt: Date;
   finishedAt?: Date;
+  durationMs?: number;
+  status?: "ok" | "error";
   plannedEditions: number;
   queued: number;
   claimed: number;
@@ -266,12 +269,16 @@ export type SchedulerRunDoc = Document & {
 export type SchedulerStateDoc = Document & {
   _id: string;
   heartbeatAt: Date;
+  lastSuccessfulHeartbeatAt?: Date;
   runningUntil?: Date;
   runningBy?: string;
+  runningWorkerId?: string;
   lastRunStartedAt?: Date;
   lastRunFinishedAt?: Date;
   lastRunStatus?: "ok" | "error";
   lastRunId?: ObjectId;
+  lastRunDurationMs?: number;
+  lastRunTrigger?: "cron" | "manual" | "reconcile";
   timeZone: string;
 };
 

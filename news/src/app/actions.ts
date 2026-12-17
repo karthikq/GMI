@@ -1885,6 +1885,37 @@ export async function runSchedulerNow(): Promise<
   }
 }
 
+export async function refreshSchedulerDashboard() {
+  const user = await getSessionUser();
+  if (!newsletterRole(user?.role)) return { error: "Only admins can view scheduler status." } as const;
+  const { fetchMissedDeliveriesPreview, fetchSchedulerStatus } = await import("@/lib/newsletterAdmin");
+  const [status, missed] = await Promise.all([fetchSchedulerStatus(), fetchMissedDeliveriesPreview()]);
+  return { status, missed } as const;
+}
+
+export async function retryMissedNewsletterDeliveries(input: {
+  deliveryIds: string[];
+}): Promise<{ ok: true; queued: number } | { error: string }> {
+  const user = await getSessionUser();
+  if (!newsletterRole(user?.role)) return { error: "Only admins can retry missed deliveries." };
+  const deliveryIds = [...new Set(input.deliveryIds)].filter((id) => ObjectId.isValid(id)).slice(0, 200);
+  if (!deliveryIds.length) return { error: "Select at least one recoverable delivery." };
+  try {
+    const { retryDeliveries } = await import("@/lib/deliveryEngine");
+    const result = await retryDeliveries(
+      { _id: { $in: deliveryIds.map((id) => new ObjectId(id)) }, status: "MISSED" },
+      { userId: user?.id },
+    );
+    if ("ok" in result) {
+      await recordAudit(user, "delivery.missed-retry", deliveryIds.join(","), `${result.queued} queued`);
+      revalidatePath("/admin/newsletters", "page");
+    }
+    return result;
+  } catch {
+    return { error: "Couldn't queue the selected missed deliveries." };
+  }
+}
+
 // Reconciliation: rebuild missing delivery rows without resending anything.
 export async function reconcileDeliveries(): Promise<{ ok: true; created: number } | { error: string }> {
   const user = await getSessionUser();
