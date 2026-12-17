@@ -20554,7 +20554,7 @@ a.srch-f-reset {
 .story-dashboard-status-tabs { display: flex; gap: 5px; margin: 20px 0 16px; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
 .story-dashboard-status-tabs a { display: flex; flex: none; align-items: center; gap: 7px; padding: 9px 10px; border-bottom: 2px solid transparent; color: var(--ink-soft); font-size: 12px; white-space: nowrap; }
 .story-dashboard-status-tabs a.active { border-bottom-color: var(--accent); color: var(--accent); font-weight: 650; }
-.story-dashboard-status-tabs span { padding: 1px 6px; border-radius: 999px; background: var(--band); font: 10px var(--font-mono), monospace; }
+.story-dashboard-status-tabs span { padding: 1px 6px; border-radius: 999px; background: var(--line); color: var(--ink); font: 10px var(--font-mono), monospace; }
 .story-dashboard-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin: 16px 0 20px; }
 .story-dashboard-filters label { flex: 1 1 150px; }
 .story-dashboard-filters label:first-child { flex-basis: 210px; }
@@ -20564,7 +20564,7 @@ a.srch-f-reset {
 .story-dashboard-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
 .story-dashboard-table { width: 100%; min-width: 900px; border-collapse: collapse; font-size: 13px; }
 .story-dashboard-table th,.story-dashboard-table td { padding: 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-.story-dashboard-table th { background: var(--band); font: 600 10px var(--font-mono), monospace; letter-spacing: .06em; text-transform: uppercase; }
+.story-dashboard-table th { background: var(--paper); color: var(--ink); font: 600 10px var(--font-mono), monospace; letter-spacing: .06em; text-transform: uppercase; }
 .story-dashboard-table td:first-child { min-width: 290px; }
 .story-dashboard-table td:first-child small { display: block; margin-top: 4px; color: var(--ink-mute); }
 .story-dashboard-story { display: flex; align-items: flex-start; gap: 10px; }
@@ -20916,7 +20916,7 @@ a.srch-f-reset {
   .studio-inspector { display: flex; flex-direction: column; border-right: 0; border-left: 1px solid var(--studio-line); }
   .studio-inspector-heading { flex: none; }
   .studio-inspector-content { max-height: none; flex: 1; }
-  .studio-inspector-content > .studio-help { padding: 7px 8px; border-radius: 5px; background: var(--band); }
+  .studio-inspector-content > .studio-help { padding: 7px 8px; border-radius: 5px; background: var(--studio-panel); color: var(--ink-soft); }
   .studio-position-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .studio-inspector-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; border-top: 1px solid var(--studio-line); }
   .studio-inspector-actions button { min-height: 32px; padding: 5px 8px; border: 1px solid var(--studio-line); border-radius: 5px; background: var(--studio-panel); color: var(--ink); font-size: 11px; cursor: pointer; }
