@@ -39,6 +39,9 @@ async function SecurityContent() {
       google={Boolean(user.googleId)}
       hasPassword={user.hasPassword}
       passwordChangedAt={user.passwordChangedAt}
+      email={user.email}
+      emailVerifiedAt={user.emailVerifiedAt}
+      emailVerificationRequired={user.emailVerificationRequired}
     />
   );
 }

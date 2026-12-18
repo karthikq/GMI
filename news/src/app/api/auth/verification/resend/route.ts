@@ -1,0 +1,43 @@
+import { ObjectId } from "mongodb";
+import { collections, connect } from "@/lib/db";
+import { consumeAuthRateLimit } from "@/lib/authRateLimit";
+import { issueAuthToken } from "@/lib/authTokens";
+import { requestIp, stableResponseDelay } from "@/lib/authRequest";
+import { sendVerificationEmail } from "@/lib/email";
+
+export async function POST(request: Request) {
+  const startedAt = Date.now();
+  try {
+    const body = await request.json() as { email?: unknown };
+    const email = String(body.email ?? "").trim().toLowerCase();
+    if (email) {
+      await connect();
+      const user = await collections.users.findOne({ email });
+      if (user?.passwordHash && user.emailVerificationRequired && !user.emailVerifiedAt) {
+        const accountAllowed = await consumeAuthRateLimit(
+          `verify:${email}`,
+          Number(process.env.AUTH_EMAIL_RESEND_COOLDOWN_SECONDS ?? 60),
+          Number(process.env.AUTH_EMAIL_RESEND_MAX_PER_HOUR ?? 5),
+        );
+        const ipAllowed = await consumeAuthRateLimit(
+          `verify-ip:${requestIp(request)}`,
+          0,
+          20,
+        );
+        if (accountAllowed && ipAllowed) {
+          const token = await issueAuthToken(
+            new ObjectId(String(user._id)),
+            "email-verification",
+            Number(process.env.AUTH_EMAIL_VERIFICATION_TTL_MINUTES ?? 1440),
+          );
+          await sendVerificationEmail(email, String(user.name ?? ""), token);
+        }
+      }
+    }
+  } catch {}
+  await stableResponseDelay(startedAt);
+  return Response.json({
+    ok: true,
+    message: "If an eligible account exists, a verification email has been sent.",
+  });
+}

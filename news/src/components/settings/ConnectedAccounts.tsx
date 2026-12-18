@@ -1,4 +1,5 @@
 import ChangePasswordForm from "@/components/ChangePasswordForm";
+import ResendVerification from "@/components/auth/ResendVerification";
 
 const GoogleIcon = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -35,13 +36,29 @@ export default function ConnectedAccounts({
   google,
   hasPassword,
   passwordChangedAt,
+  email,
+  emailVerifiedAt,
+  emailVerificationRequired,
 }: {
   google: boolean;
   hasPassword: boolean;
   passwordChangedAt?: Date;
+  email: string;
+  emailVerifiedAt?: Date;
+  emailVerificationRequired?: boolean;
 }) {
   return (
     <>
+      <section className="settings-card" aria-labelledby="settings-email">
+        <h2 id="settings-email">Email and security</h2>
+        <p className="settings-card-desc">{email}</p>
+        <p className="settings-card-desc">
+          {emailVerifiedAt ? "Email verified." : "Email not verified."}
+        </p>
+        {emailVerificationRequired && !emailVerifiedAt && (
+          <ResendVerification email={email} />
+        )}
+      </section>
       <section className="settings-card" aria-labelledby="settings-methods">
         <h2 id="settings-methods">Sign-in methods</h2>
         <p className="settings-card-desc">How you access your account.</p>

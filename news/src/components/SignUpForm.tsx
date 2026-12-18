@@ -1,7 +1,5 @@
 "use client";
 
-import { signIn as clientSignIn } from "next-auth/react";
-import { useSearchParams } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 import { signUp } from "@/app/actions";
 import PasswordInput, { PasswordRules } from "@/components/PasswordInput";
@@ -11,37 +9,16 @@ export default function SignUpForm() {
   const [state, action, pending] = useActionState(signUp, null);
   // Controlled inputs keep everything the reader typed if validation fails.
   const [fields, setFields] = useState({ username: "", email: "", password: "", confirm: "" });
-  const [clientError, setClientError] = useState<string>();
-  const searchParams = useSearchParams();
   const update = (event: React.ChangeEvent<HTMLInputElement>) =>
     setFields((current) => ({ ...current, [event.target.name]: event.target.value }));
 
   useEffect(() => {
     if (!state?.ok) return;
-    Promise.resolve()
-      .then(() =>
-        clientSignIn("credentials", {
-          email: fields.email,
-          password: fields.password,
-          redirect: false,
-        }),
-      )
-      .then((result) => {
-        if (result?.error) {
-          setClientError("Account created — sign in to continue.");
-        } else {
-          const next = searchParams.get("next");
-          const target = next?.startsWith("/") && !next.startsWith("//") ? next : "/";
-          // Hard navigation: a soft route change can keep the intercepted
-          // sign-in modal mounted and wouldn't pick up the new session cookie.
-          window.location.assign(target);
-        }
-      })
-      .catch(() => setClientError("Account created — sign in to continue."));
-  }, [state, fields, searchParams]);
+    window.location.assign(`/check-email?email=${encodeURIComponent(fields.email)}`);
+  }, [state, fields.email]);
 
-  const busy = pending || (state?.ok === true && !clientError);
-  const message = state?.ok === false ? state.message : clientError;
+  const busy = pending || state?.ok === true;
+  const message = state?.ok === false ? state.message : undefined;
 
   return (
     <form action={action} className="auth-form">
@@ -79,7 +56,7 @@ export default function SignUpForm() {
         <PasswordInput
           name="password"
           required
-          minLength={8}
+          minLength={12}
           maxLength={PASSWORD_MAX}
           autoComplete="new-password"
           value={fields.password}
@@ -93,7 +70,7 @@ export default function SignUpForm() {
         <PasswordInput
           name="confirm"
           required
-          minLength={8}
+          minLength={12}
           maxLength={PASSWORD_MAX}
           autoComplete="new-password"
           value={fields.confirm}

@@ -2,6 +2,7 @@
 
 import { signIn as clientSignIn } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 import { signIn } from "@/app/actions";
 import PasswordInput from "@/components/PasswordInput";
@@ -66,6 +67,14 @@ export default function SignInForm() {
         />
         {state?.errors?.password && <p className="field-error">{state.errors.password}</p>}
       </label>
+      <p className="auth-foot">
+        <Link href="/forgot-password">Forgot your password?</Link>
+      </p>
+      {state?.errors?.email === "Please verify your email address before signing in." && (
+        <p className="form-note">
+          <a href={`/check-email?email=${encodeURIComponent(email)}`}>Resend verification email</a>
+        </p>
+      )}
       <button type="submit" className="button" disabled={busy} aria-busy={busy}>
         {busy && <span className="spinner" aria-hidden="true" />}
         {busy ? "Signing in…" : "Sign in"}

@@ -1,0 +1,19 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createAuthToken, hashAuthToken } from "../src/lib/authTokenCrypto.ts";
+import { passwordProblem } from "../src/lib/passwordRules.ts";
+
+test("auth tokens are random and stored only as SHA-256 hashes", () => {
+  const first = createAuthToken();
+  const second = createAuthToken();
+  assert.notEqual(first, second);
+  assert.equal(first.length >= 43, true);
+  assert.equal(hashAuthToken(first).length, 64);
+  assert.equal(hashAuthToken(first), hashAuthToken(first));
+  assert.notEqual(hashAuthToken(first), first);
+});
+
+test("password validation requires 12 characters without composition rules", () => {
+  assert.equal(passwordProblem("long passphrase"), null);
+  assert.equal(passwordProblem("short"), "Password needs: at least 12 characters.");
+});

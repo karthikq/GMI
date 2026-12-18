@@ -625,6 +625,14 @@ export type SportsLockDoc = Document & {
   createdAt: Date;
 };
 
+export type AuthRateLimitDoc = Document & {
+  _id: string;
+  cooldownAt: Date;
+  hourStartedAt: Date;
+  hourCount: number;
+  expiresAt: Date;
+};
+
 export type PaymentDoc = Document & {
   provider?: "cashfree";
   transactionId?: string;
@@ -668,6 +676,8 @@ export const collections = {
   users: db.collection("users"),
   payments: db.collection<PaymentDoc>("payments"),
   sessions: db.collection("sessions"),
+  authTokens: db.collection("authTokens"),
+  authRateLimits: db.collection<AuthRateLimitDoc>("authRateLimits"),
   bookmarks: db.collection("bookmarks"),
   reads: db.collection("reads"),
   invites: db.collection<NewsroomInvitationDoc>("invites"),
@@ -1087,6 +1097,21 @@ export async function connect(): Promise<void> {
       sessions.createIndex({ token: 1 }, { unique: true }),
       // Sessions clean themselves up once they expire.
       sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+      collections.authTokens.createIndex(
+        { tokenHash: 1 },
+        { unique: true },
+      ),
+      collections.authTokens.createIndex(
+        { userId: 1, purpose: 1, consumedAt: 1 },
+      ),
+      collections.authTokens.createIndex(
+        { expiresAt: 1 },
+        { expireAfterSeconds: 0 },
+      ),
+      collections.authRateLimits.createIndex(
+        { expiresAt: 1 },
+        { expireAfterSeconds: 0 },
+      ),
       bookmarks.createIndex({ userId: 1, slug: 1 }, { unique: true }),
       reads.createIndex({ userId: 1, slug: 1 }, { unique: true }),
       reads.createIndex({ userId: 1, readAt: -1 }),

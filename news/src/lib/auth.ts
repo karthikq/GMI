@@ -23,6 +23,8 @@ export type SessionUser = {
   // reader profile and public author pages.
   bio?: string;
   googleId?: string;
+  emailVerifiedAt?: Date;
+  emailVerificationRequired?: boolean;
   // False for accounts created through Google — they have no local password.
   hasPassword: boolean;
   passwordChangedAt?: Date;
@@ -77,6 +79,8 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       avatar: user.avatar,
       bio: typeof user.profile?.bio === "string" ? user.profile.bio : undefined,
       googleId: user.googleId,
+      emailVerifiedAt: user.emailVerifiedAt,
+      emailVerificationRequired: user.emailVerificationRequired,
       hasPassword: Boolean(user.passwordHash),
       passwordChangedAt: user.passwordChangedAt,
       createdAt: user.createdAt,

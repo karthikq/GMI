@@ -8,6 +8,7 @@ import { signIn as naSignIn, signOut as naSignOut } from "@/auth";
 import { getSessionUser } from "@/lib/auth";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { passwordProblem } from "@/lib/passwordRules";
+import { issueAuthToken } from "@/lib/authTokens";
 import { NO_PHOTO } from "@/lib/avatar";
 import { COUNTRIES, INDIAN_STATES } from "@/lib/regions";
 import { isHostedImage, signUpload, uploadImage } from "@/lib/cloudinary";
@@ -16,6 +17,8 @@ import { deliverLetterNow } from "@/lib/delivery";
 import {
   sendContactInboxEmail,
   sendNewsletterConfirmEmail,
+  sendPasswordChangedEmail,
+  sendVerificationEmail,
   sendWelcomeEmail,
 } from "@/lib/email";
 import { EMAIL_FORMATS, NEWSLETTERS } from "@/lib/newsletters";
@@ -386,6 +389,17 @@ export async function signIn(_previous: FormState, formData: FormData): Promise<
     if (!(await verifyPassword(password, user.passwordHash))) {
       return { ok: false, message: "", errors: { password: "Incorrect password." } };
     }
+    if (
+      process.env.AUTH_EMAIL_VERIFICATION_ENABLED === "true"
+      && user.emailVerificationRequired
+      && !user.emailVerifiedAt
+    ) {
+      return {
+        ok: false,
+        message: "",
+        errors: { email: "Please verify your email address before signing in." },
+      };
+    }
   } catch {
     return { ok: false, message: "Can't reach the news server. Try again shortly." };
   }
@@ -443,16 +457,21 @@ export async function signUp(_previous: FormState, formData: FormData): Promise<
   if (Object.keys(errors).length) {
     return { ok: false, message: "", errors };
   }
+  let insertedId: ObjectId;
   try {
     await connect();
-    await collections.users.insertOne({
+    const result = await collections.users.insertOne({
       email,
       username,
       name: username,
       passwordHash: await hashPassword(password),
       createdAt: new Date(),
+      updatedAt: new Date(),
       role: "reader",
+      emailVerificationRequired: true,
+      sessionVersion: 0,
     });
+    insertedId = result.insertedId;
   } catch (error) {
     const dup = (error as { code?: number; keyPattern?: Record<string, unknown> })?.code === 11000;
     if (dup) {
@@ -471,10 +490,14 @@ export async function signUp(_previous: FormState, formData: FormData): Promise<
     };
   }
   try {
-    await sendWelcomeEmail(email, username);
+    const token = await issueAuthToken(
+      insertedId,
+      "email-verification",
+      Number(process.env.AUTH_EMAIL_VERIFICATION_TTL_MINUTES ?? 1440),
+    );
+    await sendVerificationEmail(email, username, token);
   } catch {}
-  // Client completes the credentials sign-in; see note in signIn.
-  return { ok: true, message: "Signing you in…" };
+  return { ok: true, message: "Check your inbox to verify your email." };
 }
 
 // Changes the signed-in reader's password. Accounts created through Google
@@ -503,7 +526,9 @@ export async function changePassword(input: {
   try {
     await connect();
     const _id = new ObjectId(user.id);
-    const doc = await collections.users.findOne({ _id }, { projection: { passwordHash: 1 } });
+    const doc = await collections.users.findOne({
+      _id,
+    }, { projection: { passwordHash: 1, email: 1, name: 1 } });
     if (!doc?.passwordHash) {
       return {
         ok: false,
@@ -515,8 +540,14 @@ export async function changePassword(input: {
     }
     await collections.users.updateOne(
       { _id },
-      { $set: { passwordHash: await hashPassword(next), passwordChangedAt: new Date() } },
+      {
+        $set: { passwordHash: await hashPassword(next), passwordChangedAt: new Date() },
+        $inc: { sessionVersion: 1 },
+      },
     );
+    try {
+      await sendPasswordChangedEmail(String(doc.email ?? ""), String(doc.name ?? ""));
+    } catch {}
   } catch {
     return { ok: false, errors: { form: "Couldn't update your password. Try again." } };
   }

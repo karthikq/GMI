@@ -17,6 +17,7 @@ import { normalizeFormatId } from "./newsletterFormats";
 import type { Plan } from "./plans";
 import { recordDelivery } from "./queries";
 import { NEWSROOM_ROLE_DESCRIPTIONS } from "./roles";
+import { publicAppUrl } from "./authRequest";
 
 const TAGLINE = "World · Business · Culture — Reported with care";
 const escape = (value: string) =>
@@ -44,6 +45,17 @@ function logoForEmail(siteUrl: string): { src: string; attachment?: { content: s
     : { src: `${siteUrl}/logo.png` };
 }
 
+function transactionalSender(extra?: { senderEmail?: string; senderName?: string }) {
+  return {
+    name: extra?.senderName
+      || process.env.BREVO_SENDER_NAME
+      || "Good Morning Indian",
+    email: extra?.senderEmail
+      || process.env.BREVO_SENDER_EMAIL
+      || BUSINESS_DETAILS.email,
+  };
+}
+
 function welcomeHtml(name: string, logoUrl: string): string {
   const safeName = escape(name);
   return `<!doctype html>
@@ -65,6 +77,40 @@ function welcomeHtml(name: string, logoUrl: string): string {
     </div>
     <p style="margin:0;font-size:13px;line-height:1.6;color:#7a808a">
       See you in the morning briefing,<br />The Good Morning Indian team
+    </p>
+  </div>
+</body></html>`;
+}
+
+function authEmailHtml(input: {
+  title: string;
+  intro: string;
+  actionLabel: string;
+  actionUrl: string;
+  expiry: string;
+  securityNotice: string;
+  logoUrl: string;
+}): string {
+  const safeTitle = escape(input.title);
+  const safeIntro = escape(input.intro);
+  const safeAction = escape(input.actionLabel);
+  const safeExpiry = escape(input.expiry);
+  const safeNotice = escape(input.securityNotice);
+  return `<!doctype html>
+<html><body style="margin:0;padding:0;background:#f5f4f0">
+  <div style="max-width:560px;margin:0 auto;padding:40px 24px;font-family:Arial,Helvetica,sans-serif;color:#14171c">
+    <img src="${input.logoUrl}" alt="Good Morning Indian" width="190" style="display:block;margin-bottom:28px" />
+    <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#c8102e">${TAGLINE}</p>
+    <h1 style="margin:0 0 16px;font-family:Georgia,serif;font-size:30px;font-weight:600">${safeTitle}</h1>
+    <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#4a5059">${safeIntro}</p>
+    <p style="margin:0 0 24px;text-align:center">
+      <a href="${input.actionUrl}" style="display:inline-block;padding:14px 24px;border-radius:6px;background:#c8102e;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none">${safeAction}</a>
+    </p>
+    <p style="margin:0 0 12px;font-size:13px;line-height:1.6;color:#7a808a">${safeExpiry}</p>
+    <p style="margin:0 0 12px;font-size:13px;line-height:1.6;color:#7a808a">${safeNotice}</p>
+    <p style="margin:0;font-size:12px;line-height:1.6;color:#7a808a">
+      If the button doesn't work, copy this link:<br />
+      <a href="${input.actionUrl}" style="color:#c8102e">${input.actionUrl}</a>
     </p>
   </div>
 </body></html>`;
@@ -229,6 +275,8 @@ async function sendViaBrevoDetailed(
     headers?: Record<string, string>;
     text?: string;
     replyTo?: { email: string; name?: string };
+    senderEmail?: string;
+    senderName?: string;
   },
 ): Promise<BrevoResult> {
   const apiKey = process.env.BREVO_API_KEY;
@@ -252,10 +300,7 @@ async function sendViaBrevoDetailed(
         Accept: "application/json",
       },
       body: JSON.stringify({
-        sender: {
-          name: process.env.BREVO_SENDER_NAME ?? "Good Morning Indian",
-          email: process.env.BREVO_SENDER_EMAIL ?? BUSINESS_DETAILS.email,
-        },
+        sender: transactionalSender(extra),
         to: [{ email: to, ...(name ? { name } : {}) }],
         subject,
         htmlContent: html,
@@ -309,9 +354,36 @@ async function sendViaBrevo(
   subject: string,
   html: string,
   attachment?: { content: string; name: string }[],
+  extra?: {
+    senderEmail?: string;
+    senderName?: string;
+  },
 ): Promise<SendStatus> {
-  const result = await sendViaBrevoDetailed(to, name, subject, html, attachment);
+  const result = await sendViaBrevoDetailed(to, name, subject, html, attachment, extra);
   return result.outcome === "ambiguous" ? "failed" : result.outcome;
+}
+
+async function sendAuthEmail(
+  to: string,
+  name: string,
+  subject: string,
+  html: string,
+  attachment?: { content: string; name: string }[],
+): Promise<void> {
+  const status = await sendViaBrevo(
+    to,
+    name,
+    subject,
+    html,
+    attachment,
+    {
+      senderEmail: process.env.AUTH_EMAIL_FROM || undefined,
+      senderName: "Good Morning Indian Accounts",
+    },
+  );
+  if (status !== "sent") {
+    throw new Error(`Authentication email delivery was ${status}.`);
+  }
 }
 
 // Sends the welcome email via Brevo's transactional API. No-ops (with a log)
@@ -376,6 +448,68 @@ export async function sendWelcomeEmail(to: string, name: string): Promise<void> 
   const siteUrl = (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
   const logo = logoForEmail(siteUrl);
   await sendViaBrevo(to, name, "Welcome to Good Morning Indian", welcomeHtml(name, logo.src), logo.attachment);
+}
+
+export async function sendVerificationEmail(to: string, name: string, token: string): Promise<void> {
+  const siteUrl = publicAppUrl();
+  const logo = logoForEmail(siteUrl);
+  const actionUrl = `${siteUrl}/verify-email/confirm?token=${encodeURIComponent(token)}`;
+  await sendAuthEmail(
+    to,
+    name,
+    "Verify your Good Morning Indian email",
+    authEmailHtml({
+      title: "Verify your email address",
+      intro: `Hi ${name || "there"}, confirm your email address to finish creating your Good Morning Indian account.`,
+      actionLabel: "Verify my email",
+      actionUrl,
+      expiry: "This verification link expires in 24 hours.",
+      securityNotice: "If you didn't create this account, you can safely ignore this email.",
+      logoUrl: logo.src,
+    }),
+    logo.attachment,
+  );
+}
+
+export async function sendPasswordResetEmail(to: string, name: string, token: string): Promise<void> {
+  const siteUrl = publicAppUrl();
+  const logo = logoForEmail(siteUrl);
+  const actionUrl = `${siteUrl}/reset-password?token=${encodeURIComponent(token)}`;
+  await sendAuthEmail(
+    to,
+    name,
+    "Reset your Good Morning Indian password",
+    authEmailHtml({
+      title: "Reset your password",
+      intro: `Hi ${name || "there"}, use the secure link below to choose a new password.`,
+      actionLabel: "Reset my password",
+      actionUrl,
+      expiry: "This reset link expires in 30 minutes.",
+      securityNotice: "If you didn't request a reset, you can safely ignore this email.",
+      logoUrl: logo.src,
+    }),
+    logo.attachment,
+  );
+}
+
+export async function sendPasswordChangedEmail(to: string, name: string): Promise<void> {
+  const siteUrl = publicAppUrl();
+  const logo = logoForEmail(siteUrl);
+  await sendAuthEmail(
+    to,
+    name,
+    "Your Good Morning Indian password changed",
+    authEmailHtml({
+      title: "Your password changed",
+      intro: `Hi ${name || "there"}, your password was changed successfully. Existing sessions on other devices were revoked.`,
+      actionLabel: "Review account security",
+      actionUrl: `${siteUrl}/profile/security`,
+      expiry: "This security notification was sent because your account password changed.",
+      securityNotice: "If this wasn't you, contact support immediately.",
+      logoUrl: logo.src,
+    }),
+    logo.attachment,
+  );
 }
 
 function newsroomSiteUrl(): string {

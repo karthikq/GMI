@@ -1,4 +1,5 @@
 import NextAuth from "next-auth";
+import { ObjectId } from "mongodb";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import { collections, connect } from "@/lib/db";
@@ -27,7 +28,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!user?.passwordHash || !(await verifyPassword(password, user.passwordHash))) {
           return null;
         }
-        return { id: String(user._id), email: user.email, name: user.name };
+        if (
+          process.env.AUTH_EMAIL_VERIFICATION_ENABLED === "true"
+          && user.emailVerificationRequired
+          && !user.emailVerifiedAt
+        ) {
+          return null;
+        }
+        return {
+          id: String(user._id),
+          email: user.email,
+          name: user.name,
+          sessionVersion: Number(user.sessionVersion ?? 0),
+        };
       },
     }),
   ],
@@ -39,17 +52,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       const googleProfile = (profile ?? {}) as Record<string, unknown>;
       const email =
         typeof googleProfile.email === "string" ? googleProfile.email.trim().toLowerCase() : "";
-      if (!email || googleProfile.email_verified === false) return false;
+      if (!email || googleProfile.email_verified !== true) return false;
       try {
         await connect();
         const result = await collections.users.findOneAndUpdate(
-          { email },
+          { email, googleId: googleProfile.sub },
           {
             $set: {
               name: (googleProfile.name as string) || email.split("@")[0],
               picture: googleProfile.picture,
               googleId: googleProfile.sub,
-              ...(googleProfile.email_verified === true ? { emailVerifiedAt: new Date() } : {}),
+              emailVerifiedAt: new Date(),
             },
             $setOnInsert: {
               email,
@@ -75,8 +88,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         return false;
       }
     },
-    jwt({ token, user }) {
-      if (user?.id) token.uid = user.id;
+    async jwt({ token, user }) {
+      if (user?.id) {
+        token.uid = user.id;
+        token.sv = Number((user as unknown as { sessionVersion?: number }).sessionVersion ?? 0);
+      }
+      if (typeof token.uid === "string") {
+        await connect();
+        const doc = await collections.users.findOne(
+          { _id: new ObjectId(token.uid) },
+          { projection: { sessionVersion: 1 } },
+        );
+        if (!doc || Number(doc.sessionVersion ?? 0) !== Number(token.sv ?? 0)) {
+          return null;
+        }
+      }
       return token;
     },
     session({ session, token }) {
