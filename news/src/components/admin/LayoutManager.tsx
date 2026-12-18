@@ -589,26 +589,27 @@ export default function LayoutManager({
               {page === "home" && block.homepageBlockType === "desk-collections" && (
                 <div className="cms-field small lm-wide">
                   <span>Desk collections</span>
-                  <div className="lm-desk-options">
+                  <select
+                    value={block.deskCollectionSlugs?.[0] ?? ""}
+                    onChange={(event) => setBlock(index, {
+                      deskCollectionSlugs: event.target.value ? [event.target.value] : undefined,
+                    })}
+                  >
+                    <option value="">Select a desk</option>
                     {deskCollectionOptions.map((section) => {
-                      const selectedDesks = block.deskCollectionSlugs ?? deskCollectionOptions.map((item) => item.slug);
+                      const selectedElsewhere = draft.blocks.some((otherBlock, otherIndex) =>
+                        otherIndex !== index &&
+                        otherBlock.homepageBlockType === "desk-collections" &&
+                        otherBlock.deskCollectionSlugs?.[0] === section.slug,
+                      );
                       return (
-                        <label key={section.slug}>
-                          <input
-                            type="checkbox"
-                            checked={selectedDesks.includes(section.slug)}
-                            onChange={(event) => setBlock(index, {
-                              deskCollectionSlugs: event.target.checked
-                                ? [...new Set([...selectedDesks, section.slug])]
-                                : selectedDesks.filter((slug) => slug !== section.slug),
-                            })}
-                          />
+                        <option key={section.slug} value={section.slug} disabled={selectedElsewhere}>
                           {section.name}
-                        </label>
+                        </option>
                       );
                     })}
-                  </div>
-                  <small>Select the desks to show. All desks are selected by default.</small>
+                  </select>
+                  <small>Select one desk to show.</small>
                 </div>
               )}
               {page === "home" && block.homepageBlockType === "web-stories" && (

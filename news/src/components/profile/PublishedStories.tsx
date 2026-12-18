@@ -110,7 +110,7 @@ export default function PublishedStories({
                   </h3>
                   <p className="meta">
                     <span>{story.sectionName}</span>
-                    <span className={`story-status${story.scheduled ? " scheduled" : ""}`}>
+                    <span className={`story-status${story.scheduled ? " scheduled" : " published"}`}>
                       {story.scheduled ? "Scheduled" : "Published"}
                     </span>
                     <span>

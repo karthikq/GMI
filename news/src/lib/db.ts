@@ -436,6 +436,7 @@ export type ArticleRevisionDoc = Document & {
     body: string[];
     author: string;
     authors?: string[];
+    coAuthorSlugs?: string[];
     city: string;
     section: string;
     sectionId?: ObjectId;

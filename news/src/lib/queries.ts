@@ -193,6 +193,7 @@ export type StoredArticle = {
   // plain display name; linked accounts resolve through the same slug logic.
   authors?: string[];
   authorIds?: string[];
+  coAuthorSlugs?: string[];
   views?: number;
   // Editorial flags read by the layout blocks: `featured` pins a story into
   // "featured"-source blocks, `premium`/`exclusive` feed premium collections,
@@ -513,7 +514,11 @@ function articleCredits(article: StoredArticle): NonNullable<Article["credits"]>
   const slug = article.authorSlug ?? authorSlug(article.author);
   return [
     { name: article.author, slug, kind: "registered" as const },
-    ...coNames.map((name) => ({ name, slug: authorSlug(name), kind: "registered" as const })),
+    ...coNames.map((name, index) =>
+      article.coAuthorSlugs?.[index]
+        ? { name, slug: article.coAuthorSlugs[index], kind: "registered" as const }
+        : { name, kind: "external" as const },
+    ),
   ];
 }
 
@@ -1549,7 +1554,10 @@ export async function fetchHome(): Promise<HomeData> {
   let topDocs: StoredArticle[] = [];
   let acrossDocs: StoredArticle[] = [];
   let weekDocs: StoredArticle[] = [];
-  let desks: { section: Section; feature: StoredArticle; list: StoredArticle[] }[] = [];
+  const deskCollections: Record<
+    string,
+    { section: Section; feature: StoredArticle; list: StoredArticle[] }[]
+  > = {};
   let mostReadDocs: StoredArticle[] = [];
 
   for (const block of orderedBlocks) {
@@ -1581,10 +1589,12 @@ export async function fetchHome(): Promise<HomeData> {
         weekDocs = takeBlock(block, docs.filter((article) => article.publishedAt.getTime() >= cutoff), count);
         break;
       }
-      case "desk-collections":
-        desks = deskSections
-          .filter((section) =>
-            !block.deskCollectionSlugs || block.deskCollectionSlugs.includes(section.slug))
+      case "desk-collections": {
+        // Older layouts can contain multiple desk slugs from the checkbox
+        // editor. A desk collection block now supports exactly one desk.
+        const deskCollectionSlug = block.deskCollectionSlugs?.[0];
+        deskCollections[block.id] = deskSections
+          .filter((section) => deskCollectionSlug && section.slug === deskCollectionSlug)
           .slice(0, count)
           .flatMap((section) => {
             const articles = inSection(section.slug);
@@ -1593,7 +1603,7 @@ export async function fetchHome(): Promise<HomeData> {
               selectedArticles: (block.selectedArticles ?? [])
                 .filter((slug) => articles.some((article) => article.slug === slug)),
             };
-            const freshArticles = takeBlock(sectionBlock, articles, 3);
+            const freshArticles = takeBlock(sectionBlock, articles, count);
             const collectionArticles = freshArticles.length
               ? freshArticles
               : takeBlock({ ...sectionBlock, excludePreviouslyDisplayedArticles: false }, articles, 1);
@@ -1601,6 +1611,7 @@ export async function fetchHome(): Promise<HomeData> {
             return feature ? [{ section, feature, list }] : [];
           });
         break;
+      }
       case "most-read": {
         const ranked = [...docs].sort((a, b) => b.reads - a.reads);
         mostReadDocs = block.excludePreviouslyDisplayedArticles === true
@@ -1635,7 +1646,9 @@ export async function fetchHome(): Promise<HomeData> {
       ...topDocs,
       ...acrossDocs,
       ...weekDocs,
-      ...desks.flatMap((desk) => [desk.feature, ...desk.list]),
+      ...Object.values(deskCollections).flatMap((desks) =>
+        desks.flatMap((desk) => [desk.feature, ...desk.list]),
+      ),
       ...mostReadDocs,
       ...opinionDocs,
       ...picturesDocs,
@@ -1651,11 +1664,16 @@ export async function fetchHome(): Promise<HomeData> {
     top: topDocs.map(show),
     across: acrossDocs.map(show),
     week: weekDocs.map(show),
-    desks: desks.map((desk) => ({
-      section: desk.section,
-      feature: show(desk.feature),
-      list: desk.list.map(show),
-    })),
+    deskCollections: Object.fromEntries(
+      Object.entries(deskCollections).map(([blockId, desks]) => [
+        blockId,
+        desks.map((desk) => ({
+          section: desk.section,
+          feature: show(desk.feature),
+          list: desk.list.map(show),
+        })),
+      ]),
+    ),
     mostRead: mostReadDocs.map(show),
     markets: await marketViews(),
     opinion: opinionDocs.map(show),
@@ -2175,6 +2193,7 @@ export type ArticleFields = {
   notifyOnPublish?: NotifyOnPublish;
   authors?: string[];
   authorIds?: string[];
+  coAuthorSlugs?: string[];
   // undefined keeps the stored image, null removes it, a string is the hosted URL.
   image?: string | null;
   imageAlt?: string;
@@ -2481,17 +2500,25 @@ export async function prepareArticle(
           .slice(0, 4)
       : [];
   let authorIds: string[] | undefined;
+  let coAuthorSlugs: string[] | undefined;
   if (authors.length) {
     const candidates = await collections.users
       .find({ role: { $in: EDITORIAL_DB_ROLES } }, { projection: { name: 1, username: 1 } })
       .toArray();
     const bySlug = new Map(
-      candidates.map((u) => [canonicalAuthorSlug(u as { username?: unknown; name?: unknown }), String(u._id)]),
+      candidates.map((u) => {
+        const user = u as { username?: unknown; name?: unknown };
+        const slug = canonicalAuthorSlug(user);
+        const name = typeof user.name === "string" ? user.name : "";
+        return [authorSlug(name), { id: String(u._id), slug }];
+      }),
     );
-    const matched = authors
-      .map((name) => bySlug.get(authorSlug(name)))
+    const matches = authors.map((name) => bySlug.get(authorSlug(name)));
+    const matched = matches
+      .map((match) => match?.id)
       .filter((id): id is string => Boolean(id));
     if (matched.length) authorIds = matched;
+    coAuthorSlugs = matches.map((match) => match?.slug ?? "");
   }
 
   const tags = (input.tags ?? [])
@@ -2677,6 +2704,7 @@ export async function prepareArticle(
       pullQuote,
       ...(authors.length ? { authors } : {}),
       ...(authorIds?.length ? { authorIds } : {}),
+      ...(coAuthorSlugs?.some(Boolean) ? { coAuthorSlugs } : {}),
       ...(String(input.imageAlt ?? "").trim()
         ? { imageAlt: String(input.imageAlt ?? "").trim().slice(0, 200) }
         : {}),
@@ -2770,6 +2798,7 @@ export async function updateArticle(
     pullQuote,
     authors,
     authorIds,
+    coAuthorSlugs,
     imageAlt,
     imageCaption,
     imageCredit,
@@ -2791,6 +2820,7 @@ export async function updateArticle(
   if (!authors?.length) {
     unset.authors = "";
     unset.authorIds = "";
+    unset.coAuthorSlugs = "";
   }
   // Switching author type clears the fields of the type being left behind —
   // public authorship and internal accountability stay independent. Saving a
@@ -2801,6 +2831,7 @@ export async function updateArticle(
     unset.authorSlug = "";
     unset.authors = "";
     unset.authorIds = "";
+    unset.coAuthorSlugs = "";
   }
   if (fields.authorType !== "external") unset.externalAuthors = "";
   if (fields.authorType !== "desk") {
@@ -2856,6 +2887,7 @@ export async function updateArticle(
         ...(notifyOnPublish ? { notifyOnPublish } : {}),
         ...(authors?.length ? { authors } : {}),
         ...(authorIds?.length ? { authorIds } : {}),
+        ...(coAuthorSlugs?.some(Boolean) ? { coAuthorSlugs } : {}),
         ...(imageAlt ? { imageAlt } : {}),
         ...(imageCaption ? { imageCaption } : {}),
         ...(imageCredit ? { imageCredit } : {}),

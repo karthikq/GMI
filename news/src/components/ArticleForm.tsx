@@ -13,6 +13,7 @@ import {
 } from "@/app/actions";
 import ArticleEditor from "@/components/ArticleEditor";
 import ArticleBodyBlock from "@/components/ArticleBodyBlock";
+import CoAuthorInput from "@/components/CoAuthorInput";
 import EmbedHydrator from "@/components/EmbedHydrator";
 import FeatureImagePicker, { type PickedImage } from "@/components/FeatureImagePicker";
 import InfoTip from "@/components/InfoTip";
@@ -2424,14 +2425,11 @@ export default function ArticleForm({
                 <span>Co-authors</span>
                 {coAuthors.map((name, index) => (
                   <div key={index} className="cms-inline">
-                    <input
-                      type="text"
+                    <CoAuthorInput
                       value={name}
-                      maxLength={80}
-                      placeholder="Co-author name"
-                      onChange={(event) =>
+                      onChange={(nextName) =>
                         setCoAuthors((names) =>
-                          names.map((n, i) => (i === index ? event.target.value : n)),
+                          names.map((n, i) => (i === index ? nextName : n)),
                         )
                       }
                     />

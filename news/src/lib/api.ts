@@ -266,7 +266,7 @@ export type HomeData = {
   top: Article[];
   across: Article[];
   week: Article[];
-  desks: { section: Section; feature: Article; list: Article[] }[];
+  deskCollections: Record<string, { section: Section; feature: Article; list: Article[] }[]>;
   mostRead: Article[];
   markets: Market[];
   opinion: Article[];

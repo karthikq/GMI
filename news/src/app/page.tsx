@@ -7,6 +7,7 @@ import JsonLd from "@/components/JsonLd";
 import { Empty, Offline, PageSkeleton } from "@/components/States";
 import ArchiveSection from "@/components/ArchiveSection";
 import { ScrollReveal, StaggerContainer, StaggerItem } from "@/components/ScrollReveal";
+import ArticleLayoutRenderer from "@/components/editorial/ArticleLayoutRenderer";
 import { getEditorsPicks, getHome, getPageLayout, type Article } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { followingFeed, myFollows } from "@/lib/follows";
@@ -71,7 +72,7 @@ async function HomeContent() {
   ]);
   if (!home) return <Offline />;
   const homeLayout = savedHomeLayout ?? defaultPageConfig("home");
-  const { lead, briefs, briefsFallback, top, across, desks, mostRead, markets, opinion, pictures } = home;
+  const { lead, briefs, briefsFallback, top, across, deskCollections, mostRead, markets, opinion, pictures } = home;
   if (!lead) return <Empty />;
 
   // "From your following" — only for signed-in readers who follow something.
@@ -301,8 +302,29 @@ async function HomeContent() {
             staggerDelay={animation.staggerDelay}
           />
         );
-      case "desk-collections":
+      case "desk-collections": {
+        const desks = deskCollections[block.id] ?? [];
         if (!meetsMinimum(block, desks.reduce((count, desk) => count + 1 + desk.list.length, 0))) return null;
+        if (block.layout !== "adaptive") {
+          const desk = desks[0];
+          if (!desk) return null;
+          return (
+            <section key={block.id} className="home-desk-collections">
+              <div className="section-head">
+                <h2>{desk.section.name}</h2>
+                <Link href={`/${desk.section.slug}`} className="more">
+                  More {desk.section.name.toLowerCase()} →
+                </Link>
+              </div>
+              <ArticleLayoutRenderer
+                layout={block.layout}
+                articles={[desk.feature, ...desk.list]}
+                signedIn={Boolean(user)}
+                adaptiveFallback={block.adaptiveFallback}
+              />
+            </section>
+          );
+        }
         return (
           <div key={block.id} className="home-desk-collections">
             <StaggerContainer
@@ -351,6 +373,7 @@ async function HomeContent() {
             </StaggerContainer>
           </div>
         );
+      }
       case "most-read":
         if (!meetsMinimum(block, mostRead.length)) return null;
         return (

@@ -150,6 +150,7 @@ function snapshotContent(fields: ArticleFields) {
       : {}),
     ...(fields.authors?.length ? { authors: fields.authors } : {}),
     ...(fields.authorIds?.length ? { authorIds: fields.authorIds } : {}),
+    ...(fields.coAuthorSlugs?.some(Boolean) ? { coAuthorSlugs: fields.coAuthorSlugs } : {}),
     city: fields.city,
     section: fields.section,
     ...(fields.sectionId ? { sectionId: fields.sectionId } : {}),
@@ -297,6 +298,7 @@ function contentToArticleFields(content: RevisionContent) {
     unset.externalAuthors = "";
     unset.authors = "";
     unset.authorIds = "";
+    unset.coAuthorSlugs = "";
   }
   if (content.externalAuthors?.length) set.externalAuthors = content.externalAuthors;
   else if (content.authorType === "registered") unset.externalAuthors = "";
@@ -304,6 +306,8 @@ function contentToArticleFields(content: RevisionContent) {
   else unset.authors = "";
   if (content.authorIds?.length) set.authorIds = content.authorIds;
   else unset.authorIds = "";
+  if (content.coAuthorSlugs?.some(Boolean)) set.coAuthorSlugs = content.coAuthorSlugs;
+  else unset.coAuthorSlugs = "";
   if (typeof content.image === "string") set.image = content.image;
   else if (content.image === null) unset.image = "";
   if (typeof content.imageAlt === "string") set.imageAlt = content.imageAlt;
@@ -332,13 +336,14 @@ async function applyDraftEdits(
   // Draft edits stay lenient — the unverified-image gate fires on submit.
   const prepared = await prepareArticle(input, actor, { draft: true });
   if ("error" in prepared) return prepared;
-  const { image, publishedAt, notifyOnPublish, pullQuote, authors, authorIds, imageAlt, imageCaption, imageCredit, imageMeta, ...fields } = prepared.fields;
+  const { image, publishedAt, notifyOnPublish, pullQuote, authors, authorIds, coAuthorSlugs, imageAlt, imageCaption, imageCredit, imageMeta, ...fields } = prepared.fields;
   const unset: Record<string, string> = {};
   if (image === null) unset.image = "";
   if (pullQuote === null) unset.pullQuote = "";
   if (!authors?.length) {
     unset.authors = "";
     unset.authorIds = "";
+    unset.coAuthorSlugs = "";
   }
   if (!imageAlt || image === null) unset.imageAlt = "";
   if (!imageCaption || image === null) unset.imageCaption = "";
@@ -402,6 +407,7 @@ async function applyDraftEdits(
         ...(notifyOnPublish ? { notifyOnPublish } : {}),
         ...(authors?.length ? { authors } : {}),
         ...(authorIds?.length ? { authorIds } : {}),
+        ...(coAuthorSlugs?.some(Boolean) ? { coAuthorSlugs } : {}),
         ...(imageAlt ? { imageAlt } : {}),
         ...(imageCaption ? { imageCaption } : {}),
         ...(imageCredit ? { imageCredit } : {}),

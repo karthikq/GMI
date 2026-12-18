@@ -554,6 +554,7 @@ export function sanitizeBlock(input: unknown, validSubSlugs: string[]): LayoutBl
     ? [...new Set(raw.deskCollectionSlugs
         .filter((slug): slug is (typeof DESK_COLLECTION_SLUGS)[number] =>
           typeof slug === "string" && DESK_COLLECTION_SLUGS.includes(slug as (typeof DESK_COLLECTION_SLUGS)[number])))]
+        .slice(0, 1)
     : undefined;
   const animationType = enumValue(raw.animationType, ANIMATION_TYPES);
   const animationDuration =
@@ -621,7 +622,7 @@ export function sanitizeBlock(input: unknown, validSubSlugs: string[]): LayoutBl
     ...(sportsLayout ? { sportsLayout } : {}),
     ...(webStoriesSort ? { webStoriesSort } : {}),
     ...(webStoriesDeskSlugs ? { webStoriesDeskSlugs } : {}),
-    ...(deskCollectionSlugs ? { deskCollectionSlugs } : {}),
+    ...(deskCollectionSlugs?.length ? { deskCollectionSlugs } : {}),
     ...(webStoriesLayout ? { webStoriesLayout } : {}),
     ...(typeof raw.animationEnabled === "boolean" ? { animationEnabled: raw.animationEnabled } : {}),
     ...(animationType ? { animationType } : {}),
