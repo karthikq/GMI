@@ -2,6 +2,7 @@ import { ObjectId } from "mongodb";
 import { client, collections, connect } from "../db";
 import { plainText } from "../comments";
 import { articleCommentNotificationTitle } from "./articleCommentText";
+import { articleCommentRecipientId } from "./articleCommentRecipient";
 import { enqueueJob } from "./engine";
 import { getPreferences, prefKeyForUser } from "./preferences";
 import type {
@@ -26,6 +27,7 @@ type ArticleDoc = {
   title?: string;
   slug?: string;
   authorId?: ObjectId | string;
+  createdBy?: string;
   publishedAt?: Date;
   status?: string;
 };
@@ -54,9 +56,10 @@ export async function notifyArticleCommentAuthor(
   const article = (await collections.articles.findOne({ _id: comment.articleId })) as ArticleDoc | null;
   if (!article || article.status && article.status !== "published") return { ok: true };
   if (article.publishedAt && article.publishedAt.getTime() > Date.now()) return { ok: true };
-  if (!ObjectId.isValid(String(article.authorId ?? ""))) return { ok: true };
+  const authorId = articleCommentRecipientId(article);
+  if (!authorId || !ObjectId.isValid(authorId)) return { ok: true };
 
-  const recipientId = new ObjectId(String(article.authorId));
+  const recipientId = new ObjectId(authorId);
   if (recipientId.equals(comment.userId)) return { ok: true };
   const preference = await getPreferences(prefKeyForUser(recipientId));
   if (!preference.articleComments) return { ok: true };

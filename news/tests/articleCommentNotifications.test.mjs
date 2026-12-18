@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { articleCommentNotificationTitle } from "../src/lib/notifications/articleCommentText.ts";
+import { articleCommentRecipientId } from "../src/lib/notifications/articleCommentRecipient.ts";
 
 test("comment notification titles use commenters, not comment totals", () => {
   assert.equal(
@@ -33,5 +34,21 @@ test("comment notification titles use commenters, not comment totals", () => {
       { displayName: "Asha" },
     ]),
     "Rahul, Priya and 8 others commented on your article",
+  );
+});
+
+test("comment notifications resolve the canonical story owner", () => {
+  assert.equal(
+    articleCommentRecipientId({
+      createdBy: "66a000000000000000000001",
+      authorId: "66a000000000000000000002",
+    }),
+    "66a000000000000000000001",
+  );
+  assert.equal(
+    articleCommentRecipientId({
+      authorId: "66a000000000000000000002",
+    }),
+    "66a000000000000000000002",
   );
 });
