@@ -72,9 +72,15 @@ type Props = {
   article: Article;
   variant?: "card" | "row" | "brief" | "mini" | "across";
   showSection?: boolean;
+  highlightBreakingDesk?: boolean;
 };
 
-export default function ArticleCard({ article, variant = "card", showSection = true }: Props) {
+export default function ArticleCard({
+  article,
+  variant = "card",
+  showSection = true,
+  highlightBreakingDesk = false,
+}: Props) {
   const href = `/article/${article.slug}`;
   // Plan labels only — a Premium Plus tag where the access level demands it
   // and the report type on deep-dives. No badge for ordinary stories.
@@ -115,7 +121,10 @@ export default function ArticleCard({ article, variant = "card", showSection = t
         </Link>
         <div className="across-body">
           <div className="across-meta">
-            <Link href={`/${article.section}`} className="across-section">
+            <Link
+              href={`/${article.section}`}
+              className={`across-section${highlightBreakingDesk ? " breaking-desk" : ""}`}
+            >
               {article.sectionName}
             </Link>
             {labels}
@@ -152,7 +161,10 @@ export default function ArticleCard({ article, variant = "card", showSection = t
       <div className="card-body">
         <p className="card-kicker">
           {showSection && (
-            <Link href={`/${article.section}`} className="kicker">
+            <Link
+              href={`/${article.section}`}
+              className={`kicker${highlightBreakingDesk ? " breaking-desk" : ""}`}
+            >
               {article.subsectionName ?? article.sectionName}
             </Link>
           )}

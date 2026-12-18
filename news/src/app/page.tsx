@@ -56,7 +56,7 @@ function Columnist({ article }: { article: Article }) {
       </span>
       <div>
         <strong>{article.author}</strong>
-        <span>Columnist · {article.city}</span>
+        <span>{article.subsectionName ?? article.sectionName}</span>
       </div>
     </div>
   );
@@ -110,7 +110,12 @@ async function HomeContent() {
         return (
           <div className="across-grid">
             {visibleArticles.map((article) => (
-              <ArticleCard key={article.slug} article={article} variant="across" />
+              <ArticleCard
+                key={article.slug}
+                article={article}
+                variant="across"
+                highlightBreakingDesk={article.breaking}
+              />
             ))}
           </div>
         );
@@ -122,7 +127,11 @@ async function HomeContent() {
         >
           {visibleArticles.map((article, index) => (
             <StaggerItem key={article.slug} index={index} delay={animation.staggerDelay}>
-              <ArticleCard article={article} variant="across" />
+              <ArticleCard
+                article={article}
+                variant="across"
+                highlightBreakingDesk={article.breaking}
+              />
             </StaggerItem>
           ))}
         </StaggerContainer>
@@ -141,9 +150,18 @@ async function HomeContent() {
                 sizes="(max-width: 640px) 100vw, (max-width: 1100px) 62vw, 48vw"
               />
             </Link>
-            <Link href={`/${lead.section}`} className="kicker">
-              {lead.sectionName}{leadLocation ? ` · ${leadLocation}` : ""}
-            </Link>
+            {lead.breaking ? (
+              <>
+                <Link href={`/${lead.section}`} className="kicker breaking-desk">
+                  {lead.sectionName}
+                </Link>
+                {leadLocation && <span className="kicker">{leadLocation}</span>}
+              </>
+            ) : (
+              <Link href={`/${lead.section}`} className="kicker">
+                {lead.sectionName}{leadLocation ? ` · ${leadLocation}` : ""}
+              </Link>
+            )}
             <h1><Link href={`/article/${lead.slug}`}>{leadTitle}</Link></h1>
             <p className="dek">{lead.dek}</p>
             <Meta article={lead} />
@@ -203,7 +221,12 @@ async function HomeContent() {
                 <ArticleImage article={article} sizes="96px" />
               </Link>
               <div>
-                <Link href={`/${article.section}`} className="kicker">{article.sectionName}</Link>
+                <Link
+                  href={`/${article.section}`}
+                  className={`kicker${article.breaking ? " breaking-desk" : ""}`}
+                >
+                  {article.sectionName}
+                </Link>
                 <h3><Link href={`/article/${article.slug}`}>{article.title}</Link></h3>
                 <p className="meta"><span>{article.ago}</span><span>{article.readMinutes} min read</span></p>
               </div>
@@ -227,7 +250,7 @@ async function HomeContent() {
               <h2 className="rule-heading">{block.title}</h2>
               {topFeature && (
                 <StaggerItem index={0} delay={animation.staggerDelay}>
-                  <ArticleCard article={topFeature} />
+                  <ArticleCard article={topFeature} highlightBreakingDesk={topFeature.breaking} />
                 </StaggerItem>
               )}
               {topRows}
@@ -237,7 +260,7 @@ async function HomeContent() {
         return (
           <aside key={block.id} id="longform" className="front-top" style={frontStyle(block)}>
             <h2 className="rule-heading">{block.title}</h2>
-            {topFeature && <ArticleCard article={topFeature} />}
+            {topFeature && <ArticleCard article={topFeature} highlightBreakingDesk={topFeature.breaking} />}
             {topRows}
           </aside>
         );
@@ -331,21 +354,21 @@ async function HomeContent() {
       case "most-read":
         if (!meetsMinimum(block, mostRead.length)) return null;
         return (
-          <section key={block.id} className="side-block">
-            <h2 className="rule-heading">{block.title}</h2>
+          <section key={block.id} className="side-block most-read-panel">
+            <h2 className="rule-heading most-read-heading">{block.title}</h2>
             {staggered ? (
-              <StaggerContainer as="ol" className="trend" duration={animation.duration}>
+              <StaggerContainer as="ol" className="trend most-read-list" duration={animation.duration}>
                 {limited(block, mostRead).map((article, index) => (
                   <StaggerItem as="li" key={article.slug} index={index} delay={animation.staggerDelay}>
-                    <span className="rank">{index + 1}</span><div><h3><Link href={`/article/${article.slug}`}>{article.title}</Link></h3>
-                      <span className="kicker muted">{article.sectionName} · {article.readMinutes} min</span></div>
+                    <span className="rank">{String(index + 1).padStart(2, "0")}</span><div><h3><Link href={`/article/${article.slug}`}>{article.seoTitle ?? article.title}</Link></h3>
+                      <span className="kicker muted">{article.city || article.sectionName} · {article.readMinutes} min</span></div>
                   </StaggerItem>
                 ))}
               </StaggerContainer>
             ) : (
-              <ol className="trend">{limited(block, mostRead).map((article, index) => (
-                <li key={article.slug}><span className="rank">{index + 1}</span><div><h3><Link href={`/article/${article.slug}`}>{article.title}</Link></h3>
-                  <span className="kicker muted">{article.sectionName} · {article.readMinutes} min</span></div>
+              <ol className="trend most-read-list">{limited(block, mostRead).map((article, index) => (
+                <li key={article.slug}><span className="rank">{String(index + 1).padStart(2, "0")}</span><div><h3><Link href={`/article/${article.slug}`}>{article.seoTitle ?? article.title}</Link></h3>
+                  <span className="kicker muted">{article.city || article.sectionName} · {article.readMinutes} min</span></div>
               </li>
               ))}</ol>
             )}
@@ -471,21 +494,24 @@ async function HomeContent() {
               >
                 <ArticleImage article={opinionLead} />
               </Link>
+              <p className="op-lead-kicker">The Opinion Desk</p>
               <h3>
                 <Link href={`/article/${opinionLead.slug}`}>{opinionLead.title}</Link>
               </h3>
               <p>{opinionLead.dek}</p>
-              <Columnist article={opinionLead} />
+              <p className="op-lead-credit">{opinionLead.author}</p>
             </article>
-            {columns.map((article) => (
-              <article key={article.slug} className="op-card">
-                <Columnist article={article} />
-                <h3>
-                  <Link href={`/article/${article.slug}`}>{article.title}</Link>
-                </h3>
-                <p>{article.dek}</p>
-              </article>
-            ))}
+            <div className="op-list">
+              {columns.map((article) => (
+                <article key={article.slug} className="op-card">
+                  <Columnist article={article} />
+                  <h3>
+                    <Link href={`/article/${article.slug}`}>{article.title}</Link>
+                  </h3>
+                  <p>{article.dek}</p>
+                </article>
+              ))}
+            </div>
           </div>
         </section>
         </div>
@@ -494,8 +520,9 @@ async function HomeContent() {
       {pictures.length > 0 && (
         <div className="home-fixed-block" style={{ order: 101 }}>
         <section id="in-pictures" className="section-block">
-          <div className="section-head">
+          <div className="section-head picture-section-head">
             <h2>In pictures</h2>
+            <span className="picture-head-rule" aria-hidden="true" />
             <Link href="/in-pictures" className="more">
               Photo desk →
             </Link>

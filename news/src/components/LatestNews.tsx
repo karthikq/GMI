@@ -258,15 +258,18 @@ export default function LatestNews({
 
         <aside className="latest-sidebar" aria-label="More from Good Morning Indian">
           <AdSlot placement="desk-category" />
-          <section className="latest-side-block latest-most-read">
-            <h2>Most Read</h2>
+          <section className="latest-side-block latest-most-read most-read-panel">
+            <h2 className="most-read-heading">Most Read</h2>
             {mostRead ? (
               mostRead.length ? (
-                <ol>
+                <ol className="most-read-list">
                   {mostRead.map((article, index) => (
                     <li key={article.slug}>
-                      <span>{String(index + 1).padStart(2, "0")}</span>
-                      <Link href={`/article/${article.slug}`}>{article.seoTitle ?? article.title}</Link>
+                      <span className="rank">{String(index + 1).padStart(2, "0")}</span>
+                      <div>
+                        <h3><Link href={`/article/${article.slug}`}>{article.seoTitle ?? article.title}</Link></h3>
+                        <span className="kicker muted">{article.city || article.sectionName} · {article.readMinutes} min</span>
+                      </div>
                     </li>
                   ))}
                 </ol>

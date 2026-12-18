@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, Inter, JetBrains_Mono, Montserrat, Newsreader, Noto_Sans_Devanagari, Noto_Sans_Kannada, Noto_Serif_Devanagari, Noto_Serif_Kannada, Poppins } from "next/font/google";
+import { Archivo, IBM_Plex_Mono, Inter, Montserrat, Newsreader, Noto_Sans_Devanagari, Noto_Sans_Kannada, Noto_Serif_Devanagari, Noto_Serif_Kannada, Poppins } from "next/font/google";
 import { Suspense } from "react";
 import AdsenseVerificationMeta from "@/components/AdsenseVerificationMeta";
 import Analytics from "@/components/Analytics";
@@ -18,7 +18,11 @@ import "./globals.css";
 const display2 = Newsreader({ variable: "--font-display", subsets: ["latin"] });
 const heading = Archivo({ variable: "--font-heading", subsets: ["latin"] });
 const sans = Inter({ variable: "--font-sans", subsets: ["latin"] });
-const mono = JetBrains_Mono({ variable: "--font-mono", subsets: ["latin"] });
+const mono = IBM_Plex_Mono({
+  variable: "--font-mono",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+});
 const poppins = Poppins({ variable: "--font-poppins", subsets: ["latin"], weight: ["400", "500", "600", "700", "800"] });
 // Geometric sans for the Corporate Report / Skyline Dispatch email formats.
 const geometric = Montserrat({ variable: "--font-geometric", subsets: ["latin"] });
@@ -52,9 +56,11 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
+      { url: "/favicon.ico", sizes: "any", type: "image/x-icon" },
       { url: "/favicon.svg", type: "image/svg+xml" },
       { url: "/favicon-96x96.png", sizes: "96x96", type: "image/png" },
-      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/web-app-manifest-192x192.png", sizes: "192x192", type: "image/png" },
+      { url: "/web-app-manifest-512x512.png", sizes: "512x512", type: "image/png" },
     ],
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
   },

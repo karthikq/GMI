@@ -133,7 +133,7 @@ export const ARTICLE_SOURCES: ArticleSource[] = [
 export type BlockSort = "newest" | "oldest" | "most-read";
 export const BLOCK_SORTS: BlockSort[] = ["newest", "oldest", "most-read"];
 
-export const DESK_COLLECTION_SLUGS = ["world", "business", "technology", "culture", "science"] as const;
+export const DESK_COLLECTION_SLUGS = ["world", "business", "economy", "technology", "culture", "science"] as const;
 
 export type HomepageBlockType =
   | "main-hero"

@@ -34,7 +34,7 @@ export function Kicker({ article }: { article: Article }) {
     : `/${article.section}`;
   const label = article.subsectionName ?? article.sectionName;
   return (
-    <Link href={href} className="kicker">
+    <Link href={href} className={`kicker${article.breaking ? " breaking-desk" : ""}`}>
       {label}
     </Link>
   );
