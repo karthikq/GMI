@@ -382,7 +382,7 @@ async function HomeContent() {
                       <article className="card desk-feature">
                         <Link href={`/article/${feature.slug}`} className="card-image" tabIndex={-1} aria-hidden="true"><ArticleImage article={feature} /></Link>
                         <div className="card-body"><span className="kicker">{feature.city}</span><h3><Link href={`/article/${feature.slug}`}>{feature.title}</Link></h3>
-                          <p className="dek">{feature.dek}</p><Meta article={feature} showFullAuthorOnHover /></div>
+                          <p className="dek">{feature.dek}</p><Meta article={feature} /></div>
                       </article>
                       <ul className="desk-list">{list.map((article) => (
                         <li key={article.slug} className="card">
