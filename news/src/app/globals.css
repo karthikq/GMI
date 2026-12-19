@@ -8984,6 +8984,7 @@ div[data-youtube-video][data-align="right"] {
   /* The slide-out menu replaces the section row. */
   .menu-button {
     display: grid;
+    margin-right: auto;
   }
 
   /* Top bar links and sign-in live in the drawer on mobile. */
