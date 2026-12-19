@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import SearchBar from "@/components/search/SearchBar";
 
-const CLOSE_ANIMATION_MS = 180;
+const CLOSE_ANIMATION_MS = 150;
 
 export default function HeaderSearch() {
   const [open, setOpen] = useState(false);
