@@ -1590,12 +1590,7 @@ export async function fetchHome(): Promise<HomeData> {
         break;
       }
       case "desk-collections": {
-        // Older layouts can contain multiple desk slugs from the checkbox
-        // editor. A desk collection block now supports exactly one desk.
-        const deskCollectionSlug = block.deskCollectionSlugs?.[0];
         deskCollections[block.id] = deskSections
-          .filter((section) => deskCollectionSlug && section.slug === deskCollectionSlug)
-          .slice(0, count)
           .flatMap((section) => {
             const articles = inSection(section.slug);
             const sectionBlock = {

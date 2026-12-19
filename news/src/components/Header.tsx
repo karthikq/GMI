@@ -8,6 +8,7 @@ import { PLANS } from "@/lib/plans";
 import { pendingCount } from "@/lib/reviewService";
 import { isEditorial } from "@/lib/roles";
 import AccountMenu from "./AccountMenu";
+import HeaderSearch from "./HeaderSearch";
 import LiveWeather from "./LiveWeather";
 import MastheadLogo from "./MastheadLogo";
 import MobileMenu from "./MobileMenu";
@@ -295,15 +296,7 @@ export default function Header() {
             <Suspense>
               <MobileNav />
             </Suspense>
-            <form action="/search" className="search" role="search">
-              <input type="search" name="q" placeholder="Search" aria-label="Search stories" />
-              <button type="submit" aria-label="Search">
-                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                  <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" />
-                  <path d="m16.5 16.5 4.5 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                </svg>
-              </button>
-            </form>
+            <HeaderSearch />
             <ThemeToggle />
             <Suspense>
               <SubscribeLink />

@@ -132,13 +132,18 @@ export default function SearchBar({
   tab,
   trending,
   desks,
+  autoFocus = false,
+  idPrefix = "srch",
 }: {
   initialQ: string;
   tab: string;
   trending: string[];
   desks: { slug: string; name: string }[];
+  autoFocus?: boolean;
+  idPrefix?: string;
 }) {
   const router = useRouter();
+  const elementId = useCallback((name: string) => `${idPrefix}-${name}`, [idPrefix]);
   const [value, setValue] = useState(initialQ);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -321,8 +326,8 @@ export default function SearchBar({
 
   useEffect(() => {
     if (activeIndex < 0) return;
-    document.getElementById(`srch-opt-${activeIndex}`)?.scrollIntoView({ block: "nearest" });
-  }, [activeIndex]);
+    document.getElementById(elementId(`opt-${activeIndex}`))?.scrollIntoView({ block: "nearest" });
+  }, [activeIndex, elementId]);
 
   const choose = (option: Option) => {
     if (option.query) {
@@ -375,7 +380,7 @@ export default function SearchBar({
   const optionProps = (key: string, className: string) => {
     const index = optionIndexByKey.get(key) ?? -1;
     return {
-      id: `srch-opt-${index}`,
+      id: elementId(`opt-${index}`),
       role: "option" as const,
       "aria-selected": activeIndex === index,
       className: `${className}${activeIndex === index ? " active" : ""}`,
@@ -452,11 +457,12 @@ export default function SearchBar({
           name="q"
           role="combobox"
           aria-expanded={showDrop}
-          aria-controls="srch-drop"
+          aria-controls={elementId("drop")}
           aria-haspopup="listbox"
-          aria-activedescendant={showDrop && activeIndex >= 0 ? `srch-opt-${activeIndex}` : undefined}
+          aria-activedescendant={showDrop && activeIndex >= 0 ? elementId(`opt-${activeIndex}`) : undefined}
           aria-autocomplete="list"
-          aria-describedby="srch-drop-status"
+          aria-describedby={elementId("drop-status")}
+          autoFocus={autoFocus}
           autoComplete="off"
           spellCheck="false"
           placeholder="Search headlines, topics, desks, journalists…"
@@ -499,18 +505,18 @@ export default function SearchBar({
           <div
             className="srch-drop"
             role="listbox"
-            id="srch-drop"
+            id={elementId("drop")}
             aria-label={idle ? "Search suggestions" : `Suggestions for ${query}`}
           >
-            <span className="sr-only" id="srch-drop-status" aria-live="polite">
+            <span className="sr-only" id={elementId("drop-status")} aria-live="polite">
               {statusMessage}
             </span>
             {idle ? (
               <>
                 {visibleRecent.length > 0 && (
-                  <div className="srch-drop-group" role="group" aria-labelledby="srch-recent-label">
-                    <div className="srch-drop-head" id="srch-recent-head">
-                      <span id="srch-recent-label">Recent searches</span>
+                  <div className="srch-drop-group" role="group" aria-labelledby={elementId("recent-label")}>
+                    <div className="srch-drop-head" id={elementId("recent-head")}>
+                      <span id={elementId("recent-label")}>Recent searches</span>
                       <button type="button" className="srch-drop-clear" onClick={clearRecentSearches}>
                         Clear all
                       </button>
@@ -543,8 +549,8 @@ export default function SearchBar({
                 )}
                 <div className="srch-drop-discovery">
                   {visibleTrending.length > 0 && (
-                    <div className="srch-drop-group" role="group" aria-labelledby="srch-trending-head">
-                      <div className="srch-drop-head" id="srch-trending-head">Trending topics</div>
+                    <div className="srch-drop-group" role="group" aria-labelledby={elementId("trending-head")}>
+                      <div className="srch-drop-head" id={elementId("trending-head")}>Trending topics</div>
                       <div className="srch-topic-grid">
                         {visibleTrending.map((term) => {
                           const key = `t:${term}`;
@@ -565,8 +571,8 @@ export default function SearchBar({
                     </div>
                   )}
                   {visibleDesks.length > 0 && (
-                    <div className="srch-drop-group" role="group" aria-labelledby="srch-desks-head">
-                      <div className="srch-drop-head" id="srch-desks-head">Popular desks</div>
+                    <div className="srch-drop-group" role="group" aria-labelledby={elementId("desks-head")}>
+                      <div className="srch-drop-head" id={elementId("desks-head")}>Popular desks</div>
                       <div className="srch-desk-grid">
                         {visibleDesks.map((desk) => renderDesk(desk, true))}
                       </div>
@@ -597,8 +603,8 @@ export default function SearchBar({
                 )}
 
                 {data.stories.length > 0 && (
-                  <div className="srch-drop-group" role="group" aria-labelledby="srch-stories-head">
-                    <div className="srch-drop-head" id="srch-stories-head">Stories</div>
+                  <div className="srch-drop-group" role="group" aria-labelledby={elementId("stories-head")}>
+                    <div className="srch-drop-head" id={elementId("stories-head")}>Stories</div>
                     {data.stories.map((story) => {
                       const key = `s:${story.slug}`;
                       const option = options[optionIndexByKey.get(key) ?? -1];
@@ -624,8 +630,8 @@ export default function SearchBar({
                 )}
 
                 {data.topics.length > 0 && (
-                  <div className="srch-drop-group" role="group" aria-labelledby="srch-topics-head">
-                    <div className="srch-drop-head" id="srch-topics-head">Topics</div>
+                  <div className="srch-drop-group" role="group" aria-labelledby={elementId("topics-head")}>
+                    <div className="srch-drop-head" id={elementId("topics-head")}>Topics</div>
                     {data.topics.map((topic) => {
                       const key = `t:${topic}`;
                       const option = options[optionIndexByKey.get(key) ?? -1];
@@ -646,22 +652,22 @@ export default function SearchBar({
                 )}
 
                 {data.desks.length > 0 && (
-                  <div className="srch-drop-group" role="group" aria-labelledby="srch-live-desks-head">
-                    <div className="srch-drop-head" id="srch-live-desks-head">News desks</div>
+                  <div className="srch-drop-group" role="group" aria-labelledby={elementId("live-desks-head")}>
+                    <div className="srch-drop-head" id={elementId("live-desks-head")}>News desks</div>
                     {data.desks.map((desk) => renderDesk(desk))}
                   </div>
                 )}
 
                 {data.journalists.length > 0 && (
-                  <div className="srch-drop-group" role="group" aria-labelledby="srch-journalists-head">
-                    <div className="srch-drop-head" id="srch-journalists-head">Journalists</div>
+                  <div className="srch-drop-group" role="group" aria-labelledby={elementId("journalists-head")}>
+                    <div className="srch-drop-head" id={elementId("journalists-head")}>Journalists</div>
                     {data.journalists.map((person) => renderPerson(person, `j:${person.slug}`))}
                   </div>
                 )}
 
                 {data.editors.length > 0 && (
-                  <div className="srch-drop-group" role="group" aria-labelledby="srch-editors-head">
-                    <div className="srch-drop-head" id="srch-editors-head">Editors</div>
+                  <div className="srch-drop-group" role="group" aria-labelledby={elementId("editors-head")}>
+                    <div className="srch-drop-head" id={elementId("editors-head")}>Editors</div>
                     {data.editors.map((person) => renderPerson(person, `e:${person.slug}`))}
                   </div>
                 )}

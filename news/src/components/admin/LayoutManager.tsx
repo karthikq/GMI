@@ -19,7 +19,6 @@ import {
   BLOCK_SORTS,
   DEFAULT_ANIMATION_DURATION,
   DEFAULT_STAGGER_DELAY,
-  DESK_COLLECTION_SLUGS,
   LAYOUT_TYPES,
   LAYOUTS,
   SPORTS_WIDGET_TYPES,
@@ -135,10 +134,6 @@ export default function LayoutManager({
   docs: Record<string, SectionLayoutConfig> | null;
 }) {
   const router = useRouter();
-  const deskCollectionOptions = DESK_COLLECTION_SLUGS.flatMap((slug) => {
-    const section = sections.find((item) => item.slug === slug);
-    return section ? [section] : [];
-  });
 
   // Flattened scope list: each section, then each of its subsections.
   const scopes = useMemo(
@@ -587,29 +582,9 @@ export default function LayoutManager({
                 </label>
               )}
               {page === "home" && block.homepageBlockType === "desk-collections" && (
-                <div className="cms-field small lm-wide">
+                <div className="cms-field small lm-wide" role="note">
                   <span>Desk collections</span>
-                  <select
-                    value={block.deskCollectionSlugs?.[0] ?? ""}
-                    onChange={(event) => setBlock(index, {
-                      deskCollectionSlugs: event.target.value ? [event.target.value] : undefined,
-                    })}
-                  >
-                    <option value="">Select a desk</option>
-                    {deskCollectionOptions.map((section) => {
-                      const selectedElsewhere = draft.blocks.some((otherBlock, otherIndex) =>
-                        otherIndex !== index &&
-                        otherBlock.homepageBlockType === "desk-collections" &&
-                        otherBlock.deskCollectionSlugs?.[0] === section.slug,
-                      );
-                      return (
-                        <option key={section.slug} value={section.slug} disabled={selectedElsewhere}>
-                          {section.name}
-                        </option>
-                      );
-                    })}
-                  </select>
-                  <small>Select one desk to show.</small>
+                  <small>All available desks display one below another.</small>
                 </div>
               )}
               {page === "home" && block.homepageBlockType === "web-stories" && (

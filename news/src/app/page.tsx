@@ -39,6 +39,12 @@ const STAGGERABLE_HOME_BLOCKS = new Set<NonNullable<LayoutBlock["homepageBlockTy
   "most-read",
 ]);
 
+const HOME_SIDEBAR_BLOCKS = new Set<NonNullable<LayoutBlock["homepageBlockType"]>>([
+  "most-read",
+  "markets",
+  "morning-briefing",
+]);
+
 const usesStaggeredAnimation = (block: LayoutBlock) => {
   const animation = blockAnimation(block);
   return Boolean(
@@ -306,23 +312,25 @@ async function HomeContent() {
         const desks = deskCollections[block.id] ?? [];
         if (!meetsMinimum(block, desks.reduce((count, desk) => count + 1 + desk.list.length, 0))) return null;
         if (block.layout !== "adaptive") {
-          const desk = desks[0];
-          if (!desk) return null;
           return (
-            <section key={block.id} className="home-desk-collections">
-              <div className="section-head">
-                <h2>{desk.section.name}</h2>
-                <Link href={`/${desk.section.slug}`} className="more">
-                  More {desk.section.name.toLowerCase()} →
-                </Link>
-              </div>
-              <ArticleLayoutRenderer
-                layout={block.layout}
-                articles={[desk.feature, ...desk.list]}
-                signedIn={Boolean(user)}
-                adaptiveFallback={block.adaptiveFallback}
-              />
-            </section>
+            <div key={block.id} className="home-desk-collections">
+              {desks.map(({ section, feature, list }) => (
+                <section key={section.slug} id={section.slug} className="desk">
+                  <div className="section-head">
+                    <h2>{section.name}</h2>
+                    <Link href={`/${section.slug}`} className="more">
+                      More {section.name.toLowerCase()} →
+                    </Link>
+                  </div>
+                  <ArticleLayoutRenderer
+                    layout={block.layout}
+                    articles={[feature, ...list]}
+                    signedIn={Boolean(user)}
+                    adaptiveFallback={block.adaptiveFallback}
+                  />
+                </section>
+              ))}
+            </div>
           );
         }
         return (
@@ -332,7 +340,7 @@ async function HomeContent() {
               enabled={staggered}
               duration={animation.duration}
             >
-              {desks.slice(0, block.articleCount || desks.length).map(({ section, feature, list }, index) => {
+              {desks.map(({ section, feature, list }, index) => {
                 const content = (
                   <>
                     <div className="section-head"><h2>{section.name}</h2><Link href={`/${section.slug}`} className="more">More {section.name.toLowerCase()} →</Link></div>
@@ -399,22 +407,63 @@ async function HomeContent() {
         );
       case "markets":
         return (
-          <section key={block.id} className="side-block">
-            <h2 className="rule-heading">{block.title}</h2>
-            <ul className="markets">{markets.map((market) => (
-              <li key={market.name}><Link href={`/markets/${marketSlug(market.name)}`}>{market.name}</Link>
-                <span className="market-value">{market.value}</span>
-                {market.change == null ? <span className="market-change">—</span> : <span className={market.change >= 0 ? "market-change up" : "market-change down"}>{market.change >= 0 ? "▲" : "▼"} {Math.abs(market.change).toFixed(2)}%</span>}
-              </li>
-            ))}</ul>
-            <p className="side-note">{markets.some((market) => market.stale) ? "Delayed data — showing last available quotes." : "Latest available quotes."}</p>
+          <section key={block.id} className="side-block markets-panel">
+            <h2 className="markets-heading">{block.title}</h2>
+            <ul className="markets">
+              {markets.map((market) => (
+                <li key={market.name}>
+                  <Link href={`/markets/${marketSlug(market.name)}`}>{market.name}</Link>
+                  <span className="market-value">{market.value}</span>
+                  {market.change == null ? (
+                    <span className="market-change">—</span>
+                  ) : (
+                    <span className={`market-change ${market.change >= 0 ? "up" : "down"}`}>
+                      <span className="market-direction" aria-hidden="true">
+                        {market.change >= 0 ? "▲" : "▼"}
+                      </span>
+                      <span>{Math.abs(market.change).toFixed(2)}%</span>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <p className="markets-footer">
+              {markets.some((market) => market.stale)
+                ? "Delayed data · showing last available quotes."
+                : "Latest available quotes."}
+            </p>
           </section>
         );
       case "morning-briefing":
         return (
-          <section key={block.id} className="side-block promo">
-            <h2 className="rule-heading">{block.title}</h2><p>Five stories that matter, in your inbox before 7am.</p>
-            <a href="#subscribe" className="more">Sign up free →</a>
+          <section key={block.id} className="side-block home-newsletter-card">
+            <h2 className="home-newsletter-title">{block.title}</h2>
+            <div className="home-newsletter-content">
+              <svg
+                className="home-newsletter-icon"
+                viewBox="0 0 32 32"
+                width="42"
+                height="42"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M8.2 24h14a6 6 0 0 0 .3-12 8 8 0 0 0-15-1.5A6.2 6.2 0 0 0 8.2 24Z" />
+                <path d="M16 3v2.5M7 6.5l1.8 1.8M25 6.5l-1.8 1.8" />
+              </svg>
+              <div>
+                <p className="home-newsletter-description">
+                  Five essential stories, markets at a glance, and one piece worth your full
+                  attention — in your inbox before 7am.
+                </p>
+                <Link href="#subscribe" className="home-newsletter-cta">
+                  Sign up free →
+                </Link>
+              </div>
+            </div>
           </section>
         );
       case "web-stories": {
@@ -487,6 +536,41 @@ async function HomeContent() {
     );
   };
 
+  const renderedRemainingBlocks = new Map(
+    remainingBlocks.map((block) => [block, renderConfiguredBlock(block)] as const),
+  );
+  const deskCollectionBlocks = remainingBlocks.filter(
+    (block) =>
+      block.homepageBlockType === "desk-collections" &&
+      renderedRemainingBlocks.get(block),
+  );
+  const deskCollectionsBlock =
+    deskCollectionBlocks.find(
+      (block) => !block.deviceVisibility || block.deviceVisibility === "all",
+    ) ?? deskCollectionBlocks[0];
+  const visibleSidebarBlocks = remainingBlocks.filter(
+    (block) =>
+      block.homepageBlockType &&
+      HOME_SIDEBAR_BLOCKS.has(block.homepageBlockType) &&
+      renderedRemainingBlocks.get(block),
+  );
+  const homeSidebarLayoutBlocks = new Set<LayoutBlock>();
+  if (
+    deskCollectionsBlock &&
+    renderedRemainingBlocks.get(deskCollectionsBlock) &&
+    visibleSidebarBlocks.length > 0
+  ) {
+    homeSidebarLayoutBlocks.add(deskCollectionsBlock);
+    visibleSidebarBlocks.forEach((block) => homeSidebarLayoutBlocks.add(block));
+  }
+  const homeSidebarLayoutAnchor = remainingBlocks.find((block) =>
+    homeSidebarLayoutBlocks.has(block),
+  );
+  const homeSidebarLayoutOrder =
+    homeSidebarLayoutBlocks.size > 0
+      ? Math.min(...[...homeSidebarLayoutBlocks].map((block) => block.displayOrder))
+      : undefined;
+
   return (
     <div className="home">
       <div className="home-front-stage" style={{ order: primaryBlocks.length ? Math.min(...primaryBlocks.map((block) => block.displayOrder)) : 1 }}>
@@ -496,7 +580,38 @@ async function HomeContent() {
         <AdSlot placement="home-leaderboard" />
         {picks?.enabled && <EditorsPicks articles={picks.articles} />}
       </div>
-      {remainingBlocks.map(renderConfiguredBlock)}
+      {remainingBlocks.map((block) => {
+        if (
+          homeSidebarLayoutBlocks.size > 0 &&
+          block === homeSidebarLayoutAnchor &&
+          deskCollectionsBlock
+        ) {
+          return (
+            <div
+              key="home-desk-sidebar-layout"
+              className="interior home-interior"
+              style={{ order: homeSidebarLayoutOrder }}
+            >
+              <div className="home-desk-column">
+                {renderedRemainingBlocks.get(deskCollectionsBlock)}
+              </div>
+              <aside className="sidebar home-sidebar" aria-label="More stories">
+                {visibleSidebarBlocks.map((sidebarBlock) =>
+                  renderedRemainingBlocks.get(sidebarBlock),
+                )}
+              </aside>
+            </div>
+          );
+        }
+        if (homeSidebarLayoutBlocks.has(block)) return null;
+        if (
+          block.homepageBlockType === "desk-collections" &&
+          block !== deskCollectionsBlock
+        ) {
+          return null;
+        }
+        return renderedRemainingBlocks.get(block);
+      })}
 
       {opinionLead && (
         <div className="home-fixed-block" style={{ order: 100 }}>
