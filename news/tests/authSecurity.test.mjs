@@ -17,5 +17,5 @@ test("password validation requires 8 characters, uppercase, and a special charac
   assert.equal(passwordProblem("Abcdefg!"), null);
   assert.equal(passwordProblem("Abcdef!"), "Password needs: at least 8 characters.");
   assert.equal(passwordProblem("abcdefg!"), "Password needs: at least one uppercase letter.");
-  assert.equal(passwordProblem("Abcdefgh"), "Password needs: at least one special character.");
+  assert.equal(passwordProblem("A".repeat(8)), "Password needs: at least one special character.");
 });
