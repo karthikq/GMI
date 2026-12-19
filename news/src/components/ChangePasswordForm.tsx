@@ -55,7 +55,7 @@ export default function ChangePasswordForm() {
           <PasswordInput
             name="next"
             required
-            minLength={8}
+            minLength={12}
             maxLength={PASSWORD_MAX}
             autoComplete="new-password"
             value={fields.next}
@@ -68,7 +68,7 @@ export default function ChangePasswordForm() {
           <PasswordInput
             name="confirm"
             required
-            minLength={8}
+            minLength={12}
             maxLength={PASSWORD_MAX}
             autoComplete="new-password"
             value={fields.confirm}

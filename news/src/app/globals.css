@@ -144,6 +144,7 @@ html {
 }
 
 body {
+  --font-sans: var(--font-heading);
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -2706,6 +2707,68 @@ html.theme-animating *::after {
 .checkout-summary dd {
   text-align: right;
   font-weight: 600;
+}
+
+.checkout-phone {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.checkout-phone h3,
+.checkout-phone p {
+  margin: 0;
+}
+
+.checkout-phone h3 {
+  font-size: 15px;
+}
+
+.checkout-phone label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.checkout-phone input {
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 15px var(--font-sans), sans-serif;
+}
+
+.checkout-phone-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.checkout-card .checkout-phone-actions .button {
+  width: auto;
+  margin: 0;
+}
+
+.checkout-phone .text-button {
+  border: 0;
+  padding: 4px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.checkout-phone .text-button:disabled {
+  color: var(--ink-mute);
+  cursor: not-allowed;
 }
 
 .checkout-card .button {
@@ -5288,6 +5351,10 @@ a.tag.solid:hover {
   color: var(--ink-soft);
 }
 
+.auth-form .password-rules {
+  font-size: 11px;
+}
+
 .auth-form input {
   height: 44px;
   padding: 0 12px;
@@ -5301,6 +5368,38 @@ a.tag.solid:hover {
 .auth-form input:focus {
   outline: 0;
   border-color: var(--accent);
+}
+
+.phone-number-field {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.phone-country-prefix {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-right: 0;
+  border-radius: 6px 0 0 6px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.phone-number-field input {
+  flex: 1;
+  min-width: 0;
+  border-radius: 0 6px 6px 0;
+}
+
+.phone-verified-badge {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .auth .form-note {
@@ -11769,7 +11868,7 @@ div[data-youtube-video][data-align="right"] {
   font-size: 11px;
   font-weight: 700;
   border-radius: 999px;
-  background: var(--band);
+  background: var(--line);
   color: var(--ink-soft);
 }
 

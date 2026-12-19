@@ -63,7 +63,11 @@ export async function POST(request: Request) {
       email,
       role,
       personalMessage,
-      actor: { id: user.id, email: user.email, name: user.name || user.email } satisfies InvitationActor,
+      actor: {
+        id: user.id,
+        email: user.email ?? "",
+        name: user.name || user.email || "Administrator",
+      } satisfies InvitationActor,
     });
     if (result.delivery !== "sent") {
       return privateJson(

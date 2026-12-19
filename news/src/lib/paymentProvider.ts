@@ -10,7 +10,6 @@ export type PaymentCheckoutRequest = {
   customer: {
     name: string;
     email: string;
-    phone?: string;
   };
 };
 

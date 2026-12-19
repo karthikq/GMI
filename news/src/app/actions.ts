@@ -182,6 +182,7 @@ export async function setNewsletter(
 ): Promise<{ ok: true } | { error: string }> {
   const user = await getSessionUser();
   if (!user) return { error: "Sign in to manage newsletters." };
+  if (!user.email) return { error: "Add an email address before managing newsletters." };
   const found = NEWSLETTERS.find((item) => item.id === letter);
   // Desk editions are a paid-plan perk; unsubscribing stays free for readers
   // who subscribed before their plan lapsed.
@@ -212,6 +213,7 @@ export async function chooseEmailFormat(
 ): Promise<{ ok: true } | { error: string }> {
   const user = await getSessionUser();
   if (!user) return { error: "Sign in to choose a format." };
+  if (!user.email) return { error: "Add an email address before choosing newsletter formats." };
   if (!NEWSLETTERS.some((item) => item.id === letter)) {
     return { error: "Unknown newsletter." };
   }
@@ -247,6 +249,7 @@ export async function setLetterTime(
 ): Promise<{ ok: true } | { error: string }> {
   const user = await getSessionUser();
   if (!user) return { error: "Sign in to set a delivery time." };
+  if (!user.email) return { error: "Add an email address before setting delivery times." };
   if (!NEWSLETTERS.some((item) => item.id === letter)) {
     return { error: "Unknown newsletter." };
   }
@@ -271,6 +274,7 @@ export async function setGlobalSendTime(
 ): Promise<{ ok: true } | { error: string }> {
   const user = await getSessionUser();
   if (!user) return { error: "Sign in to set a delivery time." };
+  if (!user.email) return { error: "Add an email address before setting delivery times." };
   const value = String(time ?? "").trim();
   if (value && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
     return { error: "Pick a valid time." };
@@ -318,15 +322,14 @@ export async function choosePlan(formData: FormData): Promise<void> {
 
 export async function startSubscription(
   planId: string,
-  phone?: string,
 ): Promise<{ sessionId: string; subscriptionId: string; mode: string } | { error: string }> {
   const user = await getSessionUser();
   if (!user) return { error: "Sign in to choose a plan." };
+  if (!user.email || !user.emailVerifiedAt) {
+    return { error: "Verify an email address in account security before starting a subscription." };
+  }
   const plan = PLANS.find((item) => item.id === planId && item.amount > 0);
   if (!plan) return { error: "That plan can't be purchased online." };
-  if (phone !== undefined && (typeof phone !== "string" || phone.length > 32)) {
-    return { error: "Phone number is too long." };
-  }
   if (configuredPaymentProvider() !== "cashfree") {
     return { error: "Cashfree Autopay isn't the selected payment provider." };
   }
@@ -337,7 +340,6 @@ export async function startSubscription(
       customer: {
         name: user.name,
         email: user.email,
-        phone: phone?.trim() || user.phone,
       },
     });
     if (checkout.provider !== "cashfree") {
@@ -1751,7 +1753,7 @@ export async function unsubscribeLetter(input: {
 
 const newsletterRole = (role?: string) => role === "admin";
 
-async function recordAudit(user: { id: string; email: string } | null, action: string, target: string, detail?: string) {
+async function recordAudit(user: { id: string; email?: string } | null, action: string, target: string, detail?: string) {
   await collections.auditLog
     .insertOne({
       userId: user?.id,
@@ -2211,11 +2213,11 @@ export async function submitContactMessage(
 // permissions live in lib/review.ts, the atomic transitions in
 // lib/reviewService.ts — these actions only add session + cache plumbing.
 
-const toActor = (user: { id: string; role: Role; name: string; email: string; desks?: string[] }) => ({
+const toActor = (user: { id: string; role: Role; name: string; email?: string; desks?: string[] }) => ({
   id: user.id,
   role: user.role,
   name: user.name,
-  email: user.email,
+  email: user.email ?? "",
   desks: user.desks,
 });
 

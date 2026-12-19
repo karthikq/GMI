@@ -14,6 +14,12 @@ export async function POST(request: Request) {
   }
   const user = await getSessionUser();
   if (!user) return privateJson({ error: "Sign in to accept this invitation." }, { status: 401 });
+  if (!user.email) {
+    return privateJson(
+      { error: "Link and verify the invited email address in account security before accepting." },
+      { status: 403 },
+    );
+  }
   const body = await readSmallJson(request);
   const token = typeof body?.token === "string" ? body.token : "";
   const bucket = invitationTokenHash(token);

@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "You can only file stories under your assigned desks." }, { status: 403 });
   }
   try {
-    const story = await createWebStory(parsed.story, { id: user.id, name: user.name || user.email });
+    const story = await createWebStory(parsed.story, { id: user.id, name: user.name || user.email || "Newsroom user" });
     return Response.json({ story }, { status: 201, headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if ((error as { code?: number })?.code === 11000) {

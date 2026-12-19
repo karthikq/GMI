@@ -8,6 +8,7 @@ import AccountSettingsLayout, {
 } from "@/components/settings/AccountSettingsLayout";
 import ConnectedAccounts from "@/components/settings/ConnectedAccounts";
 import { getSessionUser } from "@/lib/auth";
+import { phoneAuthEnabled } from "@/lib/phoneAuthConfig";
 
 export const metadata: Metadata = {
   title: "Account & security",
@@ -42,6 +43,9 @@ async function SecurityContent() {
       email={user.email}
       emailVerifiedAt={user.emailVerifiedAt}
       emailVerificationRequired={user.emailVerificationRequired}
+      phone={user.phone}
+      phoneVerified={user.phoneVerifiedAt instanceof Date}
+      phoneVerificationEnabled={phoneAuthEnabled("phone-link")}
     />
   );
 }

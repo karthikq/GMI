@@ -173,7 +173,7 @@ const emptyStats = () => ({
 
 export async function createCampaign(
   input: CampaignInput,
-  user: { id: string; email: string; name: string },
+  user: { id: string; email?: string; name: string },
   opts: { source?: NotificationCampaignDoc["source"]; ruleId?: string; articleSlug?: string; testMode?: boolean; status?: "DRAFT" | "PENDING_APPROVAL" } = {},
 ): Promise<{ ok: true; id: string } | { error: string }> {
   await connect();
@@ -235,7 +235,7 @@ export async function updateCampaignDraft(
 
 export async function duplicateCampaign(
   id: string,
-  user: { id: string; email: string; name: string },
+  user: { id: string; email?: string; name: string },
 ): Promise<{ ok: true; id: string } | { error: string }> {
   await connect();
   const doc = await collections.notificationCampaigns.findOne({ _id: new ObjectId(id) });

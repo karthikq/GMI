@@ -32,7 +32,7 @@ export async function POST(request: Request, { params }: Props) {
   const result = await transitionWebStory(
     id,
     body.action as Parameters<typeof transitionWebStory>[1],
-    { id: user.id, name: user.name || user.email, role: user.role },
+    { id: user.id, name: user.name || user.email || "Newsroom user", role: user.role },
     body.comment,
   );
   if (result.error) return Response.json({ error: result.error }, { status: 403 });

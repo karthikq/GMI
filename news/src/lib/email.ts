@@ -377,6 +377,7 @@ async function sendAuthEmail(
     html,
     attachment,
     {
+      senderEmail: process.env.AUTH_EMAIL_FROM?.trim() || undefined,
       senderName: "Good Morning Indian Accounts",
     },
   );
@@ -469,6 +470,31 @@ export async function sendVerificationEmail(to: string, name: string, token: str
       actionUrl,
       expiry: "This verification link expires in 24 hours.",
       securityNotice: "If you didn't create this account, you can safely ignore this email.",
+      logoUrl: logo.src,
+    }),
+    logo.attachment,
+  );
+}
+
+export async function sendEmailChangeVerificationEmail(
+  to: string,
+  name: string,
+  token: string,
+): Promise<void> {
+  const siteUrl = publicAppUrl();
+  const logo = logoForEmail(siteUrl);
+  const actionUrl = `${siteUrl}/verify-email/confirm?token=${encodeURIComponent(token)}`;
+  await sendAuthEmail(
+    to,
+    name,
+    "Confirm your new Good Morning Indian email",
+    authEmailHtml({
+      title: "Confirm your new email address",
+      intro: `Hi ${name || "there"}, confirm this address to link it to your Good Morning Indian account.`,
+      actionLabel: "Confirm email address",
+      actionUrl,
+      expiry: "This verification link expires in 24 hours.",
+      securityNotice: "If you didn't request this change, you can safely ignore this email.",
       logoUrl: logo.src,
     }),
     logo.attachment,

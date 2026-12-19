@@ -4,9 +4,11 @@ import { useActionState, useEffect, useState } from "react";
 import { signUp } from "@/app/actions";
 import PasswordInput, { PasswordRules } from "@/components/PasswordInput";
 import { PASSWORD_MAX } from "@/lib/passwordRules";
+import PhoneOtpPanel from "@/components/auth/PhoneOtpPanel";
 
-export default function SignUpForm() {
+export default function SignUpForm({ phoneRegistrationEnabled }: { phoneRegistrationEnabled: boolean }) {
   const [state, action, pending] = useActionState(signUp, null);
+  const [phoneMode, setPhoneMode] = useState(false);
   // Controlled inputs keep everything the reader typed if validation fails.
   const [fields, setFields] = useState({ username: "", email: "", password: "", confirm: "" });
   const update = (event: React.ChangeEvent<HTMLInputElement>) =>
@@ -21,6 +23,8 @@ export default function SignUpForm() {
   const message = state?.ok === false ? state.message : undefined;
 
   return (
+    <>
+    {!phoneMode ? (
     <form action={action} className="auth-form">
       <label>
         <span>Username</span>
@@ -56,7 +60,7 @@ export default function SignUpForm() {
         <PasswordInput
           name="password"
           required
-          minLength={8}
+          minLength={12}
           maxLength={PASSWORD_MAX}
           autoComplete="new-password"
           value={fields.password}
@@ -70,7 +74,7 @@ export default function SignUpForm() {
         <PasswordInput
           name="confirm"
           required
-          minLength={8}
+          minLength={12}
           maxLength={PASSWORD_MAX}
           autoComplete="new-password"
           value={fields.confirm}
@@ -92,5 +96,14 @@ export default function SignUpForm() {
         </p>
       )}
     </form>
+    ) : <PhoneOtpPanel mode="register" />}
+    {phoneRegistrationEnabled && (
+      <p className="auth-foot">
+        <button type="button" onClick={() => setPhoneMode((current) => !current)}>
+          {phoneMode ? "Create an account with email" : "Create an account with a phone number"}
+        </button>
+      </p>
+    )}
+    </>
   );
 }

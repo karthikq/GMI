@@ -4,7 +4,11 @@ import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import { collections, connect } from "@/lib/db";
 import { sendWelcomeEmail } from "@/lib/email";
+import { requestIp } from "@/lib/authRequest";
+import { consumePhoneOtp, phoneIdentityKey } from "@/lib/phoneAuth";
+import { phoneAuthEnabled, type PhoneAuthPurpose } from "@/lib/phoneAuthConfig";
 import { verifyPassword } from "@/lib/password";
+import { isEditorial } from "@/lib/roles";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
@@ -41,6 +45,122 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           name: user.name,
           sessionVersion: Number(user.sessionVersion ?? 0),
         };
+      },
+    }),
+    Credentials({
+      id: "phone-otp",
+      name: "Phone OTP",
+      credentials: { challengeId: {}, otp: {}, mode: {}, username: {} },
+      async authorize(credentials, request) {
+        const mode = credentials?.mode === "register" ? "register" : "login";
+        const purpose: PhoneAuthPurpose = mode === "register" ? "phone-registration" : "phone-login";
+        if (!phoneAuthEnabled(purpose)) return null;
+
+        const challengeId = String(credentials?.challengeId ?? "");
+        const otp = String(credentials?.otp ?? "");
+        const username = String(credentials?.username ?? "").trim();
+        if (
+          !challengeId
+          || (mode === "register" && !/^[A-Za-z0-9_.]{2,20}$/.test(username))
+        ) {
+          return null;
+        }
+
+        let authenticatedUser: {
+          id: string;
+          name: string;
+          email?: string;
+          sessionVersion: number;
+        } | null = null;
+        const verified = await consumePhoneOtp(
+          { challengeId, otp, purpose, ipKey: requestIp(request) },
+          async ({ phone }, mongoSession) => {
+            if (mode === "register") {
+              const now = new Date();
+              const identityKey = phoneIdentityKey(phone);
+              const existingIdentity = await collections.phoneAuthIdentities.findOne(
+                { _id: identityKey },
+                { session: mongoSession },
+              );
+              const existingAccount = await collections.users.findOne(
+                { phone, phoneVerifiedAt: { $type: "date" } },
+                { session: mongoSession, projection: { _id: 1 } },
+              );
+              if (existingIdentity || existingAccount) return;
+
+              const inserted = await collections.users.insertOne(
+                {
+                  phone,
+                  phoneVerifiedAt: now,
+                  username,
+                  name: username,
+                  role: "reader",
+                  createdAt: now,
+                  updatedAt: now,
+                  sessionVersion: 0,
+                },
+                { session: mongoSession },
+              );
+              await collections.phoneAuthIdentities.insertOne(
+                { _id: identityKey, userId: inserted.insertedId, createdAt: now },
+                { session: mongoSession },
+              );
+              authenticatedUser = {
+                id: String(inserted.insertedId),
+                name: username,
+                sessionVersion: 0,
+              };
+              return;
+            }
+
+            const identity = await collections.phoneAuthIdentities.findOne(
+              { _id: phoneIdentityKey(phone) },
+              { session: mongoSession },
+            );
+            let user = identity
+              ? await collections.users.findOne(
+                  {
+                    _id: identity.userId,
+                    phone,
+                    phoneVerifiedAt: { $type: "date" },
+                  },
+                  { session: mongoSession },
+                )
+              : null;
+            if (!identity) {
+              const matches = await collections.users
+                .find(
+                  { phone, phoneVerifiedAt: { $type: "date" } },
+                  { session: mongoSession },
+                )
+                .limit(2)
+                .toArray();
+              if (matches.length === 1) user = matches[0];
+            }
+            if (user && !isEditorial(user.role)) {
+              if (!identity) {
+                await collections.phoneAuthIdentities.updateOne(
+                  { _id: phoneIdentityKey(phone) },
+                  { $setOnInsert: { userId: user._id, createdAt: new Date() } },
+                  { upsert: true, session: mongoSession },
+                );
+                const mappedIdentity = await collections.phoneAuthIdentities.findOne(
+                  { _id: phoneIdentityKey(phone) },
+                  { session: mongoSession },
+                );
+                if (!mappedIdentity?.userId.equals(user._id)) return;
+              }
+              authenticatedUser = {
+                id: String(user._id),
+                name: String(user.name ?? user.username ?? "Reader"),
+                ...(typeof user.email === "string" ? { email: user.email } : {}),
+                sessionVersion: Number(user.sessionVersion ?? 0),
+              };
+            }
+          },
+        );
+        if (!verified || !authenticatedUser) return null;
+        return authenticatedUser;
       },
     }),
   ],

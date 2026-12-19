@@ -229,6 +229,10 @@ const FALLBACK_FIELDS = ["title", "dek", "author", "tags", "lead", "section", "b
 // body stays out of the page projection — excerpts use dek and lead.
 const SEARCH_PROJECTION = { body: 0 };
 
+function hasShortSearchTerm(query: string): boolean {
+  return query.split(/\s+/).some((term) => term.length < 3);
+}
+
 // Clauses shared by every article query: desk/kind/author/date restrictions
 // layered on top of the published window.
 async function articleClauses(state: SearchState): Promise<Record<string, unknown>[]> {
@@ -355,20 +359,25 @@ async function textSearch(
   return { total, docs: docs as unknown as StoredArticle[] };
 }
 
+function regexQuery(base: Record<string, unknown>, query: string): Record<string, unknown> {
+  const terms = query.split(/\s+/).filter(Boolean).slice(0, 8);
+  const search: Record<string, unknown> = { ...base };
+  const and = [...((base.$and as Record<string, unknown>[]) ?? [])];
+  for (const term of terms) {
+    const rx = { $regex: escapeRegex(term), $options: "i" };
+    and.push({ $or: FALLBACK_FIELDS.map((field) => ({ [field]: rx })) });
+  }
+  if (and.length) search.$and = and;
+  return search;
+}
+
 async function regexSearch(
   base: Record<string, unknown>,
   state: SearchState,
   skip: number,
   limit: number,
 ): Promise<{ total: number; docs: StoredArticle[] }> {
-  const terms = state.q.split(/\s+/).filter(Boolean).slice(0, 8);
-  const query: Record<string, unknown> = { ...base };
-  const and = [...((base.$and as Record<string, unknown>[]) ?? [])];
-  for (const term of terms) {
-    const rx = { $regex: escapeRegex(term), $options: "i" };
-    and.push({ $or: FALLBACK_FIELDS.map((field) => ({ [field]: rx })) });
-  }
-  if (and.length) query.$and = and;
+  const query = regexQuery(base, state.q);
   const sort: Record<string, 1 | -1> =
     state.sort === "oldest"
       ? { publishedAt: 1 }
@@ -393,16 +402,13 @@ async function articleCount(state: SearchState): Promise<number> {
   const base: Record<string, unknown> = { publishedAt: dateWindow(state), $and: [RELEASED()] };
   if (and.length) (base.$and as Record<string, unknown>[]).push(...and);
   if (!state.q) return collections.articles.countDocuments(base);
+  if (hasShortSearchTerm(state.q)) {
+    return collections.articles.countDocuments(regexQuery(base, state.q));
+  }
   try {
     return await collections.articles.countDocuments({ ...base, $text: { $search: state.q } });
   } catch {
-    const terms = state.q.split(/\s+/).filter(Boolean).slice(0, 8);
-    const fallbackAnd = [...(base.$and as Record<string, unknown>[])];
-    for (const term of terms) {
-      const rx = { $regex: escapeRegex(term), $options: "i" };
-      fallbackAnd.push({ $or: FALLBACK_FIELDS.map((field) => ({ [field]: rx })) });
-    }
-    return collections.articles.countDocuments({ ...base, $and: fallbackAnd } as Record<string, unknown>);
+    return collections.articles.countDocuments(regexQuery(base, state.q));
   }
 }
 
@@ -423,7 +429,11 @@ export async function searchArticleDocs(
   let total: number;
   let docs: StoredArticle[];
   let scores = new Map<string, number>();
-  if (state.q) {
+  if (state.q && hasShortSearchTerm(state.q)) {
+    const found = await regexSearch(base, state, skip, size);
+    total = found.total;
+    docs = found.docs;
+  } else if (state.q) {
     try {
       const found = await textSearch(base, state, skip, size);
       total = found.total;

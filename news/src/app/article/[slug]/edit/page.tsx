@@ -38,7 +38,7 @@ async function EditContent({ params }: Props) {
         breaking: canNotify(user.role, "sendBreaking"),
       }}
       canPublish={user.role === "admin"}
-      me={{ id: user.id, name: user.name || user.email, role: user.role }}
+      me={{ id: user.id, name: user.name || user.email || "Newsroom user", role: user.role }}
       registeredAuthors={await listRegisteredAuthors().catch(() => [])}
     />
   );

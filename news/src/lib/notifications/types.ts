@@ -195,8 +195,8 @@ export type NotificationCampaignDoc = Document & {
   desk?: string;
   meta?: Record<string, unknown>;
   refId?: string; // generic dedupe handle (e.g. newsletter edition id)
-  createdBy: { id: string; email: string; name: string };
-  approvedBy?: { id: string; email: string; at: Date };
+  createdBy: { id: string; email?: string; name: string };
+  approvedBy?: { id: string; email?: string; at: Date };
   stats: CampaignStats;
   testMode?: boolean;
   sentAt?: Date;

@@ -30,7 +30,11 @@ export async function PATCH(request: Request, { params }: Props) {
     );
   }
   const { id } = await params;
-  const actor = { id: user.id, email: user.email, name: user.name || user.email };
+  const actor = {
+    id: user.id,
+    email: user.email ?? "",
+    name: user.name || user.email || "Administrator",
+  };
   try {
     if (action === "revoke") {
       await revokeInvitation(id, actor);

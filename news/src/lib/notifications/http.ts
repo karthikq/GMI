@@ -101,7 +101,7 @@ export async function audit(
     await connect();
     await collections.auditLog.insertOne({
       userId: user.id,
-      userEmail: user.email,
+      ...(user.email ? { userEmail: user.email } : {}),
       action,
       target,
       ...(detail ? { detail } : {}),

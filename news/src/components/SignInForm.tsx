@@ -6,16 +6,18 @@ import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 import { signIn } from "@/app/actions";
 import PasswordInput from "@/components/PasswordInput";
+import PhoneOtpPanel from "@/components/auth/PhoneOtpPanel";
 
-export default function SignInForm() {
+export default function SignInForm({ phoneLoginEnabled }: { phoneLoginEnabled: boolean }) {
   const [state, action, pending] = useActionState(signIn, null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [clientError, setClientError] = useState<string>();
+  const [phoneMode, setPhoneMode] = useState(false);
   const searchParams = useSearchParams();
 
   useEffect(() => {
-    if (!state?.ok) return;
+    if (!state?.ok || phoneMode) return;
     // Honour ?next= for follow/save redirects — same-site paths only.
     const next = searchParams.get("next");
     const target = next?.startsWith("/") && !next.startsWith("//") ? next : "/";
@@ -25,18 +27,20 @@ export default function SignInForm() {
         if (result?.error) {
           setClientError("Incorrect email or password.");
         } else {
-          // eslint-disable-next-line @next/next/no-location-assign-relative-destination
           window.location.assign(target);
         }
       })
       .catch(() => setClientError("Couldn't complete sign-in. Try again."));
-  }, [state, email, password, searchParams]);
+  }, [state, email, password, searchParams, phoneMode]);
 
   const busy = pending || (state?.ok === true && !clientError);
   const message = state?.ok === false ? state.message : clientError;
+  const next = searchParams.get("next");
+  const safeNext = next?.startsWith("/") && !next.startsWith("//") ? next : "/";
 
   return (
-    <form action={action} className="auth-form">
+    <>
+    {!phoneMode ? <form action={action} className="auth-form">
       {(() => {
         const next = searchParams.get("next");
         return next?.startsWith("/") && !next.startsWith("//") ? (
@@ -84,6 +88,20 @@ export default function SignInForm() {
           {message}
         </p>
       )}
-    </form>
+    </form> : <PhoneOtpPanel mode="login" next={safeNext} />}
+    {phoneLoginEnabled && (
+      <p className="auth-foot">
+        <button
+          type="button"
+          onClick={() => {
+            setPhoneMode((current) => !current);
+            setClientError(undefined);
+          }}
+        >
+          {phoneMode ? "Use email and password instead" : "Sign in with a phone code"}
+        </button>
+      </p>
+    )}
+    </>
   );
 }

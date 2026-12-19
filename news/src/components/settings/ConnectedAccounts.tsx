@@ -1,5 +1,7 @@
 import ChangePasswordForm from "@/components/ChangePasswordForm";
 import ResendVerification from "@/components/auth/ResendVerification";
+import EmailChangeForm from "./EmailChangeForm";
+import PhoneAccountSettings from "./PhoneAccountSettings";
 
 const GoogleIcon = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -39,26 +41,42 @@ export default function ConnectedAccounts({
   email,
   emailVerifiedAt,
   emailVerificationRequired,
+  phone,
+  phoneVerified,
+  phoneVerificationEnabled,
 }: {
   google: boolean;
   hasPassword: boolean;
   passwordChangedAt?: Date;
-  email: string;
+  email?: string;
   emailVerifiedAt?: Date;
   emailVerificationRequired?: boolean;
+  phone?: string;
+  phoneVerified: boolean;
+  phoneVerificationEnabled: boolean;
 }) {
   return (
     <>
       <section className="settings-card" aria-labelledby="settings-email">
         <h2 id="settings-email">Email and security</h2>
-        <p className="settings-card-desc">{email}</p>
+        <p className="settings-card-desc">{email ?? "No email address is linked."}</p>
         <p className="settings-card-desc">
-          {emailVerifiedAt ? "Email verified." : "Email not verified."}
+          {email
+            ? emailVerifiedAt
+              ? "Email verified."
+              : "Email not verified."
+            : "Add an email to receive account notices and reset links."}
         </p>
-        {emailVerificationRequired && !emailVerifiedAt && (
+        {email && emailVerificationRequired && !emailVerifiedAt && (
           <ResendVerification email={email} />
         )}
+        <EmailChangeForm email={email} />
       </section>
+      <PhoneAccountSettings
+        phone={phone}
+        verified={phoneVerified}
+        verificationEnabled={phoneVerificationEnabled}
+      />
       <section className="settings-card" aria-labelledby="settings-methods">
         <h2 id="settings-methods">Sign-in methods</h2>
         <p className="settings-card-desc">How you access your account.</p>
@@ -96,7 +114,21 @@ export default function ConnectedAccounts({
             </div>
           </div>
         )}
-        {!google && !hasPassword && (
+        {phoneVerified && (
+          <div className="settings-method">
+            <span className="settings-method-icon">
+              <KeyIcon />
+            </span>
+            <div>
+              <strong>Phone number and one-time code</strong>
+              <p>
+                Reader accounts can use this number for phone sign-in when it identifies a single account.
+                Editorial accounts continue to use their protected sign-in.
+              </p>
+            </div>
+          </div>
+        )}
+        {!google && !hasPassword && !phoneVerified && (
           <p className="settings-card-desc">
             No sign-in method is linked to this account — contact support.
           </p>

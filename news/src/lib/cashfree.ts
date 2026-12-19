@@ -4,6 +4,7 @@ import { collections, connect } from "@/lib/db";
 import { sendPlanConfirmEmail } from "@/lib/email";
 import { PLANS, type PlanId } from "@/lib/plans";
 import { configuredPaymentProvider } from "@/lib/paymentProvider";
+import { normalizeIndianMobilePhone } from "@/lib/phoneNumbers";
 import { isEditorial } from "@/lib/roles";
 
 export type ReconcileStatus = "success" | "pending" | "failed" | "cancelled";
@@ -103,7 +104,7 @@ async function ensurePlan(plan: PlanId, name: string, amount: number): Promise<s
 export async function createCashfreeSubscription(args: {
   userId: string;
   planId: PlanId;
-  customer: { name: string; email: string; phone?: string };
+  customer: { name: string; email: string };
 }): Promise<{ sessionId: string; subscriptionId: string }> {
   if (configuredPaymentProvider() !== "cashfree") {
     throw new Error("Cashfree is not the selected payment provider.");
@@ -115,11 +116,16 @@ export async function createCashfreeSubscription(args: {
   await connect();
   const user = await collections.users.findOne({ _id: userId });
   if (!user) throw new Error("Your account could not be found.");
-  const phone =
-    (typeof args.customer.phone === "string" ? args.customer.phone.trim() : "") ||
-    String(user.phone ?? "").trim();
+  const phone = String(user.phone ?? "").trim();
   if (!phone) throw new Error("Enter a phone number to set up Cashfree Autopay.");
-  if (phone.length > 32) throw new Error("Phone number is too long.");
+  const normalizedPhone = normalizeIndianMobilePhone(phone);
+  if (!normalizedPhone) throw new Error("Your account needs a valid Indian mobile number.");
+  if (
+    process.env.CASHFREE_REQUIRE_VERIFIED_PHONE === "true"
+    && !(user.phoneVerifiedAt instanceof Date)
+  ) {
+    throw new Error("Verify your mobile number before setting up Cashfree Autopay.");
+  }
   if (!/^\S+@\S+\.\S+$/.test(user.email)) {
     throw new Error("Your account does not have a valid email address.");
   }
@@ -173,7 +179,7 @@ export async function createCashfreeSubscription(args: {
     lockFilter,
     {
       $set: {
-        phone,
+        phone: normalizedPhone,
         "subscription.id": subscriptionId,
         "subscription.provider": "cashfree",
         "subscription.planId": plan.id,
@@ -201,7 +207,7 @@ export async function createCashfreeSubscription(args: {
         customer_details: {
           customer_name: user.name ?? "Reader",
           customer_email: user.email,
-          customer_phone: phone,
+          customer_phone: normalizedPhone,
         },
         plan_details: { plan_id: planId },
         authorization_details: {

@@ -148,6 +148,10 @@ async function AdminContent({
           <Link href="/admin/payments" className="more">
             Payments →
           </Link>
+          {" "}
+          <Link href="/admin/sms-auth" className="more">
+            Phone verification →
+          </Link>
         </p>
       </header>
 

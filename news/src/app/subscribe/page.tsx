@@ -151,14 +151,20 @@ async function Plans({
                   </li>
                 ))}
               </ul>
-              {plan.amount > 0 && user ? (
+              {plan.amount > 0 && user && user.email && user.emailVerifiedAt ? (
                 <PlanCheckoutButton
                   plan={plan}
                   current={current}
                   name={user.name}
                   email={user.email}
                   phone={user.phone}
+                  phoneVerifiedAt={user.phoneVerifiedAt}
+                  requireVerifiedPhone={process.env.CASHFREE_REQUIRE_VERIFIED_PHONE === "true"}
                 />
+              ) : plan.amount > 0 && user ? (
+                <p className="side-note">
+                  <Link href="/profile/security">Verify an email address to continue to checkout →</Link>
+                </p>
               ) : (
                 <form action={choosePlan} className="plan-cta">
                   <input type="hidden" name="plan" value={plan.id} />

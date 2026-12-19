@@ -5,7 +5,7 @@
 export const PASSWORD_MAX = 128;
 
 export const PASSWORD_RULES: { id: string; label: string; test: (password: string) => boolean }[] = [
-  { id: "length", label: "At least 8 characters", test: (p) => p.length >= 8 },
+  { id: "length", label: "At least 12 characters", test: (p) => p.length >= 12 },
   { id: "uppercase", label: "At least one uppercase letter", test: (p) => /\p{Lu}/u.test(p) },
   { id: "special", label: "At least one special character", test: (p) => /[\p{P}\p{S}]/u.test(p) },
 ];

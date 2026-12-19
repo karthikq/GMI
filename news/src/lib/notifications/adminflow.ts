@@ -44,7 +44,11 @@ export async function approveCampaign(id: string, user: SessionUser) {
     {
       $set: {
         status: "DRAFT",
-        approvedBy: { id: user.id, email: user.email, at: now },
+        approvedBy: {
+          id: user.id,
+          ...(user.email ? { email: user.email } : {}),
+          at: now,
+        },
         updatedAt: now,
       },
     },

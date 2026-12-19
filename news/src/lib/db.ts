@@ -633,6 +633,28 @@ export type AuthRateLimitDoc = Document & {
   expiresAt: Date;
 };
 
+export type SmsUsageCounterDoc = Document & {
+  _id: string;
+  count: number;
+  expiresAt: Date;
+};
+
+export type SmsAuthEventDoc = Document & {
+  kind: "send" | "verify";
+  purpose: string;
+  status: "pending" | "accepted" | "failed" | "ambiguous" | "verified" | "rejected";
+  providerRequestId?: string;
+  deliveryStatus?: "delivered" | "failed" | "pending" | "blocked";
+  amountDebited?: number;
+  createdAt: Date;
+};
+
+export type PhoneAuthIdentityDoc = Document & {
+  _id: string;
+  userId: ObjectId;
+  createdAt: Date;
+};
+
 export type PaymentDoc = Document & {
   provider?: "cashfree";
   transactionId?: string;
@@ -678,6 +700,10 @@ export const collections = {
   sessions: db.collection("sessions"),
   authTokens: db.collection("authTokens"),
   authRateLimits: db.collection<AuthRateLimitDoc>("authRateLimits"),
+  phoneAuthChallenges: db.collection("phoneAuthChallenges"),
+  phoneAuthIdentities: db.collection<PhoneAuthIdentityDoc>("phoneAuthIdentities"),
+  smsUsageCounters: db.collection<SmsUsageCounterDoc>("smsUsageCounters"),
+  smsAuthEvents: db.collection<SmsAuthEventDoc>("smsAuthEvents"),
   bookmarks: db.collection("bookmarks"),
   reads: db.collection("reads"),
   invites: db.collection<NewsroomInvitationDoc>("invites"),
@@ -993,6 +1019,29 @@ export async function connect(): Promise<void> {
   globalForDb.mongoAppReady ??= (async () => {
     await connectMongo();
     const { sections: sectionCollection, articles, subscribers, deliveries, users, sessions, bookmarks, reads, invites, layouts, letterTemplates, letterEditions, letterDeliveries, deliveryAttempts, webhookEvents, schedulerRuns, suppressions, auditLog, contactMessages } = collections;
+    const usersExist = await db.listCollections({ name: "users" }, { nameOnly: true }).hasNext();
+    if (usersExist) {
+      const userIndexes = await users.listIndexes().toArray();
+      const legacyEmailIndex = userIndexes.find(
+        (index) =>
+          index.unique === true
+          && !index.partialFilterExpression
+          && Object.keys(index.key).length === 1
+          && index.key.email === 1,
+      );
+      if (legacyEmailIndex?.name) await users.dropIndex(legacyEmailIndex.name);
+      const phoneIndex = userIndexes.find(
+        (index) =>
+          Object.keys(index.key).length === 1
+          && index.key.phone === 1,
+      );
+      if (
+        phoneIndex?.name
+        && (phoneIndex.unique === true || phoneIndex.partialFilterExpression?.phone?.$type !== "string")
+      ) {
+        await users.dropIndex(phoneIndex.name);
+      }
+    }
     // The original global unique slug index predates subsections — two
     // different sections may now own a child with the same slug, so
     // uniqueness is enforced per parent instead.
@@ -1077,7 +1126,19 @@ export async function connect(): Promise<void> {
       subscribers.createIndex({ email: 1 }, { unique: true }),
       // The dashboard reads the newest delivery per reader/letter pair.
       deliveries.createIndex({ email: 1, letter: 1, sentAt: -1 }),
-      users.createIndex({ email: 1 }, { unique: true }),
+      // Email-less phone accounts are intentionally omitted from the unique
+      // index; present email addresses remain unique.
+      users.createIndex(
+        { email: 1 },
+        { unique: true, partialFilterExpression: { email: { $type: "string" } } },
+      ),
+      // Contact numbers may be shared; phone-login identities have their own unique key.
+      users.createIndex(
+        { phone: 1 },
+        {
+          partialFilterExpression: { phone: { $type: "string" } },
+        },
+      ),
       collections.payments.createIndex({ transactionId: 1 }, { unique: true, sparse: true }),
       collections.payments.createIndex(
         { provider: 1, providerPaymentId: 1 },
@@ -1111,6 +1172,30 @@ export async function connect(): Promise<void> {
       collections.authRateLimits.createIndex(
         { expiresAt: 1 },
         { expireAfterSeconds: 0 },
+      ),
+      collections.phoneAuthChallenges.createIndex(
+        { challengeId: 1 },
+        { unique: true },
+      ),
+      collections.phoneAuthChallenges.createIndex(
+        { phone: 1, purpose: 1, createdAt: -1 },
+      ),
+      collections.phoneAuthChallenges.createIndex(
+        { expiresAt: 1 },
+        { expireAfterSeconds: 0 },
+      ),
+      collections.smsUsageCounters.createIndex(
+        { expiresAt: 1 },
+        { expireAfterSeconds: 0 },
+      ),
+      collections.smsAuthEvents.createIndex({ createdAt: -1 }),
+      collections.smsAuthEvents.createIndex(
+        { providerRequestId: 1 },
+        { unique: true, partialFilterExpression: { providerRequestId: { $type: "string" } } },
+      ),
+      collections.smsAuthEvents.createIndex(
+        { createdAt: 1 },
+        { expireAfterSeconds: 90 * 24 * 60 * 60 },
       ),
       bookmarks.createIndex({ userId: 1, slug: 1 }, { unique: true }),
       reads.createIndex({ userId: 1, slug: 1 }, { unique: true }),

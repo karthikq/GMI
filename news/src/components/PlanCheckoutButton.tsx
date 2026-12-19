@@ -14,12 +14,16 @@ export default function PlanCheckoutButton({
   name,
   email,
   phone,
+  phoneVerifiedAt,
+  requireVerifiedPhone,
 }: {
   plan: Plan;
   current: boolean;
   name: string;
   email: string;
   phone?: string;
+  phoneVerifiedAt?: Date;
+  requireVerifiedPhone: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -43,6 +47,8 @@ export default function PlanCheckoutButton({
               name={name}
               email={email}
               phone={phone}
+              phoneVerifiedAt={phoneVerifiedAt}
+              requireVerifiedPhone={requireVerifiedPhone}
             />
           </Modal>,
           document.body,

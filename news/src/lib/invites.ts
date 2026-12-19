@@ -56,7 +56,7 @@ export class InvitationError extends Error {
 
 export type InvitationActor = {
   id: string;
-  email: string;
+  email?: string;
   name: string;
 };
 

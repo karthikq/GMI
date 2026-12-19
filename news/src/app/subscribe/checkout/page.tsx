@@ -16,6 +16,20 @@ async function Checkout({ searchParams }: { searchParams: Promise<{ plan?: strin
   if (!planObj) notFound();
   const user = await getSessionUser();
   if (!user) redirect("/signin");
+  if (!user.email || !user.emailVerifiedAt) {
+    return (
+      <>
+        <header className="page-head">
+          <p className="kicker">Membership</p>
+          <h1>{planObj.name} — checkout</h1>
+          <p>Verify an email address before continuing to payment.</p>
+        </header>
+        <p className="form-note">
+          <Link href="/profile/security">Add or verify an email address in account security →</Link>
+        </p>
+      </>
+    );
+  }
   return (
     <>
       <header className="page-head">
@@ -31,6 +45,8 @@ async function Checkout({ searchParams }: { searchParams: Promise<{ plan?: strin
         name={user.name}
         email={user.email}
         phone={user.phone}
+        phoneVerifiedAt={user.phoneVerifiedAt}
+        requireVerifiedPhone={process.env.CASHFREE_REQUIRE_VERIFIED_PHONE === "true"}
       />
       <SubscriptionSupport />
     </>

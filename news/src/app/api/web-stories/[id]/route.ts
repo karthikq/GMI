@@ -31,7 +31,7 @@ export async function PATCH(request: Request, { params }: Props) {
   try {
     const story = await updateWebStory(id, parsed.story, {
       id: user.id,
-      name: user.name || user.email,
+      name: user.name || user.email || "Newsroom user",
       role: user.role,
     });
     if (!story) return Response.json({ error: "Story not found or you can't edit it." }, { status: 404 });

@@ -8,7 +8,7 @@ import { effectivePlan } from "./entitlements";
 
 export type SessionUser = {
   id: string;
-  email: string;
+  email?: string;
   name: string;
   username?: string;
   firstName?: string;
@@ -28,6 +28,7 @@ export type SessionUser = {
   // False for accounts created through Google — they have no local password.
   hasPassword: boolean;
   passwordChangedAt?: Date;
+  phoneVerifiedAt?: Date;
   createdAt: Date;
   role: Role;
   plan?: string;
@@ -66,7 +67,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     if (!user) return null;
     return {
       id: String(user._id),
-      email: user.email,
+      email: typeof user.email === "string" ? user.email : undefined,
       name: user.name,
       username: user.username,
       firstName: user.firstName,
@@ -83,6 +84,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       emailVerificationRequired: user.emailVerificationRequired,
       hasPassword: Boolean(user.passwordHash),
       passwordChangedAt: user.passwordChangedAt,
+      phoneVerifiedAt: user.phoneVerifiedAt,
       createdAt: user.createdAt,
       role: normalizeRole(user.role, user.plan),
       plan: effectivePlan({

@@ -5,7 +5,15 @@ import ProviderButtons from "./ProviderButtons";
 import SignInForm from "./SignInForm";
 import SignUpForm from "./SignUpForm";
 
-export default function SignInCard({ oauthError }: { oauthError?: string }) {
+export default function SignInCard({
+  oauthError,
+  phoneLoginEnabled,
+  phoneRegistrationEnabled,
+}: {
+  oauthError?: string;
+  phoneLoginEnabled: boolean;
+  phoneRegistrationEnabled: boolean;
+}) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const signingIn = mode === "signin";
 
@@ -19,7 +27,11 @@ export default function SignInCard({ oauthError }: { oauthError?: string }) {
           {oauthError}
         </p>
       )}
-      <Suspense>{signingIn ? <SignInForm /> : <SignUpForm />}</Suspense>
+      <Suspense>
+        {signingIn
+          ? <SignInForm phoneLoginEnabled={phoneLoginEnabled} />
+          : <SignUpForm phoneRegistrationEnabled={phoneRegistrationEnabled} />}
+      </Suspense>
       <div className="auth-divider">
         <span>or continue with</span>
       </div>

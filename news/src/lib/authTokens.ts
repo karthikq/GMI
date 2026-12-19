@@ -2,13 +2,14 @@ import { ObjectId } from "mongodb";
 import { client, collections, connect } from "./db";
 import { createAuthToken, hashAuthToken } from "./authTokenCrypto";
 
-export type AuthTokenPurpose = "email-verification" | "password-reset";
+export type AuthTokenPurpose = "email-verification" | "email-change" | "password-reset";
 
 export type AuthTokenDoc = {
   _id?: ObjectId;
   userId: ObjectId;
   tokenHash: string;
   purpose: AuthTokenPurpose;
+  targetEmail?: string;
   expiresAt: Date;
   createdAt: Date;
   consumedAt: Date | null;
@@ -18,6 +19,7 @@ export async function issueAuthToken(
   userId: ObjectId,
   purpose: AuthTokenPurpose,
   ttlMinutes: number,
+  targetEmail?: string,
 ): Promise<string> {
   await connect();
   const now = new Date();
@@ -34,6 +36,7 @@ export async function issueAuthToken(
         userId,
         tokenHash: hashAuthToken(token),
         purpose,
+        ...(targetEmail ? { targetEmail } : {}),
         expiresAt: new Date(now.getTime() + ttlMinutes * 60_000),
         createdAt: now,
         consumedAt: null,
@@ -55,7 +58,7 @@ export async function confirmEmailWithToken(token: string): Promise<boolean> {
       const doc = await collections.authTokens.findOneAndUpdate(
         {
           tokenHash: hashAuthToken(token),
-          purpose: "email-verification",
+          purpose: { $in: ["email-verification", "email-change"] },
           consumedAt: null,
           expiresAt: { $gt: now },
         },
@@ -65,15 +68,37 @@ export async function confirmEmailWithToken(token: string): Promise<boolean> {
       if (!doc) return;
       const user = await collections.users.findOne({ _id: doc.userId }, { session });
       if (!user) return;
-      await collections.users.updateOne(
-        { _id: doc.userId },
-        { $set: { emailVerifiedAt: now, updatedAt: now } },
-        { session },
-      );
+      if (doc.purpose === "email-change") {
+        if (!doc.targetEmail) return;
+        const existing = await collections.users.findOne(
+          { email: doc.targetEmail, _id: { $ne: doc.userId } },
+          { projection: { _id: 1 }, session },
+        );
+        if (existing) return;
+        const changed = await collections.users.updateOne(
+          { _id: doc.userId },
+          {
+            $set: {
+              email: doc.targetEmail,
+              emailVerifiedAt: now,
+              emailVerificationRequired: false,
+              updatedAt: now,
+            },
+          },
+          { session },
+        );
+        if (changed.modifiedCount !== 1) return;
+      } else {
+        await collections.users.updateOne(
+          { _id: doc.userId },
+          { $set: { emailVerifiedAt: now, updatedAt: now } },
+          { session },
+        );
+      }
       await collections.authTokens.updateMany(
         {
           userId: doc.userId,
-          purpose: "email-verification",
+          purpose: doc.purpose,
           consumedAt: null,
         },
         { $set: { consumedAt: now } },
