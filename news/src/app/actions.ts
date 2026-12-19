@@ -496,7 +496,9 @@ export async function signUp(_previous: FormState, formData: FormData): Promise<
       Number(process.env.AUTH_EMAIL_VERIFICATION_TTL_MINUTES ?? 1440),
     );
     await sendVerificationEmail(email, username, token);
-  } catch {}
+  } catch (error) {
+    console.error("[auth] Verification email could not be sent.", error);
+  }
   return { ok: true, message: "Check your inbox to verify your email." };
 }
 
@@ -547,7 +549,9 @@ export async function changePassword(input: {
     );
     try {
       await sendPasswordChangedEmail(String(doc.email ?? ""), String(doc.name ?? ""));
-    } catch {}
+    } catch (error) {
+      console.error("[auth] Password changed, but the notification email could not be sent.", error);
+    }
   } catch {
     return { ok: false, errors: { form: "Couldn't update your password. Try again." } };
   }

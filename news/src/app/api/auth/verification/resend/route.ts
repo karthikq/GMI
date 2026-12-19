@@ -34,7 +34,9 @@ export async function POST(request: Request) {
         }
       }
     }
-  } catch {}
+  } catch (error) {
+    console.error("[auth] Verification email resend request failed.", error);
+  }
   await stableResponseDelay(startedAt);
   return Response.json({
     ok: true,

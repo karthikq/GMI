@@ -370,19 +370,23 @@ async function sendAuthEmail(
   html: string,
   attachment?: { content: string; name: string }[],
 ): Promise<void> {
-  const status = await sendViaBrevo(
+  const result = await sendViaBrevoDetailed(
     to,
     name,
     subject,
     html,
     attachment,
     {
-      senderEmail: process.env.AUTH_EMAIL_FROM || undefined,
       senderName: "Good Morning Indian Accounts",
     },
   );
-  if (status !== "sent") {
-    throw new Error(`Authentication email delivery was ${status}.`);
+  if (result.outcome !== "sent") {
+    console.error("[auth-email] Transactional delivery did not succeed.", {
+      outcome: result.outcome,
+      providerStatus: result.providerStatus,
+      providerCode: result.providerCode,
+    });
+    throw new Error(`Authentication email delivery was ${result.outcome}.`);
   }
 }
 

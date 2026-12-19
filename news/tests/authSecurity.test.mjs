@@ -13,7 +13,9 @@ test("auth tokens are random and stored only as SHA-256 hashes", () => {
   assert.notEqual(hashAuthToken(first), first);
 });
 
-test("password validation requires 12 characters without composition rules", () => {
-  assert.equal(passwordProblem("long passphrase"), null);
-  assert.equal(passwordProblem("short"), "Password needs: at least 12 characters.");
+test("password validation requires 8 characters, uppercase, and a special character", () => {
+  assert.equal(passwordProblem("Abcdefg!"), null);
+  assert.equal(passwordProblem("Abcdef!"), "Password needs: at least 8 characters.");
+  assert.equal(passwordProblem("abcdefg!"), "Password needs: at least one uppercase letter.");
+  assert.equal(passwordProblem("Abcdefgh"), "Password needs: at least one special character.");
 });

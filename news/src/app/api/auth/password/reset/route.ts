@@ -29,10 +29,14 @@ export async function POST(request: Request) {
     if (!userId) {
       return Response.json({ ok: false, error: "This reset link is invalid or has expired." }, { status: 400 });
     }
-    await connect();
-    const user = await collections.users.findOne({ _id: userId });
-    if (user?.email) {
-      await sendPasswordChangedEmail(user.email, String(user.name ?? ""));
+    try {
+      await connect();
+      const user = await collections.users.findOne({ _id: userId });
+      if (user?.email) {
+        await sendPasswordChangedEmail(user.email, String(user.name ?? ""));
+      }
+    } catch (error) {
+      console.error("[auth] Password reset succeeded, but the notification email could not be sent.", error);
     }
     return Response.json({ ok: true });
   } catch {

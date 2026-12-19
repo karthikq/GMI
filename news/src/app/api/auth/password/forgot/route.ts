@@ -34,7 +34,9 @@ export async function POST(request: Request) {
         }
       }
     }
-  } catch {}
+  } catch (error) {
+    console.error("[auth] Password reset email request failed.", error);
+  }
   await stableResponseDelay(startedAt);
   return Response.json({
     ok: true,

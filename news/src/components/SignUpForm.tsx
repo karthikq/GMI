@@ -56,7 +56,7 @@ export default function SignUpForm() {
         <PasswordInput
           name="password"
           required
-          minLength={12}
+          minLength={8}
           maxLength={PASSWORD_MAX}
           autoComplete="new-password"
           value={fields.password}
@@ -70,7 +70,7 @@ export default function SignUpForm() {
         <PasswordInput
           name="confirm"
           required
-          minLength={12}
+          minLength={8}
           maxLength={PASSWORD_MAX}
           autoComplete="new-password"
           value={fields.confirm}

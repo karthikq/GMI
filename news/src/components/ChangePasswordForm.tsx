@@ -68,6 +68,7 @@ export default function ChangePasswordForm() {
           <PasswordInput
             name="confirm"
             required
+            minLength={8}
             maxLength={PASSWORD_MAX}
             autoComplete="new-password"
             value={fields.confirm}
