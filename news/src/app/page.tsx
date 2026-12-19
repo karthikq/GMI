@@ -8,11 +8,13 @@ import { Empty, Offline, PageSkeleton } from "@/components/States";
 import ArchiveSection from "@/components/ArchiveSection";
 import { ScrollReveal, StaggerContainer, StaggerItem } from "@/components/ScrollReveal";
 import ArticleLayoutRenderer from "@/components/editorial/ArticleLayoutRenderer";
+import FollowingHomeSection from "@/components/FollowingHomeSection";
 import { getEditorsPicks, getHome, getPageLayout, type Article } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
-import { followingFeed, myFollows } from "@/lib/follows";
+import { followingFeedForSources, myFollows } from "@/lib/follows";
 import { marketSlug } from "@/lib/markets";
 import { blockAnimation, defaultPageConfig, type LayoutBlock } from "@/lib/layouts";
+import { fetchSavedSlugs } from "@/lib/queries";
 import { canonical, pageMeta, publisherJsonLd, SITE_NAME } from "@/lib/seo";
 
 export const metadata = pageMeta({
@@ -83,9 +85,14 @@ async function HomeContent() {
 
   // "From your following" — only for signed-in readers who follow something.
   const followed = user ? await myFollows(user.id) : null;
-  const followingStrip =
+  const followingFeedData =
     followed && (followed.desks.length || followed.authors.length)
-      ? (await followingFeed(user!.id, { pageSize: 6 })).articles
+      ? await followingFeedForSources(user!.id, followed, { pageSize: 5 })
+      : null;
+  const followingStrip = followingFeedData?.articles.slice(0, 5) ?? [];
+  const followingSavedSlugs =
+    user && followingStrip.length
+      ? await fetchSavedSlugs(user.id, followingStrip.map((article) => article.slug))
       : [];
   const [opinionLead, ...columns] = opinion;
   // Editorial display headline where one exists; the stored title stays the
@@ -159,13 +166,21 @@ async function HomeContent() {
             </Link>
             {lead.breaking ? (
               <>
-                <Link href={`/${lead.section}`} className="kicker breaking-desk">
+                <Link
+                  href={`/${lead.section}`}
+                  className="kicker lead-desk breaking-desk"
+                  style={{ fontFamily: "var(--font-heading)", fontSize: "16px" }}
+                >
                   {lead.sectionName}
                 </Link>
                 {leadLocation && <span className="kicker">{leadLocation}</span>}
               </>
             ) : (
-              <Link href={`/${lead.section}`} className="kicker">
+              <Link
+                href={`/${lead.section}`}
+                className="kicker lead-desk"
+                style={{ fontFamily: "var(--font-heading)", fontSize: "16px" }}
+              >
                 {lead.sectionName}{leadLocation ? ` · ${leadLocation}` : ""}
               </Link>
             )}
@@ -273,16 +288,35 @@ async function HomeContent() {
         );
       }
       case "following":
-        if (!meetsMinimum(block, followingStrip.length)) return null;
-        if (!followingStrip.length && block.hideEmptyBlocks !== false) return null;
+        if (block.followingPresentation === "legacy") {
+          if (!meetsMinimum(block, followingStrip.length)) return null;
+          if (!followingStrip.length && block.hideEmptyBlocks !== false) return null;
+        }
         return (
-          <section key={block.id} className="band following-band">
-            <div className="across-head"><h2>{block.title}</h2><span className="across-rule" aria-hidden="true" />
-              <Link href="/feed" className="across-more">View all →</Link></div>
-            {followingStrip.length
-              ? acrossGrid(followingStrip)
-              : <p className="side-note">Follow desks or authors to see their latest stories here.</p>}
-          </section>
+          block.followingPresentation === "legacy" ? (
+            <section key={block.id} className="band following-band">
+              <div className="across-head"><h2>{block.title}</h2><span className="across-rule" aria-hidden="true" />
+                <Link href="/feed" className="across-more">View all →</Link></div>
+              {followingStrip.length
+                ? acrossGrid(limited(block, followingStrip))
+                : <p className="side-note">Follow desks or authors to see their latest stories here.</p>}
+            </section>
+          ) : (
+            <FollowingHomeSection
+              key={`${block.id}:${user?.id ?? "guest"}`}
+              title={block.title}
+              initialArticles={followingStrip.slice(0, Math.min(Math.max(block.articleCount || 5, 1), 5))}
+              initialSavedSlugs={followingSavedSlugs}
+              signedIn={Boolean(user)}
+              hasFollows={Boolean(followed && (followed.desks.length || followed.authors.length))}
+              hasDesks={Boolean(followed?.desks.length)}
+              hasAuthors={Boolean(followed?.authors.length)}
+              showFilters={block.followingFilters !== false}
+              showReasons={block.followingReasons !== false}
+              showFeatured={block.followingFeatured !== false}
+              articleCount={Math.min(Math.max(block.articleCount || 5, 1), 5)}
+            />
+          )
         );
       case "across-desks":
         if (!meetsMinimum(block, across.length)) return null;
@@ -348,7 +382,7 @@ async function HomeContent() {
                       <article className="card desk-feature">
                         <Link href={`/article/${feature.slug}`} className="card-image" tabIndex={-1} aria-hidden="true"><ArticleImage article={feature} /></Link>
                         <div className="card-body"><span className="kicker">{feature.city}</span><h3><Link href={`/article/${feature.slug}`}>{feature.title}</Link></h3>
-                          <p className="dek">{feature.dek}</p><Meta article={feature} /></div>
+                          <p className="dek">{feature.dek}</p><Meta article={feature} showFullAuthorOnHover /></div>
                       </article>
                       <ul className="desk-list">{list.map((article) => (
                         <li key={article.slug} className="card">
@@ -544,10 +578,6 @@ async function HomeContent() {
       block.homepageBlockType === "desk-collections" &&
       renderedRemainingBlocks.get(block),
   );
-  const deskCollectionsBlock =
-    deskCollectionBlocks.find(
-      (block) => !block.deviceVisibility || block.deviceVisibility === "all",
-    ) ?? deskCollectionBlocks[0];
   const visibleSidebarBlocks = remainingBlocks.filter(
     (block) =>
       block.homepageBlockType &&
@@ -556,11 +586,10 @@ async function HomeContent() {
   );
   const homeSidebarLayoutBlocks = new Set<LayoutBlock>();
   if (
-    deskCollectionsBlock &&
-    renderedRemainingBlocks.get(deskCollectionsBlock) &&
+    deskCollectionBlocks.length > 0 &&
     visibleSidebarBlocks.length > 0
   ) {
-    homeSidebarLayoutBlocks.add(deskCollectionsBlock);
+    deskCollectionBlocks.forEach((block) => homeSidebarLayoutBlocks.add(block));
     visibleSidebarBlocks.forEach((block) => homeSidebarLayoutBlocks.add(block));
   }
   const homeSidebarLayoutAnchor = remainingBlocks.find((block) =>
@@ -584,7 +613,7 @@ async function HomeContent() {
         if (
           homeSidebarLayoutBlocks.size > 0 &&
           block === homeSidebarLayoutAnchor &&
-          deskCollectionsBlock
+          deskCollectionBlocks.length > 0
         ) {
           return (
             <div
@@ -593,7 +622,9 @@ async function HomeContent() {
               style={{ order: homeSidebarLayoutOrder }}
             >
               <div className="home-desk-column">
-                {renderedRemainingBlocks.get(deskCollectionsBlock)}
+                {deskCollectionBlocks.map((deskBlock) =>
+                  renderedRemainingBlocks.get(deskBlock),
+                )}
               </div>
               <aside className="sidebar home-sidebar" aria-label="More stories">
                 {visibleSidebarBlocks.map((sidebarBlock) =>
@@ -604,12 +635,6 @@ async function HomeContent() {
           );
         }
         if (homeSidebarLayoutBlocks.has(block)) return null;
-        if (
-          block.homepageBlockType === "desk-collections" &&
-          block !== deskCollectionsBlock
-        ) {
-          return null;
-        }
         return renderedRemainingBlocks.get(block);
       })}
 

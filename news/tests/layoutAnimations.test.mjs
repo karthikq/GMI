@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   blockAnimation,
+  defaultPageConfig,
   defaultAnimationType,
   sanitizeBlock,
 } from "../src/lib/layouts.ts";
@@ -82,4 +83,36 @@ test("desk collection selections are validated and limited to one", () => {
     homepageBlockType: "desk-collections",
     deskCollectionSlugs: [],
   }), [])?.deskCollectionSlugs, undefined);
+});
+
+test("the homepage following block defaults to the editorial layout and five stories", () => {
+  const following = defaultPageConfig("home").blocks.find(
+    (item) => item.homepageBlockType === "following",
+  );
+  assert.equal(following?.articleCount, 5);
+  assert.equal(following?.followingPresentation, "featured-compact-list");
+});
+
+test("following layout options survive sanitization while invalid options are ignored", () => {
+  const saved = sanitizeBlock(block({
+    homepageBlockType: "following",
+    followingPresentation: "featured-compact-list",
+    followingFeatured: false,
+    followingFilters: true,
+    followingReasons: false,
+  }), []);
+
+  assert.equal(saved?.followingPresentation, "featured-compact-list");
+  assert.equal(saved?.followingFeatured, false);
+  assert.equal(saved?.followingFilters, true);
+  assert.equal(saved?.followingReasons, false);
+
+  const legacy = sanitizeBlock(block({
+    homepageBlockType: "following",
+    followingPresentation: "unknown",
+    followingFeatured: "false",
+  }), []);
+  assert.ok(legacy);
+  assert.equal(legacy.followingPresentation, undefined);
+  assert.equal(legacy.followingFeatured, undefined);
 });

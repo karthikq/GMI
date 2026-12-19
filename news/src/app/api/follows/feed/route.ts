@@ -14,10 +14,14 @@ export async function GET(request: Request) {
     target: url.searchParams.get("target") ?? "",
     sort: url.searchParams.get("sort") ?? "newest",
     page: Number(url.searchParams.get("page")) || 1,
+    pageSize: Math.min(Math.max(Number(url.searchParams.get("pageSize")) || 12, 1), 50),
   });
   const savedSlugs = await fetchSavedSlugs(
     user.id,
     result.articles.map((a) => a.slug),
   );
-  return Response.json({ ...result, savedSlugs });
+  return Response.json(
+    { ...result, savedSlugs },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }

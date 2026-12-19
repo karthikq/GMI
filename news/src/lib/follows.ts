@@ -408,8 +408,8 @@ export async function followCounts(userId: string): Promise<{ desks: number; aut
 
 // ── Personalized feed ──────────────────────────────────────────────────────
 
-export type FeedFilter = "all" | "desks" | "journalists" | "editors";
-export const FEED_FILTERS: FeedFilter[] = ["all", "desks", "journalists", "editors"];
+export type FeedFilter = "all" | "desks" | "authors" | "latest" | "journalists" | "editors";
+export const FEED_FILTERS: FeedFilter[] = ["all", "desks", "authors", "latest", "journalists", "editors"];
 
 // A feed row is the shared article shape plus the personalisation note —
 // which followed desk or byline put the story in this reader's feed.
@@ -419,12 +419,17 @@ export type FeedSort = "newest" | "oldest";
 
 // The followed entities behind each feed tab — drives the secondary filter
 // strip (desks the reader follows under Desks, and so on). Names resolve live.
-export async function feedSources(userId: string): Promise<{
+export type FollowedSources = Awaited<ReturnType<typeof myFollows>>;
+
+export async function feedSources(
+  userId: string,
+  followed?: FollowedSources,
+): Promise<{
   desks: { slug: string; name: string }[];
   journalists: { slug: string; name: string }[];
   editors: { slug: string; name: string }[];
 }> {
-  const mine = await myFollows(userId);
+  const mine = followed ?? await myFollows(userId);
   const sections = mine.desks.length
     ? await collections.sections
         .find({ slug: { $in: mine.desks } }, { projection: { slug: 1, name: 1 } })
@@ -480,6 +485,14 @@ export async function followingFeed(
   params: { filter?: string; target?: string; sort?: string; page?: number; pageSize?: number } = {},
 ): Promise<{ articles: FeedArticle[]; total: number; page: number; pages: number; empty: boolean }> {
   const mine = await myFollows(userId);
+  return followingFeedForSources(userId, mine, params);
+}
+
+export async function followingFeedForSources(
+  userId: string,
+  mine: FollowedSources,
+  params: { filter?: string; target?: string; sort?: string; page?: number; pageSize?: number } = {},
+): Promise<{ articles: FeedArticle[]; total: number; page: number; pages: number; empty: boolean }> {
   if (!mine.desks.length && !mine.authors.length) {
     return { articles: [], total: 0, page: 1, pages: 1, empty: true };
   }
@@ -488,7 +501,7 @@ export async function followingFeed(
     : "all";
   const target = cleanSlug(params.target);
   const or: Record<string, unknown>[] = [];
-  if (filter === "all" || filter === "desks") {
+  if (filter === "all" || filter === "latest" || filter === "desks") {
     // A `target` narrows to one followed desk; an unknown slug matches nothing.
     const desks = filter === "all" ? mine.desks : target ? (mine.desks.includes(target) ? [target] : []) : mine.desks;
     if (desks.length) or.push({ section: { $in: desks } });
@@ -511,7 +524,11 @@ export async function followingFeed(
   if (!or.length) return { articles: [], total: 0, page: 1, pages: 1, empty: false };
   const result = await fetchArticlesFiltered(
     { $or: or },
-    { page: params.page, pageSize: params.pageSize ?? 12, sort: params.sort === "oldest" ? "oldest" : "newest" },
+    {
+      page: params.page,
+      pageSize: params.pageSize ?? 12,
+      sort: filter !== "latest" && params.sort === "oldest" ? "oldest" : "newest",
+    },
   );
   if (!result.articles.length) return { ...result, empty: false };
   // The reason note needs the raw byline fields (co-author names and ids),

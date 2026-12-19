@@ -58,10 +58,16 @@ export function ArticleImage({
   );
 }
 
-export function Meta({ article }: { article: Article }) {
+export function Meta({
+  article,
+  showFullAuthorOnHover = false,
+}: {
+  article: Article;
+  showFullAuthorOnHover?: boolean;
+}) {
   return (
     <p className="meta">
-      <span>By {article.author}</span>
+      <span title={showFullAuthorOnHover ? `By ${article.author}` : undefined}>By {article.author}</span>
       <span>{article.ago}</span>
       <span>{article.readMinutes} min read</span>
     </p>

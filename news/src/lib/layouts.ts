@@ -44,7 +44,7 @@ const HOME_BLOCKS: Array<{
   { id: "main-hero", title: "Main Hero", source: "featured", count: 1, layout: "adaptive" },
   { id: "latest-news", title: "World in Brief", source: "latest", count: 4, layout: "adaptive" },
   { id: "more-top-stories", title: "More Top Stories", source: "featured", count: 4, layout: "adaptive" },
-  { id: "following", title: "From Your Following", source: "latest", count: 6, layout: "adaptive" },
+  { id: "following", title: "From Your Following", source: "latest", count: 5, layout: "adaptive" },
   { id: "across-desks", title: "Across the Desks", source: "latest", count: 5, layout: "adaptive" },
   { id: "news-this-week", title: "News This Week", source: "latest", count: 4, layout: "adaptive" },
   { id: "desk-collections", title: "Desk Collections", source: "latest", count: 5, layout: "adaptive" },
@@ -86,6 +86,9 @@ export function defaultPageConfig(page: PageLayoutSlug): SectionLayoutConfig {
       enabled: true,
       ...(item.id === "following" || item.id === "most-read"
         ? { excludePreviouslyDisplayedArticles: false }
+        : {}),
+      ...(item.id === "following"
+        ? { followingPresentation: "featured-compact-list" as const }
         : {}),
       ...(item.id === "web-stories"
         ? { webStoriesSort: "latest" as const, webStoriesLayout: "carousel" as const }
@@ -206,6 +209,10 @@ export type LayoutBlock = {
   pageSize?: number;
   // Homepage-only block renderer; specialized modules are not article grids.
   homepageBlockType?: HomepageBlockType;
+  followingPresentation?: "featured-compact-list" | "legacy";
+  followingFeatured?: boolean;
+  followingFilters?: boolean;
+  followingReasons?: boolean;
   sportsWidgetType?: SportsWidgetType;
   sport?: Sport;
   competitionId?: string;
@@ -532,6 +539,7 @@ export function sanitizeBlock(input: unknown, validSubSlugs: string[]): LayoutBl
   const sectionBackground = enumValue(raw.sectionBackground, ["default", "surface", "muted", "crimson", "dark"]);
   const sectionSpacing = enumValue(raw.sectionSpacing, ["compact", "normal", "relaxed"]);
   const deviceVisibility = enumValue(raw.deviceVisibility, ["all", "desktop", "tablet", "mobile"]);
+  const followingPresentation = enumValue(raw.followingPresentation, ["featured-compact-list", "legacy"]);
   const sportsWidgetType = enumValue(raw.sportsWidgetType, SPORTS_WIDGET_TYPES);
   const sport = enumValue(raw.sport, ["cricket", "football", "tennis", "formula-1", "badminton", "kabaddi"]);
   const maximumMatches =
@@ -552,9 +560,9 @@ export function sanitizeBlock(input: unknown, validSubSlugs: string[]): LayoutBl
     : undefined;
   const deskCollectionSlugs = Array.isArray(raw.deskCollectionSlugs)
     ? [...new Set(raw.deskCollectionSlugs
-        .filter((slug): slug is (typeof DESK_COLLECTION_SLUGS)[number] =>
-          typeof slug === "string" && DESK_COLLECTION_SLUGS.includes(slug as (typeof DESK_COLLECTION_SLUGS)[number])))]
-        .slice(0, 1)
+        .filter((slug): slug is string =>
+          typeof slug === "string" && SLUG.test(slug))
+        .slice(0, 1))]
     : undefined;
   const animationType = enumValue(raw.animationType, ANIMATION_TYPES);
   const animationDuration =
@@ -611,6 +619,10 @@ export function sanitizeBlock(input: unknown, validSubSlugs: string[]): LayoutBl
     ...(typeof raw.paginationEnabled === "boolean" ? { paginationEnabled: raw.paginationEnabled } : {}),
     ...(pageSize !== undefined ? { pageSize } : {}),
     ...(homepageBlockType ? { homepageBlockType } : {}),
+    ...(followingPresentation ? { followingPresentation } : {}),
+    ...(typeof raw.followingFeatured === "boolean" ? { followingFeatured: raw.followingFeatured } : {}),
+    ...(typeof raw.followingFilters === "boolean" ? { followingFilters: raw.followingFilters } : {}),
+    ...(typeof raw.followingReasons === "boolean" ? { followingReasons: raw.followingReasons } : {}),
     ...(sportsWidgetType ? { sportsWidgetType } : {}),
     ...(sport ? { sport } : {}),
     ...(typeof raw.competitionId === "string" && raw.competitionId.trim()

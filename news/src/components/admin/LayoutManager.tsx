@@ -490,6 +490,22 @@ export default function LayoutManager({
       <div className="lm-blocks" aria-label="Content blocks">
         {draft.blocks.map((block, index) => {
           const animation = blockAnimation(block);
+          const otherDeskSelections = new Set(
+            draft.blocks.flatMap((otherBlock, otherIndex) =>
+              otherIndex !== index &&
+              otherBlock.enabled &&
+              otherBlock.homepageBlockType === "desk-collections"
+                ? otherBlock.deskCollectionSlugs ?? []
+                : [],
+            ),
+          );
+          const hasAllDesksElsewhere = draft.blocks.some(
+            (otherBlock, otherIndex) =>
+              otherIndex !== index &&
+              otherBlock.enabled &&
+              otherBlock.homepageBlockType === "desk-collections" &&
+              !otherBlock.deskCollectionSlugs?.length,
+          );
           return (
           <div
             key={block.id}
@@ -582,10 +598,31 @@ export default function LayoutManager({
                 </label>
               )}
               {page === "home" && block.homepageBlockType === "desk-collections" && (
-                <div className="cms-field small lm-wide" role="note">
-                  <span>Desk collections</span>
-                  <small>All available desks display one below another.</small>
-                </div>
+                <label className="cms-field small lm-wide">
+                  <span>Desk collection</span>
+                  <select
+                    value={block.deskCollectionSlugs?.[0] ?? ""}
+                    onChange={(event) => setBlock(index, {
+                      deskCollectionSlugs: event.target.value ? [event.target.value] : [],
+                    })}
+                  >
+                    <option value="" disabled={otherDeskSelections.size > 0}>
+                      All available desks
+                    </option>
+                    {sections
+                      .filter((section) => section.slug !== "world" && section.slug !== "longform")
+                      .map((section) => (
+                        <option
+                          key={section.slug}
+                          value={section.slug}
+                          disabled={hasAllDesksElsewhere || otherDeskSelections.has(section.slug)}
+                        >
+                          {section.name}
+                        </option>
+                      ))}
+                  </select>
+                  <small>Choose one desk to display, or keep all desks selected.</small>
+                </label>
               )}
               {page === "home" && block.homepageBlockType === "web-stories" && (
                 <div className="lm-fields">
@@ -763,6 +800,7 @@ export default function LayoutManager({
                 </div>
               )}
               {block.homepageBlockType !== "markets" && block.homepageBlockType !== "morning-briefing" &&
+                (block.homepageBlockType !== "following" || block.followingPresentation === "legacy") &&
                 layoutPicker(block.layout, (layout) =>
                 // Raise the count to the arrangement's ideal — a short count
                 // would degrade to the fallback table at render time and the
@@ -771,6 +809,69 @@ export default function LayoutManager({
                   layout,
                   articleCount: Math.max(block.articleCount, LAYOUTS[layout].ideal),
                 }),
+              )}
+              {page === "home" && block.homepageBlockType === "following" && (
+                <div className="lm-fields">
+                  <label className="cms-field small">
+                    <span>Following layout</span>
+                    <select
+                      value={block.followingPresentation ?? "featured-compact-list"}
+                      onChange={(event) =>
+                        setBlock(index, {
+                          followingPresentation: event.target.value as LayoutBlock["followingPresentation"],
+                        })
+                      }
+                    >
+                      <option value="featured-compact-list">Featured + Compact List</option>
+                      <option value="legacy">Existing article layout</option>
+                    </select>
+                  </label>
+                  {block.followingPresentation !== "legacy" && (
+                    <>
+                      <label className="cms-field small">
+                        <span>Maximum articles (up to 5)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={5}
+                          value={Math.min(block.articleCount || 5, 5)}
+                          onChange={(event) =>
+                            setBlock(index, {
+                              articleCount: Math.min(Math.max(Number(event.target.value) || 1, 1), 5),
+                            })
+                          }
+                        />
+                      </label>
+                      <label className="cms-switch">
+                        <input
+                          type="checkbox"
+                          checked={block.followingFeatured !== false}
+                          onChange={(event) => setBlock(index, { followingFeatured: event.target.checked })}
+                        />
+                        <span className="switch" aria-hidden="true" />
+                        <span>Show featured article</span>
+                      </label>
+                      <label className="cms-switch">
+                        <input
+                          type="checkbox"
+                          checked={block.followingFilters !== false}
+                          onChange={(event) => setBlock(index, { followingFilters: event.target.checked })}
+                        />
+                        <span className="switch" aria-hidden="true" />
+                        <span>Show feed filters</span>
+                      </label>
+                      <label className="cms-switch">
+                        <input
+                          type="checkbox"
+                          checked={block.followingReasons !== false}
+                          onChange={(event) => setBlock(index, { followingReasons: event.target.checked })}
+                        />
+                        <span className="switch" aria-hidden="true" />
+                        <span>Show personalization reason</span>
+                      </label>
+                    </>
+                  )}
+                </div>
               )}
               <div className="lm-fields">
                 {page !== "home" && (
@@ -806,18 +907,22 @@ export default function LayoutManager({
                     </select>
                   </label>
                 )}
-                <label className="cms-field small">
-                  <span>Max articles</span>
-                  <input
-                    type="number"
-                    min={block.homepageBlockType === "markets" || block.homepageBlockType === "morning-briefing" ? 0 : 1}
-                    max={24}
-                    value={block.articleCount}
-                    onChange={(event) =>
-                      setBlock(index, { articleCount: Number(event.target.value) })
-                    }
-                  />
-                </label>
+                {!(page === "home" &&
+                  block.homepageBlockType === "following" &&
+                  block.followingPresentation !== "legacy") && (
+                  <label className="cms-field small">
+                    <span>Max articles</span>
+                    <input
+                      type="number"
+                      min={block.homepageBlockType === "markets" || block.homepageBlockType === "morning-briefing" ? 0 : 1}
+                      max={24}
+                      value={block.articleCount}
+                      onChange={(event) =>
+                        setBlock(index, { articleCount: Number(event.target.value) })
+                      }
+                    />
+                  </label>
+                )}
                 <label className="cms-field small">
                   <span>Sort</span>
                   <select

@@ -2,89 +2,129 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import FeedBrowser from "@/components/FeedBrowser";
-import { PageSkeleton } from "@/components/States";
+import { ArticleImage } from "@/components/ArticleCard";
+import { Bookmark, Kicker } from "@/components/editorial/cards/shared";
 import { getSessionUser } from "@/lib/auth";
 import {
   cleanSlug,
   FEED_FILTERS,
   feedSources,
-  followingFeed,
+  followingFeedForSources,
+  myFollows,
+  type FeedArticle,
   type FeedFilter,
   type FeedSort,
 } from "@/lib/follows";
 import { fetchSavedSlugs } from "@/lib/queries";
 
 export const metadata: Metadata = {
-  title: "Following feed",
-  description: "Stories from the desks and voices you follow.",
+  title: "Your Following",
+  description: "Latest stories from the desks and people you follow.",
   robots: { index: false, follow: false },
 };
 
 type Props = {
-  searchParams: Promise<{ filter?: string; target?: string; sort?: string }>;
+  searchParams: Promise<{ filter?: string; target?: string; sort?: string; page?: string }>;
 };
 
 const TABS: { key: FeedFilter; label: string }[] = [
-  { key: "all", label: "All stories" },
+  { key: "all", label: "For You" },
   { key: "desks", label: "Desks" },
-  { key: "journalists", label: "Journalists" },
-  { key: "editors", label: "Editors" },
+  { key: "authors", label: "Authors" },
+  { key: "latest", label: "Latest" },
 ];
+
+function FollowingFeedSkeleton() {
+  return (
+    <div className="following-feed-skeleton" aria-busy="true" aria-label="Loading your following feed">
+      <div className="following-feed-skeleton-heading" />
+      {Array.from({ length: 4 }, (_, index) => (
+        <div className="following-feed-skeleton-row" key={index}>
+          <div><i /><b /><b /></div>
+          <span />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function FeedStory({ article, saved }: { article: FeedArticle; saved: boolean }) {
+  return (
+    <article className="following-page-story">
+      <div className="following-page-story-copy">
+        <Kicker article={article} />
+        <h2><Link href={`/article/${article.slug}`}>{article.seoTitle ?? article.title}</Link></h2>
+        <p className="following-page-story-dek">{article.dek}</p>
+        <div className="following-page-story-meta">
+          <span>{article.author}</span>
+          <time dateTime={article.publishedAt}>{article.publishedTime}</time>
+          <span>{article.readMinutes} min read</span>
+          {article.feedReason && <span className="feed-reason">{article.feedReason}</span>}
+          <Bookmark article={article} signedIn saved={saved} />
+        </div>
+      </div>
+      <Link href={`/article/${article.slug}`} className="card-image following-page-story-image" tabIndex={-1} aria-hidden="true">
+        <ArticleImage article={article} sizes="(max-width: 680px) 80px, 120px" />
+      </Link>
+    </article>
+  );
+}
 
 async function FeedContent({ searchParams }: Props) {
   const user = await getSessionUser();
   if (!user) redirect("/signin?next=/feed");
 
   const params = await searchParams;
-  const filter: FeedFilter = FEED_FILTERS.includes(params.filter as FeedFilter)
-    ? (params.filter as FeedFilter)
+  const rawFilter = params.filter === "journalists" || params.filter === "editors"
+    ? "authors"
+    : params.filter;
+  const filter: FeedFilter = FEED_FILTERS.includes(rawFilter as FeedFilter)
+    ? (rawFilter as FeedFilter)
     : "all";
   const sort: FeedSort = params.sort === "oldest" ? "oldest" : "newest";
   const target = cleanSlug(params.target);
+  const page = Math.max(1, Math.floor(Number(params.page) || 1));
 
+  const followed = await myFollows(user.id);
   const [feed, sources] = await Promise.all([
-    followingFeed(user.id, { filter, target, sort }),
-    feedSources(user.id),
+    followingFeedForSources(user.id, followed, { filter, target, sort, page, pageSize: 10 }),
+    feedSources(user.id, followed),
   ]);
-  const scopes = filter === "all" ? [] : sources[filter];
-  const savedSlugs = await fetchSavedSlugs(
-    user.id,
-    feed.articles.map((a) => a.slug),
+  const authorSources = [...sources.journalists, ...sources.editors].sort((a, b) => a.name.localeCompare(b.name));
+  const scopes = filter === "desks" ? sources.desks : filter === "authors" ? authorSources : [];
+  const savedSlugs = await fetchSavedSlugs(user.id, feed.articles.map((article) => article.slug));
+  const saved = new Set(savedSlugs);
+
+  const href = (
+    nextFilter: FeedFilter,
+    nextPage = 1,
+    nextTarget = "",
+    nextSort: FeedSort = sort,
+  ) => {
+    const query = new URLSearchParams({ filter: nextFilter });
+    if (nextTarget) query.set("target", nextTarget);
+    if (nextSort === "oldest") query.set("sort", "oldest");
+    if (nextPage > 1) query.set("page", String(nextPage));
+    return `/feed?${query}`;
+  };
+  const hasFollows = sources.desks.length > 0 || authorSources.length > 0;
+  const visibleTabs = TABS.filter(({ key }) =>
+    key === "all" || key === "latest" || (key === "desks" && sources.desks.length > 0) || (key === "authors" && authorSources.length > 0),
   );
 
-  const href = (f: FeedFilter, t = "", s: FeedSort = sort) =>
-    `/feed?filter=${f}${t ? `&target=${t}` : ""}${s === "oldest" ? "&sort=oldest" : ""}`;
-
   return (
-    <div className="feed">
-      <header className="dir-head following-head">
-        <div className="following-head-text">
+    <div className="feed following-page-feed">
+      <header className="following-page-header">
+        <div>
           <p className="kicker">Personalised</p>
-          <h1>Following</h1>
-          <p className="dek">Stories from the desks and voices you follow.</p>
+          <h1>Your Following</h1>
+          <p className="dek">Latest stories from the desks and people you follow.</p>
         </div>
-        <Link href="/following" className="button ghost small feed-manage">
-          <svg
-            viewBox="0 0 24 24"
-            width="13"
-            height="13"
-            aria-hidden="true"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M10.325 4.317a1.724 1.724 0 0 1 3.35 0 1.724 1.724 0 0 0 2.573 1.066 1.724 1.724 0 0 1 2.37 2.37 1.724 1.724 0 0 0 1.065 2.572 1.724 1.724 0 0 1 0 3.35 1.724 1.724 0 0 0-1.066 2.573 1.724 1.724 0 0 1-2.37 2.37 1.724 1.724 0 0 0-2.572 1.065 1.724 1.724 0 0 1-3.35 0 1.724 1.724 0 0 0-2.573-1.066 1.724 1.724 0 0 1-2.37-2.37 1.724 1.724 0 0 0-1.065-2.572 1.724 1.724 0 0 1 0-3.35 1.724 1.724 0 0 0 1.066-2.573 1.724 1.724 0 0 1 2.37-2.37 1.724 1.724 0 0 0 2.572-1.065Z" />
-            <path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-          </svg>
-          Manage following
-        </Link>
+        <Link href="/following" className="button ghost small">Manage Following</Link>
       </header>
 
-      <nav className="follow-tabs" aria-label="Feed tabs">
-        {TABS.map((tab) => (
+      <nav className="follow-tabs" aria-label="Following feed filters">
+        {visibleTabs.map((tab) => (
           <Link
             key={tab.key}
             href={href(tab.key)}
@@ -96,22 +136,15 @@ async function FeedContent({ searchParams }: Props) {
         ))}
       </nav>
 
-      {filter !== "all" && scopes.length > 0 && (
-        <nav
-          className="follow-tabs feed-scopes"
-          aria-label={`${TABS.find((t) => t.key === filter)?.label} you follow`}
-        >
-          <Link
-            href={href(filter)}
-            className={`follow-tab feed-scope${!target ? " active" : ""}`}
-            aria-current={!target ? "page" : undefined}
-          >
+      {scopes.length > 0 && (
+        <nav className="follow-tabs feed-scopes" aria-label={`${filter} you follow`}>
+          <Link href={href(filter)} className={`follow-tab feed-scope${!target ? " active" : ""}`}>
             All
           </Link>
           {scopes.map((scope) => (
             <Link
               key={scope.slug}
-              href={href(filter, scope.slug)}
+              href={href(filter, 1, scope.slug)}
               className={`follow-tab feed-scope${target === scope.slug ? " active" : ""}`}
               aria-current={target === scope.slug ? "page" : undefined}
             >
@@ -121,22 +154,55 @@ async function FeedContent({ searchParams }: Props) {
         </nav>
       )}
 
-      <FeedBrowser
-        key={`${filter}:${target}:${sort}`}
-        filter={filter}
-        target={target}
-        sort={sort}
-        initial={feed}
-        savedSlugs={savedSlugs}
-        sourceCount={scopes.length}
-      />
+      {feed.articles.length ? (
+        <>
+          <div className="following-page-toolbar">
+            <h2>Latest stories</h2>
+            {filter !== "latest" && (
+              <div className="following-page-sort" aria-label="Sort order">
+                <Link href={href(filter, 1, target, "newest")} aria-current={sort === "newest" ? "true" : undefined}>Newest first</Link>
+                <Link href={href(filter, 1, target, "oldest")} aria-current={sort === "oldest" ? "true" : undefined}>Oldest first</Link>
+              </div>
+            )}
+          </div>
+          <div className="following-page-stories">
+            {feed.articles.map((article) => (
+              <FeedStory key={article.slug} article={article} saved={saved.has(article.slug)} />
+            ))}
+          </div>
+          <nav className="following-page-pagination" aria-label="Feed pages">
+            {page > 1 ? <Link href={href(filter, page - 1, target)}>← Previous</Link> : <span />}
+            <span>Page {feed.page} of {feed.pages}</span>
+            {page < feed.pages ? <Link href={href(filter, page + 1, target)}>Next →</Link> : <span />}
+          </nav>
+        </>
+      ) : feed.empty ? (
+        <section className="following-page-empty">
+          <h2>Make the news yours</h2>
+          <p>Follow your favourite news desks and journalists to build a personalized reading experience.</p>
+          <div>
+            <Link href="/archive" className="button">Explore Desks</Link>
+            <Link href="/following" className="more">Manage Following →</Link>
+          </div>
+        </section>
+      ) : target ? (
+        <section className="following-page-empty">
+          <h2>No stories match this filter.</h2>
+          <Link href={href(filter)} className="more">Reset filter →</Link>
+        </section>
+      ) : (
+        <section className="following-page-empty">
+          <h2>You&apos;re all caught up.</h2>
+          {!hasFollows && <Link href="/archive" className="more">Explore Desks →</Link>}
+        </section>
+      )}
     </div>
   );
 }
 
 export default function FeedPage(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<FollowingFeedSkeleton />}>
       <FeedContent {...props} />
     </Suspense>
   );

@@ -15,7 +15,6 @@ import {
 import {
   defaultSectionConfig,
   defaultPageConfig,
-  DESK_COLLECTION_SLUGS,
   ensureSportsEditorialBlocks,
   FEED_PAGE_SIZE,
   type CollectionsConfig,
@@ -238,7 +237,6 @@ export type ImageMeta = {
 };
 
 const HOUR = 60 * 60 * 1000;
-const DESKS: readonly string[] = DESK_COLLECTION_SLUGS;
 const SEARCH_FIELDS = ["title", "dek", "author", "city", "lead", "body", "tags", "topics", "seriesName"];
 // List views never show the story text, so it is left out of those queries.
 export const LIST = { projection: { body: 0, lead: 0 } };
@@ -1531,7 +1529,7 @@ export async function fetchHome(): Promise<HomeData> {
   };
   const docs = newest as unknown as StoredArticle[];
   const inSection = (slug: string) => docs.filter((a) => a.section === slug);
-  const deskSections = sections.filter((s) => DESKS.includes(s.slug));
+  const deskSections = sections.filter((s) => s.slug !== "world" && s.slug !== "longform");
   const selected = (block: LayoutBlock) =>
     (block.selectedArticles ?? []).flatMap((slug) => docs.filter((article) => article.slug === slug));
   const takeBlock = (block: LayoutBlock, pool: StoredArticle[], count: number) => {
@@ -1554,6 +1552,7 @@ export async function fetchHome(): Promise<HomeData> {
   let topDocs: StoredArticle[] = [];
   let acrossDocs: StoredArticle[] = [];
   let weekDocs: StoredArticle[] = [];
+  const claimedDeskCollectionSlugs = new Set<string>();
   const deskCollections: Record<
     string,
     { section: Section; feature: StoredArticle; list: StoredArticle[] }[]
@@ -1590,8 +1589,18 @@ export async function fetchHome(): Promise<HomeData> {
         break;
       }
       case "desk-collections": {
+        const selectedDeskSlugs = new Set(
+          block.deskCollectionSlugs?.length
+            ? block.deskCollectionSlugs
+            : deskSections.map((section) => section.slug),
+        );
         deskCollections[block.id] = deskSections
+          .filter((section) =>
+            selectedDeskSlugs.has(section.slug) &&
+            !claimedDeskCollectionSlugs.has(section.slug)
+          )
           .flatMap((section) => {
+            claimedDeskCollectionSlugs.add(section.slug);
             const articles = inSection(section.slug);
             const sectionBlock = {
               ...block,
