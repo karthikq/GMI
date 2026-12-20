@@ -1,5 +1,4 @@
 const MAX_REPORT_BYTES = 16_384;
-export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   const reader = request.body?.getReader();
