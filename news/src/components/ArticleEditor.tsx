@@ -21,7 +21,7 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { uploadArticleImage } from "@/lib/image";
 import { ADULT_WORDS_PATTERN } from "@/lib/censor";
-import { decodeEmbedHtml, encodeEmbedHtml, injectEmbedHtml } from "@/lib/embed";
+import { decodeEmbedHtml, encodeEmbedHtml, safeEmbedUrl } from "@/lib/embed";
 import DataVisualization from "@/components/DataVisualizationNode";
 import VizConfigModal from "@/components/VizConfigModal";
 import { ChartIcon, VizIcon } from "@/components/vizIcons";
@@ -165,10 +165,8 @@ const promptYoutubeUrl = () => {
   return null;
 };
 
-// Accepts an embed URL, a full <iframe src="…"> snippet, or any other embed
-// markup (X/Instagram/TikTok blockquotes with script tags). Returns the node
-// spec to insert; only http(s) sources are kept so javascript: URLs can't slip
-// into published stories.
+// Raw markup is only shown as inert text; iframe embeds are restricted to
+// known providers and are sandboxed before they enter the editor DOM.
 const promptEmbed = ():
   | { type: "iframeEmbed"; attrs: { src: string } }
   | { type: "rawEmbed"; attrs: { html: string } }
@@ -182,18 +180,19 @@ const promptEmbed = ():
 
   const iframe = trimmed.match(/<iframe[^>]*\bsrc=["']([^"']+)["']/i);
   if (iframe) {
-    if (!/^https?:\/\//i.test(iframe[1])) {
+    const src = safeEmbedUrl(iframe[1]);
+    if (!src) {
       window.alert("Enter a valid embed URL or iframe code.");
       return null;
     }
-    return { type: "iframeEmbed", attrs: { src: iframe[1] } };
+    return { type: "iframeEmbed", attrs: { src } };
   }
   // Other markup — an X <blockquote class="twitter-tweet">, Instagram embed,
   // etc. Stored raw; provider scripts hydrate it on the reader's side.
   if (/<[a-z][^>]*>/i.test(trimmed)) {
     return { type: "rawEmbed", attrs: { html: trimmed } };
   }
-  if (/^https?:\/\//i.test(trimmed)) {
+  if (/^https:\/\//i.test(trimmed)) {
     // A bare X/Twitter status URL can't sit in an iframe — build the standard
     // tweet embed so it still works when only the link is pasted.
     const tweet = trimmed.match(/https?:\/\/(?:www\.)?(?:twitter\.com|x\.com)\/\S+\/status\/\d+\S*/i);
@@ -207,7 +206,8 @@ const promptEmbed = ():
         },
       };
     }
-    return { type: "iframeEmbed", attrs: { src: trimmed } };
+    const src = safeEmbedUrl(trimmed);
+    if (src) return { type: "iframeEmbed", attrs: { src } };
   }
   window.alert("Enter a valid embed URL or embed code.");
   return null;
@@ -622,7 +622,7 @@ function EmbedView({ node, updateAttributes, selected }: NodeViewProps) {
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const width = dragWidth ?? node.attrs.embedWidth ?? null;
   const align = (node.attrs.align as "left" | "right" | null) ?? null;
-  const src = node.attrs.src as string | null;
+  const src = safeEmbedUrl(node.attrs.src);
 
   const startDrag = (event: React.PointerEvent) => {
     event.preventDefault();
@@ -655,7 +655,16 @@ function EmbedView({ node, updateAttributes, selected }: NodeViewProps) {
       }}
     >
       <div className="figure-media" ref={media} contentEditable={false}>
-        {src && <iframe src={src} allowFullScreen title="Embedded video" loading="lazy" />}
+        {src && (
+          <iframe
+            src={src}
+            allowFullScreen
+            title="Embedded video"
+            loading="lazy"
+            sandbox="allow-scripts allow-presentation"
+            referrerPolicy="no-referrer"
+          />
+        )}
         {selected && (
           <span
             className="resize-handle"
@@ -736,7 +745,14 @@ const IframeEmbed = Node.create({
         ...(width ? { style: `max-width: ${width}px` } : {}),
         ...(align ? { "data-align": align } : {}),
       }),
-      ["iframe", { src: node.attrs.src, allowfullscreen: "true", loading: "lazy", title: "Embedded video" }],
+      ["iframe", {
+        src: safeEmbedUrl(node.attrs.src) ?? "",
+        allowfullscreen: "true",
+        loading: "lazy",
+        title: "Embedded video",
+        sandbox: "allow-scripts allow-presentation",
+        referrerpolicy: "no-referrer",
+      }],
     ];
   },
 
@@ -745,22 +761,21 @@ const IframeEmbed = Node.create({
   },
 });
 
-/* Raw embeds: any provider's embed markup (X blockquotes, Instagram, TikTok…)
-   is kept verbatim so its script tags can hydrate it on the reader's side.
-   Serialised as <div data-rawembed data-embed-html="base64"> — the attribute
-   carries the markup so story HTML stays well-formed. */
+/* Raw embed markup stays base64-encoded for editor round-tripping only.
+   The preview renders inert text and the server sanitizes it before storage. */
 
 function RawEmbedView({ node, selected }: NodeViewProps) {
-  const host = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!host.current) return;
-    try {
-      injectEmbedHtml(host.current, String(node.attrs.html ?? ""));
-    } catch {}
-  }, [node.attrs.html]);
+  const preview = String(node.attrs.html ?? "")
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 240);
   return (
     <NodeViewWrapper className="raw-embed" data-selected={selected || undefined}>
-      <div ref={host} className="raw-embed-host" contentEditable={false} />
+      <div className="raw-embed-host" contentEditable={false}>
+        {preview || "External embed"}
+      </div>
     </NodeViewWrapper>
   );
 }
@@ -909,18 +924,11 @@ export default function ArticleEditor({
         }
         const iframe = markup.match(/<iframe[^>]*\bsrc=["']([^"']+)["']/i);
         let spec: { type: string; attrs: Record<string, unknown> };
-        if (iframe && /^https?:/i.test(iframe[1])) {
-          spec = { type: "iframeEmbed", attrs: { src: iframe[1] } };
+        const safeSrc = iframe ? safeEmbedUrl(iframe[1]) : null;
+        if (safeSrc) {
+          spec = { type: "iframeEmbed", attrs: { src: safeSrc } };
         } else {
-          let html = markup;
-          if (/twitter-tweet/i.test(html) && !/platform\.twitter\.com/i.test(html)) {
-            html +=
-              '<script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>';
-          }
-          if (/instagram-media/i.test(html) && !/instagram\.com\/embed\.js/i.test(html)) {
-            html += '<script async src="https://www.instagram.com/embed.js"></script>';
-          }
-          spec = { type: "rawEmbed", attrs: { html } };
+          spec = { type: "rawEmbed", attrs: { html: markup } };
         }
         const { state } = view;
         const node = state.schema.nodes[spec.type].create(spec.attrs);

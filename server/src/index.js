@@ -1,5 +1,8 @@
+import { randomUUID } from "node:crypto";
 import cors from "cors";
 import express from "express";
+import helmet from "helmet";
+import sanitizeHtml from "sanitize-html";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -155,10 +158,44 @@ let startupFailed = false;
 let startupPromise = null;
 let server = null;
 
-app.use(cors());
+const allowedOrigins = new Set([
+  "https://goodmorningindian.com",
+  "https://www.goodmorningindian.com",
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+  process.env.SITE_URL,
+  process.env.NEXT_PUBLIC_SITE_URL,
+  ...(process.env.CORS_ORIGINS || "").split(","),
+].filter(Boolean).map((value) => {
+  try {
+    return new URL(value.trim()).origin;
+  } catch {
+    return "";
+  }
+}));
+
+app.disable("x-powered-by");
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginResourcePolicy: { policy: "cross-origin" },
+}));
+app.use(cors({
+  origin(origin, callback) {
+    callback(null, !origin || allowedOrigins.has(origin));
+  },
+}));
 // Featured images arrive as base64 data URLs, so the JSON limit is generous.
 app.use(express.json({ limit: "12mb" }));
-app.use("/uploads", express.static(UPLOADS_DIR));
+app.use("/uploads", express.static(UPLOADS_DIR, {
+  dotfiles: "deny",
+  fallthrough: false,
+  immutable: true,
+  maxAge: "1y",
+  setHeaders(res) {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+  },
+}));
 
 app.get("/", (req, res) => {
   res.json({ name: "Good Morning Indian API", service: "news-server" });
@@ -399,57 +436,53 @@ const escapeText = (text) =>
 
 const stripHtml = (html) => html.replace(/<[^>]*>/g, " ");
 
-// Tags the rich-text editor is allowed to produce; everything else is stripped.
-const SAFE_TAGS = new Set([
-  "b",
-  "strong",
-  "i",
-  "em",
-  "u",
-  "a",
-  "h2",
-  "h3",
-  "ul",
-  "ol",
-  "li",
-  "blockquote",
-  "code",
-  "br",
-  "p",
-]);
+const ARTICLE_HTML_OPTIONS = {
+  allowedTags: [
+    "a", "b", "blockquote", "br", "code", "del", "em", "figcaption", "figure", "h2",
+    "h3", "h4", "hr", "i", "img", "li", "ol", "p", "pre", "s", "strong", "table",
+    "tbody", "td", "th", "thead", "tr", "u", "ul",
+  ],
+  allowedAttributes: {
+    a: ["href", "target", "rel"],
+    img: ["src", "alt", "title", "width", "height", "loading"],
+    td: ["colspan", "rowspan"],
+    th: ["colspan", "rowspan", "scope"],
+  },
+  allowedSchemes: ["https", "http", "mailto", "tel"],
+  allowedSchemesByTag: {
+    img: ["https", "http"],
+  },
+  transformTags: {
+    a: sanitizeHtml.simpleTransform("a", { rel: "noopener noreferrer" }),
+  },
+};
 
 function sanitizeBlock(html) {
-  return html
-    .replace(
-      /<\s*(script|style|iframe|object|embed|form|input|button|textarea|select)[\s\S]*?<\s*\/\s*\1\s*>/gi,
-      "",
-    )
-    .replace(/<(\/?)([a-zA-Z0-9]+)((?:"[^"]*"|'[^']*'|[^"'>])*)>/g, (match, close, tag, attrs) => {
-      const name = tag.toLowerCase();
-      if (!SAFE_TAGS.has(name)) return "";
-      if (close) return `</${name}>`;
-      if (name === "a") {
-        const href =
-          attrs.match(/href\s*=\s*"([^"]*)"/i)?.[1] ?? attrs.match(/href\s*=\s*'([^']*)'/i)?.[1] ?? "";
-        return /^https?:\/\//i.test(href)
-          ? `<a href="${href.replace(/"/g, "&quot;")}" target="_blank" rel="noopener">`
-          : "<a>";
-      }
-      return `<${name}>`;
-    });
+  return sanitizeHtml(html, ARTICLE_HTML_OPTIONS);
 }
 
 const IMAGE_TYPES = { png: "png", jpeg: "jpg", jpg: "jpg", webp: "webp", gif: "gif" };
 
-async function saveImage(dataUrl, slug) {
-  const match = String(dataUrl).match(/^data:image\/([a-z]+);base64,(.+)$/is);
+async function saveImage(dataUrl) {
+  const match = String(dataUrl).match(/^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/]+={0,2})$/i);
   if (!match) return null;
-  const ext = IMAGE_TYPES[match[1].toLowerCase()];
+  const mime = match[1].toLowerCase();
+  const ext = IMAGE_TYPES[mime];
   if (!ext) return null;
-  const buffer = Buffer.from(match[2].replace(/\s/g, ""), "base64");
+  const encoded = match[2];
+  const buffer = Buffer.from(encoded, "base64");
   if (!buffer.length || buffer.length > 8 * 1024 * 1024) return null;
+  if (buffer.toString("base64") !== encoded) return null;
+  const signatures = {
+    png: buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+    jpeg: buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff,
+    jpg: buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff,
+    gif: ["GIF87a", "GIF89a"].includes(buffer.toString("ascii", 0, 6)),
+    webp: buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP",
+  };
+  if (!signatures[mime]) return null;
   await mkdir(UPLOADS_DIR, { recursive: true });
-  const name = `${slug}-${Date.now()}.${ext}`;
+  const name = `${randomUUID()}.${ext}`;
   await writeFile(path.join(UPLOADS_DIR, name), buffer);
   return `/uploads/${name}`;
 }
@@ -658,7 +691,7 @@ app.post("/api/articles", async (req, res) => {
   const image =
     typeof input.image === "string" && /^https?:\/\//i.test(input.image)
       ? str(input.image, 1000)
-      : await saveImage(input.image?.data, slug);
+      : await saveImage(input.image?.data);
 
   // Breaking stories lead the live ticker, ahead of previously flagged items.
   let tickerOrder;

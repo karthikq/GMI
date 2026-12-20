@@ -6,11 +6,11 @@ import { phoneAuthEnabled } from "@/lib/phoneAuthConfig";
 export const metadata: Metadata = { title: "Sign in", robots: { index: false, follow: false } };
 
 type Props = {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; mode?: string }>;
 };
 
 async function Form({ searchParams }: Props) {
-  const { error } = await searchParams;
+  const { error, mode } = await searchParams;
   const oauthError =
     error === "google"
       ? "Google sign-in didn't complete. Please try again."
@@ -20,6 +20,7 @@ async function Form({ searchParams }: Props) {
       oauthError={oauthError}
       phoneLoginEnabled={phoneAuthEnabled("phone-login")}
       phoneRegistrationEnabled={phoneAuthEnabled("phone-registration")}
+      initialMode={mode === "signup" ? "signup" : "signin"}
     />
   );
 }

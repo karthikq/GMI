@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { collections, connect, type DeliveryStatus } from "@/lib/db";
@@ -119,7 +120,13 @@ async function applyEvent(doc: Record<string, unknown>): Promise<{ deliveryId?: 
 export async function POST(request: Request) {
   const secret = process.env.BREVO_WEBHOOK_SECRET;
   const token = new URL(request.url).searchParams.get("token");
-  if (secret && token !== secret) {
+  if (!secret) {
+    console.error("[brevo-webhook] BREVO_WEBHOOK_SECRET is not configured.");
+    return NextResponse.json({ error: "Webhook authentication is unavailable." }, { status: 503 });
+  }
+  const expected = Buffer.from(secret);
+  const provided = Buffer.from(token ?? "");
+  if (!token || provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

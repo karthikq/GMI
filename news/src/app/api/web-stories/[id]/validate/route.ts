@@ -17,10 +17,13 @@ export async function POST(_request: Request, { params }: Props) {
   try {
     const result = await validateWebStory(story);
     await connect();
-    await collections.webStories.updateOne(
-      { _id: story._id },
+    const savedValidation = await collections.webStories.updateOne(
+      { _id: story._id, modifiedAt: story.modifiedAt, title: story.title, slides: story.slides },
       { $set: { ampValidation: { ...result, checkedAt: new Date() } } },
     );
+    if (savedValidation.matchedCount !== 1) {
+      return Response.json({ error: "The story changed during validation; validate it again." }, { status: 409 });
+    }
     return Response.json({ validation: result });
   } catch (error) {
     console.error("[web-stories] AMP validation failed to run:", error);

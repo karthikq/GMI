@@ -24,7 +24,7 @@ export default async function EditWebStoryPage({ params, searchParams }: Props) 
     title: story.title, slug: story.slug, description: story.description, deskId: story.deskId,
     deskSlug: story.deskSlug, subsectionId: story.subsectionId, tags: story.tags, language: story.language,
     relatedArticleIds: story.relatedArticleIds, posters: story.posters, publisherLogo: story.publisherLogo,
-    slides: story.slides, seo: story.seo, featured: story.featured, status: story.status,
+    slides: story.slides, templateSnapshot: story.templateSnapshot, seo: story.seo, featured: story.featured, status: story.status,
     modifiedAt: story.modifiedAt,
   };
   return <main className="story-editor-page">

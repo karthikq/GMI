@@ -9,12 +9,14 @@ export default function SignInCard({
   oauthError,
   phoneLoginEnabled,
   phoneRegistrationEnabled,
+  initialMode = "signin",
 }: {
   oauthError?: string;
   phoneLoginEnabled: boolean;
   phoneRegistrationEnabled: boolean;
+  initialMode?: "signin" | "signup";
 }) {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup">(initialMode);
   const signingIn = mode === "signin";
 
   return (

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import NewspaperLoader from "@/components/loaders/NewspaperLoader";
 import SubsectionPage from "@/components/SubsectionPage";
-import { PageSkeleton } from "@/components/States";
 import { getSectionTree } from "@/lib/api";
 import { pageMeta } from "@/lib/seo";
 
@@ -38,7 +38,7 @@ async function Content({ params, searchParams }: Props) {
 
 export default function Page(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<NewspaperLoader size="md" message="Loading desk stories..." />}>
       <Content {...props} />
     </Suspense>
   );

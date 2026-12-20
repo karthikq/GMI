@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { getEdition, getMarkets, getNavSections, getTicker } from "@/lib/api";
+import { getEdition, getMarkets, getNavSections, getSections, getTicker } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { profileImage } from "@/lib/avatar";
 import { marketSlug } from "@/lib/markets";
 import { PLANS } from "@/lib/plans";
 import { pendingCount } from "@/lib/reviewService";
 import { isEditorial } from "@/lib/roles";
+import { sportsDataEnabled } from "@/lib/sports/feature";
 import AccountMenu from "./AccountMenu";
 import HeaderSearch from "./HeaderSearch";
 import LiveWeather from "./LiveWeather";
@@ -157,13 +158,14 @@ async function Sections() {
 }
 
 async function MobileNav() {
-  const [sections, user] = await Promise.all([getNavSections(), getSessionUser()]);
+  const [sections, user] = await Promise.all([getSections(), getSessionUser()]);
   return (
     <MobileMenu
       sections={sections ?? []}
-      canWrite={isEditorial(user?.role)}
       signedIn={!!user}
-      subscribed={isPaidPlan(user?.plan)}
+      name={user?.name}
+      image={user ? profileImage(user) : undefined}
+      showMatchCentre={sportsDataEnabled()}
     />
   );
 }

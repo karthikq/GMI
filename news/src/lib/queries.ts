@@ -4,6 +4,7 @@ import type { Article, CategoryPage, Edition, EditableArticle, HomeData, Market,
 import type { NotifyOnPublish } from "./notifications/types";
 import { ADULT_WORDS_MESSAGE, hasAdultWords } from "./censor";
 import { featureImageUrl, isHostedImage, uploadImage } from "./cloudinary";
+import { sanitizeArticleHtml } from "./sanitizeArticleHtml";
 import { collections, connect, type CategoryDoc, type LocationDoc } from "./db";
 import { EDITORS_PICKS_LIMIT, type EditorsPicksConfig } from "./editorsPicks";
 import { formatAmount, instrumentBySlug, type MarketRange } from "./markets";
@@ -2250,7 +2251,7 @@ export async function prepareArticle(
   // re-validated and re-encoded so only canonical configs reach storage.
   const rewritten = rewriteDatavizBlocks(rawBody);
   if ("error" in rewritten) return { error: rewritten.error };
-  const body = rewritten.blocks;
+  const body = rewritten.blocks.map(sanitizeArticleHtml);
 
   if (title.length < 10 || title.length > 200) {
     return { error: "Give the story a headline between 10 and 200 characters." };

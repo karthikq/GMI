@@ -29,12 +29,15 @@ export async function PATCH(request: Request, { params }: Props) {
     return Response.json({ error: "You can only file stories under your assigned desks." }, { status: 403 });
   }
   try {
-    const story = await updateWebStory(id, parsed.story, {
+    const result = await updateWebStory(id, parsed.story, {
       id: user.id,
       name: user.name || user.email || "Newsroom user",
       role: user.role,
     });
-    if (!story) return Response.json({ error: "Story not found or you can't edit it." }, { status: 404 });
+    if (!result) return Response.json({ error: "Story not found or you can't edit it." }, { status: 404 });
+    if (result.error) return Response.json({ error: result.error }, { status: 422 });
+    const story = result.story;
+    if (!story) return Response.json({ error: "Story could not be saved." }, { status: 500 });
     if (story.status === "published") {
       revalidatePath(`/web-stories/${story.slug}`);
       revalidatePath("/web-stories");

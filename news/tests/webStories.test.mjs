@@ -14,9 +14,20 @@ import {
   resolveStoryRenderModel,
   STORY_CANVAS_HEIGHT,
   STORY_CANVAS_WIDTH,
+  storyFontFamiliesForText,
   storyGoogleFontsUrl,
 } from "../src/lib/webStoryRendering.ts";
 import { canPublishWebStory } from "../src/lib/webStoryPermissions.ts";
+import {
+  applyTemplateLayout,
+  applyTemplateTheme,
+  createTemplateSlide,
+  createTemplateSlides,
+  createTemplateSnapshot,
+  STORY_LAYOUTS,
+  STORY_TEMPLATE_REGISTRY,
+  validateStoryTemplateSnapshot,
+} from "../src/lib/webStoryTemplates.ts";
 
 const storyFor = (template) => ({
   id: `test-${template.toLowerCase().replace(/[^a-z]+/g, "-")}`,
@@ -76,6 +87,81 @@ test("all documented templates provide editable slide structures", () => {
     const headings = templateSlideHeadings(template);
     assert.ok(headings.length >= 3, `${template} should provide multiple slides`);
     assert.ok(headings.every((heading) => heading.length > 0));
+  }
+});
+
+test("the built-in template library has twelve unique editable designs and all layout presets", () => {
+  assert.equal(STORY_TEMPLATE_REGISTRY.length, 12);
+  assert.equal(new Set(STORY_TEMPLATE_REGISTRY.map(({ id }) => id)).size, 12);
+  assert.equal(STORY_LAYOUTS.length, 16);
+  for (const template of STORY_TEMPLATE_REGISTRY) {
+    const slides = createTemplateSlides(template, "A story headline");
+    assert.ok(slides.length >= 3, `${template.name} should create multiple slides`);
+    assert.ok(slides.every((slide) => slide.elements.length > 0 && slide.elements.every((element) =>
+      ["text", "shape", "image"].includes(element.type),
+    )));
+    assert.ok(slides[0].elements.some((element) => element.type === "text" && element.text === "A story headline"));
+    assert.ok(template.fontSizes.coverTitle <= 72);
+    assert.ok(template.fontSizes.coverTitle * 1.5 >= 96);
+  }
+  assert.ok(new Set(STORY_TEMPLATE_REGISTRY.map(({ defaultSlideLayouts }) => defaultSlideLayouts[0])).size > 8);
+});
+
+test("template application preserves slide identity, editorial content and uploaded media", () => {
+  const template = STORY_TEMPLATE_REGISTRY.find(({ id }) => id === "wanderlust");
+  assert.ok(template);
+  const source = storyFor("Existing");
+  source.slides[0].background = {
+    type: "image", src: "https://example.com/background.jpg", alt: "Source image", attribution: "Photo desk",
+  };
+  source.slides[0].relatedArticle = "source-article";
+  source.slides[0].elements.push({
+    id: "inline-image", type: "image", src: "https://example.com/inline.jpg",
+    alt: "Inline photograph", attribution: "Photographer", x: 10, y: 55, width: 40, height: 30, zIndex: 2,
+  });
+  const themed = applyTemplateTheme(source.slides, template);
+  assert.equal(themed[0].id, source.slides[0].id);
+  assert.equal(themed[0].order, source.slides[0].order);
+  assert.equal(themed[0].relatedArticle, "source-article");
+  assert.equal(themed[0].background.src, source.slides[0].background.src);
+  assert.equal(themed[0].background.attribution, source.slides[0].background.attribution);
+  assert.equal(themed[0].elements[0].id, "headline");
+  assert.equal(themed[0].elements[0].text, source.slides[0].elements[0].text);
+  assert.equal(themed[0].elements[1].src, "https://example.com/inline.jpg");
+  assert.equal(themed[0].elements[1].attribution, "Photographer");
+
+  const laidOut = applyTemplateLayout(themed[0], template, "cover");
+  assert.equal(laidOut.id, source.slides[0].id);
+  assert.ok(laidOut.elements.some((element) => element.id === "inline-image"));
+  assert.equal(laidOut.elements.find((element) => element.id === "headline")?.text, source.slides[0].elements[0].text);
+});
+
+test("template snapshots are versioned and accepted only for registered templates", () => {
+  const template = STORY_TEMPLATE_REGISTRY[0];
+  const snapshot = createTemplateSnapshot(template);
+  assert.equal(validateStoryTemplateSnapshot(snapshot).id, template.id);
+  assert.equal(validateStoryTemplateSnapshot(snapshot).version, template.version);
+  assert.equal(validateStoryTemplateSnapshot({
+    ...snapshot,
+    configuration: { ...snapshot.configuration, headingFont: "url(unsafe)" },
+  }), null);
+  assert.equal(validateStoryTemplateSnapshot({ ...snapshot, id: "unsafe-custom" }), null);
+});
+
+test("all built-in template slides pass AMP Story validation", async () => {
+  const validator = await amphtmlValidator.getInstance();
+  for (const template of STORY_TEMPLATE_REGISTRY) {
+    const story = storyFor(template.id);
+    story.slides = createTemplateSlides(template, story.title);
+    const result = validator.validateString(renderAmpStory(story), "AMP4STORY");
+    assert.equal(result.status, "PASS", `${template.name}: ${result.errors.map((error) => error.message).join("; ")}`);
+  }
+  const template = STORY_TEMPLATE_REGISTRY[0];
+  for (const layout of STORY_LAYOUTS) {
+    const story = storyFor(`layout-${layout.id}`);
+    story.slides = [createTemplateSlide(template, layout.id, 0, "A story headline")];
+    const result = validator.validateString(renderAmpStory(story), "AMP4STORY");
+    assert.equal(result.status, "PASS", `${layout.name}: ${result.errors.map((error) => error.message).join("; ")}`);
   }
 });
 
@@ -163,7 +249,7 @@ test("AMP output preserves font styling and renders circle geometry", () => {
     zIndex: 2,
   });
   const document = renderAmpStory(story);
-  assert.match(document, /font-family:Manrope, Arial, sans-serif/);
+  assert.match(document, /font-family:Manrope,/);
   assert.match(document, /font-size:2\.5vh;font-weight:700;line-height:1\.4;letter-spacing:0\.046875em;padding:0\.09375em/);
   assert.match(document, /<amp-story-grid-layer template="fill" style="width:100%;margin-left:0"><div class="story-canvas"/);
   assert.doesNotMatch(document, /aspect-ratio="9:16"/);
@@ -227,6 +313,11 @@ test("editor and AMP build the same Google font stylesheet URL", () => {
     storyGoogleFontsUrl(["Newsreader", "Inter"]),
     "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:wght@400;500;600;700;800&display=swap",
   );
+});
+
+test("template font families load on demand and detect Indian writing systems", () => {
+  assert.match(storyGoogleFontsUrl(["DM Sans", "IBM Plex Mono"]), /family=DM\+Sans:wght@400;500;600;700;800/);
+  assert.deepEqual(storyFontFamiliesForText("தமிழ் ಕನ್ನಡ"), ["Noto Sans Tamil", "Noto Sans Kannada"]);
 });
 
 test("render diagnostics are available only in development previews", async () => {

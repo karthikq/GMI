@@ -14,6 +14,7 @@ import { getSessionUser } from "@/lib/auth";
 import { LanguageProvider } from "@/components/LanguageProvider";
 import { siteUrl } from "@/lib/seo";
 import "./globals.css";
+import "./news-compass.css";
 
 const display2 = Newsreader({ variable: "--font-display", subsets: ["latin"] });
 const heading = Archivo({ variable: "--font-heading", subsets: ["latin"] });

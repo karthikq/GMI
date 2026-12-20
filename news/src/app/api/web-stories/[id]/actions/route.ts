@@ -21,10 +21,13 @@ export async function POST(request: Request, { params }: Props) {
     const validation = await validateWebStory(story);
     const { collections, connect } = await import("@/lib/db");
     await connect();
-    await collections.webStories.updateOne(
-      { _id: story._id },
+    const savedValidation = await collections.webStories.updateOne(
+      { _id: story._id, modifiedAt: story.modifiedAt, title: story.title, slides: story.slides },
       { $set: { ampValidation: { ...validation, checkedAt: new Date() } } },
     );
+    if (savedValidation.matchedCount !== 1) {
+      return Response.json({ error: "The story changed during validation; validate it again." }, { status: 409 });
+    }
     if (validation.status !== "valid") {
       return Response.json({ error: "AMP validation failed; publishing is blocked.", validation }, { status: 422 });
     }

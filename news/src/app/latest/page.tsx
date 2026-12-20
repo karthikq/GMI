@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import JsonLd from "@/components/JsonLd";
 import LatestNews from "@/components/LatestNews";
+import NewspaperLoader from "@/components/loaders/NewspaperLoader";
 import { Offline } from "@/components/States";
 import { getDiscovery, getLatestPage, getPageLayout, getSavedSlugs, getSections } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
@@ -18,6 +19,12 @@ type Props = {
 function LatestSkeleton() {
   return (
     <div className="latest-skeleton" aria-busy="true" aria-label="Loading latest news">
+      <NewspaperLoader
+        size="sm"
+        message="Loading latest news"
+        showMessage={false}
+        className="latest-skeleton-indicator"
+      />
       <div className="latest-skeleton-head" />
       <div className="latest-skeleton-filters" />
       <div className="latest-skeleton-layout">

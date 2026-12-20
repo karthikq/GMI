@@ -9,6 +9,7 @@ import ArchiveSection from "@/components/ArchiveSection";
 import { ScrollReveal, StaggerContainer, StaggerItem } from "@/components/ScrollReveal";
 import ArticleLayoutRenderer from "@/components/editorial/ArticleLayoutRenderer";
 import FollowingHomeSection from "@/components/FollowingHomeSection";
+import SectionNavigator from "@/components/navigation/SectionNavigator";
 import { getEditorsPicks, getHome, getPageLayout, type Article } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { followingFeedForSources, myFollows } from "@/lib/follows";
@@ -110,6 +111,21 @@ async function HomeContent() {
     if (!stockFrontOrder) return { order: block.displayOrder };
     return undefined;
   };
+  const compassAttributes = (block: LayoutBlock) => ({
+    id: `gmi-home-${encodeURIComponent(block.id)}`,
+    "data-news-compass-section": "",
+    "data-news-compass-label": block.title,
+    "data-news-compass-order": block.displayOrder,
+  });
+  const compassDataProps = (block: LayoutBlock) => ({
+    dataCompassSection: "",
+    dataCompassLabel: block.title,
+    dataCompassOrder: block.displayOrder,
+  });
+  const compassComponentProps = (block: LayoutBlock) => ({
+    id: `gmi-home-${encodeURIComponent(block.id)}`,
+    ...compassDataProps(block),
+  });
   const limited = (block: LayoutBlock, articles: Article[]) =>
     block.articleCount > 0 ? articles.slice(0, block.articleCount) : articles;
   const meetsMinimum = (block: LayoutBlock, count: number) => count >= (block.minArticleCount ?? 0);
@@ -155,7 +171,7 @@ async function HomeContent() {
       case "main-hero":
         if (!meetsMinimum(block, 1)) return null;
         return (
-          <article key={block.id} className="lead" style={frontStyle(block)}>
+          <article key={block.id} {...compassAttributes(block)} className="lead" style={frontStyle(block)}>
             <Link href={`/article/${lead.slug}`} className="card-image" tabIndex={-1} aria-hidden="true">
               <ArticleImage
                 article={lead}
@@ -202,6 +218,7 @@ async function HomeContent() {
               enabled={!frontTypes.has(block.homepageBlockType ?? "")}
               duration={animation.duration}
               style={frontStyle(block)}
+              {...compassComponentProps(block)}
             >
               <h2 className="rule-heading">{briefsFallback ? "Latest news" : block.title}</h2>
               {items.map((article, index) => (
@@ -217,7 +234,7 @@ async function HomeContent() {
           );
         }
         return (
-          <aside key={block.id} className="front-briefs" style={frontStyle(block)}>
+          <aside key={block.id} {...compassAttributes(block)} className="front-briefs" style={frontStyle(block)}>
             <h2 className="rule-heading">{briefsFallback ? "Latest news" : block.title}</h2>
             {items.map((article) => (
               <article key={article.slug} className="brief">
@@ -268,6 +285,7 @@ async function HomeContent() {
               enabled={!frontTypes.has(block.homepageBlockType ?? "")}
               duration={animation.duration}
               style={frontStyle(block)}
+              {...compassDataProps(block)}
             >
               <h2 className="rule-heading">{block.title}</h2>
               {topFeature && (
@@ -280,7 +298,7 @@ async function HomeContent() {
           );
         }
         return (
-          <aside key={block.id} id="longform" className="front-top" style={frontStyle(block)}>
+          <aside key={block.id} {...compassAttributes(block)} id="longform" className="front-top" style={frontStyle(block)}>
             <h2 className="rule-heading">{block.title}</h2>
             {topFeature && <ArticleCard article={topFeature} highlightBreakingDesk={topFeature.breaking} />}
             {topRows}
@@ -288,6 +306,7 @@ async function HomeContent() {
         );
       }
       case "following":
+        if (!user) return null;
         if (block.followingPresentation === "legacy") {
           if (!meetsMinimum(block, followingStrip.length)) return null;
           if (!followingStrip.length && block.hideEmptyBlocks !== false) return null;
@@ -349,7 +368,14 @@ async function HomeContent() {
           return (
             <div key={block.id} className="home-desk-collections">
               {desks.map(({ section, feature, list }) => (
-                <section key={section.slug} id={section.slug} className="desk">
+                <section
+                  key={section.slug}
+                  id={section.slug}
+                  className="desk"
+                  data-news-compass-section=""
+                  data-news-compass-label={section.name}
+                  data-news-compass-order={block.displayOrder}
+                >
                   <div className="section-head">
                     <h2>{section.name}</h2>
                     <Link href={`/${section.slug}`} className="more">
@@ -403,11 +429,22 @@ async function HomeContent() {
                         className="desk"
                         index={index}
                         delay={animation.staggerDelay}
+                        dataCompassSection=""
+                        dataCompassLabel={section.name}
+                        dataCompassOrder={block.displayOrder}
                       >
                         {content}
                       </StaggerItem>
                     ) : (
-                      <section id={section.slug} className="desk">{content}</section>
+                      <section
+                        id={section.slug}
+                        className="desk"
+                        data-news-compass-section=""
+                        data-news-compass-label={section.name}
+                        data-news-compass-order={block.displayOrder}
+                      >
+                        {content}
+                      </section>
                     )}
                   </Fragment>
                 );
@@ -564,6 +601,10 @@ async function HomeContent() {
         dataDescription={block.showDescription === false ? "hidden" : "shown"}
         dataAuthor={block.showAuthor === false ? "hidden" : "shown"}
         dataReadingTime={block.showReadingTime === false ? "hidden" : "shown"}
+        {...(frontTypes.has(block.homepageBlockType ?? "") ||
+        block.homepageBlockType === "desk-collections"
+          ? {}
+          : compassComponentProps(block))}
       >
         {content}
       </ScrollReveal>
@@ -705,6 +746,7 @@ async function HomeContent() {
         </div>
       )}
 
+      <SectionNavigator />
     </div>
   );
 }

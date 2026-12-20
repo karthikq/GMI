@@ -17,15 +17,21 @@ const csp = [
   "default-src 'self'",
   // 'unsafe-inline' is required by Next's inline boot scripts and the theme
   // bootstrapper; AdSense/GA/Google sign-in are allow-listed.
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://sdk.cashfree.com https://pagead2.googlesyndication.com https://www.googletagmanager.com https://www.google-analytics.com https://accounts.google.com",
+  "script-src 'self' 'unsafe-inline' https://sdk.cashfree.com https://pagead2.googlesyndication.com https://www.googletagmanager.com https://www.google-analytics.com https://accounts.google.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   "connect-src 'self' https://api.brevo.com https://*.cashfree.com https://www.google-analytics.com https://*.googlesyndication.com https://*.doubleclick.net wss:",
-  "frame-src https://accounts.google.com https://*.cashfree.com https://*.googlesyndication.com https://*.doubleclick.net",
-  "frame-ancestors 'self'",
+  "frame-src https://accounts.google.com https://*.cashfree.com https://*.googlesyndication.com https://*.doubleclick.net https://www.youtube-nocookie.com https://www.youtube.com https://youtube.com https://player.vimeo.com https://platform.twitter.com https://www.instagram.com https://www.tiktok.com https://www.facebook.com https://open.spotify.com https://w.soundcloud.com",
+  "frame-ancestors 'none'",
   "base-uri 'self'",
+  "form-action 'self' https://*.cashfree.com",
+  "manifest-src 'self'",
+  "media-src 'self' blob: https:",
   "object-src 'none'",
+  "worker-src 'self' blob:",
+  "report-to csp-endpoint",
+  "report-uri /api/csp-report",
 ].join("; ");
 
 const securityHeaders = [
@@ -43,6 +49,15 @@ const securityHeaders = [
     ? { key: "Content-Security-Policy", value: csp }
     : { key: "Content-Security-Policy-Report-Only", value: csp },
 ];
+
+const cspReportOrigin = process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || "https://goodmorningindian.com";
+const cspReportUrl = (() => {
+  try {
+    return new URL("/api/csp-report", cspReportOrigin).toString();
+  } catch {
+    return "https://goodmorningindian.com/api/csp-report";
+  }
+})();
 
 const imageRemotePatterns: NonNullable<NextConfig["images"]>["remotePatterns"] = [
   { protocol: "https", hostname: "res.cloudinary.com", pathname: "/**" },
@@ -71,7 +86,18 @@ const nextConfig: NextConfig = {
     return devPushProxy;
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          ...securityHeaders,
+          {
+            key: "Reporting-Endpoints",
+            value: `csp-endpoint="${cspReportUrl}"`,
+          },
+        ],
+      },
+    ];
   },
   experimental: {
     agentFeedback: true,

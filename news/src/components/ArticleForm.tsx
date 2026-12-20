@@ -14,7 +14,6 @@ import {
 import ArticleEditor from "@/components/ArticleEditor";
 import ArticleBodyBlock from "@/components/ArticleBodyBlock";
 import CoAuthorInput from "@/components/CoAuthorInput";
-import EmbedHydrator from "@/components/EmbedHydrator";
 import FeatureImagePicker, { type PickedImage } from "@/components/FeatureImagePicker";
 import InfoTip from "@/components/InfoTip";
 import Modal from "@/components/Modal";
@@ -1693,7 +1692,7 @@ export default function ArticleForm({
             </label>
             {eaEnabled && (
               <>
-                <div className="compose-row">
+                <div className="ea-window-fields">
                   <label className="cms-field small">
                     <span>Early access starts</span>
                     <input
@@ -2869,7 +2868,6 @@ export default function ArticleForm({
                 </figure>
               )}
               <div className="story-body">
-                <EmbedHydrator />
                 {previewBody.map((block, index) => (
                   <Fragment key={index}>
                     {previewQuote && index === 2 && (

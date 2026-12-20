@@ -15,6 +15,7 @@ import {
   setDiscoveryStoryStatus,
 } from "@/app/actions";
 import Modal from "@/components/Modal";
+import NewspaperLoader from "@/components/loaders/NewspaperLoader";
 import NewsroomPanels from "@/components/discovery/NewsroomPanels";
 import type { AiGeneration, AiGenerationOptions } from "@/lib/ai";
 import type { Section } from "@/lib/api";
@@ -940,14 +941,18 @@ export default function DiscoveryBoard({
               </p>
             )}
             {aiBusy && (
-              <p className="form-note" role="status">
-                {aiProgress || "Generating article"} — this can take up to a minute on free models.
-              </p>
+              <NewspaperLoader
+                size="sm"
+                message={`${aiProgress || "Generating article"} — this can take up to a minute on free models.`}
+                className="form-note newspaper-loader__inline"
+              />
             )}
             {aiTracking && (
-              <p className="form-note" role="status" aria-live="polite">
-                {aiProgress || "Checking generation status"}…
-              </p>
+              <NewspaperLoader
+                size="sm"
+                message={`${aiProgress || "Checking generation status"}…`}
+                className="form-note newspaper-loader__inline"
+              />
             )}
             {aiGeneration && (
               <p className="form-note ok" role="status">

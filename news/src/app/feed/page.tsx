@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ArticleImage } from "@/components/ArticleCard";
 import { Bookmark, Kicker } from "@/components/editorial/cards/shared";
+import NewspaperLoader from "@/components/loaders/NewspaperLoader";
 import { getSessionUser } from "@/lib/auth";
 import {
   cleanSlug,
@@ -37,6 +38,12 @@ const TABS: { key: FeedFilter; label: string }[] = [
 function FollowingFeedSkeleton() {
   return (
     <div className="following-feed-skeleton" aria-busy="true" aria-label="Loading your following feed">
+      <NewspaperLoader
+        size="sm"
+        message="Loading your following feed"
+        showMessage={false}
+        className="following-feed-skeleton-indicator"
+      />
       <div className="following-feed-skeleton-heading" />
       {Array.from({ length: 4 }, (_, index) => (
         <div className="following-feed-skeleton-row" key={index}>

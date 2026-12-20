@@ -2,12 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import FeatureImagePicker, { type PickedImage } from "@/components/FeatureImagePicker";
 import type { Section } from "@/lib/api";
 import {
-  STORY_TEMPLATES,
-  templateSlideHeadings,
   storySlug,
 } from "@/lib/webStoryAmp";
 import {
@@ -18,8 +16,23 @@ import {
   STORY_CANVAS_SCALE,
   STORY_CANVAS_WIDTH,
   STORY_CREDIT_FONT_SIZE,
+  STORY_FONT_REGISTRY,
+  storyFontFamiliesForText,
 } from "@/lib/webStoryRendering";
 import type { StoryElement, StoryFontFamily, StorySlide, StoryStatus } from "@/lib/webStories";
+import {
+  applyTemplateLayout,
+  applyTemplateTheme,
+  createTemplateSlide,
+  createTemplateSlides,
+  createTemplateSnapshot,
+  STORY_LAYOUTS,
+  STORY_LAYOUT_OPTIONS,
+  STORY_TEMPLATE_CATEGORIES,
+  STORY_TEMPLATE_REGISTRY,
+  type StoryLayoutId,
+  type StoryTemplate,
+} from "@/lib/webStoryTemplates";
 
 type StoryDraft = {
   title: string;
@@ -34,6 +47,7 @@ type StoryDraft = {
   posters: { portrait: string; square: string; landscape: string };
   publisherLogo: string;
   slides: StorySlide[];
+  templateSnapshot?: { id: string; version: number; configuration: Record<string, unknown> } | null;
   seo: { title: string; description: string };
   featured: boolean;
 };
@@ -41,7 +55,7 @@ type StoryDraft = {
 const defaultSlide = (id = crypto.randomUUID()): StorySlide => ({
   id,
   order: 0,
-  background: { type: "gradient", color: "#171717", gradientStart: "#171717", gradientEnd: "#b5122b", fit: "cover", positionX: 50, positionY: 50, alt: "" },
+  background: { type: "gradient", color: "#171717", gradientStart: "#171717", gradientEnd: "#C81035", fit: "cover", positionX: 50, positionY: 50, alt: "" },
   duration: 8,
   accessibility: { label: "", description: "" },
   elements: [],
@@ -68,32 +82,7 @@ const freshDraft = (): StoryDraft => ({
   featured: false,
 });
 
-const STORY_FONT_OPTIONS: StoryFontFamily[] = [
-  "Inter", "Newsreader", "Manrope", "Bricolage Grotesque", "Roboto", "Playfair Display",
-  "Montserrat", "Noto Sans", "Poppins", "Arial", "Georgia", "sans-serif",
-];
-
-function templateSlides(template: string, title: string): StorySlide[] {
-  const headings = templateSlideHeadings(template);
-  return headings.map((heading, index) => {
-    const slide = defaultSlide();
-    slide.order = index;
-    slide.elements = [
-      {
-        id: crypto.randomUUID(), type: "text", x: 8, y: index === 0 ? 13 : 11, width: 84, height: 18,
-        zIndex: 1, text: index === 0 ? title || "Your story headline" : heading,
-        fontFamily: "Newsreader", fontSize: index === 0 ? 35 : 28, fontWeight: "700",
-        color: "#ffffff", align: "left", animation: "fade-in", animationDuration: 500,
-      },
-      {
-        id: crypto.randomUUID(), type: "text", x: 8, y: 58, width: 84, height: 22,
-        zIndex: 2, text: index === 0 ? "Add verified introductory context." : "Add verified information from your sources.",
-        fontFamily: "Inter", fontSize: 20, fontWeight: "400", color: "#ffffff", align: "left",
-      },
-    ];
-    return slide;
-  });
-}
+const STORY_FONT_OPTIONS = Object.keys(STORY_FONT_REGISTRY) as StoryFontFamily[];
 
 const SlideThumbnail = memo(function SlideThumbnail({ slide }: { slide: StorySlide }) {
   const model = resolveStoryRenderModel(slide);
@@ -150,21 +139,56 @@ const SlideThumbnail = memo(function SlideThumbnail({ slide }: { slide: StorySli
                 background: shape.fill,
                 borderRadius: shape.type === "circle" ? "50%" : shape.type === "line" ? 0 : `${shape.canvasBorderRadius / 10.8}cqw`,
               } : {}),
-              ...(image && image.src
+              ...(image && (image.src || image.placeholder)
                 ? {
-                    backgroundImage: `url("${image.src.replace(/["\\]/g, "")}")`,
+                    ...(image.src ? { backgroundImage: `url("${image.src.replace(/["\\]/g, "")}")` } : {}),
+                    backgroundColor: image.placeholder ? "#585858" : undefined,
                     backgroundSize: image.fit,
                     backgroundPosition: `${image.positionX}% ${image.positionY}%`,
                     borderRadius: `${image.canvasBorderRadius / 10.8}cqw`,
+                    ...(image.placeholder ? { border: "1px dashed rgba(255,255,255,.8)" } : {}),
                   }
                 : {}),
             }}
           >
-            {text?.value}
+            {text?.value ?? (image?.placeholder ? "Add image" : null)}
           </div>
         );
       })}
     </div>
+  );
+});
+
+const TemplateCard = memo(function TemplateCard({
+  template,
+  favourite,
+  onPreview,
+  onToggleFavourite,
+}: {
+  template: StoryTemplate;
+  favourite: boolean;
+  onPreview: (template: StoryTemplate) => void;
+  onToggleFavourite: (templateId: string) => void;
+}) {
+  const previewSlide = useMemo(
+    () => createTemplateSlide(template, template.defaultSlideLayouts[0], 0, "A story headline"),
+    [template],
+  );
+  return (
+    <article className="story-template-card">
+      <button type="button" className="story-template-preview" onClick={() => onPreview(template)}
+        aria-label={`Preview ${template.name}`}>
+        <SlideThumbnail slide={previewSlide} />
+      </button>
+      <div className="story-template-card-copy">
+        <strong>{template.name}</strong><small>{template.category}</small>
+        <button type="button" className="story-template-favourite" aria-pressed={favourite}
+          aria-label={`${favourite ? "Remove" : "Add"} ${template.name} ${favourite ? "from" : "to"} favourites`}
+          onClick={() => onToggleFavourite(template.id)}>{favourite ? "★" : "☆"}</button>
+      </div>
+      <p>{template.description}</p>
+      <button type="button" className="studio-wide-button secondary" onClick={() => onPreview(template)}>Preview template</button>
+    </article>
   );
 });
 
@@ -280,6 +304,8 @@ function toDraft(value: Record<string, unknown> | null | undefined, desks: Secti
     posters: (value.posters as StoryDraft["posters"]) ?? { portrait: "", square: "", landscape: "" },
     publisherLogo: String(value.publisherLogo ?? "/logo.png"),
     slides: Array.isArray(value.slides) ? value.slides as StorySlide[] : [defaultSlide()],
+    ...(value.templateSnapshot && typeof value.templateSnapshot === "object"
+      ? { templateSnapshot: value.templateSnapshot as StoryDraft["templateSnapshot"] } : {}),
     seo: (value.seo as StoryDraft["seo"]) ?? { title: "", description: "" },
     featured: value.featured === true,
   };
@@ -330,7 +356,18 @@ export default function WebStoryEditor({
   const [recordId, setRecordId] = useState(storyId ?? "");
   const [slideIndex, setSlideIndex] = useState(0);
   const [selectedElementId, setSelectedElementId] = useState("");
-  const [template, setTemplate] = useState("Breaking News");
+  const [templateId, setTemplateId] = useState(() => {
+    const snapshot = initial?.templateSnapshot;
+    return snapshot && typeof snapshot === "object" && "id" in snapshot && typeof snapshot.id === "string"
+      ? snapshot.id : "the-editorial";
+  });
+  const [templateSearch, setTemplateSearch] = useState("");
+  const [templateCategory, setTemplateCategory] = useState<string>("All");
+  const [templateShelf, setTemplateShelf] = useState<"all" | "recent" | "favourites">("all");
+  const [templateFavorites, setTemplateFavorites] = useState<string[]>([]);
+  const [recentTemplates, setRecentTemplates] = useState<string[]>([]);
+  const [templatePreview, setTemplatePreview] = useState<StoryTemplate | null>(null);
+  const [selectedLayout, setSelectedLayout] = useState<StoryLayoutId>("cover");
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"info" | "error">("info");
   const [showMetadataErrors, setShowMetadataErrors] = useState(false);
@@ -379,6 +416,7 @@ export default function WebStoryEditor({
   const generated = useRef(false);
   const slugEdited = useRef(Boolean(storyId));
   const currentSlide = story.slides[slideIndex] ?? story.slides[0];
+  const selectedTemplate = STORY_TEMPLATE_REGISTRY.find((item) => item.id === templateId) ?? STORY_TEMPLATE_REGISTRY[0];
   const renderModel = resolveStoryRenderModel(currentSlide);
   const selectedElement = currentSlide?.elements.find((item) => item.id === selectedElementId);
   const fitScale = fitStoryCanvasScale(canvasViewportSize.width, canvasViewportSize.height);
@@ -387,9 +425,25 @@ export default function WebStoryEditor({
   const canvasHeight = STORY_CANVAS_HEIGHT * canvasScale;
   const canvasOverflows = zoom !== "fit" && canvasScale > fitScale;
   const resolvedDeskId = story.deskId || desks.find((desk) => desk.slug === story.deskSlug)?.id || "";
-  const storyFonts = Array.from(new Set(story.slides.flatMap((slide) =>
-    slide.elements.filter((element) => element.type === "text").map((element) => element.fontFamily ?? "Newsreader"),
-  )));
+  const visibleTemplates = useMemo(() => STORY_TEMPLATE_REGISTRY.filter((template) => {
+    const query = templateSearch.trim().toLocaleLowerCase();
+    return (!query || `${template.name} ${template.description} ${template.category}`.toLocaleLowerCase().includes(query)) &&
+      (templateCategory === "All" || template.category === templateCategory) &&
+      (templateShelf === "all" ||
+        (templateShelf === "recent" ? recentTemplates.includes(template.id) : templateFavorites.includes(template.id)));
+  }), [recentTemplates, templateCategory, templateFavorites, templateSearch, templateShelf]);
+  const templatePreviewSlide = useMemo(() => templatePreview
+    ? createTemplateSlide(templatePreview, templatePreview.defaultSlideLayouts[0], 0, "A story headline")
+    : null, [templatePreview]);
+  const storyFonts = Array.from(new Set<StoryFontFamily>([
+    ...story.slides.flatMap((slide) => slide.elements
+      .filter((element) => element.type === "text")
+      .flatMap((element) => [
+        element.fontFamily ?? "Newsreader",
+        ...storyFontFamiliesForText(element.text ?? ""),
+      ])),
+    ...(activeTool === "templates" ? visibleTemplates.flatMap((template) => [template.headingFont, template.bodyFont]) : []),
+  ]));
   const storyFontStylesheet = storyGoogleFontsUrl(storyFonts);
   const storyFontsReady = !storyFontStylesheet || loadedStoryFontStylesheet === storyFontStylesheet;
 
@@ -526,6 +580,78 @@ export default function WebStoryEditor({
       ...slide,
       elements: slide.elements.map((element) => element.id === id ? { ...element, ...changes } : element),
     }), remember);
+  };
+
+  const markTemplateUsed = (template: StoryTemplate) => {
+    setTemplateId(template.id);
+    setRecentTemplates((current) => [template.id, ...current.filter((id) => id !== template.id)].slice(0, 12));
+  };
+  const toggleTemplateFavourite = (id: string) => setTemplateFavorites((current) =>
+    current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+  );
+  const applyTheme = (template: StoryTemplate, scope: "slide" | "story") => {
+    const target = scope === "slide" ? "the current slide" : "all slides";
+    if (!window.confirm(`Apply ${template.name} to ${target}? Existing text, media, links, attributions, slide order and approval status are preserved. Typography and theme styling will be updated.`)) return;
+    markTemplateUsed(template);
+    updateStory((current) => ({
+      ...current,
+      slides: scope === "slide"
+        ? current.slides.map((slide, index) => index === slideIndex
+          ? applyTemplateTheme([slide], template)[0]
+          : slide)
+        : applyTemplateTheme(current.slides, template),
+      templateSnapshot: createTemplateSnapshot(template),
+    }));
+    reportMessage(`${template.name} applied. Existing story content and editorial status were preserved.`);
+  };
+  const applyLayout = (template: StoryTemplate, layoutId: StoryLayoutId) => {
+    const layout = STORY_LAYOUTS.find((item) => item.id === layoutId);
+    if (!layout) return;
+    const counts = currentSlide.elements.reduce<Record<string, number>>((result, element) => {
+      result[element.type] = (result[element.type] ?? 0) + 1;
+      return result;
+    }, {});
+    const slots = layout.placeholders.reduce<Record<string, number>>((result, placeholder) => {
+      result[placeholder.type] = (result[placeholder.type] ?? 0) + 1;
+      return result;
+    }, {});
+    const unmatched = Object.entries(counts).reduce((total, [type, count]) => total + Math.max(0, count - (slots[type] ?? 0)), 0);
+    if (unmatched && !window.confirm(`${unmatched} existing element${unmatched === 1 ? "" : "s"} won't have a matching placeholder. They will remain at their current positions and won't be deleted. Apply this layout?`)) return;
+    markTemplateUsed(template);
+    updateStory((current) => ({
+      ...current,
+      slides: current.slides.map((slide, index) => index === slideIndex
+        ? applyTemplateLayout(slide, template, layoutId)
+        : slide),
+      templateSnapshot: createTemplateSnapshot(template),
+    }));
+    setSelectedElementId("");
+    reportMessage(`${layout.name} layout applied. Existing unmatched elements remain editable.`);
+  };
+  const createStoryFromTemplate = (template: StoryTemplate) => {
+    const hasExistingContent = storyRef.current.slides.some((slide) =>
+      slide.elements.some((element) => element.type === "image" || (element.type === "text" && element.text?.trim())),
+    );
+    if (hasExistingContent && !window.confirm("Replace the current story slides with this template? Existing media and text on replaced slides will be removed.")) return;
+    markTemplateUsed(template);
+    updateStory((current) => ({
+      ...current,
+      slides: orderSlides(createTemplateSlides(template, current.title)),
+      templateSnapshot: createTemplateSnapshot(template),
+    }));
+    setSlideIndex(0);
+    setSelectedElementId("");
+    setTemplatePreview(null);
+    reportMessage(`${template.name} story created with editable slides.`);
+  };
+  const createBlankStory = () => {
+    if (storyRef.current.slides.some((slide) => slide.elements.length > 0) &&
+        !window.confirm("Start with a blank slide? Existing elements will be removed.")) return;
+    updateStory((current) => ({ ...current, slides: [defaultSlide()], templateSnapshot: null }));
+    setSlideIndex(0);
+    setSelectedElementId("");
+    setTemplatePreview(null);
+    reportMessage("Blank slide ready. Add text or media to begin.");
   };
 
   const save = useCallback(async (silent = false) => {
@@ -674,12 +800,12 @@ export default function WebStoryEditor({
           elements: [
             {
               id: crypto.randomUUID(), type: "text", x: 8, y: 12, width: 84, height: 22, zIndex: 1,
-              text: item.title, fontFamily: "Newsreader", fontSize: index === 0 ? 34 : 27,
+              text: item.title, fontFamily: "Newsreader", fontSize: index === 0 ? 64 : 52,
               fontWeight: "700", color: "#ffffff", align: "left", animation: "fade-in",
             },
             {
               id: crypto.randomUUID(), type: "text", x: 8, y: 48, width: 84, height: 36, zIndex: 2,
-              text: item.text, fontFamily: "Arial", fontSize: 20, fontWeight: "400",
+              text: item.text, fontFamily: "Inter", fontSize: 44, fontWeight: "400",
               color: "#ffffff", align: "left",
             },
           ],
@@ -710,7 +836,7 @@ export default function WebStoryEditor({
               }
             : slide) : [defaultSlide()],
         });
-        setTemplate("News Explainer");
+        setTemplateId("the-explainer");
         setDirty(true);
         reportMessage(result.notice || "Source-grounded draft prepared. Review every slide before submission.");
       } catch {
@@ -742,7 +868,7 @@ export default function WebStoryEditor({
   const addElement = (type: StoryElement["type"]) => {
     const element: StoryElement = {
       id: crypto.randomUUID(), type, x: 8, y: 30, width: 84, height: 18, zIndex: currentSlide.elements.length + 1,
-      ...(type === "text" ? { text: "Add your text", fontFamily: "Newsreader" as const, fontSize: 28, fontWeight: "600" as const, color: "#ffffff", align: "left" as const } : {}),
+      ...(type === "text" ? { text: "Add your text", fontFamily: "Inter" as const, fontSize: 44, fontWeight: "400" as const, color: "#ffffff", align: "left" as const } : {}),
       ...(type === "image" ? { src: "", alt: "", attribution: "" } : {}),
       ...(type === "shape" ? { shape: "rectangle" as const, fill: "#b5122b" } : {}),
     };
@@ -955,7 +1081,7 @@ export default function WebStoryEditor({
       replaceSlide((slide) => ({ ...slide, elements: [...slide.elements, element] }));
       setSelectedElementId(element.id);
     } else if (pickerTarget === "replace-element") {
-      updateElement(selectedElementId, { src: image.url, alt: image.alt, attribution: image.credit });
+      updateElement(selectedElementId, { src: image.url, placeholder: false, alt: image.alt, attribution: image.credit });
     } else if (pickerTarget === "publisher-logo") {
       updateStory((current) => ({ ...current, publisherLogo: image.url }));
     } else {
@@ -1124,7 +1250,7 @@ export default function WebStoryEditor({
   const metadataReady = story.title.trim().length >= 5 && Boolean(story.description.trim()) && Boolean(resolvedDeskId);
   const imagesAccessible = story.slides.every((slide) =>
     (slide.background.type !== "image" || Boolean(slide.background.alt?.trim())) &&
-    slide.elements.every((element) => element.type !== "image" || Boolean(element.alt?.trim())),
+    slide.elements.every((element) => element.type !== "image" || Boolean(element.src && element.alt?.trim())),
   );
   const imageCreditsReviewed = story.slides.every((slide) => {
     const images = [
@@ -1194,13 +1320,36 @@ export default function WebStoryEditor({
             <h2>{activeTool === "settings" ? "Story settings" : activeTool[0].toUpperCase() + activeTool.slice(1)}</h2>
             <button type="button" className="studio-close" onClick={() => setActiveTool(null)} aria-label="Close panel">×</button>
           </div>
-          {activeTool === "templates" && <div className="studio-panel-content custom-scrollbar">
-            <label>Story template<select value={template} onChange={(event) => setTemplate(event.target.value)}>{STORY_TEMPLATES.map((item) => <option key={item}>{item}</option>)}</select></label>
-            <button type="button" className="studio-wide-button" onClick={() => {
-              updateStory((current) => ({ ...current, slides: templateSlides(template, current.title) }));
-              setSlideIndex(0);
-              setSelectedElementId("");
-            }}>Apply template</button>
+          {activeTool === "templates" && <div className="studio-panel-content story-template-library custom-scrollbar">
+            <label>Search templates<input type="search" value={templateSearch} placeholder="Search name or category"
+              onChange={(event) => setTemplateSearch(event.target.value)} /></label>
+            <div className="story-template-shelves" aria-label="Template collections">
+              {(["all", "recent", "favourites"] as const).map((shelf) => (
+                <button type="button" key={shelf} className={templateShelf === shelf ? "active" : ""}
+                  aria-pressed={templateShelf === shelf} onClick={() => setTemplateShelf(shelf)}>
+                  {shelf === "all" ? "All templates" : shelf === "recent" ? "Recently used" : "Favourites"}
+                </button>
+              ))}
+            </div>
+            <label>Category<select value={templateCategory} onChange={(event) => setTemplateCategory(event.target.value)}>
+              {STORY_TEMPLATE_CATEGORIES.map((category) => <option key={category}>{category}</option>)}
+            </select></label>
+            <button type="button" className="studio-wide-button secondary" onClick={createBlankStory}>Blank template</button>
+            <label>Slide layout<select value={selectedLayout} onChange={(event) => setSelectedLayout(event.target.value as StoryLayoutId)}>
+              {STORY_LAYOUT_OPTIONS.map((layout) => <option key={layout.id} value={layout.id}>{layout.name}</option>)}
+            </select></label>
+            <button type="button" className="studio-wide-button" onClick={() => applyLayout(selectedTemplate, selectedLayout)}>
+              Apply layout to current slide
+            </button>
+            <div className="story-template-grid">
+              {visibleTemplates.map((item) => <TemplateCard key={item.id} template={item}
+                favourite={templateFavorites.includes(item.id)} onPreview={(selected) => {
+                  setTemplateId(selected.id);
+                  setSelectedLayout(selected.defaultSlideLayouts[0]);
+                  setTemplatePreview(selected);
+                }} onToggleFavourite={toggleTemplateFavourite} />)}
+              {!visibleTemplates.length && <p className="studio-help">No templates match this search or collection.</p>}
+            </div>
           </div>}
           {activeTool === "text" && <div className="studio-panel-content custom-scrollbar">
             <p className="studio-help">Add text to this slide, then edit its style in the inspector.</p>
@@ -1414,7 +1563,9 @@ export default function WebStoryEditor({
                   ? "linear-gradient(to top,rgba(0,0,0,.68),transparent)"
                   : "linear-gradient(to bottom,rgba(0,0,0,.68),transparent)",
               }} />}
-              <div className="studio-safe-area" aria-hidden="true"><span /><i /><b /></div>
+              <div className="studio-safe-area" aria-hidden="true" style={{
+                inset: `${selectedTemplate.safeArea.vertical / 1280 * 100}% ${selectedTemplate.safeArea.horizontal / 720 * 100}%`,
+              }}><span /><i /><b /></div>
               {renderModel.elements.map((renderElement) => {
                 const { source: element, bounds, text, image, shape } = renderElement;
                 return (
@@ -1484,7 +1635,8 @@ export default function WebStoryEditor({
                           objectFit: image.fit,
                           objectPosition: `${image.positionX}% ${image.positionY}%`,
                         }} />
-                    : null}
+                    : image?.placeholder ? <span className="story-image-edit-placeholder">Choose image in Media</span>
+                      : null}
                   {image?.attribution && <span className="story-credit" style={{
                     fontSize: `${STORY_CREDIT_FONT_SIZE * STORY_CANVAS_SCALE}px`,
                     textShadow: `0 ${STORY_CANVAS_SCALE}px ${3 * STORY_CANVAS_SCALE}px #000`,
@@ -1687,6 +1839,37 @@ export default function WebStoryEditor({
             {reviewRequired
               ? <button type="button" className="studio-action primary" onClick={() => void submitForApproval()} disabled={busy || !recordId}>Submit for approval</button>
               : <button type="button" className="studio-action primary" onClick={() => void publishStory()} disabled={busy || !publishReady || validationErrors.length > 0 || !recordId}>Publish story</button>}
+          </div>
+        </section>
+      </div>}
+      {templatePreview && templatePreviewSlide && <div className="studio-dialog-backdrop" role="presentation" onClick={() => setTemplatePreview(null)}>
+        <section className="studio-template-dialog custom-scrollbar" role="dialog" aria-modal="true"
+          aria-labelledby="studio-template-preview-title" onClick={(event) => event.stopPropagation()}>
+          <div className="studio-panel-heading">
+            <div><h2 id="studio-template-preview-title">{templatePreview.name}</h2><p>{templatePreview.description}</p></div>
+            <button type="button" className="studio-close" onClick={() => setTemplatePreview(null)} aria-label="Close template preview">×</button>
+          </div>
+          <div className="studio-template-preview-canvas"><SlideThumbnail slide={templatePreviewSlide} /></div>
+          <dl className="studio-template-details">
+            <div><dt>Category</dt><dd>{templatePreview.category}</dd></div>
+            <div><dt>Typography</dt><dd>{templatePreview.headingFont} + {templatePreview.bodyFont}</dd></div>
+            <div><dt>Default layouts</dt><dd>{templatePreview.defaultSlideLayouts.map((id) =>
+              STORY_LAYOUT_OPTIONS.find((layout) => layout.id === id)?.name,
+            ).filter(Boolean).join(" · ")}</dd></div>
+          </dl>
+          <div className="studio-dialog-actions">
+            <button type="button" className="studio-action" onClick={() => applyLayout(templatePreview, selectedLayout)}>
+              Apply selected layout
+            </button>
+            <button type="button" className="studio-action" onClick={() => applyTheme(templatePreview, "slide")}>
+              Apply to current slide
+            </button>
+            <button type="button" className="studio-action" onClick={() => applyTheme(templatePreview, "story")}>
+              Apply theme to all slides
+            </button>
+            <button type="button" className="studio-action primary" onClick={() => createStoryFromTemplate(templatePreview)}>
+              {storyId ? "Replace story slides" : "Create story from template"}
+            </button>
           </div>
         </section>
       </div>}

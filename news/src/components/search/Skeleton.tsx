@@ -1,8 +1,16 @@
+import NewspaperLoader from "@/components/loaders/NewspaperLoader";
+
 // Search results skeleton — mirrors the two-column page layout while the
 // server component streams in.
 export default function SearchSkeleton() {
   return (
-    <div className="srch-wrap" aria-busy="true" aria-label="Loading search results">
+    <div className="srch-wrap srch-skeleton-wrap" aria-busy="true" aria-label="Loading search results">
+      <NewspaperLoader
+        size="sm"
+        message="Searching stories, desks and people"
+        showMessage={false}
+        className="search-skeleton-indicator"
+      />
       <div className="srch-head">
         <div className="srch-skel srch-skel-kicker" />
         <div className="srch-skel srch-skel-h1" />

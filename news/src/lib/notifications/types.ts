@@ -224,6 +224,7 @@ export type UserNotificationDoc = Document & {
 export type PushSubscriptionDoc = Document & {
   endpoint: string;
   keys: { p256dh: string; auth: string };
+  claimTokenHash?: string;
   anonId: string;
   userId?: ObjectId | null;
   device?: { browser?: string; os?: string; formFactor?: string };

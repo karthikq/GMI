@@ -139,6 +139,8 @@ function cleanDevice(input) {
 function subPublic(doc) {
   return {
     subscribed: doc?.status === "active",
+    claimRequired: !doc?.claimTokenHash,
+    needsResubscribe: Boolean(doc?.resubscribeRequired),
     userLinked: Boolean(doc?.userId),
     createdAt: doc?.createdAt ?? null,
     lastSeenAt: doc?.lastSeenAt ?? null,
@@ -153,9 +155,8 @@ export function registerPushRoutes(app) {
     res.json({ publicKey: VAPID_PUBLIC_KEY });
   });
 
-  // The browser registers its PushSubscription here. `installId` is the
-  // random anonymous identifier the client generated for this browser
-  // profile — later used to authorise unsubscribe and to attach an account.
+  // The browser registers its subscription keys and receives a claim token;
+  // later account and unsubscribe actions must prove both values.
   app.post("/api/push/subscribe", async (req, res) => {
     if (!vapidReady) return res.status(503).json({ error: "Push is not configured." });
     if (!rateLimit(req, res, "sub", 30, 60_000)) return;
@@ -175,46 +176,90 @@ export function registerPushRoutes(app) {
     }
     const now = new Date();
     const existing = await collections.pushSubscriptions.findOne({ endpoint });
+    if (existing && (existing.keys?.p256dh !== p256dh || existing.keys?.auth !== auth)) {
+      return res.status(409).json({ error: "This push subscription is already registered." });
+    }
+    const providedClaimToken = str(body.claimToken, 100);
+    const claimTokenMatches = Boolean(existing?.claimTokenHash && /^[A-Za-z0-9_-]{43}$/.test(providedClaimToken) &&
+      existing.keys?.p256dh === p256dh &&
+      existing.keys?.auth === auth &&
+      (() => {
+        const expected = Buffer.from(existing.claimTokenHash, "hex");
+        const provided = crypto.createHash("sha256").update(providedClaimToken).digest();
+        return expected.length === provided.length && crypto.timingSafeEqual(expected, provided);
+      })());
+    const claimToken = claimTokenMatches ? providedClaimToken : crypto.randomBytes(32).toString("base64url");
+    if (existing?.claimTokenHash) {
+      if (!existing.keys || existing.keys.p256dh !== p256dh || existing.keys.auth !== auth) {
+        return res.status(403).json({ error: "This browser could not prove ownership of the push subscription." });
+      }
+    }
     // A re-subscribe from a *different* install id can't prove it's the same
     // person — drop the account link so account A's alerts can't reach
     // whoever now owns this subscription.
     const unlink = existing?.anonId && existing.anonId !== installId;
-    await collections.pushSubscriptions.updateOne(
-      { endpoint },
-      {
-        $set: {
-          endpoint,
-          keys: { p256dh, auth },
-          anonId: installId,
-          status: "active",
-          lastSeenAt: now,
-          device: cleanDevice(body.device),
-          ua: str(req.headers["user-agent"], 300),
-          ...(unlink ? { userId: null } : {}),
+    const fields = {
+      endpoint,
+      keys: { p256dh, auth },
+      claimTokenHash: crypto.createHash("sha256").update(claimToken).digest("hex"),
+      anonId: installId,
+      status: "active",
+      lastSeenAt: now,
+      device: cleanDevice(body.device),
+      ua: str(req.headers["user-agent"], 300),
+      ...(unlink ? { userId: null } : {}),
+    };
+    if (existing) {
+      const updated = await collections.pushSubscriptions.updateOne(
+        {
+          _id: existing._id,
+          ...(existing.claimTokenHash
+            ? { claimTokenHash: existing.claimTokenHash }
+            : { claimTokenHash: { $exists: false } }),
         },
-        $unset: { deactivatedAt: "" },
-        // userId must not appear in both $set and $setOnInsert — Mongo rejects
-        // the update with a path conflict when unlinking.
-        $setOnInsert: {
+        { $set: fields, $unset: { deactivatedAt: "" } },
+      );
+      if (updated.matchedCount !== 1) {
+        return res.status(409).json({ error: "This push subscription changed; register it again." });
+      }
+    } else {
+      try {
+        await collections.pushSubscriptions.insertOne({
+          ...fields,
+          userId: null,
           createdAt: now,
-          ...(unlink ? {} : { userId: existing?.userId ?? null }),
-        },
-      },
-      { upsert: true },
-    );
-    res.status(201).json({ ok: true });
+        });
+      } catch (error) {
+        if (error.code === 11000) {
+          return res.status(409).json({ error: "This push subscription was registered in another request." });
+        }
+        throw error;
+      }
+    }
+    res.status(201).json({ ok: true, claimToken });
   });
 
   app.post("/api/push/unsubscribe", async (req, res) => {
     if (!rateLimit(req, res, "unsub", 30, 60_000)) return;
     const endpoint = str(req.body?.endpoint, 2000);
     const installId = str(req.body?.installId, 80);
-    if (!endpoint || !installId) {
-      return res.status(400).json({ error: "Endpoint and install id are required." });
+    const keys = req.body?.keys ?? {};
+    const claimToken = str(req.body?.claimToken, 100);
+    if (!endpoint || !installId || !keys.p256dh || !keys.auth) {
+      return res.status(400).json({ error: "Subscription credentials are required." });
     }
     const doc = await collections.pushSubscriptions.findOne({ endpoint });
-    // Only the install that created the subscription may retire it.
-    if (doc && doc.anonId === installId) {
+    const matchingKeys = doc?.keys?.p256dh === keys.p256dh && doc?.keys?.auth === keys.auth;
+    const expectedToken = doc?.claimTokenHash ? Buffer.from(doc.claimTokenHash, "hex") : null;
+    const providedToken = claimToken
+      ? crypto.createHash("sha256").update(claimToken).digest()
+      : null;
+    const matchingToken = !expectedToken || Boolean(
+      providedToken &&
+      expectedToken.length === providedToken.length &&
+      crypto.timingSafeEqual(expectedToken, providedToken),
+    );
+    if (doc && doc.anonId === installId && matchingKeys && matchingToken) {
       await collections.pushSubscriptions.updateOne(
         { _id: doc._id },
         { $set: { status: "deactivated", deactivatedAt: new Date(), userId: null } },

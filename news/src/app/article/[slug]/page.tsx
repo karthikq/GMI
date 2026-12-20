@@ -7,7 +7,6 @@ import ArticleAudioSlot from "@/components/ArticleAudioSlot";
 import ArticleBodyBlock from "@/components/ArticleBodyBlock";
 import ArticleCard, { ArticleImage } from "@/components/ArticleCard";
 import EarlyAccessCountdown from "@/components/EarlyAccessCountdown";
-import EmbedHydrator from "@/components/EmbedHydrator";
 import FollowButton from "@/components/FollowButton";
 import JsonLd from "@/components/JsonLd";
 import OwnerActions from "@/components/OwnerActions";
@@ -427,7 +426,6 @@ async function ArticleContent({ params, searchParams }: Props) {
 
         <div className="story-content-layout">
           <div className="story-body">
-          <EmbedHydrator />
           {isDeepDive && (article.executiveSummary || article.keyTakeaways?.length || toc.length > 0) && (
             <aside className="deep-dive-brief" aria-label="Report brief">
               {article.executiveSummary && (

@@ -6,6 +6,7 @@ import {
   STORY_CANVAS_WIDTH,
   STORY_CREDIT_FONT_SIZE,
   storyGoogleFontsUrl,
+  storyFontFamiliesForText,
 } from "./webStoryRendering.ts";
 
 export const STORY_TEMPLATES = [
@@ -46,9 +47,13 @@ export function templateSlideHeadings(template: string): string[] {
 export function safeStoryUrl(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length > 2048) return undefined;
   const url = value.trim();
-  if (url.startsWith("/") && !url.startsWith("//") && !url.includes("\\")) return url;
+  if (url.startsWith("/") && !url.startsWith("//") && !url.includes("\\") && !/[\u0000-\u001f]/.test(url)) {
+    return url;
+  }
   try {
-    return new URL(url).protocol === "https:" ? url : undefined;
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return undefined;
+    return parsed.toString();
   } catch {
     return undefined;
   }
@@ -146,6 +151,9 @@ export function renderAmpStory(story: WebStory, options: {
       }
       if (element.type === "image") {
         const image = renderElement.image!;
+        if (image.placeholder) {
+          return located(`<div class="story-image-layer story-image-placeholder" style="${style};opacity:${renderElement.opacity};transform:rotate(${renderElement.rotation}deg);border-radius:${image.ampBorderRadiusVh}vh" role="img" aria-label="${esc(image.alt || "Image placeholder — add media in the editor")}">Add image in editor</div>`);
+        }
         return located(`<div class="story-image-layer" style="${style};opacity:${renderElement.opacity};transform:rotate(${renderElement.rotation}deg);border-radius:${image.ampBorderRadiusVh}vh" ${animation}><amp-img src="${esc(ampUrl(image.src))}" alt="${esc(image.alt)}" width="720" height="720" layout="fill" style="object-fit:${image.fit};object-position:${image.positionX}% ${image.positionY}%"></amp-img>${image.attribution ? `<span class="story-credit">${esc(image.attribution)}</span>` : ""}</div>`);
       }
       const shape = renderElement.shape!;
@@ -188,7 +196,10 @@ export function renderAmpStory(story: WebStory, options: {
   const fontFamilies = new Set(story.slides.flatMap((slide) =>
     slide.elements
       .filter((element) => element.type === "text")
-      .map((element) => element.fontFamily ?? "Newsreader")
+      .flatMap((element) => [
+        element.fontFamily ?? "Newsreader",
+        ...storyFontFamiliesForText(element.text ?? ""),
+      ])
   ));
   const fontStylesheet = storyGoogleFontsUrl(fontFamilies);
   const ampFontStylesheet = fontStylesheet
@@ -215,7 +226,7 @@ ${options.preview ? '<meta name="robots" content="noindex,nofollow">' : ""}
 <script async custom-element="amp-analytics" src="https://cdn.ampproject.org/v0/amp-analytics-0.1.js"></script>
 <script type="application/ld+json">${structured}</script>
 <style amp-boilerplate>body{-webkit-animation:-amp-start 8s steps(1,end) 0s 1 normal both;-moz-animation:-amp-start 8s steps(1,end) 0s 1 normal both;-ms-animation:-amp-start 8s steps(1,end) 0s 1 normal both;animation:-amp-start 8s steps(1,end) 0s 1 normal both}@-webkit-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@-moz-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@-ms-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@-o-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}</style><noscript><style amp-boilerplate>body{-webkit-animation:none;-moz-animation:none;-ms-animation:none;animation:none}</style></noscript>
-<style amp-custom>html,body{margin:0;width:100%;height:100%;font-family:Arial,sans-serif}.story-background{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%}.story-canvas{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%}.story-backdrop{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;z-index:0;pointer-events:none}.story-text,.story-image-layer,.story-shape{position:absolute;box-sizing:border-box}.story-text{display:flex;align-items:center;margin:0;white-space:pre-wrap;overflow-wrap:break-word}.story-image-layer{overflow:hidden}.story-image-layer amp-img{object-fit:cover}.story-credit{position:absolute;right:2%;bottom:2%;z-index:20;max-width:96%;color:#fff;font-family:Arial,sans-serif;font-size:${storyDesignUnitsToVh(STORY_CREDIT_FONT_SIZE)}vh;line-height:1.2;text-align:right;text-shadow:0 ${1 / STORY_CREDIT_FONT_SIZE}em ${3 / STORY_CREDIT_FONT_SIZE}em #000}.story-debug-bounds{position:absolute;z-index:9998;box-sizing:border-box;border:1px dashed #ff00ff;pointer-events:none}.story-debug-bounds span{position:absolute;top:0;left:0;padding:2px;background:#a000a0;color:#fff;font:10px/1.2 monospace;white-space:nowrap}.story-debug-label{position:absolute;top:1%;left:1%;z-index:9999;padding:2px 4px;background:#000b;color:#fff;font:10px/1.2 monospace;pointer-events:none}.amp-story-page-outlink{font-family:Arial,sans-serif}.story-related{color:#fff}.amp-story-page{background:#171717}</style>
+<style amp-custom>html,body{margin:0;width:100%;height:100%;font-family:Arial,sans-serif}.story-background{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%}.story-canvas{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%}.story-backdrop{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;z-index:0;pointer-events:none}.story-text,.story-image-layer,.story-shape{position:absolute;box-sizing:border-box}.story-text{display:flex;align-items:center;margin:0;white-space:pre-wrap;overflow-wrap:break-word}.story-image-layer{overflow:hidden}.story-image-layer amp-img{object-fit:cover}.story-image-placeholder{display:grid;place-items:center;border:1px dashed #fff8;background:#606060;color:#fff;font:600 1.2vh Arial,sans-serif}.story-credit{position:absolute;right:2%;bottom:2%;z-index:20;max-width:96%;color:#fff;font-family:Arial,sans-serif;font-size:${storyDesignUnitsToVh(STORY_CREDIT_FONT_SIZE)}vh;line-height:1.2;text-align:right;text-shadow:0 ${1 / STORY_CREDIT_FONT_SIZE}em ${3 / STORY_CREDIT_FONT_SIZE}em #000}.story-debug-bounds{position:absolute;z-index:9998;box-sizing:border-box;border:1px dashed #ff00ff;pointer-events:none}.story-debug-bounds span{position:absolute;top:0;left:0;padding:2px;background:#a000a0;color:#fff;font:10px/1.2 monospace;white-space:nowrap}.story-debug-label{position:absolute;top:1%;left:1%;z-index:9999;padding:2px 4px;background:#000b;color:#fff;font:10px/1.2 monospace;pointer-events:none}.amp-story-page-outlink{font-family:Arial,sans-serif}.story-related{color:#fff}.amp-story-page{background:#171717}</style>
 </head>
 <body>
 <amp-story standalone title="${esc(story.title)}" publisher="${esc(SITE_NAME)}" publisher-logo-src="${esc(logo)}" poster-portrait-src="${esc(poster)}">

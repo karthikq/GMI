@@ -36,6 +36,7 @@ export function isInstalledPwa(): boolean {
 
 const INSTALL_KEY = "gmi-install-id";
 const DISMISS_KEY = "gmi-push-dismissed";
+const CLAIM_TOKEN_KEY = "gmi-push-claim";
 // A dismissed opt-in card stays quiet for a week, then may surface again.
 const DISMISS_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -49,6 +50,26 @@ export function installId(): string {
     localStorage.setItem(INSTALL_KEY, id);
   }
   return id;
+}
+
+function storedClaimToken(endpoint: string): string | null {
+  try {
+    const stored = JSON.parse(localStorage.getItem(CLAIM_TOKEN_KEY) ?? "null") as
+      | { endpoint?: string; token?: string }
+      | null;
+    return stored?.endpoint === endpoint && stored.token ? stored.token : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveClaimToken(endpoint: string, token: unknown): void {
+  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) return;
+  try {
+    localStorage.setItem(CLAIM_TOKEN_KEY, JSON.stringify({ endpoint, token }));
+  } catch {
+    // The subscription remains usable; a later register pass can issue a new token.
+  }
 }
 
 export function wasPromptDismissed(withinMs = DISMISS_COOLDOWN_MS): boolean {
@@ -184,10 +205,13 @@ export async function subscribe(): Promise<SubscribeResult> {
       endpoint: sub.endpoint,
       keys: { p256dh: json.keys?.p256dh, auth: json.keys?.auth },
       installId: installId(),
+      claimToken: storedClaimToken(sub.endpoint),
       device: await deviceHint(),
     }),
   });
   if (!res.ok) return { error: "Couldn't register this device with the server." };
+  const registered = (await res.json()) as { claimToken?: unknown };
+  saveClaimToken(sub.endpoint, registered.claimToken);
   return { ok: true, endpoint: sub.endpoint };
 }
 
@@ -195,10 +219,16 @@ export async function unsubscribe(): Promise<{ ok: true } | { error: string }> {
   const registration = await registerServiceWorker();
   const sub = await registration?.pushManager.getSubscription();
   if (sub) {
+    const json = sub.toJSON();
     await fetch("/api/push/unsubscribe", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ endpoint: sub.endpoint, installId: installId() }),
+      body: JSON.stringify({
+        endpoint: sub.endpoint,
+        installId: installId(),
+        keys: { p256dh: json.keys?.p256dh, auth: json.keys?.auth },
+        claimToken: storedClaimToken(sub.endpoint),
+      }),
     }).catch(() => {});
     await sub.unsubscribe().catch(() => {});
   }
@@ -211,12 +241,20 @@ export async function claimSubscription(): Promise<boolean> {
   const registration = await registerServiceWorker();
   const sub = await registration?.pushManager.getSubscription();
   if (!sub) return false;
+  const json = sub.toJSON();
   const res = await fetch("/api/push/claim", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ endpoint: sub.endpoint, anonId: installId() }),
+    body: JSON.stringify({
+      endpoint: sub.endpoint,
+      keys: { p256dh: json.keys?.p256dh, auth: json.keys?.auth },
+      claimToken: storedClaimToken(sub.endpoint),
+    }),
   }).catch(() => null);
-  return res?.ok === true;
+  if (!res?.ok) return false;
+  const result = (await res.json()) as { claimToken?: unknown };
+  saveClaimToken(sub.endpoint, result.claimToken);
+  return true;
 }
 
 // Call on sign-out: detaches the subscription from the account so another
@@ -225,10 +263,15 @@ export async function unclaimSubscription(): Promise<void> {
   const registration = await registerServiceWorker();
   const sub = await registration?.pushManager.getSubscription();
   if (!sub) return;
+  const json = sub.toJSON();
   await fetch("/api/push/claim", {
     method: "DELETE",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ endpoint: sub.endpoint, anonId: installId() }),
+    body: JSON.stringify({
+      endpoint: sub.endpoint,
+      keys: { p256dh: json.keys?.p256dh, auth: json.keys?.auth },
+      claimToken: storedClaimToken(sub.endpoint),
+    }),
   }).catch(() => {});
 }
 
@@ -244,7 +287,7 @@ export async function reconcileSubscription(): Promise<void> {
   const res = await fetch(`/api/push/status?${params}`).catch(() => null);
   if (res?.ok) {
     const status = (await res.json()) as { subscribed: boolean; needsResubscribe?: boolean };
-    if (status.subscribed && !status.needsResubscribe) return; // all good
+    if (status.subscribed && !status.needsResubscribe && storedClaimToken(sub.endpoint)) return;
     if (status.needsResubscribe) {
       // The stored binding is dead — unsubscribe at the browser too, not just
       // the server, so subscribe() creates a fresh one under the current key.
@@ -257,14 +300,19 @@ export async function reconcileSubscription(): Promise<void> {
   }
   // Server has lost/deactivated the row — re-register it.
   const json = sub.toJSON();
-  await fetch("/api/push/subscribe", {
+  const response = await fetch("/api/push/subscribe", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       endpoint: sub.endpoint,
       keys: { p256dh: json.keys?.p256dh, auth: json.keys?.auth },
       installId: installId(),
+      claimToken: storedClaimToken(sub.endpoint),
       device: await deviceHint(),
     }),
-  }).catch(() => {});
+  }).catch(() => null);
+  if (response?.ok) {
+    const registered = (await response.json()) as { claimToken?: unknown };
+    saveClaimToken(sub.endpoint, registered.claimToken);
+  }
 }

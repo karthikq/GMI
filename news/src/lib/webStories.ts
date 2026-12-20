@@ -3,7 +3,9 @@ import amphtmlValidator from "amphtml-validator";
 import { collections, connect } from "./db";
 import { formatAmpValidationErrors, renderAmpStory, safeStoryUrl, storySlugForInput } from "./webStoryAmp";
 import { canPublishWebStory, type StoryStatus } from "./webStoryPermissions";
+import { validateStoryTemplateSnapshot } from "./webStoryTemplates";
 export { renderAmpStory, safeStoryUrl, storySlug, STORY_TEMPLATES, templateSlideHeadings } from "./webStoryAmp";
+export { STORY_LAYOUTS, STORY_LAYOUT_OPTIONS, STORY_TEMPLATE_CATEGORIES, STORY_TEMPLATE_REGISTRY } from "./webStoryTemplates";
 export { canPublishWebStory } from "./webStoryPermissions";
 export type { StoryStatus } from "./webStoryPermissions";
 
@@ -28,7 +30,29 @@ export type StoryFontFamily =
   | "Roboto"
   | "Playfair Display"
   | "Montserrat"
+  | "DM Sans"
+  | "Barlow Condensed"
+  | "Barlow"
+  | "Space Grotesk"
+  | "IBM Plex Mono"
+  | "Cormorant Garamond"
+  | "Bebas Neue"
+  | "Oswald"
+  | "Lora"
+  | "Libre Baskerville"
+  | "Bodoni Moda"
   | "Noto Sans"
+  | "Noto Serif"
+  | "Noto Sans Devanagari"
+  | "Noto Serif Devanagari"
+  | "Noto Sans Tamil"
+  | "Noto Sans Telugu"
+  | "Noto Sans Kannada"
+  | "Noto Sans Malayalam"
+  | "Noto Sans Bengali"
+  | "Noto Sans Gujarati"
+  | "Noto Sans Gurmukhi"
+  | "Noto Sans Oriya"
   | "Poppins"
   | "Arial"
   | "Georgia"
@@ -37,6 +61,7 @@ export type StoryFontFamily =
 export type StoryElement = {
   id: string;
   type: "text" | "image" | "shape";
+  placeholder?: boolean;
   x: number;
   y: number;
   width: number;
@@ -109,6 +134,11 @@ export type WebStory = {
   posters: { portrait: string; square: string; landscape: string };
   publisherLogo: string;
   slides: StorySlide[];
+  templateSnapshot?: {
+    id: string;
+    version: number;
+    configuration: Record<string, unknown>;
+  };
   seo: { title: string; description: string };
   status: StoryStatus;
   featured: boolean;
@@ -136,7 +166,12 @@ const SLUG = /^[a-z0-9][a-z0-9-]{0,119}$/;
 const COLOR = /^#[0-9a-f]{3,8}$/i;
 const FONT_FAMILIES = new Set<string>([
   "Inter", "Newsreader", "Manrope", "Bricolage Grotesque", "Roboto", "Playfair Display",
-  "Montserrat", "Noto Sans", "Poppins", "Arial", "Georgia", "sans-serif",
+  "Montserrat", "DM Sans", "Barlow Condensed", "Barlow", "Space Grotesk", "IBM Plex Mono",
+  "Cormorant Garamond", "Bebas Neue", "Oswald", "Lora", "Libre Baskerville", "Bodoni Moda",
+  "Noto Sans", "Noto Serif", "Noto Sans Devanagari", "Noto Serif Devanagari", "Noto Sans Tamil",
+  "Noto Sans Telugu", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Bengali",
+  "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Oriya", "Poppins", "Arial", "Georgia",
+  "sans-serif",
 ]);
 const WEIGHTS = new Set(["400", "500", "600", "700", "800"]);
 const ALIGNMENTS = new Set(["left", "center", "right"]);
@@ -182,8 +217,9 @@ function cleanElement(value: unknown): StoryElement | null {
     }
   } else if (type === "image") {
     const src = safeStoryUrl(raw.src);
-    if (!src) return null;
-    base.src = src;
+    if (!src && raw.placeholder !== true) return null;
+    if (src) base.src = src;
+    else base.placeholder = true;
     base.alt = typeof raw.alt === "string" ? raw.alt.trim().slice(0, 250) : "";
     base.attribution = typeof raw.attribution === "string" ? raw.attribution.trim().slice(0, 300) : "";
     base.imagePositionX = bounded(raw.imagePositionX, 0, 100, 50);
@@ -252,9 +288,14 @@ function cleanSlide(value: unknown, index: number): StorySlide | null {
   };
 }
 
+function cleanTemplateSnapshot(value: unknown): WebStory["templateSnapshot"] | undefined | null {
+  return validateStoryTemplateSnapshot(value);
+}
+
 export type StoryInput = Partial<Pick<WebStory,
   "title" | "slug" | "description" | "deskId" | "deskSlug" | "subsectionId" | "tags" |
-  "language" | "relatedArticleIds" | "posters" | "publisherLogo" | "slides" | "seo" | "featured"
+  "language" | "relatedArticleIds" | "posters" | "publisherLogo" | "slides" | "seo" | "featured" |
+  "templateSnapshot"
 >> & { authorName?: string };
 
 export function validateStoryInput(input: unknown): { story?: StoryInput; error?: string } {
@@ -276,6 +317,8 @@ export function validateStoryInput(input: unknown): { story?: StoryInput; error?
   }
   const slides = raw.slides.map(cleanSlide);
   if (slides.some((slide) => !slide)) return { error: "Every slide needs valid, safe media and content." };
+  const templateSnapshot = cleanTemplateSnapshot(raw.templateSnapshot);
+  if (templateSnapshot === null) return { error: "Choose a valid, supported Web Story template." };
   const posters = raw.posters && typeof raw.posters === "object"
     ? raw.posters as Record<string, unknown> : {};
   const portrait = safeStoryUrl(posters.portrait);
@@ -306,6 +349,7 @@ export function validateStoryInput(input: unknown): { story?: StoryInput; error?
       posters: { portrait, square, landscape },
       publisherLogo,
       slides: slides as StorySlide[],
+      ...(Object.hasOwn(raw, "templateSnapshot") ? { templateSnapshot } : {}),
       seo: {
         title: typeof seo.title === "string" ? seo.title.trim().slice(0, 110) : title,
         description: typeof seo.description === "string" ? seo.description.trim().slice(0, 300) : raw.description.trim().slice(0, 300),
@@ -335,6 +379,7 @@ export async function createWebStory(input: StoryInput, user: { id: string; name
     posters: input.posters!,
     publisherLogo: input.publisherLogo!,
     slides: input.slides!,
+    ...(input.templateSnapshot ? { templateSnapshot: input.templateSnapshot } : {}),
     seo: input.seo ?? { title: input.title!, description: input.description! },
     status: "draft",
     featured: input.featured === true,
@@ -353,22 +398,46 @@ export async function updateWebStory(
   id: string,
   input: StoryInput,
   user: { id: string; name: string; role: string },
-): Promise<WebStory | null> {
+): Promise<{ story?: WebStory; error?: string } | null> {
   if (!ObjectId.isValid(id)) return null;
   await connect();
   const query: Record<string, unknown> = { _id: new ObjectId(id) };
   if (user.role === "journalist") query.createdBy = user.id;
   const current = await collections.webStories.findOne(query);
   if (!current || (user.role === "journalist" && !["draft", "rejected"].includes(current.status))) return null;
+  const { templateSnapshot, ...inputFields } = input;
   const clean = {
-    ...input,
+    ...inputFields,
+    ...(templateSnapshot ? { templateSnapshot } : {}),
     slides: input.slides!.map((slide, order) => ({ ...slide, order })),
   };
-  await collections.webStories.updateOne(query, {
-    $set: { ...clean, modifiedAt: new Date(), status: current.status === "rejected" ? "draft" : current.status },
-    $unset: current.status === "rejected" ? { reviewedBy: "", publishedAt: "" } : {},
-  });
-  return await collections.webStories.findOne(query) as WebStory | null;
+  const modifiedAt = new Date();
+  const candidate = { ...current, ...clean, modifiedAt } as WebStory;
+  const validation = current.status === "published" ? await validateWebStory(candidate) : undefined;
+  if (validation?.status === "invalid") {
+    return { error: "AMP validation failed; the published story was not changed." };
+  }
+  const unsetFields = {
+    ...(current.status === "rejected" ? { reviewedBy: "", publishedAt: "" } : {}),
+    ...(Object.hasOwn(input, "templateSnapshot") && !templateSnapshot ? { templateSnapshot: "" } : {}),
+  };
+  const updated = await collections.webStories.updateOne(
+    { ...query, status: current.status, modifiedAt: current.modifiedAt },
+    {
+      $set: {
+        ...clean,
+        modifiedAt,
+        status: current.status === "rejected" ? "draft" : current.status,
+        ampValidation: validation
+          ? { ...validation, checkedAt: modifiedAt }
+          : { status: "not-run", errors: [] },
+      },
+      ...(Object.keys(unsetFields).length ? { $unset: unsetFields } : {}),
+    },
+  );
+  if (updated.matchedCount !== 1) return { error: "The story changed while it was being saved. Reload and try again." };
+  const saved = await collections.webStories.findOne(query) as WebStory | null;
+  return { story: saved ?? undefined };
 }
 
 export async function getWebStoryById(id: string): Promise<WebStory | null> {
@@ -498,14 +567,21 @@ export async function transitionWebStory(
     if (!canPublishWebStory(story.status, user.role)) {
       return { error: "Only approved stories can be published. Administrators may publish drafts directly." };
     }
-    await collections.webStories.updateOne({ _id: new ObjectId(id) }, {
-      $set: {
-        status: "published",
-        publishedAt: now,
-        modifiedAt: now,
-        ...(adminOverride ? { reviewedBy: user.id } : {}),
+    if (story.ampValidation.status !== "valid") {
+      return { error: "Run AMP validation before publishing this story." };
+    }
+    const updated = await collections.webStories.updateOne(
+      { _id: new ObjectId(id), status: story.status, "ampValidation.status": "valid" },
+      {
+        $set: {
+          status: "published",
+          publishedAt: now,
+          modifiedAt: now,
+          ...(adminOverride ? { reviewedBy: user.id } : {}),
+        },
       },
-    });
+    );
+    if (updated.matchedCount !== 1) return { error: "The story changed during validation; validate it again." };
   } else {
     if (!privileged || story.status !== "published") return { error: "Only published stories can be unpublished by editors or administrators." };
     await collections.webStories.updateOne({ _id: new ObjectId(id) }, { $set: { status: "unpublished", modifiedAt: now, featured: false } });

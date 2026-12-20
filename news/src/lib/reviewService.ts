@@ -25,6 +25,7 @@ import {
 import { isEditorial } from "./roles";
 import { isAuthorType, storyOwnerFilter, storyOwnerId } from "./attribution";
 import { DEFAULT_ARTICLE_TYPE, isArticleType } from "./taxonomy";
+import { sanitizeArticleHtml } from "./sanitizeArticleHtml";
 import {
   cleanKeyTakeaways,
   cleanPreviewBlocks,
@@ -454,7 +455,7 @@ function draftFields(input: ArticleInput) {
   const title = str(input.title, 200);
   if (title.length < 2) return { error: "Give the story a headline first." } as const;
   const body = (Array.isArray(input.body) ? input.body : [])
-    .map((block) => String(block).slice(0, 20000))
+    .map((block) => sanitizeArticleHtml(String(block).slice(0, 20000)))
     .filter(Boolean)
     .slice(0, 60);
   const publishDate = input.publishAt ? new Date(input.publishAt) : null;

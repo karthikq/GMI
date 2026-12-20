@@ -55,6 +55,9 @@ type RevealProps = ObserverProps & {
   children: ReactNode;
   className?: string;
   dataAuthor?: string;
+  dataCompassLabel?: string;
+  dataCompassOrder?: number;
+  dataCompassSection?: string;
   dataDescription?: string;
   dataReadingTime?: string;
   duration?: number;
@@ -68,6 +71,9 @@ export function ScrollReveal({
   children,
   className,
   dataAuthor,
+  dataCompassLabel,
+  dataCompassOrder,
+  dataCompassSection,
   dataDescription,
   dataReadingTime,
   duration = 600,
@@ -85,6 +91,9 @@ export function ScrollReveal({
       ref={ref}
       className={["scroll-reveal", className].filter(Boolean).join(" ")}
       data-author={dataAuthor}
+      data-news-compass-section={dataCompassSection}
+      data-news-compass-label={dataCompassLabel}
+      data-news-compass-order={dataCompassOrder}
       data-description={dataDescription}
       data-reading-time={dataReadingTime}
       data-reveal-type={type}
@@ -101,6 +110,9 @@ type StaggerProps = ObserverProps & {
   ariaBusy?: boolean;
   children: ReactNode;
   className?: string;
+  dataCompassLabel?: string;
+  dataCompassOrder?: number;
+  dataCompassSection?: string;
   duration?: number;
   id?: string;
   style?: CSSProperties;
@@ -111,6 +123,9 @@ export function StaggerContainer({
   ariaBusy,
   children,
   className,
+  dataCompassLabel,
+  dataCompassOrder,
+  dataCompassSection,
   duration = 600,
   enabled = true,
   id,
@@ -125,6 +140,9 @@ export function StaggerContainer({
       ref={ref}
       aria-busy={ariaBusy}
       className={["stagger-container", className].filter(Boolean).join(" ")}
+      data-news-compass-section={dataCompassSection}
+      data-news-compass-label={dataCompassLabel}
+      data-news-compass-order={dataCompassOrder}
       id={id}
       style={{
         ...style,
@@ -140,6 +158,9 @@ type StaggerItemProps = {
   as?: ElementType;
   children: ReactNode;
   className?: string;
+  dataCompassLabel?: string;
+  dataCompassOrder?: number;
+  dataCompassSection?: string;
   delay?: number;
   id?: string;
   index: number;
@@ -150,6 +171,9 @@ export function StaggerItem({
   as: Component = "div",
   children,
   className,
+  dataCompassLabel,
+  dataCompassOrder,
+  dataCompassSection,
   delay = 80,
   id,
   index,
@@ -159,6 +183,9 @@ export function StaggerItem({
     <Component
       className={className}
       data-stagger-item=""
+      data-news-compass-section={dataCompassSection}
+      data-news-compass-label={dataCompassLabel}
+      data-news-compass-order={dataCompassOrder}
       id={id}
       style={{
         ...style,

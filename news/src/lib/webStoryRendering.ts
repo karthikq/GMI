@@ -18,42 +18,86 @@ export function fitStoryCanvasScale(viewportWidth: number, viewportHeight: numbe
   return Math.min(viewportWidth / STORY_CANVAS_WIDTH, viewportHeight / STORY_CANVAS_HEIGHT);
 }
 
-const GOOGLE_FONT_FAMILIES: Partial<Record<StoryFontFamily, string>> = {
-  Inter: "Inter",
-  Newsreader: "Newsreader",
-  Manrope: "Manrope",
-  "Bricolage Grotesque": "Bricolage+Grotesque",
-  Roboto: "Roboto",
-  "Playfair Display": "Playfair+Display",
-  Montserrat: "Montserrat",
-  "Noto Sans": "Noto+Sans",
-  Poppins: "Poppins",
+type StoryFontDefinition = {
+  googleFamily?: string;
+  fallback: string;
+  weights: readonly number[];
+  license: "SIL Open Font License 1.1" | "System font";
+  licenseUrl?: string;
 };
 
-const FONT_FALLBACKS: Record<StoryFontFamily, string> = {
-  Inter: "Arial, sans-serif",
-  Newsreader: "Georgia, serif",
-  Manrope: "Arial, sans-serif",
-  "Bricolage Grotesque": "Arial, sans-serif",
-  Roboto: "Arial, sans-serif",
-  "Playfair Display": "Georgia, serif",
-  Montserrat: "Arial, sans-serif",
-  "Noto Sans": "Arial, sans-serif",
-  Poppins: "Arial, sans-serif",
-  Arial: "sans-serif",
-  Georgia: "serif",
-  "sans-serif": "sans-serif",
+const OFL = "https://openfontlicense.org/";
+function googleFont(googleFamily: string, fallback: string, weights: readonly number[] = [400, 500, 600, 700, 800]): StoryFontDefinition {
+  return { googleFamily, fallback, weights, license: "SIL Open Font License 1.1", licenseUrl: OFL };
+}
+
+export const STORY_FONT_REGISTRY: Record<StoryFontFamily, StoryFontDefinition> = {
+  Inter: googleFont("Inter", "Arial, sans-serif"),
+  Newsreader: googleFont("Newsreader", "Georgia, serif"),
+  Manrope: googleFont("Manrope", "Arial, sans-serif"),
+  "Bricolage Grotesque": googleFont("Bricolage+Grotesque", "Arial, sans-serif"),
+  Roboto: googleFont("Roboto", "Arial, sans-serif"),
+  "Playfair Display": googleFont("Playfair+Display", "Georgia, serif"),
+  Montserrat: googleFont("Montserrat", "Arial, sans-serif"),
+  "DM Sans": googleFont("DM+Sans", "Arial, sans-serif"),
+  "Barlow Condensed": googleFont("Barlow+Condensed", "Impact, sans-serif"),
+  Barlow: googleFont("Barlow", "Arial, sans-serif"),
+  "Space Grotesk": googleFont("Space+Grotesk", "Arial, sans-serif"),
+  "IBM Plex Mono": googleFont("IBM+Plex+Mono", "Consolas, monospace"),
+  "Cormorant Garamond": googleFont("Cormorant+Garamond", "Georgia, serif"),
+  "Bebas Neue": googleFont("Bebas+Neue", "Impact, sans-serif"),
+  Oswald: googleFont("Oswald", "Impact, sans-serif"),
+  Lora: googleFont("Lora", "Georgia, serif"),
+  "Libre Baskerville": googleFont("Libre+Baskerville", "Georgia, serif"),
+  "Bodoni Moda": googleFont("Bodoni+Moda", "Georgia, serif"),
+  "Noto Sans": googleFont("Noto+Sans", "Arial, sans-serif"),
+  "Noto Serif": googleFont("Noto+Serif", "Georgia, serif"),
+  "Noto Sans Devanagari": googleFont("Noto+Sans+Devanagari", "Noto Sans, sans-serif", [400, 500, 600, 700]),
+  "Noto Serif Devanagari": googleFont("Noto+Serif+Devanagari", "Noto Serif, serif", [400, 500, 600, 700]),
+  "Noto Sans Tamil": googleFont("Noto+Sans+Tamil", "Noto Sans, sans-serif", [400, 500, 600, 700]),
+  "Noto Sans Telugu": googleFont("Noto+Sans+Telugu", "Noto Sans, sans-serif", [400, 500, 600, 700]),
+  "Noto Sans Kannada": googleFont("Noto+Sans+Kannada", "Noto Sans, sans-serif", [400, 500, 600, 700]),
+  "Noto Sans Malayalam": googleFont("Noto+Sans+Malayalam", "Noto Sans, sans-serif", [400, 500, 600, 700]),
+  "Noto Sans Bengali": googleFont("Noto+Sans+Bengali", "Noto Sans, sans-serif", [400, 500, 600, 700]),
+  "Noto Sans Gujarati": googleFont("Noto+Sans+Gujarati", "Noto Sans, sans-serif", [400, 500, 600, 700]),
+  "Noto Sans Gurmukhi": googleFont("Noto+Sans+Gurmukhi", "Noto Sans, sans-serif", [400, 500, 600, 700]),
+  "Noto Sans Oriya": googleFont("Noto+Sans+Oriya", "Noto Sans, sans-serif", [400, 500, 600, 700]),
+  Poppins: googleFont("Poppins", "Arial, sans-serif"),
+  Arial: { fallback: "sans-serif", weights: [400, 700], license: "System font" },
+  Georgia: { fallback: "serif", weights: [400, 700], license: "System font" },
+  "sans-serif": { fallback: "sans-serif", weights: [400, 700], license: "System font" },
 };
+
+const INDIAN_SCRIPT_FONT_FAMILIES: readonly [RegExp, StoryFontFamily][] = [
+  [/\p{Script=Devanagari}/u, "Noto Sans Devanagari"],
+  [/\p{Script=Tamil}/u, "Noto Sans Tamil"],
+  [/\p{Script=Telugu}/u, "Noto Sans Telugu"],
+  [/\p{Script=Kannada}/u, "Noto Sans Kannada"],
+  [/\p{Script=Malayalam}/u, "Noto Sans Malayalam"],
+  [/\p{Script=Bengali}/u, "Noto Sans Bengali"],
+  [/\p{Script=Gujarati}/u, "Noto Sans Gujarati"],
+  [/\p{Script=Gurmukhi}/u, "Noto Sans Gurmukhi"],
+  [/\p{Script=Oriya}/u, "Noto Sans Oriya"],
+];
+
+export function storyFontFamiliesForText(value: string): StoryFontFamily[] {
+  return INDIAN_SCRIPT_FONT_FAMILIES
+    .filter(([script]) => script.test(value))
+    .map(([, family]) => family);
+}
 
 export function storyFontStack(family: StoryFontFamily, primary = family): string {
-  return `${primary}, ${FONT_FALLBACKS[family]}`;
+  const definition = STORY_FONT_REGISTRY[family];
+  return `${primary}, ${family.startsWith("Noto ") ? "" : '"Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Bengali", "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Oriya", '}${definition.fallback}`;
 }
 
 export function storyGoogleFontsUrl(families: Iterable<StoryFontFamily>): string | undefined {
   const requested = new Set(families);
-  const googleFamilies = Object.entries(GOOGLE_FONT_FAMILIES)
-    .filter(([family]) => requested.has(family as StoryFontFamily))
-    .map(([, family]) => `${family}:wght@400;500;600;700;800`);
+  const googleFamilies = Object.entries(STORY_FONT_REGISTRY)
+    .filter(([family, definition]) => requested.has(family as StoryFontFamily) && definition.googleFamily)
+    .map(([, definition]) =>
+      `${definition.googleFamily}:wght@${definition.weights.join(";")}`,
+    );
   return googleFamilies.length
     ? `https://fonts.googleapis.com/css2?${googleFamilies.map((family) => `family=${family}`).join("&")}&display=swap`
     : undefined;
@@ -88,6 +132,7 @@ export type StoryRenderElement = {
   };
   image?: {
     src: string;
+    placeholder: boolean;
     alt: string;
     attribution: string;
     fit: NonNullable<StoryElement["fit"]>;
@@ -155,6 +200,7 @@ export function resolveStoryRenderModel(slide: StorySlide): StoryRenderModel {
         const borderRadius = source.borderRadius ?? 0;
         renderElement.image = {
           src: source.src ?? "",
+          placeholder: source.placeholder === true,
           alt: source.alt ?? "",
           attribution: source.attribution ?? "",
           fit: source.fit ?? "cover",

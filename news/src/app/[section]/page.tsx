@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import JsonLd from "@/components/JsonLd";
+import NewspaperLoader from "@/components/loaders/NewspaperLoader";
 import SectionListing from "@/components/SectionListing";
-import { Offline, PageSkeleton } from "@/components/States";
+import { Offline } from "@/components/States";
 import { getSavedSlugs, getSectionBundle, getSectionTree } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { canonical, pageMeta } from "@/lib/seo";
@@ -105,7 +106,7 @@ async function SectionContent({ params, searchParams }: Props) {
 
 export default function SectionPage(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<NewspaperLoader size="md" message="Loading news desk..." />}>
       <SectionContent {...props} />
     </Suspense>
   );

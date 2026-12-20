@@ -1,6 +1,6 @@
 import { Suspense } from "react";
+import NewspaperLoader from "@/components/loaders/NewspaperLoader";
 import NewsletterExplorer from "@/components/newsletters/NewsletterExplorer";
-import { PageSkeleton } from "@/components/States";
 import { getSessionUser } from "@/lib/auth";
 import { getTemplates } from "@/lib/deliveryEngine";
 import { DESK_NEWSLETTERS, FLAGSHIP_NEWSLETTERS } from "@/lib/newsletters";
@@ -59,7 +59,7 @@ async function Letters() {
 
 export default function NewslettersPage() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<NewspaperLoader size="md" message="Loading newsletters..." />}>
       <Letters />
     </Suspense>
   );
