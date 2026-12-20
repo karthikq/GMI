@@ -6,6 +6,7 @@ import { PLANS, type PlanId } from "@/lib/plans";
 import { configuredPaymentProvider } from "@/lib/paymentProvider";
 import { normalizeIndianMobilePhone } from "@/lib/phoneNumbers";
 import { isEditorial } from "@/lib/roles";
+import { safeInternalPath } from "@/lib/paymentStatus";
 
 export type ReconcileStatus = "success" | "pending" | "failed" | "cancelled";
 
@@ -104,6 +105,7 @@ async function ensurePlan(plan: PlanId, name: string, amount: number): Promise<s
 export async function createCashfreeSubscription(args: {
   userId: string;
   planId: PlanId;
+  returnPath?: string;
   customer: { name: string; email: string };
 }): Promise<{ sessionId: string; subscriptionId: string }> {
   if (configuredPaymentProvider() !== "cashfree") {
@@ -216,7 +218,12 @@ export async function createCashfreeSubscription(args: {
           payment_methods: ["upi", "card", "enach"],
         },
         subscription_meta: {
-          return_url: `${siteUrl}/subscribe/callback`,
+          return_url: (() => {
+            const returnUrl = new URL("/payment/status", siteUrl);
+            returnUrl.searchParams.set("subscription_id", subscriptionId);
+            returnUrl.searchParams.set("next", safeInternalPath(args.returnPath));
+            return returnUrl.toString();
+          })(),
           notification_channel: ["EMAIL"],
         },
         subscription_expiry_time: "2100-01-01T00:00:00Z",
@@ -294,8 +301,54 @@ export async function reconcileSubscription(subscriptionId: string): Promise<Rec
     const plan = PLANS.find((item) => item.id === planId);
     if (plan && user.plan !== planId) {
       try {
-        await sendPlanConfirmEmail(user.email, user.name ?? user.email, plan);
-      } catch {}
+        const noticeKey = `cashfree-subscription-active:${user._id}:${user.subscription?.id ?? subscriptionId}`;
+        let isFirstActivation = false;
+        try {
+          const created = await collections.notifications.updateOne(
+            { "meta.subscriptionActivationKey": noticeKey },
+            {
+              $setOnInsert: {
+                type: "SUBSCRIPTION",
+                priority: "NORMAL",
+                title: "Membership activated",
+                body: `Your ${plan.name} membership is active.`,
+                url: "/subscribe",
+                recipientId: user._id,
+                meta: { subscriptionActivationKey: noticeKey },
+                createdAt: now,
+              },
+            },
+            { upsert: true },
+          );
+          isFirstActivation = created.upsertedCount === 1;
+        } catch (error) {
+          if (
+            !error ||
+            typeof error !== "object" ||
+            !("code" in error) ||
+            error.code !== 11000
+          ) {
+            throw error;
+          }
+        }
+        const notice = await collections.notifications.findOne({
+          "meta.subscriptionActivationKey": noticeKey,
+        });
+        if (!notice) throw new Error("Subscription activation notification was not stored.");
+        await collections.userNotifications.updateOne(
+          { userId: user._id, notificationId: notice._id },
+          { $setOnInsert: { userId: user._id, notificationId: notice._id, createdAt: now } },
+          { upsert: true },
+        );
+        if (isFirstActivation && user.email) {
+          const emailStatus = await sendPlanConfirmEmail(user.email, user.name ?? user.email, plan);
+          if (emailStatus !== "sent") {
+            console.error("[cashfree] Subscription activation email was not sent.", { emailStatus });
+          }
+        }
+      } catch (error) {
+        console.error("[cashfree] Subscription activation notification failed.", error);
+      }
     }
     return "success";
   }
@@ -336,6 +389,7 @@ export async function awaitReconcile(
 export async function confirmSubscription(
   userId: string,
   subscriptionId: string,
+  tries = 4,
 ): Promise<ReconcileStatus> {
   if (!ObjectId.isValid(userId)) return "failed";
   await connect();
@@ -345,7 +399,7 @@ export async function confirmSubscription(
   if (subscription?.id !== subscriptionId && subscription?.cfId !== subscriptionId) {
     return "failed";
   }
-  return awaitReconcile(subscription.id ?? subscriptionId);
+  return awaitReconcile(subscription.id ?? subscriptionId, tries);
 }
 
 export function verifyWebhookSignature(

@@ -1461,14 +1461,18 @@ async function reviewerNames(ids: (string | undefined)[]): Promise<Map<string, s
   return new Map(users.map((user) => [String(user._id), String(user.name ?? "")]));
 }
 
-function toRow(doc: StoredArticle, names: Map<string, string>): SubmissionRow {
+function toRow(
+  doc: StoredArticle,
+  names: Map<string, string>,
+  image: string | undefined = doc.image,
+): SubmissionRow {
   const status = statusOf(doc);
   return {
     id: String(doc._id),
     slug: doc.slug,
     title: doc.title,
     dek: doc.dek,
-    image: doc.image,
+    image,
     section: doc.section,
     subsection: doc.subsection,
     status,
@@ -1555,9 +1559,29 @@ export async function mySubmissions(
       ])
       .toArray(),
   ]);
-  const names = await reviewerNames(
-    (docs as unknown as StoredArticle[]).map((doc) => doc.review?.reviewerId),
-  );
+  const storedDocs = docs as unknown as StoredArticle[];
+  const activeRevisions = storedDocs.flatMap((doc) => {
+    const rev = doc.review?.revision;
+    return rev && rev > 0 ? [{ articleId: doc._id, rev }] : [];
+  });
+  const [names, revisionDocs] = await Promise.all([
+    reviewerNames(storedDocs.map((doc) => doc.review?.reviewerId)),
+    activeRevisions.length
+      ? collections.articleRevisions
+          .find(
+            { $or: activeRevisions },
+            { projection: { articleId: 1, rev: 1, "content.image": 1 } },
+          )
+          .toArray()
+      : Promise.resolve([]),
+  ]);
+  const revisionImages = new Map<string, string | null>();
+  for (const revision of revisionDocs) {
+    const image = revision.content?.image;
+    if (typeof image === "string" || image === null) {
+      revisionImages.set(`${revision.articleId}:${revision.rev}`, image);
+    }
+  }
   const counts: Record<string, number> = { all: 0 };
   for (const row of countRows) {
     counts[row._id] = row.n;
@@ -1565,7 +1589,13 @@ export async function mySubmissions(
   }
   return {
     total,
-    rows: (docs as unknown as StoredArticle[]).map((doc) => toRow(doc, names)),
+    rows: storedDocs.map((doc) => {
+      const key = `${doc._id}:${doc.review?.revision ?? 0}`;
+      const image = revisionImages.has(key)
+        ? revisionImages.get(key) ?? undefined
+        : doc.image;
+      return toRow(doc, names, image);
+    }),
     counts,
     page,
     pageSize,

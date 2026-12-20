@@ -110,7 +110,10 @@ export default async function SubmittedPage({
       </ol>
 
       <div className="submitted-actions">
-        <Link className="button outline" href={`/article/${row.slug}`}>
+        <Link
+          className="button outline"
+          href={live ? `/article/${row.slug}` : `/profile/submissions/${row.id}/preview`}
+        >
           Preview story
         </Link>
         <Link className="button outline" href="/profile/submissions">

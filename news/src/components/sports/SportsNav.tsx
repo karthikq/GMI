@@ -1,44 +1,59 @@
 import Link from "next/link";
-import {
-  SPORTS_SUBSECTIONS,
-} from "@/lib/sports/sections";
+import type { Section } from "@/lib/api";
 
 export default function SportsNav({
   active,
+  subsections = [],
+  liveCounts = {},
 }: {
-  enabledSports?: readonly string[];
+  subsections?: readonly Section[];
   active?: string;
+  liveCounts?: Readonly<Record<string, number>>;
+  enabledSports?: readonly string[];
 }) {
+  const popular = ["cricket", "football", "tennis", "badminton", "hockey", "kabaddi", "basketball", "motorsport", "formula-1"];
+  const ordered = [
+    ...popular.map((slug) => subsections.find((item) => item.slug === slug || (slug === "motorsport" && item.slug === "motorsports"))),
+    ...subsections,
+  ].filter((item, index, all): item is Section =>
+    Boolean(item) && all.findIndex((candidate) => candidate?.slug === item?.slug) === index,
+  );
+  const primary = ordered.slice(0, 8);
+  const remaining = ordered.filter((item) => !primary.includes(item));
   return (
     <nav className="sports-nav" aria-label="Sports">
       <div className="sports-nav-scroll">
         <Link href="/sports" aria-current={!active ? "page" : undefined}>Overview</Link>
-        {SPORTS_SUBSECTIONS.slice(0, 6).map((sport) => (
+        {primary.map((sport) => (
           <Link
             key={sport.slug}
             href={`/sports/${sport.slug}`}
             aria-current={active === sport.slug ? "page" : undefined}
           >
             {sport.name}
+            {(liveCounts[sport.slug] ?? 0) > 0 && <span className="sports-live-count">{liveCounts[sport.slug]}</span>}
           </Link>
         ))}
       </div>
-      <details className="sports-nav-more">
-        <summary aria-current={SPORTS_SUBSECTIONS.slice(6).some((sport) => sport.slug === active) ? "page" : undefined}>
-          More
-        </summary>
-        <div className="sports-nav-menu">
-          {SPORTS_SUBSECTIONS.slice(6).map((sport) => (
-            <Link
-              key={sport.slug}
-              href={`/sports/${sport.slug}`}
-              aria-current={active === sport.slug ? "page" : undefined}
-            >
-              {sport.name}
-            </Link>
-          ))}
-        </div>
-      </details>
+      {remaining.length > 0 && (
+        <details className="sports-nav-more">
+          <summary aria-current={remaining.some((sport) => sport.slug === active) ? "page" : undefined}>
+            More
+          </summary>
+          <div className="sports-nav-menu">
+            {remaining.map((sport) => (
+              <Link
+                key={sport.slug}
+                href={`/sports/${sport.slug}`}
+                aria-current={active === sport.slug ? "page" : undefined}
+              >
+                {sport.name}
+                {(liveCounts[sport.slug] ?? 0) > 0 && <span className="sports-live-count">{liveCounts[sport.slug]}</span>}
+              </Link>
+            ))}
+          </div>
+        </details>
+      )}
     </nav>
   );
 }

@@ -185,7 +185,7 @@ export default async function SubmissionsPage({
         <ul className="sub-list">
           {result.rows.map((row) => {
             const action = primaryAction(row.status, row.slug, row.id);
-            const preview = `/article/${row.slug}`;
+            const preview = `/profile/submissions/${row.id}/preview`;
             return (
               <li className="sub-row" key={row.id}>
                 {row.image ? (

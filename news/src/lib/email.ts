@@ -161,8 +161,10 @@ function planConfirmHtml(name: string, plan: Plan, siteUrl: string, logoUrl: str
     <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#c8102e">${TAGLINE}</p>
     <h1 style="margin:0 0 16px;font-family:Georgia,serif;font-size:30px;font-weight:600">Welcome to ${escape(plan.name)}, ${safeName}</h1>
     <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#4a5059">
-      Your subscription is active — everything in your plan is unlocked from
-      this edition onward. Thanks for supporting independent journalism.
+      Cashfree has confirmed your Autopay mandate. Your subscription is active —
+      everything in your plan is unlocked from this edition onward. The monthly
+      plan charge is billed separately; no plan charge was collected during mandate setup.
+      Thanks for supporting independent journalism.
     </p>
     <div style="margin:28px 0;padding:22px;border:1px solid #dcdad3;background:#ffffff;text-align:center">
       <p style="margin:0 0 4px;font-size:12px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#7a808a">Your plan</p>
@@ -176,7 +178,9 @@ function planConfirmHtml(name: string, plan: Plan, siteUrl: string, logoUrl: str
       Desk-edition newsletters are included now — pick yours on the
       <a href="${siteUrl}/newsletters" style="color:#c8102e">newsletters page</a>,
       and manage or cancel your plan any time from
-      <a href="${siteUrl}/profile" style="color:#c8102e">your profile</a>.
+      <a href="${siteUrl}/subscribe" style="color:#c8102e">your subscription page</a>.
+      Verified charges and receipts appear in
+      <a href="${siteUrl}/profile/billing" style="color:#c8102e">billing history</a>.
     </p>
     <p style="margin:0;font-size:13px;line-height:1.6;color:#7a808a">
       See you in the morning,<br />The Good Morning Indian team
@@ -762,10 +766,14 @@ export async function sendNewsletterIssueEmail(
 // Confirms a paid-plan activation. Sent only when reconcileSubscription first
 // flips a mandate to ACTIVE, so webhook/callback retries don't re-mail the
 // reader. No-ops in dev without BREVO_API_KEY.
-export async function sendPlanConfirmEmail(to: string, name: string, plan: Plan): Promise<void> {
+export async function sendPlanConfirmEmail(
+  to: string,
+  name: string,
+  plan: Plan,
+): Promise<SendStatus> {
   const siteUrl = (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
   const logo = logoForEmail(siteUrl);
-  await sendViaBrevo(
+  return sendViaBrevo(
     to,
     name,
     `You're on ${plan.name} — subscription active`,

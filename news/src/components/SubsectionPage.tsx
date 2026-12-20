@@ -8,6 +8,7 @@ import { getSessionUser } from "@/lib/auth";
 import { canonical } from "@/lib/seo";
 import { fetchLayoutConfig } from "@/lib/queries";
 import { listWebStories } from "@/lib/webStories";
+import SportsNav from "@/components/sports/SportsNav";
 
 // Kept for the markets/[slug] fallback that sizes its feed the same way.
 export const CATEGORY_PAGE_SIZE = 25;
@@ -82,6 +83,18 @@ export default async function SubsectionPage({
   return (
     <>
       <JsonLd data={jsonLd} />
+      {sectionSlug === "sports" && (
+        <>
+          <header className="sports-page-head sports-subpage-head">
+            <div>
+              <p className="kicker">Good Morning Indian · Sports</p>
+              <h1>{subsection.name}</h1>
+              <p>{subsection.seoDescription ?? subsection.blurb ?? `Latest ${subsection.name} news and analysis.`}</p>
+            </div>
+          </header>
+          <SportsNav subsections={section.children ?? []} active={subsection.slug} />
+        </>
+      )}
       <SectionListing
       section={section}
       subsection={subsection}

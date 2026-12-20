@@ -664,8 +664,10 @@ export type PaymentDoc = Document & {
   amount?: number;
   currency?: string;
   status?: string;
+  verified?: boolean;
   paymentMethod?: string;
   verifiedAt?: Date;
+  paidAt?: Date;
   responseHashVerifiedAt?: Date;
   createdAt?: Date;
   updatedAt?: Date;
@@ -1238,6 +1240,10 @@ export async function connect(): Promise<void> {
       // ── Notification centre ──────────────────────────────────────────
       collections.notifications.createIndex({ createdAt: -1 }),
       collections.notifications.createIndex({ type: 1, createdAt: -1 }),
+      collections.notifications.createIndex(
+        { "meta.subscriptionActivationKey": 1 },
+        { unique: true, sparse: true },
+      ),
       collections.notifications.createIndex(
         { recipientId: 1, articleId: 1, type: 1 },
         {

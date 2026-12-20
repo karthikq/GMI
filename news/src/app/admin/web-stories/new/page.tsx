@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Create Web Story", robots: { index: 
 export default async function NewWebStoryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ article?: string; discovery?: string; returnTo?: string }>;
+  searchParams: Promise<{ article?: string; discovery?: string; returnTo?: string; desk?: string }>;
 }) {
   const user = await getSessionUser();
   if (!user) redirect("/signin");
@@ -22,5 +22,6 @@ export default async function NewWebStoryPage({
     articleSlug={params.article}
     discoveryId={params.discovery}
     returnTo={safeDiscoveryReturnHref(params.returnTo)}
+    initialDeskSlug={params.desk}
   /></main>;
 }

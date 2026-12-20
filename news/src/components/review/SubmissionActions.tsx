@@ -74,7 +74,7 @@ export default function SubmissionActions({
 
       {(status === "pending_review" || status === "under_review") && (
         <>
-          <Link className="button small outline" href={`/article/${slug}`}>
+          <Link className="button small outline" href={`/profile/submissions/${articleId}/preview`}>
             Preview story
           </Link>
           <button

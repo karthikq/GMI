@@ -90,9 +90,15 @@ test("all documented templates provide editable slide structures", () => {
   }
 });
 
-test("the built-in template library has twelve unique editable designs and all layout presets", () => {
-  assert.equal(STORY_TEMPLATE_REGISTRY.length, 12);
-  assert.equal(new Set(STORY_TEMPLATE_REGISTRY.map(({ id }) => id)).size, 12);
+test("the built-in template library has 24 unique editable designs and all layout presets", () => {
+  assert.equal(STORY_TEMPLATE_REGISTRY.length, 24);
+  assert.equal(new Set(STORY_TEMPLATE_REGISTRY.map(({ id }) => id)).size, 24);
+  for (const id of [
+    "the-editorial", "wanderlust", "breaking-now", "market-pulse", "future-forward", "lifestyle-journal",
+    "cinema-noir", "game-day", "the-explainer", "the-archive", "earth-nature", "photo-essay",
+  ]) {
+    assert.ok(STORY_TEMPLATE_REGISTRY.some((template) => template.id === id), `${id} should remain registered`);
+  }
   assert.equal(STORY_LAYOUTS.length, 16);
   for (const template of STORY_TEMPLATE_REGISTRY) {
     const slides = createTemplateSlides(template, "A story headline");
@@ -105,6 +111,40 @@ test("the built-in template library has twelve unique editable designs and all l
     assert.ok(template.fontSizes.coverTitle * 1.5 >= 96);
   }
   assert.ok(new Set(STORY_TEMPLATE_REGISTRY.map(({ defaultSlideLayouts }) => defaultSlideLayouts[0])).size > 8);
+});
+
+test("the 12 additive editorial templates contain four editable, sample-marked slides each", () => {
+  const expectedIds = [
+    "box-office-card", "cast-dossier", "awards-tracker",
+    "healthy-swap", "label-decoder", "pantry-prep",
+    "mission-brief", "skywatching-window", "telescope-compare",
+    "destination-deck", "transit-stay", "hidden-gems",
+  ];
+  const editorialTemplates = STORY_TEMPLATE_REGISTRY.filter(({ editorial }) => editorial);
+  assert.equal(editorialTemplates.length, 12);
+  assert.deepEqual(editorialTemplates.map(({ id }) => id), expectedIds);
+  assert.deepEqual(
+    Object.fromEntries(["Cinema", "Health", "Space", "Travel"].map((category) => [
+      category,
+      editorialTemplates.filter((template) => template.category === category).length,
+    ])),
+    { Cinema: 3, Health: 3, Space: 3, Travel: 3 },
+  );
+
+  for (const template of editorialTemplates) {
+    const slides = createTemplateSlides(template);
+    assert.equal(slides.length, 4, `${template.id} should create four real slides`);
+    assert.equal(new Set(slides.map(({ id }) => id)).size, 4, `${template.id} slide IDs should be unique`);
+    assert.ok(slides.every((slide) => slide.duration === 8 && slide.elements.length > 0));
+    const elements = slides.flatMap(({ elements: slideElements }) => slideElements);
+    assert.equal(new Set(elements.map(({ id }) => id)).size, elements.length, `${template.id} element IDs should be unique`);
+    assert.ok(elements.some(({ type }) => type === "image"), `${template.id} should include editable media`);
+    assert.ok(elements.some(({ type }) => type === "shape"), `${template.id} should include editable shapes`);
+    assert.ok(slides.every((slide) => slide.elements.some((element) =>
+      element.type === "text" && element.text === template.editorial.sampleNotice,
+    )), `${template.id} should label each slide as sample content`);
+    assert.equal(validateStoryTemplateSnapshot(createTemplateSnapshot(template))?.id, template.id);
+  }
 });
 
 test("template application preserves slide identity, editorial content and uploaded media", () => {
@@ -146,6 +186,11 @@ test("template snapshots are versioned and accepted only for registered template
     configuration: { ...snapshot.configuration, headingFont: "url(unsafe)" },
   }), null);
   assert.equal(validateStoryTemplateSnapshot({ ...snapshot, id: "unsafe-custom" }), null);
+  const editorialTemplate = STORY_TEMPLATE_REGISTRY.find(({ editorial }) => editorial);
+  assert.ok(editorialTemplate);
+  const editorialSnapshot = createTemplateSnapshot(editorialTemplate);
+  editorialSnapshot.configuration.editorial.slides = [];
+  assert.equal(validateStoryTemplateSnapshot(editorialSnapshot), null);
 });
 
 test("all built-in template slides pass AMP Story validation", async () => {

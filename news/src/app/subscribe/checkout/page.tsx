@@ -10,8 +10,8 @@ import { PLANS } from "@/lib/plans";
 
 export const metadata: Metadata = { title: "Checkout", robots: { index: false, follow: false } };
 
-async function Checkout({ searchParams }: { searchParams: Promise<{ plan?: string }> }) {
-  const { plan } = await searchParams;
+async function Checkout({ searchParams }: { searchParams: Promise<{ plan?: string; next?: string }> }) {
+  const { plan, next } = await searchParams;
   const planObj = PLANS.find((p) => p.id === plan && p.amount > 0);
   if (!planObj) notFound();
   const user = await getSessionUser();
@@ -42,6 +42,7 @@ async function Checkout({ searchParams }: { searchParams: Promise<{ plan?: strin
       </header>
       <SubscriptionCheckout
         plan={planObj}
+        returnPath={next}
         name={user.name}
         email={user.email}
         phone={user.phone}
@@ -56,7 +57,7 @@ async function Checkout({ searchParams }: { searchParams: Promise<{ plan?: strin
 export default function CheckoutPage({
   searchParams,
 }: {
-  searchParams: Promise<{ plan?: string }>;
+  searchParams: Promise<{ plan?: string; next?: string }>;
 }) {
   return (
     <Suspense fallback={<PageSkeleton />}>

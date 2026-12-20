@@ -1,7 +1,18 @@
 import type { StoryAnimation, StoryElement, StoryFontFamily, StorySlide } from "./webStories";
 import { STORY_FONT_REGISTRY } from "./webStoryRendering.ts";
 
-export type StoryTemplateCategory = "News" | "Business" | "Travel" | "Culture" | "Sports" | "Lifestyle" | "Education" | "Photography";
+export type StoryTemplateCategory =
+  | "News"
+  | "Business"
+  | "Travel"
+  | "Culture"
+  | "Sports"
+  | "Lifestyle"
+  | "Education"
+  | "Photography"
+  | "Cinema"
+  | "Health"
+  | "Space";
 export type StoryLayoutId =
   | "cover"
   | "image-bottom-gradient"
@@ -62,6 +73,28 @@ export type StoryTemplate = {
   animationDuration: number;
   defaultSlideLayouts: StoryLayoutId[];
   editablePlaceholders: string[];
+  editorial?: EditorialTemplateContent;
+};
+type EditorialScene = "cover" | "split" | "comparison" | "statistic" | "steps" | "timeline" | "closing";
+type EditorialTemplateSlide = {
+  scene: EditorialScene;
+  heading: string;
+  body: string;
+  metric?: string;
+  detailLines?: string[];
+  imageAlt?: string;
+  cta?: string;
+};
+type EditorialTemplateContent = {
+  accent: string;
+  badge: string;
+  bestFor: string;
+  headline: string;
+  body: string;
+  metric: string;
+  cta: string;
+  sampleNotice: string;
+  slides: [EditorialTemplateSlide, EditorialTemplateSlide, EditorialTemplateSlide, EditorialTemplateSlide];
 };
 export type StoryTemplateSnapshot = {
   id: string;
@@ -191,9 +224,223 @@ export const STORY_TEMPLATE_REGISTRY: readonly StoryTemplate[] = [
     headingFont: "Bodoni Moda", bodyFont: "Inter", palette: { primary: "#FFFFFF", secondary: "#171717", accent: "#BDBDBD", text: "#FFFFFF", muted: "#D0D0D0" },
     background: { color: "#171717", gradientStart: "#101010", gradientEnd: "#3B3B3B" }, imageTreatment: "documentary", overlay: { position: "bottom", opacity: 0.6 },
     textAlignment: "left", logoPosition: "bottom-right", defaultSlideLayouts: ["photo-collage", "image-centered-text", "image-top-text-below", "closing-cta"] }),
+  ...([
+    {
+      id: "box-office-card", name: "Box Office & Cast Card", category: "Cinema",
+      accent: "#F43F5E", badge: "BOX OFFICE", bestFor: "Bollywood, Hollywood and regional cinema",
+      headline: "Opening Weekend Blockbuster",
+      body: "Poster still, weekend collection, cameo highlights, and critic pulse.",
+      metric: "SAMPLE · ₹142 Cr · Day 3", cta: "Read Review →",
+      layouts: ["image-bottom-gradient", "large-statistic", "photo-collage", "closing-cta"],
+      slides: [
+        { scene: "cover", heading: "Opening Weekend Blockbuster", body: "Sample cinema template. Replace with verified film details and an approved poster.", metric: "SAMPLE · ₹142 Cr · Day 3", imageAlt: "Sample movie poster — replace with licensed media." },
+        { scene: "statistic", heading: "Domestic & Worldwide", body: "Replace sample figures with verified collection data and reporting period.", metric: "SAMPLE · ₹98 Cr domestic", detailLines: ["Worldwide: SAMPLE · ₹142 Cr", "As of: SAMPLE · Day 3"] },
+        { scene: "split", heading: "Cast, Director & Cameos", body: "Add confirmed cast and director credits. Identify cameo highlights only after verification.", metric: "CAST FILE", imageAlt: "Sample cast portrait — replace with licensed media." },
+        { scene: "closing", heading: "Critical Reception", body: "Add sourced critic responses, a clearly attributed verdict, and a review link.", metric: "SAMPLE · critic pulse", cta: "Read Review →" },
+      ],
+    },
+    {
+      id: "cast-dossier", name: "Cast & Character Dossier", category: "Cinema",
+      accent: "#E11D48", badge: "CAST FILE", bestFor: "Cast announcements, character introductions and interviews",
+      headline: "Inside the Lead Role & Arc",
+      body: "Character brief, director note, prior credits, and teaser hook.",
+      metric: "SAMPLE · 4 Slides · Trailer", cta: "Watch Trailer →",
+      layouts: ["image-centered-text", "split-image-text", "quote", "closing-cta"],
+      slides: [
+        { scene: "cover", heading: "Inside the Lead Role & Arc", body: "Sample character dossier. Replace all names, credits and media with verified material.", metric: "CAST FILE", imageAlt: "Sample actor portrait — replace with licensed media." },
+        { scene: "split", heading: "Character Background", body: "Describe the character's background and role using confirmed production information.", metric: "SAMPLE · character brief", imageAlt: "Sample character still — replace with licensed media." },
+        { scene: "steps", heading: "Director Notes & Credits", body: "Add an attributed director note and verified previous film credits.", metric: "SAMPLE · interview notes", detailLines: ["Director note: SAMPLE · verify quote", "Previous credit: SAMPLE · verify", "Role arc: SAMPLE · verify"] },
+        { scene: "closing", heading: "A Teaser for What's Next", body: "Replace with the confirmed teaser details and the official trailer destination.", metric: "SAMPLE · trailer details", cta: "Watch Trailer →" },
+      ],
+    },
+    {
+      id: "awards-tracker", name: "Awards & Festival Tracker", category: "Cinema",
+      accent: "#FB7185", badge: "AWARDS", bestFor: "Oscars, film festivals and national film awards",
+      headline: "Shortlist & Nomination Watch",
+      body: "Key categories, score/cinematography nods, and ceremony date.",
+      metric: "SAMPLE · 6 Nominations", cta: "See Full List →",
+      layouts: ["section-divider", "numbered-list", "large-statistic", "closing-cta"],
+      slides: [
+        { scene: "cover", heading: "Shortlist & Nomination Watch", body: "Sample awards tracker. Replace with the official announcement and source.", metric: "AWARDS", imageAlt: "Sample film festival image — replace with licensed media." },
+        { scene: "steps", heading: "Major Nominations", body: "List verified categories and nominees from the official shortlist.", metric: "SAMPLE · nominations", detailLines: ["Category 1: SAMPLE · verify", "Category 2: SAMPLE · verify", "Category 3: SAMPLE · verify"] },
+        { scene: "statistic", heading: "Technical Categories", body: "Highlight verified score, cinematography or other technical achievements.", metric: "SAMPLE · 6 Nominations", detailLines: ["Score: SAMPLE · verify", "Cinematography: SAMPLE · verify"] },
+        { scene: "closing", heading: "Ceremony & Full List", body: "Add the official ceremony date and link to the complete verified list.", metric: "SAMPLE · ceremony date", cta: "See Full List →" },
+      ],
+    },
+    {
+      id: "healthy-swap", name: "Healthy Swap & Nutrition", category: "Health",
+      accent: "#10B981", badge: "SMART SWAP", bestFor: "Nutrition, healthy food and lifestyle",
+      headline: "Swap This for Better Energy",
+      body: "Side-by-side pantry alternative, fiber/protein lift, and portion guide.",
+      metric: "SAMPLE · -45% Added Sugar", cta: "Nutrition Guide →",
+      layouts: ["comparison", "split-image-text", "large-statistic", "closing-cta"],
+      slides: [
+        { scene: "cover", heading: "Swap This for Better Energy", body: "Sample nutrition explainer. Use evidence-based advice and cite qualified sources.", metric: "SMART SWAP", imageAlt: "Sample food comparison — replace with approved media." },
+        { scene: "split", heading: "Original vs. Alternative", body: "Show an accurately portioned side-by-side food comparison.", metric: "SAMPLE · serving comparison", imageAlt: "Sample food alternative — replace with approved media." },
+        { scene: "statistic", heading: "Compare the Nutrition", body: "Verify nutrition figures for equal serving sizes and cite the source.", metric: "SAMPLE · -45% Added Sugar", detailLines: ["Fiber: SAMPLE · cite source", "Protein: SAMPLE · cite source"] },
+        { scene: "closing", heading: "A Practical Portion Guide", body: "Use a registered dietitian or authoritative source for portion recommendations.", metric: "SOURCE REQUIRED · nutrition claims", cta: "Nutrition Guide →" },
+      ],
+    },
+    {
+      id: "label-decoder", name: "Label Decoder", category: "Health",
+      accent: "#14B8A6", badge: "READ THE LABEL", bestFor: "Food labels, consumer awareness and nutrition",
+      headline: "Serving Size vs. Packet Reality",
+      body: "Spot hidden sodium, sweeteners, and oils in 3 quick label checks.",
+      metric: "SAMPLE · 3 Label Rules", cta: "See Breakdown →",
+      layouts: ["image-top-text-below", "comparison", "numbered-list", "closing-cta"],
+      slides: [
+        { scene: "cover", heading: "Serving Size vs. Packet Reality", body: "Sample label-reading guide. Replace packaging and values with verified examples.", metric: "READ THE LABEL", imageAlt: "Sample food package — replace with approved media." },
+        { scene: "split", heading: "Serving Size & Nutrition", body: "Compare the stated serving to the amount typically consumed; do not assume portions.", metric: "SAMPLE · serving values", imageAlt: "Sample nutrition label — replace with approved media." },
+        { scene: "steps", heading: "Ingredients, Sugar & Sodium", body: "Explain ingredient order and nutrition values with accurate label context.", metric: "SAMPLE · label checks", detailLines: ["Added sugar: SAMPLE · verify", "Sodium: SAMPLE · verify", "Oils: SAMPLE · verify"] },
+        { scene: "closing", heading: "Three Label Checks", body: "Finish with a practical checklist and source attribution for any health claims.", metric: "SAMPLE · 3 Label Rules", cta: "See Breakdown →" },
+      ],
+    },
+    {
+      id: "pantry-prep", name: "Pantry Prep 3-Step", category: "Health",
+      accent: "#22C55E", badge: "PREP IN 5 MIN", bestFor: "Healthy recipes, meal preparation and food storage",
+      headline: "Soak, Roast & Portion Right",
+      body: "Storage window, container tips, and daily meal pairings.",
+      metric: "SAMPLE · 5-Min Routine", cta: "Save Checklist →",
+      layouts: ["cover", "numbered-list", "timeline", "closing-cta"],
+      slides: [
+        { scene: "cover", heading: "Soak, Roast & Portion Right", body: "Sample pantry-prep guide. Verify food safety guidance before use.", metric: "PREP IN 5 MIN", imageAlt: "Sample pantry ingredients — replace with approved media." },
+        { scene: "steps", heading: "Ingredients & Setup", body: "List ingredients and preparation steps with accurate measurements.", metric: "SAMPLE · prep routine", detailLines: ["Ingredient 1: SAMPLE · verify", "Ingredient 2: SAMPLE · verify", "Equipment: SAMPLE · verify"] },
+        { scene: "timeline", heading: "Steps Two & Three", body: "Add clear instructions and verified cooking or preparation times.", metric: "SAMPLE · steps 2–3", detailLines: ["02 · Roast: SAMPLE · verify", "03 · Portion: SAMPLE · verify"] },
+        { scene: "closing", heading: "Storage & Meal Pairings", body: "Use authoritative food-safety guidance for storage windows and temperatures.", metric: "SOURCE REQUIRED · storage safety", cta: "Save Checklist →" },
+      ],
+    },
+    {
+      id: "mission-brief", name: "Mission & Cosmos Brief", category: "Space",
+      accent: "#38BDF8", badge: "MISSION LOG", bestFor: "ISRO, NASA, ESA and space missions",
+      headline: "Deep-Space Telemetry Update",
+      body: "Orbit/payload figures, maneuver summary, and next milestone.",
+      metric: "SAMPLE · 1.5M km · L2", cta: "Follow Space Desk →",
+      layouts: ["image-bottom-gradient", "large-statistic", "timeline", "closing-cta"],
+      slides: [
+        { scene: "cover", heading: "Deep-Space Telemetry Update", body: "Sample mission brief. Replace all measurements with mission-source reporting.", metric: "MISSION LOG", imageAlt: "Sample spacecraft image — replace with credited media." },
+        { scene: "statistic", heading: "Objectives, Orbit & Payload", body: "Summarize verified mission objectives and cite the agency or primary source.", metric: "SAMPLE · 1.5M km · L2", detailLines: ["Orbit: SAMPLE · verify", "Payload: SAMPLE · verify"] },
+        { scene: "timeline", heading: "Latest Maneuver", body: "Add a dated, sourced mission milestone and explain its significance.", metric: "SAMPLE · milestone", detailLines: ["Milestone: SAMPLE · verify", "Date/time: SAMPLE · verify"] },
+        { scene: "closing", heading: "The Next Mission Event", body: "Use the official mission schedule and label any time zone explicitly.", metric: "SAMPLE · next milestone", cta: "Follow Space Desk →" },
+      ],
+    },
+    {
+      id: "skywatching-window", name: "Skywatching Window", category: "Space",
+      accent: "#0EA5E9", badge: "TONIGHT'S SKY", bestFor: "Meteor showers, eclipses and planetary events",
+      headline: "Peak Viewing & Direction Guide",
+      body: "IST window, horizon bearing, binocular notes, and moon phase.",
+      metric: "SAMPLE · 10:40 PM IST", cta: "Sky Calendar →",
+      layouts: ["image-centered-text", "timeline", "comparison", "closing-cta"],
+      slides: [
+        { scene: "cover", heading: "Peak Viewing & Direction Guide", body: "Sample skywatching guide. This is not an astronomical forecast.", metric: "TONIGHT'S SKY", imageAlt: "Sample night sky — replace with credited media." },
+        { scene: "statistic", heading: "Date, Time & Location", body: "Replace with a verified event, local viewing window and named location.", metric: "SAMPLE ONLY · 10:40 PM IST", detailLines: ["Date: SAMPLE · verify", "Location: SAMPLE · verify"] },
+        { scene: "split", heading: "Direction & Equipment", body: "Confirm horizon direction and visibility with a trusted astronomy source.", metric: "SAMPLE · viewing direction", imageAlt: "Sample horizon guide — replace with original or licensed media." },
+        { scene: "closing", heading: "Observation Tips", body: "Include safe viewing guidance, equipment notes and the verified moon phase.", metric: "SAMPLE · moon phase", cta: "Sky Calendar →" },
+      ],
+    },
+    {
+      id: "telescope-compare", name: "Discovery & Scale Card", category: "Space",
+      accent: "#818CF8", badge: "COSMOS", bestFor: "Astronomy discoveries, telescope images and scientific research",
+      headline: "What the Latest Frame Reveals",
+      body: "Spectral takeaway, scale comparison, and researcher note.",
+      metric: "SAMPLE · 4 Slides · Data", cta: "Read Brief →",
+      layouts: ["image-bottom-gradient", "large-statistic", "comparison", "closing-cta"],
+      slides: [
+        { scene: "cover", heading: "What the Latest Frame Reveals", body: "Sample discovery explainer. Credit the observatory and verify the source image.", metric: "COSMOS", imageAlt: "Sample telescope image — replace with credited media." },
+        { scene: "split", heading: "Scientific Observations", body: "Explain what researchers observed and distinguish evidence from interpretation.", metric: "SAMPLE · spectral takeaway", imageAlt: "Sample observation image — replace with credited media." },
+        { scene: "statistic", heading: "Compare the Scale", body: "Give units, reference points and a clear explanation for distance or size.", metric: "SAMPLE · scale comparison", detailLines: ["Distance: SAMPLE · verify", "Reference: SAMPLE · verify"] },
+        { scene: "closing", heading: "Researcher Findings", body: "Add an attributed researcher note and cite the published study or agency.", metric: "SOURCE REQUIRED · research", cta: "Read Brief →" },
+      ],
+    },
+    {
+      id: "destination-deck", name: "Destination Deck", category: "Travel",
+      accent: "#F59E0B", badge: "DESTINATION", bestFor: "Destination guides, weekend trips and tourism",
+      headline: "48 Hours in [City / Coast]",
+      body: "Best season, crowd level, 3-stop route, and budget tier.",
+      metric: "SAMPLE · 2-Day Route", cta: "Plan Your Trip →",
+      layouts: ["image-bottom-gradient", "photo-collage", "timeline", "closing-cta"],
+      slides: [
+        { scene: "cover", heading: "48 Hours in [City / Coast]", body: "Sample destination guide. Replace bracketed text and verify seasonal advice.", metric: "DESTINATION", imageAlt: "Sample destination image — replace with credited media." },
+        { scene: "split", heading: "Best Season & Highlights", body: "Add verified seasonal information and practical destination highlights.", metric: "SAMPLE · best season", imageAlt: "Sample destination highlight — replace with credited media." },
+        { scene: "timeline", heading: "A Two-Day Itinerary", body: "Build a realistic route with travel time and accessible alternatives.", metric: "SAMPLE · 3-stop route", detailLines: ["Day 1: SAMPLE · verify route", "Day 2: SAMPLE · verify route"] },
+        { scene: "closing", heading: "Budget & Travel Tips", body: "Verify current costs, local conditions and transport details before publishing.", metric: "SAMPLE · budget tier", cta: "Plan Your Trip →" },
+      ],
+    },
+    {
+      id: "transit-stay", name: "Transit & Stay Cheat Sheet", category: "Travel",
+      accent: "#EC4899", badge: "GETTING THERE", bestFor: "Transport guides, accommodation and trip planning",
+      headline: "Fastest Routes & Neighborhoods",
+      body: "Rail, flight, and road options plus where to base yourself.",
+      metric: "SAMPLE · 3 Zones", cta: "Full Itinerary →",
+      layouts: ["cover", "comparison", "numbered-list", "closing-cta"],
+      slides: [
+        { scene: "cover", heading: "Fastest Routes & Neighborhoods", body: "Sample transit guide. Verify current schedules, fares and local conditions.", metric: "GETTING THERE", imageAlt: "Sample transit image — replace with credited media." },
+        { scene: "comparison", heading: "Flight, Train & Road", body: "Compare realistic journey options, travel time and booking details.", metric: "SAMPLE · route options", detailLines: ["Flight: SAMPLE · verify", "Train: SAMPLE · verify", "Road: SAMPLE · verify"] },
+        { scene: "steps", heading: "Where to Stay", body: "Describe practical neighborhoods using verified access and accommodation information.", metric: "SAMPLE · 3 Zones", detailLines: ["Zone 1: SAMPLE · verify", "Zone 2: SAMPLE · verify", "Zone 3: SAMPLE · verify"] },
+        { scene: "closing", heading: "Costs & Booking Tips", body: "Confirm prices and booking rules close to publication; identify the source.", metric: "SAMPLE · transport costs", cta: "Full Itinerary →" },
+      ],
+    },
+    {
+      id: "hidden-gems", name: "Local Stops & Cost Guide", category: "Travel",
+      accent: "#A855F7", badge: "TRAVEL GUIDE", bestFor: "Hidden destinations, local experiences and budget travel",
+      headline: "Morning, Cafe & Sunset Pins",
+      body: "Entry tips, local dishes, and realistic per-day spend.",
+      metric: "SAMPLE · ₹₹ Budget", cta: "Open Guide →",
+      layouts: ["image-bottom-gradient", "photo-collage", "split-image-text", "closing-cta"],
+      slides: [
+        { scene: "cover", heading: "Morning, Cafe & Sunset Pins", body: "Sample local guide. Verify place details and use credited photography.", metric: "TRAVEL GUIDE", imageAlt: "Sample hidden destination — replace with credited media." },
+        { scene: "steps", heading: "Morning Stops", body: "Add verified local attractions, opening times and practical entry information.", metric: "SAMPLE · local stops", detailLines: ["Stop 1: SAMPLE · verify", "Stop 2: SAMPLE · verify", "Entry: SAMPLE · verify"] },
+        { scene: "split", heading: "Cafes, Food & Sunset", body: "Verify local dishes, venue details and sunset location guidance.", metric: "SAMPLE · local picks", imageAlt: "Sample local food image — replace with credited media." },
+        { scene: "closing", heading: "Daily Budget & Entry", body: "Replace cost placeholders with sourced current prices and date of verification.", metric: "SAMPLE · ₹₹ Budget", cta: "Open Guide →" },
+      ],
+    },
+  ] satisfies Array<{
+    id: string;
+    name: string;
+    category: StoryTemplateCategory;
+    accent: string;
+    badge: string;
+    bestFor: string;
+    headline: string;
+    body: string;
+    metric: string;
+    cta: string;
+    layouts: [StoryLayoutId, StoryLayoutId, StoryLayoutId, StoryLayoutId];
+    slides: EditorialTemplateContent["slides"];
+  }>).map((definition) => {
+    const { accent, badge, bestFor, headline, body, metric, cta, slides, layouts, ...template } = definition;
+    const editorial: EditorialTemplateContent = {
+      accent, badge, bestFor, headline, body, metric, cta,
+      sampleNotice: "SAMPLE CONTENT · Replace with verified information before editorial review.",
+      slides,
+    };
+    return config({
+      ...template,
+      description: `${body} Best for: ${bestFor}. Sample template content; replace with verified information.`,
+      headingFont: "Playfair Display",
+      bodyFont: "Inter",
+      palette: { primary: accent, secondary: "#131722", accent, text: "#F8FAFC", muted: "#CBD5E1" },
+      background: { color: "#0B0D12", gradientStart: "#0B0D12", gradientEnd: "#131722" },
+      imageTreatment: template.category === "Cinema" || template.category === "Space" ? "cinematic" : "editorial",
+      overlay: { position: "bottom", opacity: 0.72 },
+      textAlignment: "left",
+      logoPosition: "top-left",
+      defaultSlideLayouts: layouts,
+      fontSizes: { coverTitle: 64, slideHeading: 42, body: 25, categoryLabel: 18 },
+      lineHeights: { heading: 1.08, body: 1.3 },
+      letterSpacing: { heading: -0.2, body: 0 },
+      safeArea: { horizontal: 48, vertical: 64 },
+      defaultAnimation: "fade-in",
+      animationDuration: 400,
+      editablePlaceholders: ["badge", "headline", "body", "metric", "media", "source", "cta"],
+      editorial,
+    });
+  }),
 ] as const;
 
 export const STORY_TEMPLATES = STORY_TEMPLATE_REGISTRY;
+if (new Set(STORY_TEMPLATE_REGISTRY.map((template) => template.id)).size !== STORY_TEMPLATE_REGISTRY.length) {
+  throw new Error("Web Story template IDs must be unique.");
+}
 export const STORY_TEMPLATE_CATEGORIES = ["All", ...new Set(STORY_TEMPLATE_REGISTRY.map((template) => template.category))] as const;
 
 export function getStoryTemplate(id: string): StoryTemplate | undefined {
@@ -227,6 +474,24 @@ export function validateStoryTemplateSnapshot(value: unknown): StoryTemplateSnap
   const palette = configuration.palette;
   const background = configuration.background;
   const overlay = configuration.overlay;
+  const editorial = configuration.editorial;
+  const validEditorial = !Object.hasOwn(expected, "editorial")
+    ? editorial === undefined
+    : isRecord(editorial) &&
+      isColor(editorial.accent) &&
+      ["badge", "bestFor", "headline", "body", "metric", "cta", "sampleNotice"].every((key) =>
+        typeof editorial[key] === "string" && String(editorial[key]).length > 0 && String(editorial[key]).length <= 300,
+      ) &&
+      Array.isArray(editorial.slides) && editorial.slides.length === 4 &&
+      editorial.slides.every((slide) => isRecord(slide) &&
+        ["cover", "split", "comparison", "statistic", "steps", "timeline", "closing"].includes(String(slide.scene)) &&
+        typeof slide.heading === "string" && slide.heading.length > 0 && slide.heading.length <= 160 &&
+        typeof slide.body === "string" && slide.body.length > 0 && slide.body.length <= 500 &&
+        (slide.metric === undefined || typeof slide.metric === "string" && slide.metric.length <= 100) &&
+        (slide.cta === undefined || typeof slide.cta === "string" && slide.cta.length <= 100) &&
+        (slide.imageAlt === undefined || typeof slide.imageAlt === "string" && slide.imageAlt.length <= 200) &&
+        (slide.detailLines === undefined || Array.isArray(slide.detailLines) &&
+          slide.detailLines.length <= 5 && slide.detailLines.every((line) => typeof line === "string" && line.length <= 200)));
   const safeColors = isRecord(palette) && isRecord(background)
     ? [...Object.values(palette), ...Object.values(background)] : [];
   const layoutIds = new Set(STORY_LAYOUTS.map((layout) => layout.id));
@@ -259,6 +524,7 @@ export function validateStoryTemplateSnapshot(value: unknown): StoryTemplateSnap
       !Array.isArray(configuration.editablePlaceholders) ||
       configuration.editablePlaceholders.length > 20 ||
       configuration.editablePlaceholders.some((item) => typeof item !== "string" || item.length > 80) ||
+      !validEditorial ||
       JSON.stringify(Object.keys(configuration).sort()) !== JSON.stringify(Object.keys(expected).sort())) return null;
   return JSON.parse(JSON.stringify(raw)) as StoryTemplateSnapshot;
 }
@@ -283,7 +549,186 @@ function styleForRole(template: StoryTemplate, role: PlaceholderRole, index: num
   } as const;
 }
 
+function createEditorialTemplateSlide(
+  template: StoryTemplate,
+  order: number,
+  title = "",
+): StorySlide {
+  const editorial = template.editorial;
+  const content = editorial?.slides[order];
+  if (!editorial || !content) throw new Error(`Missing editorial slide ${order + 1} for template ${template.id}.`);
+  const accent = editorial.accent;
+  const elements: StoryElement[] = [];
+  const addText = (
+    value: string,
+    bounds: { x: number; y: number; width: number; height: number },
+    style: Partial<StoryElement> = {},
+  ) => elements.push({
+    id: crypto.randomUUID(),
+    type: "text",
+    ...bounds,
+    zIndex: elements.length + 2,
+    text: value,
+    fontFamily: "Inter",
+    fontSize: 24,
+    fontWeight: "400",
+    color: "#CBD5E1",
+    align: "left",
+    lineHeight: 1.25,
+    padding: 1,
+    ...style,
+  });
+  const addImage = (
+    alt: string,
+    bounds: { x: number; y: number; width: number; height: number },
+  ) => elements.push({
+    id: crypto.randomUUID(),
+    type: "image",
+    ...bounds,
+    zIndex: 1,
+    placeholder: true,
+    src: "",
+    alt,
+    attribution: "",
+    fit: "cover",
+    imagePositionX: 50,
+    imagePositionY: 50,
+    borderRadius: 4,
+  });
+  const addShape = (
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    fill: string,
+    shape: NonNullable<StoryElement["shape"]> = "rectangle",
+    opacity = 1,
+  ) => elements.push({
+    id: crypto.randomUUID(),
+    type: "shape",
+    x, y, width, height,
+    zIndex: elements.length + 2,
+    shape,
+    fill,
+    opacity,
+    borderRadius: shape === "rectangle" ? 2 : 0,
+  });
+
+  addShape(76, 0, 30, 25, accent, "circle", 0.1);
+  addText(editorial.badge, { x: 7, y: 6, width: 48, height: 5 }, {
+    fontSize: 18, fontWeight: "700", color: accent, letterSpacing: 0.5,
+  });
+  addText(content.metric ?? editorial.metric, { x: 52, y: 6, width: 41, height: 5 }, {
+    fontSize: 16, fontWeight: "600", color: "#CBD5E1", align: "right",
+  });
+
+  const heading = order === 0 && title ? title : content.heading;
+  if (content.scene === "cover") {
+    if (content.imageAlt) addImage(content.imageAlt, { x: 0, y: 0, width: 100, height: 42 });
+    addText(heading, { x: 7, y: 47, width: 86, height: 20 }, {
+      fontFamily: "Playfair Display", fontSize: 50, fontWeight: "700", color: "#F8FAFC", lineHeight: 1.08,
+    });
+    addText(content.body, { x: 8, y: 69, width: 84, height: 13 }, { fontSize: 25 });
+  } else if (content.scene === "split") {
+    addText(heading, { x: 7, y: 20, width: 47, height: 23 }, {
+      fontFamily: "Playfair Display", fontSize: 40, fontWeight: "700", color: "#F8FAFC", lineHeight: 1.08,
+    });
+    addText(content.body, { x: 8, y: 46, width: 45, height: 21 }, { fontSize: 21 });
+    if (content.imageAlt) addImage(content.imageAlt, { x: 58, y: 27, width: 35, height: 48 });
+    addText(content.metric ?? editorial.metric, { x: 8, y: 74, width: 48, height: 7 }, {
+      fontSize: 18, fontWeight: "600", color: accent,
+    });
+  } else if (content.scene === "comparison") {
+    addText(heading, { x: 7, y: 18, width: 86, height: 16 }, {
+      fontFamily: "Playfair Display", fontSize: 40, fontWeight: "700", color: "#F8FAFC",
+    });
+    addText(content.body, { x: 8, y: 36, width: 84, height: 11 }, { fontSize: 21 });
+    const lines = content.detailLines ?? ["Option A · SAMPLE · verify", "Option B · SAMPLE · verify"];
+    addShape(7, 52, 41, 28, "#1C2533");
+    addShape(52, 52, 41, 28, "#1C2533");
+    addText(lines[0] ?? "Option A · SAMPLE · verify", { x: 10, y: 59, width: 35, height: 14 }, {
+      fontSize: 18, fontWeight: "600", color: "#F8FAFC",
+    });
+    addText(lines[1] ?? "Option B · SAMPLE · verify", { x: 55, y: 59, width: 35, height: 14 }, {
+      fontSize: 18, fontWeight: "600", color: "#F8FAFC",
+    });
+    if (lines[2]) addText(lines[2], { x: 8, y: 84, width: 84, height: 7 }, { fontSize: 17, color: accent });
+  } else if (content.scene === "statistic") {
+    const metric = content.metric ?? editorial.metric;
+    addText(metric, { x: 7, y: 20, width: 86, height: 25 }, {
+      fontFamily: "Inter", fontSize: 48, fontWeight: "700", color: accent, lineHeight: 1,
+    });
+    addText(heading, { x: 8, y: 48, width: 84, height: 15 }, {
+      fontFamily: "Playfair Display", fontSize: 40, fontWeight: "700", color: "#F8FAFC",
+    });
+    addText(content.body, { x: 8, y: 66, width: 84, height: 13 }, { fontSize: 23 });
+    if (content.detailLines?.length) {
+      addText(content.detailLines.join("\n"), { x: 8, y: 81, width: 84, height: 10 }, { fontSize: 17 });
+    }
+  } else if (content.scene === "steps") {
+    addText(heading, { x: 7, y: 18, width: 86, height: 16 }, {
+      fontFamily: "Playfair Display", fontSize: 40, fontWeight: "700", color: "#F8FAFC",
+    });
+    addText(content.body, { x: 8, y: 36, width: 84, height: 10 }, { fontSize: 21 });
+    const lines = content.detailLines ?? ["01 · SAMPLE · verify", "02 · SAMPLE · verify", "03 · SAMPLE · verify"];
+    lines.slice(0, 3).forEach((line, index) => {
+      const y = 52 + index * 12;
+      addShape(8, y + 1, 6, 6, accent, "circle", 0.9);
+      addText(line, { x: 17, y, width: 75, height: 8 }, { fontSize: 20, fontWeight: "600", color: "#F8FAFC" });
+    });
+  } else if (content.scene === "timeline") {
+    addText(heading, { x: 7, y: 18, width: 86, height: 16 }, {
+      fontFamily: "Playfair Display", fontSize: 40, fontWeight: "700", color: "#F8FAFC",
+    });
+    addText(content.body, { x: 8, y: 36, width: 84, height: 10 }, { fontSize: 21 });
+    addShape(11, 51, 1, 30, accent);
+    const lines = content.detailLines ?? ["01 · SAMPLE · verify", "02 · SAMPLE · verify"];
+    lines.slice(0, 3).forEach((line, index) => {
+      const y = 50 + index * 11;
+      addShape(9.5, y + 1, 4, 4, accent, "circle");
+      addText(line, { x: 17, y, width: 75, height: 8 }, { fontSize: 18, color: "#F8FAFC" });
+    });
+  } else {
+    addText(heading, { x: 7, y: 24, width: 86, height: 20 }, {
+      fontFamily: "Playfair Display", fontSize: 46, fontWeight: "700", color: "#F8FAFC",
+    });
+    addText(content.body, { x: 8, y: 47, width: 84, height: 17 }, { fontSize: 23 });
+    addText(content.metric ?? editorial.metric, { x: 8, y: 67, width: 84, height: 7 }, {
+      fontSize: 18, fontWeight: "600", color: accent,
+    });
+    if (content.cta) {
+      addShape(8, 78, 60, 9, "#FFFFFF");
+      addText(content.cta, { x: 11, y: 79, width: 54, height: 6 }, {
+        fontSize: 21, fontWeight: "700", color: "#0B0D12",
+      });
+    }
+  }
+
+  addText(editorial.sampleNotice, { x: 7, y: 94, width: 86, height: 4 }, {
+    fontSize: 10, fontWeight: "600", color: "#CBD5E1",
+  });
+  return {
+    id: crypto.randomUUID(),
+    order,
+    background: {
+      type: "gradient",
+      color: "#0B0D12",
+      gradientStart: "#0B0D12",
+      gradientEnd: "#131722",
+      fit: "cover",
+      positionX: 50,
+      positionY: 50,
+      alt: "",
+      attribution: "",
+    },
+    duration: 8,
+    accessibility: { label: "", description: "" },
+    elements,
+  };
+}
+
 export function createTemplateSlide(template: StoryTemplate, layoutId: StoryLayoutId, order = 0, title = ""): StorySlide {
+  if (template.editorial) return createEditorialTemplateSlide(template, order, title);
   const layout = LAYOUT_BY_ID.get(layoutId);
   if (!layout) throw new Error(`Unknown Web Story layout: ${layoutId}`);
   const id = crypto.randomUUID();

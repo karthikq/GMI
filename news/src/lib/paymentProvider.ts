@@ -7,6 +7,7 @@ export type PaymentProviderId = "cashfree";
 export type PaymentCheckoutRequest = {
   userId: string;
   planId: PlanId;
+  returnPath?: string;
   customer: {
     name: string;
     email: string;

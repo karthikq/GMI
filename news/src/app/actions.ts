@@ -25,9 +25,9 @@ import { EMAIL_FORMATS, NEWSLETTERS } from "@/lib/newsletters";
 import { normalizeFormatId, normalizeFormatList } from "@/lib/newsletterFormats";
 import { PLANS } from "@/lib/plans";
 import { isEditorial, type Role } from "@/lib/roles";
-import { confirmSubscription } from "@/lib/cashfree";
 import { configuredPaymentProvider } from "@/lib/paymentProvider";
 import { initiatePayment } from "@/lib/paymentProviderService";
+import { safeInternalPath } from "@/lib/paymentStatus";
 import { clearReadHistory, recordRead, recordView, toggleBookmark } from "@/lib/reading";
 import { sanitizeLayoutInput, type LayoutBlock, type PageLayoutSlug } from "@/lib/layouts";
 import {
@@ -322,6 +322,7 @@ export async function choosePlan(formData: FormData): Promise<void> {
 
 export async function startSubscription(
   planId: string,
+  returnPath?: string,
 ): Promise<{ sessionId: string; subscriptionId: string; mode: string } | { error: string }> {
   const user = await getSessionUser();
   if (!user) return { error: "Sign in to choose a plan." };
@@ -337,6 +338,7 @@ export async function startSubscription(
     const checkout = await initiatePayment("cashfree", {
       userId: user.id,
       planId: plan.id,
+      returnPath: safeInternalPath(returnPath),
       customer: {
         name: user.name,
         email: user.email,
@@ -354,16 +356,6 @@ export async function startSubscription(
     return {
       error: error instanceof Error ? error.message : "Couldn't start the payment. Try again.",
     };
-  }
-}
-
-export async function confirmPlan(subscriptionId: string): Promise<{ status: string }> {
-  const user = await getSessionUser();
-  if (!user) return { status: "failed" };
-  try {
-    return { status: await confirmSubscription(user.id, subscriptionId) };
-  } catch {
-    return { status: "pending" };
   }
 }
 

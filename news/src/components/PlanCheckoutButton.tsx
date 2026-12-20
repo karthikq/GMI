@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import Modal from "@/components/Modal";
 import SubscriptionCheckout from "@/components/SubscriptionCheckout";
+import { safeInternalPath } from "@/lib/paymentStatus";
 import type { Plan } from "@/lib/plans";
 
 // Paid-plan CTA on the subscribe grid — opens checkout in a modal so
@@ -26,13 +27,19 @@ export default function PlanCheckoutButton({
   requireVerifiedPhone: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [returnPath, setReturnPath] = useState("/");
   return (
     <div className="plan-cta">
       <button
         type="button"
         className="button"
         disabled={current}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setReturnPath(
+            safeInternalPath(`${window.location.pathname}${window.location.search}${window.location.hash}`),
+          );
+          setOpen(true);
+        }}
       >
         {current ? "Current plan" : plan.cta}
       </button>
@@ -44,6 +51,7 @@ export default function PlanCheckoutButton({
           >
             <SubscriptionCheckout
               plan={plan}
+              returnPath={returnPath}
               name={name}
               email={email}
               phone={phone}

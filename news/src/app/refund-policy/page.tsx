@@ -43,9 +43,11 @@ export default function RefundPolicyPage() {
 
       <h2>Failed or pending payments</h2>
       <p>
-        A payment can take a short time to complete verification. If a debit appears but your plan
-        hasn’t updated, use the status check on the <Link href="/subscribe">subscription page</Link>
-        or contact us so we can reconcile the transaction with the payment provider.
+        Cashfree mandate confirmation can take a short time. Keep the confirmation page open while
+        it checks the provider; your paid membership starts only after verification. Setting up a
+        mandate does not collect the monthly plan price. See verified charges in{" "}
+        <Link href="/profile/billing">billing history</Link>, or contact us so we can investigate
+        a debit that is not shown there.
       </p>
     </LegalPage>
   );

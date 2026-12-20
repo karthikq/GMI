@@ -65,12 +65,12 @@ function orderSlides(slides: StorySlide[]): StorySlide[] {
   return slides.map((slide, index) => slide.order === index ? slide : { ...slide, order: index });
 }
 
-const freshDraft = (): StoryDraft => ({
+const freshDraft = (deskSlug = ""): StoryDraft => ({
   title: "",
   slug: "",
   description: "",
   deskId: "",
-  deskSlug: "",
+  deskSlug,
   subsectionId: "",
   tags: [],
   language: "en",
@@ -171,17 +171,23 @@ const TemplateCard = memo(function TemplateCard({
   onToggleFavourite: (templateId: string) => void;
 }) {
   const previewSlide = useMemo(
-    () => createTemplateSlide(template, template.defaultSlideLayouts[0], 0, "A story headline"),
+    () => createTemplateSlide(
+      template,
+      template.defaultSlideLayouts[0],
+      0,
+      template.editorial ? "" : "A story headline",
+    ),
     [template],
   );
   return (
-    <article className="story-template-card">
+    <article className="story-template-card" style={{ borderTopColor: template.editorial?.accent ?? template.palette.accent }}>
       <button type="button" className="story-template-preview" onClick={() => onPreview(template)}
         aria-label={`Preview ${template.name}`}>
         <SlideThumbnail slide={previewSlide} />
       </button>
       <div className="story-template-card-copy">
-        <strong>{template.name}</strong><small>{template.category}</small>
+        <strong>{template.name}</strong>
+        <small>{template.category} · {template.defaultSlideLayouts.length} slides</small>
         <button type="button" className="story-template-favourite" aria-pressed={favourite}
           aria-label={`${favourite ? "Remove" : "Add"} ${template.name} ${favourite ? "from" : "to"} favourites`}
           onClick={() => onToggleFavourite(template.id)}>{favourite ? "★" : "☆"}</button>
@@ -203,6 +209,8 @@ const StoryboardSlideCard = memo(function StoryboardSlideCard({
   onMoveLeft,
   onMoveRight,
   onReorder,
+  onCopy,
+  onPaste,
 }: {
   slide: StorySlide;
   index: number;
@@ -214,6 +222,8 @@ const StoryboardSlideCard = memo(function StoryboardSlideCard({
   onMoveLeft: (slideId: string) => void;
   onMoveRight: (slideId: string) => void;
   onReorder: (fromId: string, toId: string) => void;
+  onCopy: (slideId: string) => void;
+  onPaste: (slideId: string) => void;
 }) {
   const title = slide.elements.find((element) => element.type === "text")?.text?.replace(/\s+/g, " ").trim()
     || `Slide ${index + 1}`;
@@ -254,8 +264,10 @@ const StoryboardSlideCard = memo(function StoryboardSlideCard({
         <summary aria-label={`Actions for slide ${index + 1}`} title="Slide actions">⋯</summary>
         <div className="studio-slide-actions-menu">
           <button type="button" onClick={(event) => runAction(event, () => onDuplicate(slide.id))}>Duplicate</button>
-          <button type="button" disabled={index === 0} onClick={(event) => runAction(event, () => onMoveLeft(slide.id))}>Move left</button>
-          <button type="button" disabled={index === slideCount - 1} onClick={(event) => runAction(event, () => onMoveRight(slide.id))}>Move right</button>
+          <button type="button" onClick={(event) => runAction(event, () => onCopy(slide.id))}>Copy slide</button>
+          <button type="button" onClick={(event) => runAction(event, () => onPaste(slide.id))}>Paste slide</button>
+          <button type="button" disabled={index === 0} onClick={(event) => runAction(event, () => onMoveLeft(slide.id))}>Move up</button>
+          <button type="button" disabled={index === slideCount - 1} onClick={(event) => runAction(event, () => onMoveRight(slide.id))}>Move down</button>
           <button type="button" className="danger" disabled={slideCount <= 1}
             onClick={(event) => runAction(event, () => onDelete(slide.id))}>Delete</button>
         </div>
@@ -288,8 +300,8 @@ function checkImageAsset(
   });
 }
 
-function toDraft(value: Record<string, unknown> | null | undefined, desks: Section[]): StoryDraft {
-  if (!value) return freshDraft();
+function toDraft(value: Record<string, unknown> | null | undefined, desks: Section[], initialDeskSlug = ""): StoryDraft {
+  if (!value) return freshDraft(initialDeskSlug);
   const deskSlug = String(value.deskSlug ?? "");
   return {
     title: String(value.title ?? ""),
@@ -319,6 +331,7 @@ export default function WebStoryEditor({
   articleSlug,
   discoveryId,
   returnTo,
+  initialDeskSlug,
 }: {
   initial?: Record<string, unknown> | null;
   storyId?: string;
@@ -327,16 +340,19 @@ export default function WebStoryEditor({
   articleSlug?: string;
   discoveryId?: string;
   returnTo?: string;
+  initialDeskSlug?: string;
 }) {
   const router = useRouter();
   const studioRef = useRef<HTMLDivElement>(null);
   const canvasViewportRef = useRef<HTMLDivElement>(null);
   const timelineRef = useRef<HTMLDivElement>(null);
   const suppressStoryboardClickRef = useRef(false);
+  const copiedSlideRef = useRef<StorySlide | null>(null);
   const settingsTabsRef = useRef<HTMLDivElement>(null);
+  const inspectorContentRef = useRef<HTMLDivElement>(null);
   const settingsTabsDragRef = useRef<{ pointerId: number; startX: number; startScrollLeft: number; moved: boolean } | null>(null);
   const suppressSettingsTabClickRef = useRef(false);
-  const [story, setStory] = useState<StoryDraft>(() => toDraft(initial, desks));
+  const [story, setStory] = useState<StoryDraft>(() => toDraft(initial, desks, initialDeskSlug));
   const storyRef = useRef(story);
   const recordIdRef = useRef(storyId ?? "");
   const didUpdateRouteRef = useRef(Boolean(storyId));
@@ -376,6 +392,11 @@ export default function WebStoryEditor({
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [showProperties, setShowProperties] = useState(false);
+  const [inspectorTab, setInspectorTab] = useState<"content" | "media" | "style" | "layers" | "animation">("content");
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [showExportDialog, setShowExportDialog] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const [devicePreview, setDevicePreview] = useState(false);
   const [timelineExpanded, setTimelineExpanded] = useState(true);
   const [settingsTabsDragging, setSettingsTabsDragging] = useState(false);
   const [settingsTabsCanScrollLeft, setSettingsTabsCanScrollLeft] = useState(false);
@@ -395,6 +416,13 @@ export default function WebStoryEditor({
   const reportMessage = useCallback((text: string, type: "info" | "error" = "info") => {
     setMessage(text);
     setMessageType(type);
+  }, []);
+  const selectInspectorTab = useCallback((tab: "content" | "media" | "style" | "layers" | "animation") => {
+    setInspectorTab(tab);
+    window.requestAnimationFrame(() => {
+      const content = inspectorContentRef.current;
+      if (content) content.scrollTo({ top: 0, behavior: "smooth" });
+    });
   }, []);
   const history = useRef<StoryDraft[]>([]);
   const future = useRef<StoryDraft[]>([]);
@@ -433,7 +461,7 @@ export default function WebStoryEditor({
         (templateShelf === "recent" ? recentTemplates.includes(template.id) : templateFavorites.includes(template.id)));
   }), [recentTemplates, templateCategory, templateFavorites, templateSearch, templateShelf]);
   const templatePreviewSlide = useMemo(() => templatePreview
-    ? createTemplateSlide(templatePreview, templatePreview.defaultSlideLayouts[0], 0, "A story headline")
+    ? createTemplateSlide(templatePreview, templatePreview.defaultSlideLayouts[0], 0, templatePreview.editorial ? "" : "A story headline")
     : null, [templatePreview]);
   const storyFonts = Array.from(new Set<StoryFontFamily>([
     ...story.slides.flatMap((slide) => slide.elements
@@ -771,6 +799,63 @@ export default function WebStoryEditor({
     previewWindow.location.replace(`/api/web-stories/${savedId}/preview?${query.toString()}`);
   };
 
+  const duplicateStory = async () => {
+    if (!recordId) return;
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/web-stories/${recordId}/actions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "duplicate" }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.story?._id) throw new Error(result.error || "Could not duplicate the story.");
+      router.push(`/admin/web-stories/${String(result.story._id)}`);
+    } catch (error) {
+      reportMessage(error instanceof Error ? error.message : "Could not duplicate the story.", "error");
+    } finally {
+      setBusy(false);
+      setShowMoreMenu(false);
+    }
+  };
+
+  const exportStoryJson = () => JSON.stringify({
+    title: story.title,
+    slug: story.slug,
+    description: story.description,
+    deskId: story.deskId,
+    deskSlug: story.deskSlug,
+    subsectionId: story.subsectionId,
+    tags: story.tags,
+    language: story.language,
+    relatedArticleIds: story.relatedArticleIds,
+    posters: story.posters,
+    publisherLogo: story.publisherLogo,
+    slides: story.slides,
+    templateSnapshot: story.templateSnapshot,
+    seo: story.seo,
+    featured: story.featured,
+  }, null, 2);
+
+  const copyExportJson = async () => {
+    try {
+      await navigator.clipboard.writeText(exportStoryJson());
+      reportMessage("Story JSON copied.");
+    } catch {
+      reportMessage("Clipboard access was not available.", "error");
+    }
+  };
+
+  const downloadExportJson = () => {
+    const blob = new Blob([exportStoryJson()], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${story.slug || "web-story"}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
   useEffect(() => {
     if (!recordId || !dirty) return;
     const timeout = window.setTimeout(() => void save(true), 1200);
@@ -963,6 +1048,33 @@ export default function WebStoryEditor({
     const slideId = storyRef.current.slides[slideIndex]?.id;
     if (slideId) deleteSlideAt(slideId);
   };
+  const copySlide = useCallback((slideId: string) => {
+    const slide = storyRef.current.slides.find((item) => item.id === slideId);
+    if (!slide) return;
+    copiedSlideRef.current = structuredClone(slide);
+    reportMessage(`Slide ${storyRef.current.slides.findIndex((item) => item.id === slideId) + 1} copied.`);
+  }, [reportMessage]);
+  const pasteSlide = useCallback((slideId: string) => {
+    if (!copiedSlideRef.current) {
+      reportMessage("Copy a slide before pasting.", "error");
+      return;
+    }
+    const source = copiedSlideRef.current;
+    const pasted: StorySlide = {
+      ...structuredClone(source),
+      id: crypto.randomUUID(),
+      elements: source.elements.map((element) => ({ ...element, id: crypto.randomUUID() })),
+    };
+    updateStory((current) => {
+      const index = current.slides.findIndex((slide) => slide.id === slideId);
+      if (index < 0) return current;
+      const slides = [...current.slides];
+      slides.splice(index + 1, 0, pasted);
+      return { ...current, slides: orderSlides(slides) };
+    });
+    const targetIndex = storyRef.current.slides.findIndex((slide) => slide.id === slideId);
+    setSlideIndex(Math.max(0, targetIndex + 1));
+  }, [reportMessage, updateStory]);
   const selectStoryboardSlide = useCallback((slideId: string) => {
     if (suppressStoryboardClickRef.current) return;
     const index = storyRef.current.slides.findIndex((slide) => slide.id === slideId);
@@ -1109,6 +1221,11 @@ export default function WebStoryEditor({
   const toggleTool = (tool: NonNullable<typeof activeTool>) => {
     setActiveTool((current) => current === tool ? null : tool);
     if (tool === "settings") setSettingsTab("general");
+    if (tool === "text") selectInspectorTab("content");
+    if (tool === "media" || tool === "backgrounds") selectInspectorTab("media");
+    if (tool === "shapes") selectInspectorTab("style");
+    if (tool === "layers") selectInspectorTab("layers");
+    if (tool === "animations") selectInspectorTab("animation");
   };
   const onSettingsTabsPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== "mouse" || event.button !== 0) return;
@@ -1269,7 +1386,7 @@ export default function WebStoryEditor({
   const publishReady = metadataReady && assetsReady && imagesAccessible && ampValidationStatus === "valid" && mayPublish;
 
   return (
-    <div className={`story-editor story-studio${timelineExpanded ? "" : " timeline-collapsed"}`} ref={studioRef}>
+    <div className={`story-editor story-studio${timelineExpanded ? "" : " timeline-collapsed"}${focusMode ? " focus-mode" : ""}${devicePreview ? " device-preview" : ""}`} ref={studioRef}>
       <header className="studio-topbar">
         <Link href={returnTo ?? "/admin/web-stories"} className="studio-back" title={returnTo ? "Back to source" : "Back to Web Stories"}>
           ← <span>{returnTo ? "Source" : "Stories"}</span>
@@ -1293,6 +1410,21 @@ export default function WebStoryEditor({
             (["admin", "editor"].includes(role) && ["approved", "unpublished"].includes(storyStatus))) &&
             <button type="button" className="studio-action primary" onClick={() => void openPublisher()} disabled={busy || !recordId}>Publish</button>}
           {storyStatus === "pending" && <span className="studio-pending">Awaiting approval</span>}
+          <div className="studio-more-menu">
+            <button type="button" className="studio-icon-button" aria-label="More actions" aria-expanded={showMoreMenu}
+              onClick={() => setShowMoreMenu((open) => !open)}>⋯</button>
+            {showMoreMenu && <div className="studio-more-menu-items" role="menu">
+              <button type="button" role="menuitem" onClick={() => { setShowExportDialog(true); setShowMoreMenu(false); }}>Export story JSON</button>
+              <button type="button" role="menuitem" onClick={() => void duplicateStory()} disabled={!recordId}>Duplicate story</button>
+              <button type="button" role="menuitem" onClick={() => void validate()} disabled={!recordId}>AMP validation</button>
+              <button type="button" role="menuitem" onClick={() => { setFocusMode((value) => !value); setShowMoreMenu(false); }}>
+                {focusMode ? "Exit focus mode" : "Focus mode"}
+              </button>
+              <button type="button" role="menuitem" onClick={() => setDevicePreview((value) => !value)}>
+                {devicePreview ? "Clean canvas" : "Mobile device preview"}
+              </button>
+            </div>}
+          </div>
         </div>
       </header>
       {message && <p className={`studio-live-message${messageType === "error" ? " is-error" : ""}`}
@@ -1332,8 +1464,17 @@ export default function WebStoryEditor({
               ))}
             </div>
             <label>Category<select value={templateCategory} onChange={(event) => setTemplateCategory(event.target.value)}>
-              {STORY_TEMPLATE_CATEGORIES.map((category) => <option key={category}>{category}</option>)}
+              {STORY_TEMPLATE_CATEGORIES.map((category) => (
+                <option key={category} value={category}>
+                  {category === "Health" ? "Healthy Items" : category}
+                  {category !== "All" && ` (${STORY_TEMPLATE_REGISTRY.filter((template) => template.category === category).length})`}
+                  {category === "All" && ` (${STORY_TEMPLATE_REGISTRY.length})`}
+                </option>
+              ))}
             </select></label>
+            <p className="studio-help" role="status">
+              Showing {visibleTemplates.length} of {STORY_TEMPLATE_REGISTRY.length} templates.
+            </p>
             <button type="button" className="studio-wide-button secondary" onClick={createBlankStory}>Blank template</button>
             <label>Slide layout<select value={selectedLayout} onChange={(event) => setSelectedLayout(event.target.value as StoryLayoutId)}>
               {STORY_LAYOUT_OPTIONS.map((layout) => <option key={layout.id} value={layout.id}>{layout.name}</option>)}
@@ -1508,7 +1649,7 @@ export default function WebStoryEditor({
         </aside>}
         <section className="story-editor-stage studio-stage" aria-label="Editable Web Story canvas">
           <div className="studio-canvas-controls">
-            <span>Slide {slideIndex + 1} of {story.slides.length}</span>
+            <span>Slide {slideIndex + 1} of {story.slides.length} · {currentSlide.duration}s · 9:16 · 1080×1920</span>
             <div>
               <button type="button" className="studio-icon-button" aria-label="Zoom out" title="Zoom out" onClick={() => setZoom((value) => value === "fit" ? 25 : Math.max(25, value - 25))} disabled={zoom !== "fit" && zoom <= 25}>−</button>
               <label className="studio-zoom-select">
@@ -1689,10 +1830,34 @@ export default function WebStoryEditor({
               {showProperties ? "Hide" : "Properties"}
             </button>
           </div>
-          <div className="studio-inspector-content custom-scrollbar">
+          <div className="studio-inspector-tabs" role="tablist" aria-label="Properties">
+            {(["content", "media", "style", "layers", "animation"] as const).map((tab) => (
+              <button type="button" role="tab" key={tab} aria-selected={inspectorTab === tab}
+                className={inspectorTab === tab ? "active" : ""} onClick={() => selectInspectorTab(tab)}>
+                {tab[0].toUpperCase() + tab.slice(1)}
+              </button>
+            ))}
+          </div>
+          <div ref={inspectorContentRef} className="studio-inspector-content custom-scrollbar">
             {selectedElement ? <>
-              {selectedElement.type === "text" && <>
+              {inspectorTab === "content" && selectedElement.type === "text" && (
                 <label>Text<textarea value={selectedElement.text ?? ""} onChange={(event) => updateElement(selectedElement.id, { text: event.target.value })} /></label>
+              )}
+              {inspectorTab === "content" && selectedElement.type === "image" && <>
+                {selectedElement.src && <div className="studio-image-preview"><img src={selectedElement.src} alt={selectedElement.alt ?? ""} /></div>}
+                <button type="button" className="studio-wide-button secondary" onClick={() => { setPickerTarget("replace-element"); setPickerOpen(true); }}>Replace image</button>
+                <label>Alt text<input value={selectedElement.alt ?? ""} onChange={(event) => updateElement(selectedElement.id, { alt: event.target.value })} /></label>
+                <label>Attribution<input value={selectedElement.attribution ?? ""} onChange={(event) => updateElement(selectedElement.id, { attribution: event.target.value })} /></label>
+              </>}
+              {inspectorTab === "media" && selectedElement.type === "image" && <>
+                {selectedElement.src && <div className="studio-image-preview"><img src={selectedElement.src} alt={selectedElement.alt ?? ""} /></div>}
+                <button type="button" className="studio-wide-button secondary" onClick={() => { setPickerTarget("replace-element"); setPickerOpen(true); }}>Replace image</button>
+                <label>Image fit<select value={selectedElement.fit ?? "cover"} onChange={(event) => updateElement(selectedElement.id, { fit: event.target.value as "cover" | "contain" })}><option value="cover">Cover</option><option value="contain">Contain</option></select></label>
+                <label>Horizontal crop<input type="range" min="0" max="100" value={selectedElement.imagePositionX ?? 50} onChange={(event) => updateElement(selectedElement.id, { imagePositionX: Number(event.target.value) })} /></label>
+                <label>Vertical crop<input type="range" min="0" max="100" value={selectedElement.imagePositionY ?? 50} onChange={(event) => updateElement(selectedElement.id, { imagePositionY: Number(event.target.value) })} /></label>
+                <label>Border radius (px)<input type="number" min="0" max="100" value={selectedElement.borderRadius ?? 0} onChange={(event) => updateElement(selectedElement.id, { borderRadius: Number(event.target.value) })} /></label>
+              </>}
+              {inspectorTab === "style" && selectedElement.type === "text" && <>
                 <label>Font family<select value={selectedElement.fontFamily ?? "Newsreader"} onChange={(event) => updateElement(selectedElement.id, { fontFamily: event.target.value as StoryFontFamily })}>{STORY_FONT_OPTIONS.map((font) => <option key={font}>{font}</option>)}</select></label>
                 <label>Font size<input type="number" min="12" max="72" value={selectedElement.fontSize ?? 28} onChange={(event) => updateElement(selectedElement.id, { fontSize: Number(event.target.value) })} /></label>
                 <label>Font weight<select value={selectedElement.fontWeight ?? "600"} onChange={(event) => updateElement(selectedElement.id, { fontWeight: event.target.value as StoryElement["fontWeight"] })}>{["400", "500", "600", "700", "800"].map((weight) => <option key={weight}>{weight}</option>)}</select></label>
@@ -1700,70 +1865,65 @@ export default function WebStoryEditor({
                 <label>Letter spacing (px)<input type="number" min="-5" max="20" step="0.5" value={selectedElement.letterSpacing ?? 0} onChange={(event) => updateElement(selectedElement.id, { letterSpacing: Number(event.target.value) })} /></label>
                 <label>Alignment<select value={selectedElement.align ?? "left"} onChange={(event) => updateElement(selectedElement.id, { align: event.target.value as StoryElement["align"] })}><option>left</option><option>center</option><option>right</option></select></label>
                 <label>Text color<input type="color" value={selectedElement.color ?? "#ffffff"} onChange={(event) => updateElement(selectedElement.id, { color: event.target.value })} /></label>
-                <label>Opacity<input type="range" min="0" max="1" step="0.05" value={selectedElement.opacity ?? 1} onChange={(event) => updateElement(selectedElement.id, { opacity: Number(event.target.value) })} /></label>
-                <label>Rotation (degrees)<input type="number" min="-180" max="180" value={selectedElement.rotation ?? 0} onChange={(event) => updateElement(selectedElement.id, { rotation: Number(event.target.value) })} /></label>
-                <label>Text backdrop<select value={selectedElement.backdropGradient ?? ""} onChange={(event) => updateElement(selectedElement.id, { backdropGradient: (event.target.value || undefined) as StoryElement["backdropGradient"] })}>
-                  <option value="">None</option><option value="bottom">Black to transparent · bottom</option><option value="top">Black to transparent · top</option>
-                </select></label>
               </>}
-              {selectedElement.type === "image" && <>
-                {selectedElement.src && <div className="studio-image-preview"><img src={selectedElement.src} alt={selectedElement.alt ?? ""} /></div>}
-                <button type="button" className="studio-wide-button secondary" onClick={() => { setPickerTarget("replace-element"); setPickerOpen(true); }}>Replace image</button>
-                <label>Image fit<select value={selectedElement.fit ?? "cover"} onChange={(event) => updateElement(selectedElement.id, { fit: event.target.value as "cover" | "contain" })}><option value="cover">Cover</option><option value="contain">Contain</option></select></label>
-                <label>Alt text<input value={selectedElement.alt ?? ""} onChange={(event) => updateElement(selectedElement.id, { alt: event.target.value })} /></label>
-                <label>Attribution<input value={selectedElement.attribution ?? ""} onChange={(event) => updateElement(selectedElement.id, { attribution: event.target.value })} /></label>
-                <label>Horizontal crop<input type="range" min="0" max="100" value={selectedElement.imagePositionX ?? 50} onChange={(event) => updateElement(selectedElement.id, { imagePositionX: Number(event.target.value) })} /></label>
-                <label>Vertical crop<input type="range" min="0" max="100" value={selectedElement.imagePositionY ?? 50} onChange={(event) => updateElement(selectedElement.id, { imagePositionY: Number(event.target.value) })} /></label>
-                <label>Opacity<input type="range" min="0" max="1" step="0.05" value={selectedElement.opacity ?? 1} onChange={(event) => updateElement(selectedElement.id, { opacity: Number(event.target.value) })} /></label>
-                <label>Border radius (px)<input type="number" min="0" max="100" value={selectedElement.borderRadius ?? 0} onChange={(event) => updateElement(selectedElement.id, { borderRadius: Number(event.target.value) })} /></label>
-              </>}
-              {selectedElement.type === "shape" && <>
+              {inspectorTab === "style" && selectedElement.type === "shape" && <>
                 <label>Shape<select value={selectedElement.shape ?? "rectangle"} onChange={(event) => updateElement(selectedElement.id, { shape: event.target.value as StoryElement["shape"] })}><option>rectangle</option><option>circle</option><option>line</option></select></label>
                 <label>Fill<input type="color" value={selectedElement.fill ?? "#b5122b"} onChange={(event) => updateElement(selectedElement.id, { fill: event.target.value })} /></label>
-                <label>Opacity<input type="range" min="0" max="1" step="0.05" value={selectedElement.opacity ?? 1} onChange={(event) => updateElement(selectedElement.id, { opacity: Number(event.target.value) })} /></label>
-                <label>Rotation (degrees)<input type="number" min="-180" max="180" value={selectedElement.rotation ?? 0} onChange={(event) => updateElement(selectedElement.id, { rotation: Number(event.target.value) })} /></label>
                 {selectedElement.shape === "rectangle" && <label>Border radius (px)<input type="number" min="0" max="100" value={selectedElement.borderRadius ?? 8} onChange={(event) => updateElement(selectedElement.id, { borderRadius: Number(event.target.value) })} /></label>}
               </>}
-              <div className="studio-position-grid">
-                <label>X %<input type="number" min="0" max="100" value={Math.round(selectedElement.x)} onChange={(event) => updateElement(selectedElement.id, { x: Number(event.target.value) })} /></label>
-                <label>Y %<input type="number" min="0" max="100" value={Math.round(selectedElement.y)} onChange={(event) => updateElement(selectedElement.id, { y: Number(event.target.value) })} /></label>
-                <label>Width %<input type="number" min="2" max="100" value={Math.round(selectedElement.width)} onChange={(event) => updateElement(selectedElement.id, { width: Number(event.target.value) })} /></label>
-                <label>Height %<input type="number" min="2" max="100" value={Math.round(selectedElement.height)} onChange={(event) => updateElement(selectedElement.id, { height: Number(event.target.value) })} /></label>
-              </div>
-              <label>Animation<select value={selectedElement.animation ?? ""} onChange={(event) => updateElement(selectedElement.id, { animation: (event.target.value || undefined) as StoryElement["animation"] })}><option value="">None</option>{["fade-in", "fly-in-left", "fly-in-right", "fly-in-top", "fly-in-bottom", "drop", "twirl-in", "whoosh-in-left", "whoosh-in-right", "zoom-in", "pulse"].map((item) => <option key={item}>{item}</option>)}</select></label>
-              {selectedElement.animation && <label>Animation duration (ms)<input type="number" min="100" max="5000" step="100" value={selectedElement.animationDuration ?? 500} onChange={(event) => updateElement(selectedElement.id, { animationDuration: Number(event.target.value) })} /></label>}
-              <div className="studio-inspector-actions">
-                <button type="button" onClick={() => duplicateElement(selectedElement)}>Duplicate</button>
-                <button type="button" onClick={() => moveLayer(selectedElement, 1)}>Bring forward</button>
-                <button type="button" className="danger" onClick={() => {
-                  replaceSlide((slide) => ({ ...slide, elements: slide.elements.filter((element) => element.id !== selectedElement.id) }));
-                  setSelectedElementId("");
-                }}>Delete</button>
-              </div>
-            </> : <>
-              <p className="studio-help">Manage story details, desk, posters, and publishing from Story settings.</p>
-              <button type="button" className="studio-wide-button secondary" onClick={() => toggleTool("settings")}>Open story settings</button>
-              <button type="button" className="studio-wide-button secondary" onClick={() => { setPickerTarget("background"); setPickerOpen(true); }}>Choose background image</button>
-              {currentSlide.background.type === "image" && <>
-                <label>Image fit<select value={currentSlide.background.fit ?? "cover"} onChange={(event) => replaceSlide((slide) => ({
-                  ...slide, background: { ...slide.background, fit: event.target.value as "cover" | "contain" },
-                }))}><option value="cover">Cover</option><option value="contain">Contain</option></select></label>
-                <label>Focal point X<input type="range" min="0" max="100" value={currentSlide.background.positionX ?? 50} onChange={(event) => replaceSlide((slide) => ({
-                  ...slide, background: { ...slide.background, positionX: Number(event.target.value) },
-                }))} /></label>
-                <label>Focal point Y<input type="range" min="0" max="100" value={currentSlide.background.positionY ?? 50} onChange={(event) => replaceSlide((slide) => ({
-                  ...slide, background: { ...slide.background, positionY: Number(event.target.value) },
-                }))} /></label>
+              {inspectorTab === "style" && <>
+                <label>Opacity<input type="range" min="0" max="1" step="0.05" value={selectedElement.opacity ?? 1} onChange={(event) => updateElement(selectedElement.id, { opacity: Number(event.target.value) })} /></label>
+                <label>Rotation (degrees)<input type="number" min="-180" max="180" value={selectedElement.rotation ?? 0} onChange={(event) => updateElement(selectedElement.id, { rotation: Number(event.target.value) })} /></label>
               </>}
-              {currentSlide.background.type === "color" && <label>Background color<input type="color" value={currentSlide.background.color ?? "#171717"} onChange={(event) => replaceSlide((slide) => ({
-                ...slide, background: { ...slide.background, color: event.target.value },
-              }))} /></label>}
-              <label>Overlay<select value={currentSlide.backdrop ?? ""} onChange={(event) => replaceSlide((slide) => ({
-                ...slide, backdrop: (event.target.value || undefined) as StorySlide["backdrop"],
-              }))}><option value="">None</option><option value="top">Dark at top</option><option value="bottom">Dark at bottom</option></select></label>
-              <label>Slide duration (seconds)<input type="number" min="5" max="30" value={currentSlide.duration} onChange={(event) => replaceSlide((slide) => ({ ...slide, duration: Number(event.target.value) }))} /></label>
-              <label>Accessibility label<input value={currentSlide.accessibility?.label ?? ""} onChange={(event) => replaceSlide((slide) => ({ ...slide, accessibility: { ...slide.accessibility, label: event.target.value } }))} /></label>
-              <label>Accessibility description<textarea value={currentSlide.accessibility?.description ?? ""} onChange={(event) => replaceSlide((slide) => ({ ...slide, accessibility: { ...slide.accessibility, description: event.target.value } }))} /></label>
+              {inspectorTab === "layers" && <>
+                <div className="studio-position-grid">
+                  <label>X %<input type="number" min="0" max="100" value={Math.round(selectedElement.x)} onChange={(event) => updateElement(selectedElement.id, { x: Number(event.target.value) })} /></label>
+                  <label>Y %<input type="number" min="0" max="100" value={Math.round(selectedElement.y)} onChange={(event) => updateElement(selectedElement.id, { y: Number(event.target.value) })} /></label>
+                  <label>Width %<input type="number" min="2" max="100" value={Math.round(selectedElement.width)} onChange={(event) => updateElement(selectedElement.id, { width: Number(event.target.value) })} /></label>
+                  <label>Height %<input type="number" min="2" max="100" value={Math.round(selectedElement.height)} onChange={(event) => updateElement(selectedElement.id, { height: Number(event.target.value) })} /></label>
+                </div>
+                <div className="studio-inspector-actions">
+                  <button type="button" onClick={() => duplicateElement(selectedElement)}>Duplicate</button>
+                  <button type="button" onClick={() => moveLayer(selectedElement, 1)}>Bring forward</button>
+                  <button type="button" onClick={() => moveLayer(selectedElement, -1)}>Send backward</button>
+                  <button type="button" className="danger" onClick={() => {
+                    replaceSlide((slide) => ({ ...slide, elements: slide.elements.filter((element) => element.id !== selectedElement.id) }));
+                    setSelectedElementId("");
+                  }}>Delete</button>
+                </div>
+              </>}
+              {inspectorTab === "animation" && <>
+                <label>Animation<select value={selectedElement.animation ?? ""} onChange={(event) => updateElement(selectedElement.id, { animation: (event.target.value || undefined) as StoryElement["animation"] })}><option value="">None</option>{["fade-in", "fly-in-left", "fly-in-right", "fly-in-top", "fly-in-bottom", "drop", "twirl-in", "whoosh-in-left", "whoosh-in-right", "zoom-in", "pulse"].map((item) => <option key={item}>{item}</option>)}</select></label>
+                {selectedElement.animation && <label>Animation duration (ms)<input type="number" min="100" max="5000" step="100" value={selectedElement.animationDuration ?? 500} onChange={(event) => updateElement(selectedElement.id, { animationDuration: Number(event.target.value) })} /></label>}
+              </>}
+            </> : <>
+              {inspectorTab === "content" && <>
+                <p className="studio-help">Manage story details, desk, posters, and publishing from Story settings.</p>
+                <button type="button" className="studio-wide-button secondary" onClick={() => toggleTool("settings")}>Open story settings</button>
+                <label>Slide duration (seconds)<input type="number" min="5" max="30" value={currentSlide.duration} onChange={(event) => replaceSlide((slide) => ({ ...slide, duration: Number(event.target.value) }))} /></label>
+                <label>Accessibility label<input value={currentSlide.accessibility?.label ?? ""} onChange={(event) => replaceSlide((slide) => ({ ...slide, accessibility: { ...slide.accessibility, label: event.target.value } }))} /></label>
+                <label>Accessibility description<textarea value={currentSlide.accessibility?.description ?? ""} onChange={(event) => replaceSlide((slide) => ({ ...slide, accessibility: { ...slide.accessibility, description: event.target.value } }))} /></label>
+              </>}
+              {inspectorTab === "media" && <>
+                <button type="button" className="studio-wide-button secondary" onClick={() => { setPickerTarget("background"); setPickerOpen(true); }}>Choose background image</button>
+                {currentSlide.background.type === "image" && <>
+                  <label>Image fit<select value={currentSlide.background.fit ?? "cover"} onChange={(event) => replaceSlide((slide) => ({ ...slide, background: { ...slide.background, fit: event.target.value as "cover" | "contain" } }))}><option value="cover">Cover</option><option value="contain">Contain</option></select></label>
+                  <label>Focal point X<input type="range" min="0" max="100" value={currentSlide.background.positionX ?? 50} onChange={(event) => replaceSlide((slide) => ({ ...slide, background: { ...slide.background, positionX: Number(event.target.value) } }))} /></label>
+                  <label>Focal point Y<input type="range" min="0" max="100" value={currentSlide.background.positionY ?? 50} onChange={(event) => replaceSlide((slide) => ({ ...slide, background: { ...slide.background, positionY: Number(event.target.value) } }))} /></label>
+                </>}
+                {currentSlide.background.type === "color" && <label>Background color<input type="color" value={currentSlide.background.color ?? "#171717"} onChange={(event) => replaceSlide((slide) => ({ ...slide, background: { ...slide.background, color: event.target.value } }))} /></label>}
+              </>}
+              {inspectorTab === "style" && <label>Overlay<select value={currentSlide.backdrop ?? ""} onChange={(event) => replaceSlide((slide) => ({ ...slide, backdrop: (event.target.value || undefined) as StorySlide["backdrop"] }))}><option value="">None</option><option value="top">Dark at top</option><option value="bottom">Dark at bottom</option></select></label>}
+              {inspectorTab === "layers" && <div className="studio-layer-list">
+                {!currentSlide.elements.length && <p className="studio-help">This slide has no elements.</p>}
+                {currentSlide.elements.slice().sort((a, b) => b.zIndex - a.zIndex).map((element) => (
+                  <button type="button" key={element.id} className={`studio-layer${selectedElementId === element.id ? " selected" : ""}`} onClick={() => setSelectedElementId(element.id)}>
+                    <span>{element.type === "text" ? "T" : element.type === "image" ? "▧" : "◇"}</span>
+                    <small>{element.type === "text" ? element.text?.slice(0, 24) || "Text" : element.type}</small>
+                  </button>
+                ))}
+              </div>}
+              {inspectorTab === "animation" && <p className="studio-help">Select an element to configure an AMP-supported entrance animation.</p>}
             </>}
           </div>
         </aside>
@@ -1800,7 +1960,7 @@ export default function WebStoryEditor({
             <StoryboardSlideCard key={slide.id} slide={slide} index={index} slideCount={story.slides.length}
               selected={slideIndex === index} onSelect={selectStoryboardSlide} onDuplicate={duplicateSlideAt}
               onDelete={deleteSlideAt} onMoveLeft={moveSlideLeft} onMoveRight={moveSlideRight}
-              onReorder={reorderDraggedSlides} />
+              onReorder={reorderDraggedSlides} onCopy={copySlide} onPaste={pasteSlide} />
           ))}
           <button type="button" className="studio-timeline-add-tile" aria-label="Add slide" onClick={addSlide}>
             <span className="studio-timeline-add-preview" aria-hidden="true">＋</span>
@@ -1852,10 +2012,15 @@ export default function WebStoryEditor({
           <div className="studio-template-preview-canvas"><SlideThumbnail slide={templatePreviewSlide} /></div>
           <dl className="studio-template-details">
             <div><dt>Category</dt><dd>{templatePreview.category}</dd></div>
+            <div><dt>Slides</dt><dd>{templatePreview.defaultSlideLayouts.length}</dd></div>
             <div><dt>Typography</dt><dd>{templatePreview.headingFont} + {templatePreview.bodyFont}</dd></div>
             <div><dt>Default layouts</dt><dd>{templatePreview.defaultSlideLayouts.map((id) =>
               STORY_LAYOUT_OPTIONS.find((layout) => layout.id === id)?.name,
             ).filter(Boolean).join(" · ")}</dd></div>
+            {templatePreview.editorial && <>
+              <div><dt>Best for</dt><dd>{templatePreview.editorial.bestFor}</dd></div>
+              <div><dt>Sample-content notice</dt><dd>{templatePreview.editorial.sampleNotice}</dd></div>
+            </>}
           </dl>
           <div className="studio-dialog-actions">
             <button type="button" className="studio-action" onClick={() => applyLayout(templatePreview, selectedLayout)}>
@@ -1870,6 +2035,20 @@ export default function WebStoryEditor({
             <button type="button" className="studio-action primary" onClick={() => createStoryFromTemplate(templatePreview)}>
               {storyId ? "Replace story slides" : "Create story from template"}
             </button>
+          </div>
+        </section>
+      </div>}
+      {showExportDialog && <div className="studio-dialog-backdrop" role="presentation" onClick={() => setShowExportDialog(false)}>
+        <section className="studio-export-dialog custom-scrollbar" role="dialog" aria-modal="true"
+          aria-labelledby="studio-export-title" onClick={(event) => event.stopPropagation()}>
+          <div className="studio-panel-heading">
+            <h2 id="studio-export-title">Export story JSON</h2>
+            <button type="button" className="studio-close" onClick={() => setShowExportDialog(false)} aria-label="Close export">×</button>
+          </div>
+          <textarea className="studio-json-preview" readOnly value={exportStoryJson()} aria-label="Story JSON preview" />
+          <div className="studio-dialog-actions">
+            <button type="button" className="studio-action" onClick={() => void copyExportJson()}>Copy JSON</button>
+            <button type="button" className="studio-action primary" onClick={downloadExportJson}>Download JSON</button>
           </div>
         </section>
       </div>}

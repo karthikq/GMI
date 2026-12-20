@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { confirmPlan, startSubscription } from "@/app/actions";
+import { startSubscription } from "@/app/actions";
 import type { Plan } from "@/lib/plans";
+import { safeInternalPath } from "@/lib/paymentStatus";
 
 type CashfreeInstance = {
   subscriptionsCheckout: (options: {
@@ -48,6 +49,7 @@ function loadCashfreeSdk(): Promise<void> {
 
 export default function SubscriptionCheckout({
   plan,
+  returnPath,
   name,
   email,
   phone,
@@ -55,6 +57,7 @@ export default function SubscriptionCheckout({
   requireVerifiedPhone,
 }: {
   plan: Plan;
+  returnPath?: string;
   name: string;
   email: string;
   phone?: string;
@@ -149,7 +152,8 @@ export default function SubscriptionCheckout({
     setError("");
     setBusy(true);
     try {
-      const result = await startSubscription(plan.id);
+      const next = safeInternalPath(returnPath);
+      const result = await startSubscription(plan.id, next);
       if ("error" in result) throw new Error(result.error);
       await loadCashfreeSdk();
       if (!window.Cashfree) throw new Error("Couldn't load the payment page.");
@@ -159,8 +163,9 @@ export default function SubscriptionCheckout({
         redirectTarget: "_self",
       });
       if (checkout.error?.message) throw new Error(checkout.error.message);
-      const confirmed = await confirmPlan(result.subscriptionId);
-      router.push(`/subscribe?status=${encodeURIComponent(confirmed.status)}`);
+      router.push(
+        `/payment/status?subscription_id=${encodeURIComponent(result.subscriptionId)}&next=${encodeURIComponent(next)}`,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't open the payment page.");
       setBusy(false);
