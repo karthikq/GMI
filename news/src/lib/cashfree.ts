@@ -107,14 +107,14 @@ async function cfFetch<T = Record<string, unknown>>(
 
 async function ensurePlan(plan: PlanId, name: string, amount: number): Promise<string> {
   const planId = `gmi-${plan}`;
-  await connect();
-  const cacheKey = `cashfreePlan:${planId}`;
-  const cached = await collections.settings.findOne({ _id: cacheKey });
-  if (cached?.value) return planId;
   try {
-    await cfFetch(`/plans/${planId}`, { method: "GET" });
+    await cfFetch(`/plans/${encodeURIComponent(planId)}`, { method: "GET" });
+    return planId;
   } catch (error) {
     if (!(error instanceof CashfreeApiError) || error.statusCode !== 404) throw error;
+  }
+
+  try {
     await cfFetch("/plans", {
       method: "POST",
       body: JSON.stringify({
@@ -129,12 +129,10 @@ async function ensurePlan(plan: PlanId, name: string, amount: number): Promise<s
         plan_max_cycles: 1200,
       }),
     });
+  } catch (error) {
+    if (!(error instanceof CashfreeApiError) || error.statusCode !== 409) throw error;
+    await cfFetch(`/plans/${encodeURIComponent(planId)}`, { method: "GET" });
   }
-  await collections.settings.updateOne(
-    { _id: cacheKey },
-    { $set: { value: planId } },
-    { upsert: true },
-  );
   return planId;
 }
 
