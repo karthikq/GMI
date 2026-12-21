@@ -22,6 +22,14 @@ class CashfreeApiError extends Error {
   }
 }
 
+function isCashfreeNotFound(error: unknown, providerCode: string): boolean {
+  return (
+    error instanceof CashfreeApiError &&
+    (error.statusCode === 404 ||
+      (error.statusCode === 400 && error.providerCode === providerCode))
+  );
+}
+
 export function cashfreeMode(): "production" | "sandbox" {
   return process.env.CASHFREE_ENV === "production" ? "production" : "sandbox";
 }
@@ -111,7 +119,7 @@ async function ensurePlan(plan: PlanId, name: string, amount: number): Promise<s
     await cfFetch(`/plans/${encodeURIComponent(planId)}`, { method: "GET" });
     return planId;
   } catch (error) {
-    if (!(error instanceof CashfreeApiError) || error.statusCode !== 404) throw error;
+    if (!isCashfreeNotFound(error, "plan_not_found")) throw error;
   }
 
   try {
@@ -202,9 +210,7 @@ export async function createCashfreeSubscription(args: {
           .toUpperCase()
           .replace(/[\s-]+/g, "_");
       } catch (error) {
-        if (!(error instanceof CashfreeApiError) || error.statusCode !== 404) {
-          throw error;
-        }
+        if (!isCashfreeNotFound(error, "subscription_not_found")) throw error;
         existingStatus = null;
       }
       if (existingStatus === "ACTIVE") {

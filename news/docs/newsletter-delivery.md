@@ -25,6 +25,23 @@ Express environments, and set `DISCOVERY_API_URL=https://api.goodmorningindian.c
 in Next.js when that is the Express API host. These internal credentials are
 not the external `CRON_SECRET`.
 
+## Browser push configuration
+
+The Express service owns browser push subscriptions and the VAPID private key.
+Generate one VAPID key pair with `npx web-push generate-vapid-keys`, then
+configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` on the
+Express service. Set the exact same public key as
+`NEXT_PUBLIC_VAPID_PUBLIC_KEY` on Next.js, and set the same
+`PUSH_INTERNAL_SECRET` on both services. Next.js also needs
+`PUSH_API_INTERNAL_URL=https://api.goodmorningindian.com` (or the private
+Express API URL it can reach). Keep the private key and shared secret out of
+browser variables and source control. Do not rotate the key pair unless users
+will be asked to resubscribe.
+
+After deployment, `https://goodmorningindian.com/api/push/public-key` should
+return JSON containing a non-empty `publicKey`. A 503 or the “not configured”
+prompt means the public key is missing or the API service is unreachable.
+
 The root `vercel.json` sends `/api/cron/*` to the Next.js service. A request to
 the Express hostname is not a second cron implementation. Do not configure
 Hostinger jobs against `api.goodmorningindian.com` or the Express internal
