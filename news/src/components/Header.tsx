@@ -189,7 +189,11 @@ async function Ticker() {
             {loop.map((item, index) => (
               <li key={index} aria-hidden={index >= items.length}>
                 <time>{item.time}</time>
-                <Link href={`/article/${item.slug}`} tabIndex={index >= items.length ? -1 : 0}>
+                <Link
+                  href={`/article/${item.slug}`}
+                  prefetch={false}
+                  tabIndex={index >= items.length ? -1 : 0}
+                >
                   {item.title}
                 </Link>
               </li>
@@ -221,6 +225,7 @@ async function Markets() {
                 <Link
                   href={`/markets/${marketSlug(market.name)}`}
                   className="market-link"
+                  prefetch={false}
                   tabIndex={index >= markets.length ? -1 : 0}
                 >
                   {market.name}
