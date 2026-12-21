@@ -91,10 +91,14 @@ async function HomeContent() {
       ? await followingFeedForSources(user!.id, followed, { pageSize: 5 })
       : null;
   const followingStrip = followingFeedData?.articles.slice(0, 5) ?? [];
-  const followingSavedSlugs =
-    user && followingStrip.length
-      ? await fetchSavedSlugs(user.id, followingStrip.map((article) => article.slug))
+  const savedHomeCandidates = [...new Set(
+    [...across, ...followingStrip].map((article) => article.slug),
+  )];
+  const homeSavedSlugs =
+    user && savedHomeCandidates.length
+      ? await fetchSavedSlugs(user.id, savedHomeCandidates)
       : [];
+  const homeSavedSet = new Set(homeSavedSlugs);
   const [opinionLead, ...columns] = opinion;
   // Editorial display headline where one exists; the stored title stays the
   // canonical fallback and is never overwritten.
@@ -145,6 +149,8 @@ async function HomeContent() {
                 article={article}
                 variant="across"
                 highlightBreakingDesk={article.breaking}
+                signedIn={Boolean(user)}
+                saved={homeSavedSet.has(article.slug)}
               />
             ))}
           </div>
@@ -161,6 +167,8 @@ async function HomeContent() {
                 article={article}
                 variant="across"
                 highlightBreakingDesk={article.breaking}
+                signedIn={Boolean(user)}
+                saved={homeSavedSet.has(article.slug)}
               />
             </StaggerItem>
           ))}
@@ -325,7 +333,7 @@ async function HomeContent() {
               key={`${block.id}:${user?.id ?? "guest"}`}
               title={block.title}
               initialArticles={followingStrip.slice(0, Math.min(Math.max(block.articleCount || 5, 1), 5))}
-              initialSavedSlugs={followingSavedSlugs}
+              initialSavedSlugs={homeSavedSlugs}
               signedIn={Boolean(user)}
               hasFollows={Boolean(followed && (followed.desks.length || followed.authors.length))}
               hasDesks={Boolean(followed?.desks.length)}

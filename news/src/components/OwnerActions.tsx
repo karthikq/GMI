@@ -63,7 +63,7 @@ export default function OwnerActions({
 
       {confirm === "edit" && (
         <Modal label="Edit story" onClose={() => setConfirm(null)}>
-          <div className="modal-confirm">
+          <div className="modal-confirm owner-action-confirm">
             <h2>Edit this story?</h2>
             <p>
               {published

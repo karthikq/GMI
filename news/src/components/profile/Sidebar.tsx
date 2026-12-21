@@ -161,6 +161,9 @@ export function AccountQuickActions() {
         <Link href="/subscribe" className="account-link">
           Subscription
         </Link>
+        <Link href="/profile/billing" className="account-link">
+          Billing history
+        </Link>
         <form action={signOutUser}>
           <button type="submit" className="account-link danger">
             Sign out

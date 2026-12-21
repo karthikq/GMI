@@ -4,7 +4,6 @@ import { collections, connect } from "@/lib/db";
 import { sendPlanConfirmEmail } from "@/lib/email";
 import { PLANS, type PlanId } from "@/lib/plans";
 import { configuredPaymentProvider } from "@/lib/paymentProvider";
-import { normalizeIndianMobilePhone } from "@/lib/phoneNumbers";
 import { isEditorial } from "@/lib/roles";
 import { safeInternalPath } from "@/lib/paymentStatus";
 
@@ -118,16 +117,6 @@ export async function createCashfreeSubscription(args: {
   await connect();
   const user = await collections.users.findOne({ _id: userId });
   if (!user) throw new Error("Your account could not be found.");
-  const phone = String(user.phone ?? "").trim();
-  if (!phone) throw new Error("Enter a phone number to set up Cashfree Autopay.");
-  const normalizedPhone = normalizeIndianMobilePhone(phone);
-  if (!normalizedPhone) throw new Error("Your account needs a valid Indian mobile number.");
-  if (
-    process.env.CASHFREE_REQUIRE_VERIFIED_PHONE === "true"
-    && !(user.phoneVerifiedAt instanceof Date)
-  ) {
-    throw new Error("Verify your mobile number before setting up Cashfree Autopay.");
-  }
   if (!/^\S+@\S+\.\S+$/.test(user.email)) {
     throw new Error("Your account does not have a valid email address.");
   }
@@ -137,6 +126,7 @@ export async function createCashfreeSubscription(args: {
         id?: string;
         provider?: string;
         status?: string;
+        cfId?: string;
         updatedAt?: Date | string;
         initiationAttempts?: number;
         initiationWindowStart?: Date | string;
@@ -144,14 +134,61 @@ export async function createCashfreeSubscription(args: {
         expiresAt?: Date | string;
       }
     | undefined;
-  const terminalStatuses = ["CANCELLED", "COMPLETED", "EXPIRED", "FAILED"];
-  if (
-    previous?.id &&
-    !terminalStatuses.includes(String(previous.status ?? "").toUpperCase())
-  ) {
-    throw new Error("An active Cashfree mandate already exists on your account.");
-  }
+  const terminalStatuses = [
+    "CANCELLED",
+    "CUSTOMER_CANCELLED",
+    "COMPLETED",
+    "EXPIRED",
+    "LINK_EXPIRED",
+    "CARD_EXPIRED",
+    "FAILED",
+  ];
   const now = new Date();
+  const previousStatus = String(previous?.status ?? "").toUpperCase();
+  if (previous?.id && !terminalStatuses.includes(previousStatus)) {
+    if (previousStatus === "INITIATING") {
+      const previousUpdateTime = previous.updatedAt
+        ? new Date(previous.updatedAt).getTime()
+        : Number.NaN;
+      const isStale =
+        !Number.isFinite(previousUpdateTime) ||
+        now.getTime() - previousUpdateTime >= 5 * 60 * 1000;
+      if (!isStale) {
+        throw new Error("A Cashfree payment setup is already in progress. Refresh the page and check its status.");
+      }
+
+      let existingStatus: string | null;
+      try {
+        const existing = await cfFetch<{ subscription_status?: string }>(
+          `/subscriptions/${encodeURIComponent(previous.id)}`,
+          { method: "GET" },
+        );
+        existingStatus = String(existing.subscription_status ?? "")
+          .toUpperCase()
+          .replace(/[\s-]+/g, "_");
+      } catch (error) {
+        if (!(error instanceof CashfreeApiError) || error.statusCode !== 404) {
+          throw error;
+        }
+        existingStatus = null;
+      }
+      if (existingStatus === "ACTIVE") {
+        throw new Error("An active Cashfree mandate already exists on your account.");
+      }
+      if (
+        existingStatus !== null &&
+        !terminalStatuses.includes(existingStatus)
+      ) {
+        throw new Error("A Cashfree payment setup is already in progress. Complete it or contact support before retrying.");
+      }
+    } else {
+      throw new Error(
+        previousStatus === "ACTIVE"
+          ? "An active Cashfree mandate already exists on your account."
+          : "A Cashfree payment setup is already in progress. Complete it or contact support before retrying.",
+      );
+    }
+  }
   const attemptWindowStart = previous?.initiationWindowStart
     ? new Date(previous.initiationWindowStart)
     : null;
@@ -181,7 +218,6 @@ export async function createCashfreeSubscription(args: {
     lockFilter,
     {
       $set: {
-        phone: normalizedPhone,
         "subscription.id": subscriptionId,
         "subscription.provider": "cashfree",
         "subscription.planId": plan.id,
@@ -209,7 +245,7 @@ export async function createCashfreeSubscription(args: {
         customer_details: {
           customer_name: user.name ?? "Reader",
           customer_email: user.email,
-          customer_phone: normalizedPhone,
+          customer_phone: "9999999999",
         },
         plan_details: { plan_id: planId },
         authorization_details: {
@@ -257,6 +293,207 @@ export async function createCashfreeSubscription(args: {
   return { sessionId: subscription.subscription_session_id, subscriptionId };
 }
 
+export async function createCashfreeOrder(args: {
+  userId: string;
+  orderId: string;
+  invoiceNumber: string;
+  planId: PlanId;
+  amount: number;
+  retryOf: string;
+}): Promise<{ paymentSessionId: string; mode: "production" | "sandbox" }> {
+  if (configuredPaymentProvider() !== "cashfree") {
+    throw new Error("Cashfree is not the selected payment provider.");
+  }
+  if (!ObjectId.isValid(args.userId)) throw new Error("Sign in to retry this payment.");
+  if (
+    !/^[A-Za-z0-9_-]{3,45}$/.test(args.orderId) ||
+    !Number.isFinite(args.amount) ||
+    args.amount <= 0 ||
+    args.amount > 100_000
+  ) {
+    throw new Error("This payment cannot be retried.");
+  }
+  const plan = PLANS.find((item) => item.id === args.planId && item.amount > 0);
+  if (!plan) throw new Error("This plan cannot be purchased online.");
+
+  await connect();
+  const user = await collections.users.findOne({ _id: new ObjectId(args.userId) });
+  if (!user || !/^\S+@\S+\.\S+$/.test(user.email ?? "")) {
+    throw new Error("Your account needs a valid email address before payment.");
+  }
+  const phoneDigits = String(user.phone ?? "").replace(/\D/g, "");
+  const customerPhone =
+    phoneDigits.length === 10
+      ? phoneDigits
+      : phoneDigits.length === 12 && phoneDigits.startsWith("91")
+        ? phoneDigits.slice(2)
+        : "9999999999";
+  const siteUrl = (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+  const returnUrl = new URL("/profile/billing", siteUrl);
+  returnUrl.searchParams.set("order_id", args.orderId);
+  const response = await cfFetch<{ payment_session_id?: string }>("/orders", {
+    method: "POST",
+    headers: { "x-idempotency-key": crypto.randomUUID() },
+    body: JSON.stringify({
+      order_id: args.orderId,
+      order_amount: Math.round(args.amount * 100) / 100,
+      order_currency: "INR",
+      customer_details: {
+        customer_id: args.userId,
+        customer_name: user.name ?? "Reader",
+        customer_email: user.email,
+        customer_phone: customerPhone,
+      },
+      order_meta: { return_url: returnUrl.toString() },
+      order_note: `Retry ${args.invoiceNumber}`,
+      order_tags: {
+        gmi_user_id: args.userId,
+        gmi_plan_id: args.planId,
+        gmi_invoice_number: args.invoiceNumber,
+        gmi_retry_of: args.retryOf,
+      },
+    }),
+  });
+  if (!response.payment_session_id) {
+    throw new Error("Cashfree did not return a payment session.");
+  }
+  return { paymentSessionId: response.payment_session_id, mode: cashfreeMode() };
+}
+
+export async function setCashfreeAutoPay(
+  userId: string,
+  enabled: boolean,
+): Promise<{ status: string; nextScheduleDate?: Date }> {
+  if (!ObjectId.isValid(userId)) throw new Error("Sign in to manage Auto-Pay.");
+  await connect();
+  const userObjectId = new ObjectId(userId);
+  const user = await collections.users.findOne({ _id: userObjectId });
+  const subscription = user?.subscription as
+    | {
+        id?: string;
+        cfId?: string;
+        provider?: string;
+        status?: string;
+        autoPayEnabled?: boolean;
+        currentPeriodEnd?: Date | string;
+        nextScheduleDate?: Date | string;
+      }
+    | undefined;
+  if (!subscription?.id || subscription.provider !== "cashfree") {
+    throw new Error("No Cashfree mandate is available to manage.");
+  }
+
+  const currentStatus = String(subscription.status ?? "").toUpperCase();
+  if (enabled && currentStatus === "ACTIVE" && subscription.autoPayEnabled === false) {
+    const saved = await collections.users.updateOne(
+      { _id: userObjectId, "subscription.id": subscription.id },
+      { $set: { "subscription.autoPayEnabled": true, "subscription.updatedAt": new Date() } },
+    );
+    if (saved.matchedCount !== 1) {
+      throw new Error("The subscription changed while Auto-Pay was being updated.");
+    }
+    return {
+      status: currentStatus,
+      ...(subscription.nextScheduleDate
+        ? { nextScheduleDate: new Date(subscription.nextScheduleDate) }
+        : {}),
+    };
+  }
+  if (enabled === (subscription.autoPayEnabled ?? (currentStatus === "ACTIVE"))) {
+    return {
+      status: currentStatus,
+      ...(subscription.nextScheduleDate
+        ? { nextScheduleDate: new Date(subscription.nextScheduleDate) }
+        : {}),
+    };
+  }
+  if (enabled && !["CANCELLED", "PAUSED"].includes(currentStatus)) {
+    throw new Error("This mandate cannot be reactivated from its current status.");
+  }
+  if (!enabled && currentStatus !== "ACTIVE") {
+    throw new Error("Auto-Pay is not active for this mandate.");
+  }
+
+  const lock = await collections.users.updateOne(
+    {
+      _id: userObjectId,
+      "subscription.id": subscription.id,
+      "subscription.autopayLock": { $ne: true },
+    },
+    { $set: { "subscription.autopayLock": true } },
+  );
+  if (lock.modifiedCount !== 1) {
+    throw new Error("Auto-Pay is already being updated. Refresh and try again.");
+  }
+
+  try {
+    const current = await cfFetch<{
+      next_schedule_date?: string | null;
+      subscription_status?: string;
+    }>(`/subscriptions/${encodeURIComponent(subscription.id)}`, { method: "GET" });
+    const nextScheduleDate =
+      typeof current.next_schedule_date === "string" &&
+      Number.isFinite(new Date(current.next_schedule_date).getTime())
+        ? new Date(current.next_schedule_date)
+        : subscription.nextScheduleDate
+          ? new Date(subscription.nextScheduleDate)
+          : subscription.currentPeriodEnd
+            ? new Date(subscription.currentPeriodEnd)
+            : undefined;
+    const action = enabled ? "ACTIVATE" : "CANCEL";
+    const activationDate =
+      nextScheduleDate && nextScheduleDate.getTime() > Date.now()
+        ? nextScheduleDate.toISOString().slice(0, 10)
+        : new Date().toISOString().slice(0, 10);
+    const result = await cfFetch<{
+      subscription_status?: string;
+      next_schedule_date?: string | null;
+    }>(`/subscriptions/${encodeURIComponent(subscription.id)}/manage`, {
+      method: "POST",
+      headers: { "x-idempotency-key": crypto.randomUUID() },
+      body: JSON.stringify({
+        subscription_id: subscription.id,
+        action,
+        ...(enabled ? { action_details: { next_scheduled_time: activationDate } } : {}),
+      }),
+    });
+    const status = String(result.subscription_status ?? (enabled ? "ACTIVE" : "CANCELLED"))
+      .toUpperCase()
+      .replace(/[\s-]+/g, "_");
+    const returnedSchedule =
+      typeof result.next_schedule_date === "string" &&
+      Number.isFinite(new Date(result.next_schedule_date).getTime())
+        ? new Date(result.next_schedule_date)
+        : nextScheduleDate;
+    const update: Record<string, unknown> = {
+      "subscription.status": status,
+      "subscription.autoPayEnabled": enabled,
+      "subscription.updatedAt": new Date(),
+      "subscription.nextScheduleDate": returnedSchedule ?? null,
+    };
+    if (returnedSchedule) update["subscription.currentPeriodEnd"] = returnedSchedule;
+    if (enabled) {
+      update["subscription.cancelledAt"] = null;
+    } else {
+      update["subscription.cancelledAt"] = new Date();
+    }
+    const saved = await collections.users.updateOne(
+      { _id: userObjectId, "subscription.id": subscription.id },
+      { $set: update, $unset: { "subscription.autopayLock": "" } },
+    );
+    if (saved.matchedCount !== 1) {
+      throw new Error("The subscription changed while Auto-Pay was being updated.");
+    }
+    return { status, ...(returnedSchedule ? { nextScheduleDate: returnedSchedule } : {}) };
+  } catch (error) {
+    await collections.users.updateOne(
+      { _id: userObjectId, "subscription.id": subscription.id },
+      { $unset: { "subscription.autopayLock": "" } },
+    );
+    throw error;
+  }
+}
+
 export async function reconcileSubscription(subscriptionId: string): Promise<ReconcileStatus> {
   await connect();
   const user = await collections.users.findOne({
@@ -264,12 +501,24 @@ export async function reconcileSubscription(subscriptionId: string): Promise<Rec
   });
   if (!user) return "failed";
   let status: string;
+  let nextScheduleDate: Date | undefined;
   try {
-    const subscription = await cfFetch<{ subscription_status?: string }>(
+    const subscription = await cfFetch<{
+      subscription_status?: string;
+      next_schedule_date?: string | null;
+    }>(
       `/subscriptions/${user.subscription?.id ?? subscriptionId}`,
       { method: "GET" },
     );
-    status = String(subscription.subscription_status ?? "").toUpperCase();
+    status = String(subscription.subscription_status ?? "")
+      .toUpperCase()
+      .replace(/[\s-]+/g, "_");
+    if (
+      typeof subscription.next_schedule_date === "string" &&
+      Number.isFinite(new Date(subscription.next_schedule_date).getTime())
+    ) {
+      nextScheduleDate = new Date(subscription.next_schedule_date);
+    }
   } catch {
     return "pending";
   }
@@ -281,8 +530,14 @@ export async function reconcileSubscription(subscriptionId: string): Promise<Rec
     "PENDING",
     "BANK_APPROVAL_PENDING",
     "CANCELLED",
+    "CUSTOMER_CANCELLED",
+    "PAUSED",
+    "CUSTOMER_PAUSED",
+    "ON_HOLD",
     "COMPLETED",
     "EXPIRED",
+    "LINK_EXPIRED",
+    "CARD_EXPIRED",
     "FAILED",
   ]);
   if (!knownStatuses.has(status)) status = "PENDING";
@@ -290,8 +545,13 @@ export async function reconcileSubscription(subscriptionId: string): Promise<Rec
     const update: Record<string, unknown> = {
       "subscription.status": status,
       "subscription.provider": "cashfree",
+      "subscription.autoPayEnabled": true,
       "subscription.updatedAt": now,
     };
+    if (nextScheduleDate) {
+      update["subscription.nextScheduleDate"] = nextScheduleDate;
+      update["subscription.currentPeriodEnd"] = nextScheduleDate;
+    }
     if (planId) {
       update.plan = planId;
       update.planSince = now;
@@ -352,23 +612,62 @@ export async function reconcileSubscription(subscriptionId: string): Promise<Rec
     }
     return "success";
   }
-  if (status === "CANCELLED" || status === "COMPLETED" || status === "EXPIRED") {
+  if (
+    status === "CANCELLED" ||
+    status === "CUSTOMER_CANCELLED" ||
+    status === "COMPLETED" ||
+    status === "EXPIRED" ||
+    status === "LINK_EXPIRED" ||
+    status === "CARD_EXPIRED"
+  ) {
     const update: Record<string, unknown> = {
       "subscription.status": status,
+      "subscription.autoPayEnabled": false,
       "subscription.updatedAt": now,
     };
-    if (user.plan === planId) {
+    if (nextScheduleDate) {
+      update["subscription.nextScheduleDate"] = nextScheduleDate;
+      update["subscription.currentPeriodEnd"] = nextScheduleDate;
+    }
+    const existingPeriodEnd =
+      nextScheduleDate ??
+      (user.subscription?.currentPeriodEnd
+        ? new Date(user.subscription.currentPeriodEnd)
+        : user.subscription?.expiresAt
+          ? new Date(user.subscription.expiresAt)
+          : null);
+    const keepPaidPeriod =
+      existingPeriodEnd && Number.isFinite(existingPeriodEnd.getTime()) && existingPeriodEnd > now;
+    if (user.plan === planId && !keepPaidPeriod) {
       update.plan = "free";
       if (!isEditorial(user.role)) update.role = "reader";
     }
     await collections.users.updateOne({ _id: user._id }, { $set: update });
     return "cancelled";
   }
+  const update: Record<string, unknown> = {
+    "subscription.status": status || "PENDING",
+    "subscription.autoPayEnabled": false,
+    "subscription.updatedAt": now,
+  };
+  if (nextScheduleDate) {
+    update["subscription.nextScheduleDate"] = nextScheduleDate;
+    update["subscription.currentPeriodEnd"] = nextScheduleDate;
+  }
   await collections.users.updateOne(
     { _id: user._id },
-    { $set: { "subscription.status": status || "PENDING", "subscription.updatedAt": now } },
+    { $set: update },
   );
-  return status === "INITIALIZED" || status === "BANK_APPROVAL_PENDING" ? "pending" : "failed";
+  return [
+    "INITIALIZED",
+    "PENDING",
+    "BANK_APPROVAL_PENDING",
+    "PAUSED",
+    "CUSTOMER_PAUSED",
+    "ON_HOLD",
+  ].includes(status)
+    ? "pending"
+    : "failed";
 }
 
 export async function awaitReconcile(

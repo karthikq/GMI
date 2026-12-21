@@ -659,13 +659,31 @@ export type PaymentDoc = Document & {
   provider?: "cashfree";
   transactionId?: string;
   providerPaymentId?: string;
+  invoiceNumber?: string;
+  cashfreeOrderId?: string;
+  cashfreePaymentId?: string;
   userId?: ObjectId;
   planId?: string;
+  planTier?: string;
   amount?: number;
+  baseAmount?: number;
+  cgstAmount?: number;
+  sgstAmount?: number;
+  totalAmount?: number;
   currency?: string;
   status?: string;
   verified?: boolean;
   paymentMethod?: string;
+  paymentMethodDetails?: string;
+  billingPeriodStart?: Date;
+  billingPeriodEnd?: Date;
+  retryOf?: ObjectId;
+  retryGroupId?: ObjectId;
+  retryRequestedAt?: Date;
+  retryLockExpiresAt?: Date;
+  refundAmount?: number;
+  refundEventIds?: string[];
+  refundedAt?: Date;
   verifiedAt?: Date;
   paidAt?: Date;
   responseHashVerifiedAt?: Date;
@@ -1142,11 +1160,21 @@ export async function connect(): Promise<void> {
         },
       ),
       collections.payments.createIndex({ transactionId: 1 }, { unique: true, sparse: true }),
+      collections.payments.createIndex({ invoiceNumber: 1 }, { unique: true, sparse: true }),
+      collections.payments.createIndex(
+        { provider: 1, cashfreeOrderId: 1 },
+        { unique: true, partialFilterExpression: { cashfreeOrderId: { $type: "string" } } },
+      ),
+      collections.payments.createIndex(
+        { provider: 1, cashfreePaymentId: 1 },
+        { unique: true, partialFilterExpression: { cashfreePaymentId: { $type: "string" } } },
+      ),
       collections.payments.createIndex(
         { provider: 1, providerPaymentId: 1 },
         { unique: true, partialFilterExpression: { providerPaymentId: { $type: "string" } } },
       ),
       collections.payments.createIndex({ userId: 1, createdAt: -1 }),
+      collections.payments.createIndex({ provider: 1, userId: 1, retryGroupId: 1, status: 1 }),
       collections.payments.createIndex({ status: 1, updatedAt: -1 }),
       // Case-insensitive; Google-only accounts have no username.
       users.createIndex(

@@ -1,7 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+
+const subscribeToPortalRoot = () => () => {};
+const getPortalRootSnapshot = () => document.body;
+const getServerPortalRootSnapshot = () => null;
 
 export default function Modal({
   children,
@@ -19,9 +24,16 @@ export default function Modal({
 }) {
   const router = useRouter();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const portalRoot = useSyncExternalStore(
+    subscribeToPortalRoot,
+    getPortalRootSnapshot,
+    getServerPortalRootSnapshot,
+  );
   const close = () => (onClose ? onClose() : router.back());
 
   useEffect(() => {
+    if (!portalRoot) return;
+
     closeRef.current?.focus();
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -36,9 +48,9 @@ export default function Modal({
       window.removeEventListener("keydown", onKey);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onClose, router]);
+  }, [onClose, portalRoot, router]);
 
-  return (
+  const modal = (
     <div className="modal">
       <button
         type="button"
@@ -68,4 +80,6 @@ export default function Modal({
       </div>
     </div>
   );
+
+  return portalRoot ? createPortal(modal, portalRoot) : modal;
 }

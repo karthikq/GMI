@@ -14,6 +14,16 @@ const dayFormat = new Intl.DateTimeFormat("en-CA", {
 });
 const dayOf = (date: Date) => dayFormat.format(date);
 
+function validDate(value: unknown): Date | null {
+  const date =
+    value instanceof Date
+      ? value
+      : typeof value === "string" || typeof value === "number"
+        ? new Date(value)
+        : null;
+  return date && Number.isFinite(date.getTime()) ? date : null;
+}
+
 export type StoryRow = {
   slug: string;
   title: string;
@@ -54,7 +64,17 @@ async function loadStories(authorId?: string) {
       .toArray(),
     collections.sections.find({}, { projection: { _id: 0, slug: 1, name: 1 } }).toArray(),
   ]);
-  const slugs = articles.map((a) => a.slug as string);
+  const validArticles = articles.flatMap((article) => {
+    const publishedAt = validDate(article.publishedAt);
+    if (!publishedAt) {
+      console.error("[analytics] Story has an invalid publication date.", {
+        slug: article.slug,
+      });
+      return [];
+    }
+    return [{ article, publishedAt }];
+  });
+  const slugs = validArticles.map(({ article }) => article.slug as string);
   const reads = slugs.length
     ? await collections.reads
         .find({ slug: { $in: slugs } }, { projection: { _id: 0, slug: 1, firstReadAt: 1 } })
@@ -66,8 +86,7 @@ async function loadStories(authorId?: string) {
   for (const read of reads) readers.set(read.slug as string, (readers.get(read.slug as string) ?? 0) + 1);
 
   const now = Date.now();
-  const rows: StoryRow[] = articles.map((a) => {
-    const publishedAt = a.publishedAt as Date;
+  const rows: StoryRow[] = validArticles.map(({ article: a, publishedAt }) => {
     return {
       slug: a.slug as string,
       title: a.title as string,

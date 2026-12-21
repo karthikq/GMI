@@ -197,7 +197,14 @@ export async function getReaderStats(userId: ObjectId): Promise<ReaderStats> {
       .toArray(),
   ]);
 
-  const days = new Set(readDocs.map((r) => dayKey(r.readAt as Date)));
+  const days = new Set(
+    readDocs.flatMap((read) => {
+      const readAt = read.readAt;
+      return readAt instanceof Date && Number.isFinite(readAt.getTime())
+        ? [dayKey(readAt)]
+        : [];
+    }),
+  );
   const cursor = new Date();
   if (!days.has(dayKey(cursor))) cursor.setDate(cursor.getDate() - 1);
   let streak = 0;

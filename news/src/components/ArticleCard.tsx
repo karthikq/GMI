@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Article } from "@/lib/api";
 import ArticleImageClient from "./ArticleImageClient";
+import SaveButton from "./SaveButton";
 
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "short" });
 
@@ -76,6 +77,8 @@ type Props = {
   variant?: "card" | "row" | "brief" | "mini" | "across";
   showSection?: boolean;
   highlightBreakingDesk?: boolean;
+  signedIn?: boolean;
+  saved?: boolean;
 };
 
 export default function ArticleCard({
@@ -83,6 +86,8 @@ export default function ArticleCard({
   variant = "card",
   showSection = true,
   highlightBreakingDesk = false,
+  signedIn,
+  saved = false,
 }: Props) {
   const href = `/article/${article.slug}`;
   // Plan labels only — a Premium Plus tag where the access level demands it
@@ -120,7 +125,7 @@ export default function ArticleCard({
     return (
       <article className="card across-card">
         <Link href={href} className="card-image" tabIndex={-1} aria-hidden="true">
-          <ArticleImage article={article} sizes="(max-width: 640px) 100vw, 30vw" />
+          <ArticleImage article={article} sizes="(max-width: 680px) 104px, 30vw" />
         </Link>
         <div className="across-body">
           <div className="across-meta">
@@ -138,7 +143,23 @@ export default function ArticleCard({
           </h3>
           <p className="across-dek">{article.dek}</p>
           <p className="across-byline">
-            By {article.author} <span aria-hidden="true">·</span> {article.readMinutes} min
+            <span className="across-byline-desktop">
+              By {article.author} <span aria-hidden="true">·</span> {article.readMinutes} min
+            </span>
+            <span className="across-byline-author">By {article.author}</span>
+            <span className="across-mobile-meta">
+              {article.ago} <span aria-hidden="true">·</span> {article.readMinutes} min read
+            </span>
+            {signedIn !== undefined && (
+              <span className="across-save">
+                <SaveButton
+                  slug={article.slug}
+                  section={article.section}
+                  initialSaved={saved}
+                  signedIn={signedIn}
+                />
+              </span>
+            )}
           </p>
         </div>
       </article>

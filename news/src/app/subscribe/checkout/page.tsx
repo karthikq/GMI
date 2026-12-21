@@ -45,9 +45,6 @@ async function Checkout({ searchParams }: { searchParams: Promise<{ plan?: strin
         returnPath={next}
         name={user.name}
         email={user.email}
-        phone={user.phone}
-        phoneVerifiedAt={user.phoneVerifiedAt}
-        requireVerifiedPhone={process.env.CASHFREE_REQUIRE_VERIFIED_PHONE === "true"}
       />
       <SubscriptionSupport />
     </>

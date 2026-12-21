@@ -157,9 +157,6 @@ async function Plans({
                   current={current}
                   name={user.name}
                   email={user.email}
-                  phone={user.phone}
-                  phoneVerifiedAt={user.phoneVerifiedAt}
-                  requireVerifiedPhone={process.env.CASHFREE_REQUIRE_VERIFIED_PHONE === "true"}
                 />
               ) : plan.amount > 0 && user ? (
                 <p className="side-note">

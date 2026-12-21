@@ -239,8 +239,12 @@ export default function ReviewPanel({
       )}
 
       {confirmApprove && (
-        <Modal label="Approve story" onClose={() => setConfirmApprove(false)}>
-          <div className="modal-confirm">
+        <Modal
+          label="Approve story"
+          onClose={() => setConfirmApprove(false)}
+          panelClassName="approve-publish-modal"
+        >
+          <div className="modal-confirm approve-publish-confirm">
             <h2>Approve and publish?</h2>
             <p>
               Revision {revision || "—"} becomes the live story. Leave the date

@@ -521,22 +521,32 @@ function articleCredits(article: StoredArticle): NonNullable<Article["credits"]>
   ];
 }
 
-// Extra fields only the article page needs. Role/bio chrome is a registered
-// author feature — it describes an account, so it must not decorate external
-// names or desk bylines.
-function details(article: StoredArticle, sectionName: string, registered: boolean) {
+// Extra fields only the article page needs. Role chrome describes an account,
+// so it must not decorate external names or desk bylines.
+function details(article: StoredArticle, registered: boolean) {
   const role = ROLES[article.section] ?? "Staff writer";
   return {
-    ...(registered
-      ? {
-          authorRole: role,
-          authorBio: `${article.author} is a ${role.toLowerCase()} at Good Morning Indian, based in ${article.city}. Their reporting appears on the ${sectionName} desk.`,
-        }
-      : {}),
+    ...(registered ? { authorRole: role } : {}),
     ...(article.imageCaption ? { imageCaption: article.imageCaption } : {}),
     ...(article.imageCredit ? { imageCredit: article.imageCredit } : {}),
     ...(article.tags?.length ? { tags: article.tags } : {}),
   };
+}
+
+async function publicAuthorBio(article: StoredArticle): Promise<string | undefined> {
+  if (
+    !isRegisteredAttribution(article) ||
+    !article.authorId ||
+    !ObjectId.isValid(article.authorId)
+  ) {
+    return undefined;
+  }
+  const author = await collections.users.findOne(
+    { _id: new ObjectId(article.authorId) },
+    { projection: { "profile.bio": 1 } },
+  );
+  const bio = typeof author?.profile?.bio === "string" ? author.profile.bio.trim() : "";
+  return bio ? bio.slice(0, 1200) : undefined;
 }
 
 function timeAgo(date: Date) {
@@ -641,7 +651,7 @@ export function present(
           // attribution model, never from free text or the viewer's session.
           authorType: effectiveAuthorType(article),
           credits: articleCredits(article),
-          ...details(article, sectionName, isRegisteredAttribution(article)),
+          ...details(article, isRegisteredAttribution(article)),
         }
       : {}),
   };
@@ -1987,7 +1997,7 @@ export async function fetchArticle(
   const relatedQuery: Record<string, unknown> = found.related?.length
     ? { $and: [PUBLISHED(), RELEASED(), { slug: { $in: found.related } }] }
     : { $and: [PUBLISHED(), RELEASED()], section: found.section, slug: { $ne: found.slug } };
-  const [maps, relatedDocs, lang] = await Promise.all([
+  const [maps, relatedDocs, lang, authorBio] = await Promise.all([
     categoryMaps(),
     collections.articles
       .find(relatedQuery, LIST)
@@ -1995,6 +2005,7 @@ export async function fetchArticle(
       .limit(3)
       .toArray(),
     requestLang(),
+    publicAuthorBio(found),
   ]);
   const related = relatedDocs as unknown as StoredArticle[];
   await localizeDocs([found, ...related], lang);
@@ -2024,7 +2035,10 @@ export async function fetchArticle(
       }
     : found;
   return {
-    article: present(shown, maps, { full: true, lang }),
+    article: {
+      ...present(shown, maps, { full: true, lang }),
+      ...(authorBio ? { authorBio } : {}),
+    },
     related: related.map((a) => present(a, maps, { lang })),
     ownerId: ownerId ?? null,
     stats,
