@@ -5,7 +5,6 @@ import Link from "next/link";
 import { submitContactMessage } from "@/app/actions";
 import Modal from "@/components/Modal";
 import PlanCheckoutButton from "@/components/PlanCheckoutButton";
-import ThemeToggle from "@/components/ThemeToggle";
 import { loadCashfreeSdk } from "@/lib/cashfree-client";
 import { BUSINESS_DETAILS } from "@/lib/business";
 import type { BillingSummary, BillingTransaction, BillingTransactionPage } from "@/lib/billing";
@@ -379,7 +378,6 @@ export default function BillingDashboard({ name, email, emailVerified, currentPl
                 {summary.planAmount > 0 ? `${summary.planName} · ${summary.subscriptionStatus}` : "Free plan"}
               </span>
             )}
-            <ThemeToggle />
           </div>
         </div>
 

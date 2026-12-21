@@ -15,6 +15,7 @@ class CashfreeApiError extends Error {
   constructor(
     message: string,
     readonly statusCode: number,
+    readonly providerCode?: string,
   ) {
     super(message);
     this.name = "CashfreeApiError";
@@ -29,6 +30,19 @@ const baseUrl = () =>
   cashfreeMode() === "production"
     ? "https://api.cashfree.com/pg"
     : "https://sandbox.cashfree.com/pg";
+
+function cashfreeSiteUrl(): string {
+  let url: URL;
+  try {
+    url = new URL(process.env.SITE_URL ?? "https://goodmorningindian.com");
+  } catch {
+    throw new Error("Set SITE_URL to a valid public HTTPS origin before using Cashfree.");
+  }
+  if (url.protocol !== "https:") {
+    throw new Error("Set SITE_URL to a public HTTPS origin before using Cashfree.");
+  }
+  return url.origin;
+}
 
 function credentials() {
   const clientId = process.env.CASHFREE_API_KEY;
@@ -63,7 +77,30 @@ async function cfFetch<T = Record<string, unknown>>(
     throw new Error("Cashfree returned an invalid response.");
   }
   if (!response.ok) {
-    throw new CashfreeApiError(`Cashfree request failed (${response.status}).`, response.status);
+    const errorBody =
+      data && typeof data === "object" && !Array.isArray(data)
+        ? (data as Record<string, unknown>)
+        : {};
+    const providerMessage = [
+      errorBody.message,
+      errorBody.error_description,
+      errorBody.error,
+    ].find((value): value is string => typeof value === "string" && value.length > 0);
+    const providerCode = [errorBody.code, errorBody.type].find(
+      (value): value is string =>
+        typeof value === "string" && value.length > 0,
+    );
+    const requestPath = path.replace(/\/subscriptions\/[^/]+(?=\/|$)/, "/subscriptions/:id");
+    const detail = providerMessage
+      ? `: ${providerMessage.slice(0, 240)}${providerCode ? ` (${providerCode})` : ""}`
+      : providerCode
+        ? ` (${providerCode})`
+        : ".";
+    throw new CashfreeApiError(
+      `Cashfree ${init.method ?? "GET"} ${requestPath} failed (${response.status})${detail}`,
+      response.status,
+      providerCode,
+    );
   }
   return data;
 }
@@ -203,7 +240,7 @@ export async function createCashfreeSubscription(args: {
   }
 
   const planId = await ensurePlan(plan.id, plan.name, plan.amount);
-  const siteUrl = (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+  const siteUrl = cashfreeSiteUrl();
   const subscriptionId = `gmi_${Date.now().toString(36)}_${crypto.randomBytes(10).toString("hex")}`;
   const lockFilter: Record<string, unknown> = { _id: userId };
   for (const [field, value] of [
@@ -328,7 +365,7 @@ export async function createCashfreeOrder(args: {
       : phoneDigits.length === 12 && phoneDigits.startsWith("91")
         ? phoneDigits.slice(2)
         : "9999999999";
-  const siteUrl = (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+  const siteUrl = cashfreeSiteUrl();
   const returnUrl = new URL("/profile/billing", siteUrl);
   returnUrl.searchParams.set("order_id", args.orderId);
   const response = await cfFetch<{ payment_session_id?: string }>("/orders", {

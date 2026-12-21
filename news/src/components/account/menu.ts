@@ -66,6 +66,7 @@ export function personalItems(): AccountMenuItem[] {
     { id: "following", label: "Following", href: "/following", icon: UsersIcon },
     { id: "notifications", label: "Notifications", href: "/notifications", icon: BellIcon },
     { id: "newsletters", label: "Newsletters", href: "/newsletters", icon: MailIcon },
+    { id: "billing", label: "Billing history", href: "/profile/billing", icon: CardIcon },
     { id: "edit", label: "Edit profile", href: "/profile/edit", icon: SettingsIcon, match: "exact" },
   ];
 }
