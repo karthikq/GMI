@@ -163,6 +163,7 @@ async function MobileNav() {
     <MobileMenu
       sections={sections ?? []}
       signedIn={!!user}
+      canWriteStory={isEditorial(user?.role)}
       name={user?.name}
       image={user ? profileImage(user) : undefined}
       showMatchCentre={sportsDataEnabled()}

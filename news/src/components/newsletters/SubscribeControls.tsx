@@ -2,8 +2,8 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useActionState, useState } from "react";
-import { setNewsletter, subscribeLetter } from "@/app/actions";
+import { useState } from "react";
+import { setNewsletter } from "@/app/actions";
 import type { Newsletter } from "@/lib/newsletters";
 import { CheckIcon, LockIcon } from "./icons";
 
@@ -37,43 +37,10 @@ export function useLetterSubscription(
   return { on, setOn, busy, error, toggle };
 }
 
-// Signed-out subscribe: a compact inline email row, same server action the
-// old card used. Renders inside whatever container the caller provides.
-export function GuestSubscribeForm({ letter }: { letter: Newsletter }) {
-  const [state, action, pending] = useActionState(subscribeLetter, null);
-  if (state?.ok) {
-    return (
-      <p className="form-note ok" role="status">
-        {state.message}
-      </p>
-    );
-  }
-  return (
-    <form action={action} className="nl-guest-form">
-      <input type="hidden" name="letter" value={letter.id} />
-      <input
-        type="email"
-        name="email"
-        required
-        placeholder="you@example.com"
-        aria-label={`Email address for ${letter.name}`}
-      />
-      <button type="submit" className="nl-btn" disabled={pending}>
-        {pending ? "Sending…" : "Subscribe"}
-      </button>
-      {state && (
-        <p className={state.ok ? "form-note ok" : "form-note error"} role="status">
-          {state.message}
-        </p>
-      )}
-    </form>
-  );
-}
-
 // The right-hand action cell shared by rows/cards:
 //   subscribed → green check + Manage
 //   free user on a premium letter → Upgrade link
-//   guest → Subscribe (opens the email row)
+//   guest → Sign in to subscribe
 //   otherwise → compact Subscribe button
 export function LetterAction({
   letter,
@@ -101,7 +68,6 @@ export function LetterAction({
   sendTime?: string | null;
 }) {
   const [managing, setManaging] = useState(false);
-  const [wantEmail, setWantEmail] = useState(false);
   const locked = Boolean(letter.premium) && !premium && !on;
 
   return (
@@ -117,19 +83,18 @@ export function LetterAction({
           </button>
         </div>
       ) : locked ? (
-        <Link href="/subscribe" className="nl-btn ghost">
-          <LockIcon size={11} /> Premium
+        <Link href={signedIn ? "/subscribe" : "/signin"} className="nl-btn ghost">
+          <LockIcon size={11} /> {signedIn ? "Premium" : "Sign in to subscribe"}
         </Link>
       ) : signedIn ? (
         <button type="button" className="nl-btn" onClick={toggle} disabled={busy}>
           {busy ? "Saving…" : "Subscribe"}
         </button>
-      ) : wantEmail ? null : (
-        <button type="button" className="nl-btn" onClick={() => setWantEmail(true)}>
-          Subscribe
-        </button>
+      ) : (
+        <Link href="/signin" className="nl-btn">
+          Sign in to subscribe
+        </Link>
       )}
-      {!signedIn && !on && !locked && wantEmail && <GuestSubscribeForm letter={letter} />}
       {on && managing && (
         <ManageSlot
           letter={letter}

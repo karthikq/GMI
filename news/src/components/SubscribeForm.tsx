@@ -1,10 +1,19 @@
 "use client";
 
 import { useActionState } from "react";
+import Link from "next/link";
 import { subscribe } from "@/app/actions";
 
-export default function SubscribeForm() {
+export default function SubscribeForm({ signedIn }: { signedIn: boolean }) {
   const [state, action, pending] = useActionState(subscribe, null);
+
+  if (!signedIn) {
+    return (
+      <div className="subscribe-form subscribe-signin">
+        <Link href="/signin" className="button">Sign in to subscribe</Link>
+      </div>
+    );
+  }
 
   return (
     <form action={action} className="subscribe-form">

@@ -169,8 +169,8 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
   let prefill;
   let discoveryNotice = "";
   if (generationId) {
-    if (user.role !== "admin" && user.role !== "editor") {
-      discoveryNotice = "Only admins and editors can open AI-generated drafts.";
+    if (!isEditorial(user.role)) {
+      discoveryNotice = "Only editorial staff can open AI-generated drafts.";
     } else {
       try {
         const { generation } = await getAiGeneration(generationId, {
@@ -190,8 +190,8 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
       }
     }
   } else if (discoveryId) {
-    if (user.role !== "admin" && user.role !== "editor") {
-      discoveryNotice = "Only admins and editors can start drafts from News Discovery.";
+    if (!isEditorial(user.role)) {
+      discoveryNotice = "Only editorial staff can start drafts from News Discovery.";
     } else {
       try {
         const { story } = await getDiscoveryStory(discoveryId, {
@@ -234,6 +234,7 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
 
   return (
     <ArticleForm
+      studio
       sections={sections}
       prefill={prefill}
       seriesList={seriesList ?? []}

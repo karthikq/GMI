@@ -115,6 +115,10 @@ export type FormState = {
 } | null;
 
 export async function subscribe(_previous: FormState, formData: FormData): Promise<FormState> {
+  const user = await getSessionUser();
+  if (!user) {
+    return { ok: false, message: "Sign in to subscribe to the Morning Briefing." };
+  }
   const email = String(formData.get("email") ?? "")
     .trim()
     .toLowerCase();
@@ -140,8 +144,12 @@ export async function subscribe(_previous: FormState, formData: FormData): Promi
   }
 }
 
-// Guest sign-up for a single newsletter from its card on /newsletters.
+// Server-side guard for newsletter-card subscriptions; guests are prompted to sign in.
 export async function subscribeLetter(_previous: FormState, formData: FormData): Promise<FormState> {
+  const user = await getSessionUser();
+  if (!user) {
+    return { ok: false, message: "Sign in to subscribe to newsletters." };
+  }
   const letter = String(formData.get("letter") ?? "");
   const found = NEWSLETTERS.find((item) => item.id === letter);
   if (!found) {
@@ -834,7 +842,7 @@ export async function setLocationActive(
 
 const discoveryEditor = async () => {
   const user = await getSessionUser();
-  if (!user || (user.role !== "admin" && user.role !== "editor")) return null;
+  if (!user || !isEditorial(user.role)) return null;
   return { id: user.id, name: user.name || user.email, role: user.role };
 };
 
@@ -859,7 +867,7 @@ export async function setDiscoveryStoryStatus(
   duplicateOf?: string,
 ): Promise<{ ok: true } | { error: string }> {
   const actor = await discoveryEditor();
-  if (!actor) return { error: "Only admins and editors can triage discoveries." };
+  if (!actor) return { error: "Only editorial staff can triage discoveries." };
   try {
     await updateDiscoveryStoryStatus(id, status, actor, duplicateOf);
     refresh();
@@ -873,7 +881,7 @@ export async function refreshDiscoverySources(): Promise<
   { ok: true; summary: FetchSummary } | { error: string }
 > {
   const actor = await discoveryEditor();
-  if (!actor) return { error: "Only admins and editors can refresh discovery feeds." };
+  if (!actor) return { error: "Only editorial staff can refresh discovery feeds." };
   try {
     const summary = await runDiscoveryFetch(actor, "manual");
     refresh();
@@ -957,7 +965,7 @@ export async function generateAiArticle(
   sourceIds?: string[],
 ): Promise<{ ok: true; generation: AiGeneration; reused: boolean } | { error: string }> {
   const actor = await discoveryEditor();
-  if (!actor) return { error: "Only admins and editors can generate AI drafts." };
+  if (!actor) return { error: "Only editorial staff can generate AI drafts." };
   try {
     const result = await generateAiDraft(String(storyId ?? ""), options, actor, sourceIds);
     revalidatePath("/admin/discovery", "page");
@@ -1006,7 +1014,7 @@ export async function getAiArticleGenerationProgress(
   storyId: string,
 ): Promise<{ ok: true; generation: AiGenerationProgress | null } | { error: string }> {
   const actor = await discoveryEditor();
-  if (!actor) return { error: "Only admins and editors can check AI generation progress." };
+  if (!actor) return { error: "Only editorial staff can check AI generation progress." };
   try {
     const result = await getAiGenerationProgress(String(storyId ?? ""), actor);
     return { ok: true, generation: result.generation };
@@ -1022,7 +1030,7 @@ export async function getAiArticleGenerationStatus(
   generation: Pick<AiGeneration, "id" | "status" | "stage" | "error">;
 } | { error: string }> {
   const actor = await discoveryEditor();
-  if (!actor) return { error: "Only admins and editors can check AI generation status." };
+  if (!actor) return { error: "Only editorial staff can check AI generation status." };
   try {
     const { generation } = await getAiGeneration(String(generationId ?? ""), actor);
     return {
@@ -1043,7 +1051,7 @@ export async function cancelAiArticleGeneration(
   generationId: string,
 ): Promise<{ ok: true; cancelled: boolean } | { error: string }> {
   const actor = await discoveryEditor();
-  if (!actor) return { error: "Only admins and editors can cancel AI generation." };
+  if (!actor) return { error: "Only editorial staff can cancel AI generation." };
   try {
     const result = await cancelAiGeneration(String(generationId ?? ""), actor);
     return { ok: true, cancelled: result.cancelled };
@@ -1057,7 +1065,7 @@ export async function assignDiscoveryStory(
   userId: string,
 ): Promise<{ ok: true } | { error: string }> {
   const actor = await discoveryEditor();
-  if (!actor) return { error: "Only admins and editors can assign stories." };
+  if (!actor) return { error: "Only editorial staff can assign stories." };
   try {
     await updateStoryAssignment(clusterId, userId, actor);
     revalidatePath("/admin/discovery", "page");
@@ -1072,7 +1080,7 @@ export async function markDiscoveryBreaking(
   confirmed: boolean,
 ): Promise<{ ok: true } | { error: string }> {
   const actor = await discoveryEditor();
-  if (!actor) return { error: "Only admins and editors can confirm breaking coverage." };
+  if (!actor) return { error: "Only editorial staff can confirm breaking coverage." };
   try {
     await confirmStoryBreaking(clusterId, confirmed, actor);
     revalidatePath("/admin/discovery", "page");
@@ -1084,7 +1092,7 @@ export async function markDiscoveryBreaking(
 
 export async function dismissDiscoveryCluster(clusterId: string): Promise<{ ok: true } | { error: string }> {
   const actor = await discoveryEditor();
-  if (!actor) return { error: "Only admins and editors can dismiss story clusters." };
+  if (!actor) return { error: "Only editorial staff can dismiss story clusters." };
   try {
     await dismissStoryCluster(clusterId, actor);
     revalidatePath("/admin/discovery", "page");
@@ -1104,7 +1112,7 @@ export async function saveDiscoveryEditorial(
   },
 ): Promise<{ ok: true } | { error: string }> {
   const actor = await discoveryEditor();
-  if (!actor) return { error: "Only admins and editors can update editorial status." };
+  if (!actor) return { error: "Only editorial staff can update editorial status." };
   try {
     await updateStoryEditorial(clusterId, input, actor);
     revalidatePath("/admin/discovery", "page");
@@ -1119,7 +1127,7 @@ export async function addDiscoveryEditorialNote(
   note: string,
 ): Promise<{ ok: true } | { error: string }> {
   const actor = await discoveryEditor();
-  if (!actor) return { error: "Only admins and editors can add editorial notes." };
+  if (!actor) return { error: "Only editorial staff can add editorial notes." };
   try {
     await addStoryEditorialNote(clusterId, note, actor);
     revalidatePath("/admin/discovery", "page");
@@ -1133,7 +1141,7 @@ export async function mergeDiscoveryClusters(
   clusterIds: string[],
 ): Promise<{ ok: true } | { error: string }> {
   const actor = await discoveryEditor();
-  if (!actor) return { error: "Only admins and editors can merge clusters." };
+  if (!actor) return { error: "Only editorial staff can merge clusters." };
   try {
     await mergeStoryClusters(clusterIds, actor);
     revalidatePath("/admin/discovery", "page");
@@ -1148,7 +1156,7 @@ export async function splitDiscoveryCluster(
   articleIds: string[],
 ): Promise<{ ok: true } | { error: string }> {
   const actor = await discoveryEditor();
-  if (!actor) return { error: "Only admins and editors can split clusters." };
+  if (!actor) return { error: "Only editorial staff can split clusters." };
   try {
     await splitStoryCluster(clusterId, articleIds, actor);
     revalidatePath("/admin/discovery", "page");
@@ -1177,7 +1185,7 @@ export async function newsroomNotificationPreference(): Promise<
   { ok: true; enabled: boolean } | { error: string }
 > {
   const actor = await discoveryEditor();
-  if (!actor) return { error: "Only admins and editors can manage newsroom alerts." };
+  if (!actor) return { error: "Only editorial staff can manage newsroom alerts." };
   try {
     const preference = await getNewsroomNotificationPreference(actor);
     return { ok: true, enabled: preference.enabled };
@@ -1190,7 +1198,7 @@ export async function setNewsroomNotificationPreference(
   enabled: boolean,
 ): Promise<{ ok: true } | { error: string }> {
   const actor = await discoveryEditor();
-  if (!actor) return { error: "Only admins and editors can manage newsroom alerts." };
+  if (!actor) return { error: "Only editorial staff can manage newsroom alerts." };
   try {
     await saveNewsroomNotificationPreference(enabled, actor);
     return { ok: true };
@@ -1207,7 +1215,7 @@ export async function findStoryImages(
   { ok: true; story: DiscoveryStory; keywords: string[]; providers: DiscoveryImageProvider[] } | { error: string }
 > {
   const actor = await discoveryEditor();
-  if (!actor) return { error: "Only admins and editors can find images." };
+  if (!actor) return { error: "Only editorial staff can find images." };
   try {
     const result = await findDiscoveryStoryImages(String(storyId ?? ""), actor);
     revalidatePath("/admin/discovery", "page");
@@ -1222,7 +1230,7 @@ export async function updateStoryImageUsage(
   status: "unverified" | "cleared" | "rejected",
 ): Promise<{ ok: true; story: DiscoveryStory } | { error: string }> {
   const actor = await discoveryEditor();
-  if (!actor) return { error: "Only admins and editors can update image rights." };
+  if (!actor) return { error: "Only editorial staff can update image rights." };
   try {
     const result = await setDiscoveryStoryImageStatus(String(storyId ?? ""), status, actor);
     revalidatePath("/admin/discovery", "page");
@@ -2241,11 +2249,11 @@ export async function saveStory(
       const inserted = await insertArticle(clean, user.id);
       if ("error" in inserted) return { message: inserted.error };
       result = inserted;
-      if (clean.discoveryId && (user.role === "admin" || user.role === "editor")) {
+      if (clean.discoveryId && isEditorial(user.role)) {
         await markDiscoveryStoryConverted(
           clean.discoveryId,
           { slug: result.slug },
-          { id: user.id, name: user.name || user.email },
+          { id: user.id, name: user.name || user.email, role: user.role },
         ).catch(() => {});
       }
       const { recordAuditNote } = await import("@/lib/reviewActions");
@@ -2275,11 +2283,11 @@ export async function saveStory(
     const { createSubmission } = await import("@/lib/reviewService");
     const created = await createSubmission(clean, actor, { submit: intent === "submit" });
     if ("error" in created) return { message: created.error };
-    if (clean.discoveryId && (user.role === "admin" || user.role === "editor")) {
+    if (clean.discoveryId && isEditorial(user.role)) {
       await markDiscoveryStoryConverted(
         clean.discoveryId,
         { id: created.id, slug: created.slug },
-        { id: user.id, name: user.name || user.email },
+        { id: user.id, name: user.name || user.email, role: user.role },
       ).catch(() => {});
     }
     revalidatePath("/profile/submissions", "page");

@@ -6,7 +6,7 @@ import SubscribeForm from "./SubscribeForm";
 
 // The Morning Briefing signup band rendered above the footer site-wide —
 // hidden on /newsletters itself where the reader is already managing picks.
-export default function NewsletterBanner() {
+export default function NewsletterBanner({ signedIn }: { signedIn: boolean }) {
   const pathname = usePathname();
   if (pathname?.startsWith("/newsletters")) return null;
 
@@ -26,7 +26,7 @@ export default function NewsletterBanner() {
             piece worth your full attention. No ads.
           </p>
         </div>
-        <SubscribeForm />
+        <SubscribeForm signedIn={signedIn} />
       </div>
     </ScrollReveal>
   );

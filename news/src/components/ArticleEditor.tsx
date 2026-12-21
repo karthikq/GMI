@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   EditorContent,
   Extension,
@@ -872,6 +873,13 @@ export default function ArticleEditor({
   const [vizMenu, setVizMenu] = useState(false);
   const [vizInsert, setVizInsert] = useState<VizType | null>(null);
   const vizMenuRef = useRef<HTMLSpanElement>(null);
+  const vizMenuPopupRef = useRef<HTMLDivElement>(null);
+  const [vizMenuPosition, setVizMenuPosition] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
 
   const editor = useEditor({
     extensions: [
@@ -967,11 +975,50 @@ export default function ArticleEditor({
     if (findOpen) findField.current?.focus();
   }, [findOpen]);
 
+  const positionVizMenu = () => {
+    const button = vizMenuRef.current?.querySelector("button");
+    if (!button) return;
+
+    const rect = button.getBoundingClientRect();
+    const width = Math.min(300, window.innerWidth - 16);
+    const maxHeight = Math.min(window.innerHeight * 0.65, 480);
+    const openAbove = rect.bottom + maxHeight > window.innerHeight - 8 && rect.top > maxHeight + 8;
+    const top = openAbove ? Math.max(8, rect.top - maxHeight - 6) : rect.bottom + 6;
+
+    setVizMenuPosition({
+      top,
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+      width,
+      maxHeight: Math.max(
+        120,
+        Math.min(maxHeight, openAbove ? rect.top - top - 6 : window.innerHeight - top - 8),
+      ),
+    });
+  };
+
+  // Keep the portaled picker aligned with its toolbar button while scrolling.
+  useEffect(() => {
+    if (!vizMenu) return;
+    positionVizMenu();
+    window.addEventListener("resize", positionVizMenu);
+    document.addEventListener("scroll", positionVizMenu, true);
+    return () => {
+      window.removeEventListener("resize", positionVizMenu);
+      document.removeEventListener("scroll", positionVizMenu, true);
+    };
+  }, [vizMenu]);
+
   // Close the visualization picker when the pointer lands outside it.
   useEffect(() => {
     if (!vizMenu) return;
     const close = (e: PointerEvent) => {
-      if (!vizMenuRef.current?.contains(e.target as globalThis.Node)) setVizMenu(false);
+      const target = e.target as globalThis.Node;
+      if (
+        !vizMenuRef.current?.contains(target) &&
+        !vizMenuPopupRef.current?.contains(target)
+      ) {
+        setVizMenu(false);
+      }
     };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
@@ -1199,11 +1246,35 @@ export default function ArticleEditor({
           </svg>
         </Btn>
         <span className="editor-viz" ref={vizMenuRef}>
-          <Btn title="Insert data visualization" onClick={() => setVizMenu(!vizMenu)} active={vizMenu || active("dataVisualization")}>
+          <Btn
+            title="Insert data visualization"
+            onClick={() => {
+              if (vizMenu) {
+                setVizMenu(false);
+              } else {
+                positionVizMenu();
+                setVizMenu(true);
+              }
+            }}
+            active={vizMenu || active("dataVisualization")}
+          >
             <ChartIcon />
           </Btn>
-          {vizMenu && (
-            <div className="editor-vizmenu" role="menu" aria-label="Visualization types">
+        </span>
+        {vizMenu && vizMenuPosition && typeof document !== "undefined" && createPortal(
+            <div
+              ref={vizMenuPopupRef}
+              className="editor-vizmenu"
+              role="menu"
+              aria-label="Visualization types"
+              style={{
+                position: "fixed",
+                top: vizMenuPosition.top,
+                left: vizMenuPosition.left,
+                width: vizMenuPosition.width,
+                maxHeight: vizMenuPosition.maxHeight,
+              }}
+            >
               {VIZ_TYPES.map((type) => (
                 <button
                   key={type}
@@ -1222,9 +1293,9 @@ export default function ArticleEditor({
                   </span>
                 </button>
               ))}
-            </div>
+            </div>,
+            document.body,
           )}
-        </span>
         <Btn title="Horizontal rule" onClick={() => editor?.chain().focus().setHorizontalRule().run()}>
           <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
             <path d="M4 7h16M4 17h16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" opacity=".45" />

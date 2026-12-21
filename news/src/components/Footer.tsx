@@ -4,6 +4,7 @@ import { getNavSections } from "@/lib/api";
 import NewsletterBanner from "./NewsletterBanner";
 import CookiePrefsLink from "./CookiePrefsLink";
 import { BUSINESS_DETAILS } from "@/lib/business";
+import { getSessionUser } from "@/lib/auth";
 
 async function FooterSections() {
   const sections = await getNavSections();
@@ -18,11 +19,12 @@ async function FooterSections() {
   );
 }
 
-export default function Footer() {
+export default async function Footer() {
+  const user = await getSessionUser();
   return (
     <>
       <Suspense fallback={null}>
-        <NewsletterBanner />
+        <NewsletterBanner signedIn={Boolean(user)} />
       </Suspense>
 
       <footer className="footer">

@@ -58,6 +58,7 @@ export default function NewsletterExplorer({
   sendTime,
   signedIn,
   premium,
+  loadWarning,
 }: {
   flagships: Newsletter[];
   desks: Newsletter[];
@@ -68,6 +69,7 @@ export default function NewsletterExplorer({
   sendTime: string | null;
   signedIn: boolean;
   premium: boolean;
+  loadWarning?: string;
 }) {
   const [tab, setTab] = useState<Tab>("all");
   const [query, setQuery] = useState("");
@@ -163,6 +165,7 @@ export default function NewsletterExplorer({
           Daily and weekly editions from our desks, straight to your inbox.
         </p>
         <DeliveryPrefs sendTime={sendTime} signedIn={signedIn} />
+        {loadWarning && <p className="form-note nl-load-warning" role="status">{loadWarning}</p>}
       </header>
 
       <nav className="nl-tabs" aria-label="Newsletter views">

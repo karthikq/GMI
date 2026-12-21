@@ -259,7 +259,7 @@ async function InstrumentPage({ params, searchParams }: Props) {
               )
             )}
           </div>
-          <MarketSidebar detail={detail} views={views ?? []} trending={trending ?? []} />
+          <MarketSidebar detail={detail} views={views ?? []} trending={trending ?? []} signedIn={signedIn} />
         </div>
       </div>
     </main>

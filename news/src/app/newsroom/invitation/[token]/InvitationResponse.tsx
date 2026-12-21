@@ -93,7 +93,7 @@ export default function InvitationResponse(props: Props) {
         <h2>{complete === "accepted" ? "Invitation accepted" : "Invitation declined"}</h2>
         <p>{message}</p>
         {complete === "accepted" ? (
-          <Link className="button" href="/newsroom">
+          <Link className="button" href="/">
             Open newsroom
           </Link>
         ) : (

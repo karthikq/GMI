@@ -123,12 +123,14 @@ function isSectionActive(pathname: string, section: Section) {
 export default function MobileMenu({
   sections,
   signedIn = false,
+  canWriteStory = false,
   name,
   image,
   showMatchCentre = false,
 }: {
   sections: Section[];
   signedIn?: boolean;
+  canWriteStory?: boolean;
   name?: string;
   image?: string;
   showMatchCentre?: boolean;
@@ -496,6 +498,13 @@ export default function MobileMenu({
                     </Link>
                   )}
                 </nav>
+              </section>
+            )}
+            {canWriteStory && (
+              <section className="drawer-section" aria-label="Newsroom">
+                <Link href="/write" className="button drawer-write-story">
+                  Write a story
+                </Link>
               </section>
             )}
           </div>

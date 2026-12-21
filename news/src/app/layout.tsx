@@ -9,6 +9,7 @@ import Header from "@/components/Header";
 import PushOptIn from "@/components/PushOptIn";
 import PushRegistrar from "@/components/PushRegistrar";
 import QueryProvider from "@/components/QueryProvider";
+import RouteAwareLayout, { RouteAwareFooter } from "@/components/RouteAwareLayout";
 import ScrollToArticleStart from "@/components/ScrollToArticleStart";
 import { getSessionUser } from "@/lib/auth";
 import { LanguageProvider } from "@/components/LanguageProvider";
@@ -118,13 +119,14 @@ export default function RootLayout({
         </Suspense>
         <QueryProvider>
           <LanguageProvider>
-            <Header />
-            <main id="main" className="container main">
+            <RouteAwareLayout header={<Header />}>
               {children}
-            </main>
+            </RouteAwareLayout>
           </LanguageProvider>
         </QueryProvider>
-        <Footer />
+        <RouteAwareFooter>
+          <Footer />
+        </RouteAwareFooter>
         {modal}
         <Suspense fallback={null}>
           <PushShell />

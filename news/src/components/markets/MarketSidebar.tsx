@@ -28,10 +28,12 @@ export default function MarketSidebar({
   detail,
   views,
   trending,
+  signedIn,
 }: {
   detail: MarketDetail;
   views: MarketView[];
   trending: Article[];
+  signedIn: boolean;
 }) {
   const groups: [string, MarketView[]][] = [
     ["Indian indices", views.filter((v) => v.kind === "index" && v.indian)],
@@ -80,7 +82,7 @@ export default function MarketSidebar({
       <section className="side-block market-newsletter">
         <h3 className="rule-heading">Market newsletter</h3>
         <p className="side-note big">The daily briefing — top stories and the numbers that matter, each morning.</p>
-        <SubscribeForm />
+        <SubscribeForm signedIn={signedIn} />
       </section>
     </aside>
   );

@@ -98,7 +98,7 @@ export function editorialItems(perms: AccountPermissions): AccountMenuItem[] {
       href: "/admin/sports/live",
       icon: ShieldIcon,
     },
-    perms.canReview && {
+    perms.isEditorial && {
       id: "discovery",
       label: "News discovery",
       href: "/admin/discovery",

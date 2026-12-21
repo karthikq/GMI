@@ -20,14 +20,41 @@ export const metadata = pageMeta({
 
 async function Letters() {
   const user = await getSessionUser();
-  const [letterIds, formats, sendTime] = user
-    ? await Promise.all([
+  let letterIds: string[] = [];
+  let formats: Record<string, string> = {};
+  let sendTime: Awaited<ReturnType<typeof fetchSubscriberSendTime>> = {
+    time: null,
+    timeZone: null,
+  };
+  let preferencesUnavailable = false;
+
+  if (user) {
+    try {
+      [letterIds, formats, sendTime] = await Promise.all([
         fetchSubscriberLetters(user.email),
         fetchSubscriberFormats(user.email),
         fetchSubscriberSendTime(user.email),
-      ])
-    : [[], {} as Record<string, string>, { time: null, timeZone: null }];
-  const templates = await getTemplates().catch(() => []);
+      ]);
+    } catch (error) {
+      console.error("[newsletters] subscriber preferences failed to load", error);
+      preferencesUnavailable = true;
+    }
+  }
+
+  let templates: Awaited<ReturnType<typeof getTemplates>> = [];
+  let templatesUnavailable = false;
+  try {
+    templates = await getTemplates();
+  } catch (error) {
+    console.error("[newsletters] templates failed to load", error);
+    templatesUnavailable = true;
+  }
+
+  const loadWarning = preferencesUnavailable
+    ? "Your newsletter list is available, but we couldn't load your saved preferences. Reload the page to try again."
+    : templatesUnavailable
+      ? "Your newsletter list is available, but some newsletter settings couldn't be loaded. Reload the page to try again."
+      : undefined;
   const premium = user?.plan === "premium" || user?.plan === "premium-plus";
   // Which formats each newsletter's template enables — the picker only
   // offers those; letters without a template offer the full catalogue.
@@ -53,6 +80,7 @@ async function Letters() {
       sendTime={sendTime.time}
       signedIn={Boolean(user)}
       premium={premium}
+      loadWarning={loadWarning}
     />
   );
 }

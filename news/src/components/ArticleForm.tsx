@@ -14,6 +14,8 @@ import {
 import ArticleEditor from "@/components/ArticleEditor";
 import ArticleBodyBlock from "@/components/ArticleBodyBlock";
 import CoAuthorInput from "@/components/CoAuthorInput";
+import EditorHeader from "@/components/EditorHeader";
+import EditorRailTabs, { type EditorTab } from "@/components/EditorRailTabs";
 import FeatureImagePicker, { type PickedImage } from "@/components/FeatureImagePicker";
 import InfoTip from "@/components/InfoTip";
 import Modal from "@/components/Modal";
@@ -172,9 +174,17 @@ const Req = () => (
   </span>
 );
 
-function Panel({ title, children }: { title: string; children: React.ReactNode }) {
+function Panel({
+  title,
+  children,
+  className = "",
+}: {
+  title: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
   return (
-    <section className="cms-panel">
+    <section className={`cms-panel${className ? ` ${className}` : ""}`}>
       <h2>{title}</h2>
       {children}
     </section>
@@ -217,6 +227,7 @@ export default function ArticleForm({
   sections,
   initial,
   prefill,
+  studio = false,
   notifyPerms = { desk: false, global: false, breaking: false },
   canPublish = false,
   seriesList = [],
@@ -227,6 +238,7 @@ export default function ArticleForm({
   sections: Section[];
   initial?: EditableArticle;
   prefill?: DiscoveryPrefill;
+  studio?: boolean;
   notifyPerms?: { desk: boolean; global: boolean; breaking: boolean };
   // Admins may still publish directly; everyone else submits for review.
   canPublish?: boolean;
@@ -299,6 +311,8 @@ export default function ArticleForm({
   const [tags, setTags] = useState<string[]>(seed?.tags ?? []);
   const [tagInput, setTagInput] = useState("");
   const [publishAt, setPublishAt] = useState("");
+  const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [studioTab, setStudioTab] = useState<EditorTab>("publish");
   const [breaking, setBreaking] = useState(seed?.breaking ?? false);
   const [premium, setPremium] = useState(initialAccessLevel !== "public");
   const [commentsEnabled, setCommentsEnabled] = useState(seed?.commentsEnabled !== false);
@@ -477,6 +491,7 @@ export default function ArticleForm({
         setCity(saved.city);
         setTags(saved.tags ?? []);
         setPublishAt(saved.publishAt ?? "");
+        setScheduleEnabled(Boolean(saved.publishAt));
         setBreaking(Boolean(saved.breaking));
         const savedAccessLevel = storedAccessLevel(saved);
         setPremium(savedAccessLevel !== "public");
@@ -583,6 +598,7 @@ export default function ArticleForm({
     setCity(seed?.city ?? "");
     setTags(seed?.tags ?? []);
     setPublishAt("");
+    setScheduleEnabled(false);
     setBreaking(Boolean(seed?.breaking));
     setPremium(seedAccessLevel !== "public");
     setQuoteMode(
@@ -867,7 +883,8 @@ export default function ArticleForm({
     setPickerOpen(false);
   };
 
-  const wordCount = stripHtml(blocks.join(" ")).split(/\s+/).filter(Boolean).length;
+  const bodyText = stripHtml(blocks.join(" "));
+  const wordCount = bodyText.split(/\s+/).filter(Boolean).length;
   const resolvedSlug = slug.trim() || slugify(title.trim());
   const resolvedSeoTitle = seoTitle.trim() || title.trim();
   const resolvedSeoDescription = seoDesc.trim() || dek.trim();
@@ -1155,7 +1172,7 @@ export default function ArticleForm({
     quoteMode === "off" ? undefined : quoteMode === "custom" && pullQuote.trim() ? pullQuote.trim() : autoQuote;
 
   return (
-    <section className="cms">
+    <section className={`cms${studio ? " studio-cms" : ""}`}>
       {toast && (
         <div className="toast" role="alert" onClick={() => setToast(null)}>
           {toast}
@@ -1169,6 +1186,24 @@ export default function ArticleForm({
           </div>
         </div>
       )}
+      {studio ? (
+        <EditorHeader
+          autosavedAt={autosavedAt}
+          draftFull={draftFull}
+          pending={pending}
+          canPublish={canPublish}
+          onPreview={() => setPreview(true)}
+          onSaveDraft={() => publish("draft")}
+          onPublish={() => publish("publish")}
+          onSubmitReview={() => setConfirmSubmit(true)}
+          onSchedule={() => {
+            setStudioTab("publish");
+            setScheduleEnabled(true);
+          }}
+          onCancel={cancel}
+          onClear={() => setConfirmClear(true)}
+        />
+      ) : (
       <div className="cms-top">
         <div>
           <p className="kicker">Newsroom</p>
@@ -1228,6 +1263,7 @@ export default function ArticleForm({
           )}
         </div>
       </div>
+      )}
 
       {prefill && discoveryId && (
         <p className="cms-note" role="status">
@@ -1274,26 +1310,44 @@ export default function ArticleForm({
           soon or remove an image.
         </p>
       )}
-      {error && (
-        <p className="form-note error" role="alert">
-          {error}
-        </p>
-      )}
-      {error && problemEntries.length > 0 && (
-        <ul className="compose-problems" role="alert">
-          {problemEntries.map(([field, message]) => (
-            <li key={field}>
-              <strong>{FIELD_LABELS[field]}</strong> — {message}
-            </li>
-          ))}
-        </ul>
-      )}
+      {error &&
+        (studio ? (
+          <div className="studio-validation-summary">
+            <p className="form-note error" role="alert">
+              {error}
+            </p>
+            {problemEntries.length > 0 && (
+              <ul className="compose-problems" role="alert">
+                {problemEntries.map(([field, message]) => (
+                  <li key={field}>
+                    <strong>{FIELD_LABELS[field]}</strong> — {message}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : (
+          <>
+            <p className="form-note error" role="alert">
+              {error}
+            </p>
+            {problemEntries.length > 0 && (
+              <ul className="compose-problems" role="alert">
+                {problemEntries.map(([field, message]) => (
+                  <li key={field}>
+                    <strong>{FIELD_LABELS[field]}</strong> — {message}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        ))}
 
-      <div className="cms-grid">
+      <div className={`cms-grid${studio ? " studio-grid" : ""}`}>
         <div className="cms-main">
           <label className="cms-field" data-invalid={fieldErrors.title || undefined}>
             <span>
-              Headline <Req />
+              {studio ? "Title / Headline" : "Headline"} <Req />
               <em>Name your story · min {MIN_TITLE} characters</em>
             </span>
             <input
@@ -1308,12 +1362,19 @@ export default function ArticleForm({
                 if (!slugTouched) setSlug(slugify(event.target.value).slice(0, 80));
               }}
             />
+            {studio && (
+              <span className="studio-title-meta">
+                {title.length}/200 characters
+                <span aria-hidden="true">·</span>
+                {autosavedAt ? `Last saved ${timeLabel(autosavedAt.getTime())}` : "Last edited just now"}
+              </span>
+            )}
             {fieldNote("title", title, "Clear, specific and informative — skip clever wordplay that hides the news.")}
           </label>
 
           <label className="cms-field" data-invalid={fieldErrors.dek || undefined}>
             <span>
-              Standfirst <Req />
+              {studio ? "Subtitle / Standfirst" : "Standfirst"} <Req />
               <em>A short excerpt shown under the headline · min {MIN_DEK} characters</em>
             </span>
             <textarea
@@ -1330,7 +1391,7 @@ export default function ArticleForm({
 
           <label className="cms-field" data-invalid={fieldErrors.lead || undefined}>
             <span>
-              Lead <Req />
+              {studio ? "Summary / Excerpt (Lead)" : "Lead"} <Req />
               <em>The opening paragraph · min {MIN_LEAD} characters</em>
               <InfoTip label="How the lead looks on the story">
                 <span className="lead-demo">
@@ -1362,6 +1423,14 @@ export default function ArticleForm({
             <ArticleEditor html={blocks.join("")} onChange={setBlocks} />
             {fieldNote("body", blocks.join(" "))}
             {hint(`${wordCount} words · about ${Math.max(1, Math.round(wordCount / 60))} min to read`)}
+            {studio && (
+              <div className="studio-editor-meta" aria-live="polite">
+                <span>{wordCount} words</span>
+                <span>{bodyText.length} characters</span>
+                <span>About {Math.max(1, Math.round(wordCount / 60))} min read</span>
+                <span>{autosavedAt ? `Autosaved ${timeLabel(autosavedAt.getTime())}` : "Autosave ready"}</span>
+              </div>
+            )}
           </div>
 
           {issues.length > 0 && (
@@ -1405,16 +1474,58 @@ export default function ArticleForm({
         </div>
 
         <aside className="cms-side">
-          <Panel title="Publish">
-            <label className="cms-field small">
-              <span>Publish date</span>
-              <input
-                type="datetime-local"
-                value={publishAt}
-                onChange={(event) => setPublishAt(event.target.value)}
-              />
-              {hint("Leave empty for now; a future date schedules the story.")}
-            </label>
+          {studio && (
+            <EditorRailTabs activeTab={studioTab} onChange={setStudioTab} />
+          )}
+          <div
+            className={studio ? "studio-tab-group" : "cms-side-group"}
+            data-studio-tab="publish"
+            hidden={studio && studioTab !== "publish"}
+          >
+          <Panel title={studio ? "Status & Visibility" : "Publish"}>
+            {studio && (
+              <p className="studio-status-badge">
+                <span aria-hidden="true" />
+                Draft · Not published
+              </p>
+            )}
+            {studio ? (
+              <>
+                <label className="cms-switch">
+                  <input
+                    type="checkbox"
+                    checked={scheduleEnabled}
+                    onChange={(event) => {
+                      setScheduleEnabled(event.target.checked);
+                      if (!event.target.checked) setPublishAt("");
+                    }}
+                  />
+                  <span className="switch" aria-hidden="true" />
+                  <span>Schedule publish</span>
+                </label>
+                {scheduleEnabled && (
+                  <label className="cms-field small">
+                    <span>Publish date and time</span>
+                    <input
+                      type="datetime-local"
+                      value={publishAt}
+                      onChange={(event) => setPublishAt(event.target.value)}
+                    />
+                    {hint("Choose when this story should go live.")}
+                  </label>
+                )}
+              </>
+            ) : (
+              <label className="cms-field small">
+                <span>Publish date</span>
+                <input
+                  type="datetime-local"
+                  value={publishAt}
+                  onChange={(event) => setPublishAt(event.target.value)}
+                />
+                {hint("Leave empty for now; a future date schedules the story.")}
+              </label>
+            )}
             <label className="cms-switch">
               <input
                 type="checkbox"
@@ -1447,9 +1558,32 @@ export default function ArticleForm({
                 Premium story <em>Marks the story for paying subscribers</em>
               </span>
             </label>
+            <label className="cms-field small">
+              <span>Visibility / Access level</span>
+              <select
+                value={accessLevel}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (!isAccessLevel(value)) return;
+                  setAccessLevel(value);
+                  setPremium(value !== "public");
+                }}
+              >
+                {ACCESS_LEVELS.map((level) => (
+                  <option key={level} value={level}>
+                    {level === "public"
+                      ? "Public — free for everyone"
+                      : level === "premium"
+                        ? "Premium — subscribers only"
+                        : "Premium Plus — top tier only"}
+                  </option>
+                ))}
+              </select>
+              {hint("Who can read the full story once it goes live.")}
+            </label>
           </Panel>
 
-          <Panel title="Discussion">
+          <Panel title={studio ? "Comments & Feedback" : "Discussion"}>
             <label className="cms-switch">
               <input
                 type="checkbox"
@@ -1457,7 +1591,7 @@ export default function ArticleForm({
                 onChange={(event) => setCommentsEnabled(event.target.checked)}
               />
               <span className="switch" aria-hidden="true" />
-              <span>Enable comments <em>Existing discussions remain stored when disabled</em></span>
+              <span>{studio ? "Allow reader comments" : "Enable comments"} <em>Existing discussions remain stored when disabled</em></span>
             </label>
             <label className="cms-field small">
               <span>Moderation</span>
@@ -1563,9 +1697,10 @@ export default function ArticleForm({
             </Panel>
           )}
 
-          <Panel title="Slug">
+          <Panel title={studio ? "URL Slug" : "Slug"}>
             <label className="cms-field small">
               <span>URL</span>
+              {studio && <small className="studio-url-prefix">goodmorningindian.com/article/</small>}
               <input
                 type="text"
                 value={slug}
@@ -1581,10 +1716,13 @@ export default function ArticleForm({
             </label>
           </Panel>
 
-          <Panel title="Classification">
+          <Panel
+            title="Category & Subcategory"
+            className={studio ? "studio-category-panel" : ""}
+          >
             <label className="cms-field small" data-invalid={fieldErrors.section || undefined}>
               <span>
-                Primary section <Req />
+                Category / Primary section <Req />
               </span>
               <select
                 value={section}
@@ -1616,7 +1754,7 @@ export default function ArticleForm({
                 disabled={!section}
                 onChange={(event) => setSubsection(event.target.value)}
               >
-                <option value="">Section only — no subsection</option>
+                <option value="">No subsection</option>
                 {(sections.find((s) => s.slug === section)?.children ?? []).map((s) => (
                   <option key={s.slug} value={s.slug}>
                     {s.name}
@@ -1625,6 +1763,11 @@ export default function ArticleForm({
               </select>
               {fieldNote("subsection", "", "Pick a section first to choose a subsection.")}
             </label>
+          </Panel>
+
+          <details className={studio ? "studio-advanced" : undefined} open={!studio}>
+            {studio && <summary>Advanced publishing options</summary>}
+          <Panel title="Publishing Options">
             <label className="cms-field small">
               <span>Article type</span>
               <select
@@ -1649,29 +1792,6 @@ export default function ArticleForm({
               <span>
                 Sponsored content <em>Always labelled — never styled as news</em>
               </span>
-            </label>
-            <label className="cms-field small">
-              <span>Access level</span>
-              <select
-                value={accessLevel}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  if (!isAccessLevel(value)) return;
-                  setAccessLevel(value);
-                  setPremium(value !== "public");
-                }}
-              >
-                {ACCESS_LEVELS.map((level) => (
-                  <option key={level} value={level}>
-                    {level === "public"
-                      ? "Public — free for everyone"
-                      : level === "premium"
-                        ? "Premium — subscribers only"
-                        : "Premium Plus — top tier only"}
-                  </option>
-                ))}
-              </select>
-              {hint("Who can read the full story once it goes live.")}
             </label>
             <label className="cms-switch">
               <input
@@ -1788,7 +1908,16 @@ export default function ArticleForm({
                 </label>
               </>
             )}
+          </Panel>
+          </details>
+          </div>
 
+          <div
+            className={studio ? "studio-tab-group" : "cms-side-group"}
+            data-studio-tab="tags"
+            hidden={studio && studioTab !== "tags"}
+          >
+          <Panel title="Sections, Topics & Tags">
             <div className="cms-field small" data-invalid={fieldErrors.related || undefined}>
               <span>Also appears under</span>
               <div className="chips">
@@ -2075,8 +2204,14 @@ export default function ArticleForm({
               {sponsored && " · Sponsored"}
             </p>
           </Panel>
+          </div>
 
-          <Panel title="Featured image">
+          <div
+            className={studio ? "studio-tab-group" : "cms-side-group"}
+            data-studio-tab="media"
+            hidden={studio && studioTab !== "media"}
+          >
+          <Panel title={studio ? "Featured Image" : "Featured image"}>
             <div
               className="cms-drop"
               onDragOver={(event) => event.preventDefault()}
@@ -2103,16 +2238,17 @@ export default function ArticleForm({
                 </>
               ) : (
                 <>
-                  <p>Drag and drop an image, or</p>
+                  <p>{studio ? "Drop your featured image here" : "Drag and drop an image, or"}</p>
                   <button
                     type="button"
                     className="button outline"
                     onClick={() => fileInput.current?.click()}
                   >
-                    Upload image
+                    {studio ? "Browse Media" : "Upload image"}
                   </button>
                 </>
               )}
+              {studio && <small className="studio-image-size">1200×675px (16:9)</small>}
               <input
                 ref={fileInput}
                 type="file"
@@ -2145,7 +2281,7 @@ export default function ArticleForm({
               className="button outline"
               onClick={() => setPickerOpen(true)}
             >
-              Browse image options
+              {studio ? "Browse Media" : "Browse image options"}
             </button>
             {imageData && imageMeta?.usageStatus === "unverified" && (
               <div className="image-rights-warning" role="alert">
@@ -2243,8 +2379,14 @@ export default function ArticleForm({
                   : "No pull quote is shown in this story.",
             )}
           </Panel>
+          </div>
 
-          <Panel title="Author">
+          <div
+            className={studio ? "studio-tab-group" : "cms-side-group"}
+            data-studio-tab="publish"
+            hidden={studio && studioTab !== "publish"}
+          >
+          <Panel title="Author" className={studio ? "studio-author-panel" : ""}>
             <p className="field-note">
               Created by <strong>{me.name}</strong> — filed under your account for
               internal editorial accountability, separate from the public byline.
@@ -2466,7 +2608,13 @@ export default function ArticleForm({
               {fieldNote("city", city, "Where the story is reported from — optional.")}
             </label>
           </Panel>
+          </div>
 
+          <div
+            className={studio ? "studio-tab-group" : "cms-side-group"}
+            data-studio-tab="seo"
+            hidden={studio && studioTab !== "seo"}
+          >
           <Panel title="SEO">
             <label className="cms-field small">
               <span>Meta title</span>
@@ -2575,7 +2723,13 @@ export default function ArticleForm({
               <small>{resolvedSlug ? `/article/${resolvedSlug}` : "/article/your-story-slug"}</small>
             </div>
           </Panel>
+          </div>
 
+          <div
+            className={studio ? "studio-tab-group" : "cms-side-group"}
+            data-studio-tab="tags"
+            hidden={studio && studioTab !== "tags"}
+          >
           <Panel title="Related articles">
             <div className="cms-field small">
               <span>Search stories</span>
@@ -2665,6 +2819,8 @@ export default function ArticleForm({
             {hint("Links listed at the end of the story.")}
           </Panel>
 
+          <details className={studio ? "studio-advanced" : undefined} open={!studio}>
+            {studio && <summary>Advanced · Revisions</summary>}
           <Panel title="Revisions">
             {revisions.length === 0 ? (
               hint("Snapshots appear here as you write.")
@@ -2684,6 +2840,8 @@ export default function ArticleForm({
               </ul>
             )}
           </Panel>
+          </details>
+          </div>
         </aside>
       </div>
 

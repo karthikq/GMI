@@ -17,6 +17,7 @@ import {
   type TrendingTopic,
 } from "@/lib/discovery";
 import { getSectionTree } from "@/lib/api";
+import { isEditorial } from "@/lib/roles";
 
 export const metadata: Metadata = { title: "News Discovery", robots: { index: false } };
 
@@ -38,7 +39,7 @@ const TABS = new Set([
 async function DiscoveryContent({ searchParams }: Props) {
   const user = await getSessionUser();
   if (!user) redirect("/signin");
-  if (user.role !== "admin" && user.role !== "editor") {
+  if (!isEditorial(user.role)) {
     return (
       <section className="compose">
         <p className="kicker">Newsroom</p>

@@ -286,7 +286,7 @@ export default function LatestNews({
             <p className="kicker">The Morning Briefing</p>
             <h2>The day, before it starts.</h2>
             <p>Our essential stories, delivered to your inbox every weekday morning.</p>
-            <SubscribeForm />
+            <SubscribeForm signedIn={signedIn} />
           </section>
           <AdSlot placement="article-sidebar" />
         </aside>
