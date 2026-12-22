@@ -8,6 +8,7 @@ type Props = {
   draftFull: boolean;
   pending: boolean;
   canPublish: boolean;
+  editing?: boolean;
   onPreview: () => void;
   onSaveDraft: () => void;
   onPublish: () => void;
@@ -25,6 +26,7 @@ export default function EditorHeader({
   draftFull,
   pending,
   canPublish,
+  editing = false,
   onPreview,
   onSaveDraft,
   onPublish,
@@ -42,7 +44,7 @@ export default function EditorHeader({
         <nav className="studio-breadcrumb" aria-label="Breadcrumb">
           <Link href="/profile/submissions">Articles</Link>
           <span aria-hidden="true">/</span>
-          <span>Create New Article</span>
+          <span>{editing ? "Edit Article" : "Create New Article"}</span>
           <span className={`studio-save-state${draftFull ? " is-warning" : ""}`} role="status">
             <span className="studio-save-dot" aria-hidden="true" />
             {pending

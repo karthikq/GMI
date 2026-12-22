@@ -439,19 +439,69 @@ export function getDiscoverySourceLogs(id: string, actor?: Actor) {
 }
 
 export function runDiscoveryFetch(actor?: Actor, trigger = "manual") {
+  const actorForAudit = {
+    id: actor?.id ?? "system",
+    name: actor?.name ?? "Newsroom sync",
+    ...(actor?.role ? { role: actor.role } : {}),
+  };
   return call<FetchSummary>("/fetch", {
     method: "POST",
     body: { trigger, force: true },
     actor,
     timeoutMs: 55_000,
+  }).then(async (summary) => {
+    const { recordAdminAction } = await import("./adminAudit");
+    await recordAdminAction({
+      actor: actorForAudit,
+      action: "rss.sync",
+      targetType: "rss",
+      details: {
+        trigger: trigger.slice(0, 40),
+        checkedSources: summary.checkedSources,
+        failures: summary.results.filter((result) => !result.ok).length,
+      },
+    });
+    return summary;
+  }).catch(async (error: unknown) => {
+    const { recordAdminAction } = await import("./adminAudit");
+    await recordAdminAction({
+      actor: actorForAudit,
+      action: "rss.sync",
+      targetType: "rss",
+      details: { trigger: trigger.slice(0, 40), failed: true },
+    });
+    throw error;
   });
 }
 
 export function runScheduledDiscoveryFetch(trigger = "scheduler") {
+  const actor = { id: "system", name: "Scheduled RSS sync", role: "system" };
   return call<FetchSummary>("/fetch", {
     method: "POST",
     body: { trigger, force: false },
     timeoutMs: 55_000,
+  }).then(async (summary) => {
+    const { recordAdminAction } = await import("./adminAudit");
+    await recordAdminAction({
+      actor,
+      action: "rss.sync",
+      targetType: "rss",
+      details: {
+        trigger: trigger.slice(0, 40),
+        checkedSources: summary.checkedSources,
+        failures: summary.results.filter((result) => !result.ok).length,
+      },
+    });
+    return summary;
+  }).catch(async (error: unknown) => {
+    const { recordAdminAction } = await import("./adminAudit");
+    await recordAdminAction({
+      actor,
+      action: "rss.sync",
+      targetType: "rss",
+      details: { trigger: trigger.slice(0, 40), failed: true },
+    });
+    throw error;
   });
 }
 

@@ -13,6 +13,7 @@ import { NO_PHOTO } from "@/lib/avatar";
 import { COUNTRIES, INDIAN_STATES } from "@/lib/regions";
 import { isHostedImage, signUpload, uploadImage } from "@/lib/cloudinary";
 import { collections, connect } from "@/lib/db";
+import { DEFAULT_BEAT_CONFIG, DEFAULT_BEAT_DATA } from "@/lib/authorBeats";
 import { deliverLetterNow } from "@/lib/delivery";
 import {
   sendContactInboxEmail,
@@ -470,6 +471,10 @@ export async function signUp(_previous: FormState, formData: FormData): Promise<
       createdAt: new Date(),
       updatedAt: new Date(),
       role: "reader",
+      beat: "general",
+      secondaryBeats: [],
+      beatConfig: DEFAULT_BEAT_CONFIG,
+      beatData: DEFAULT_BEAT_DATA,
       emailVerificationRequired: true,
       sessionVersion: 0,
     });

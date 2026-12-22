@@ -9,6 +9,7 @@ import { consumePhoneOtp, phoneIdentityKey } from "@/lib/phoneAuth";
 import { phoneAuthEnabled, type PhoneAuthPurpose } from "@/lib/phoneAuthConfig";
 import { verifyPassword } from "@/lib/password";
 import { isEditorial } from "@/lib/roles";
+import { DEFAULT_BEAT_CONFIG, DEFAULT_BEAT_DATA } from "@/lib/authorBeats";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
@@ -95,6 +96,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                   username,
                   name: username,
                   role: "reader",
+                  beat: "general",
+                  secondaryBeats: [],
+                  beatConfig: DEFAULT_BEAT_CONFIG,
+                  beatData: DEFAULT_BEAT_DATA,
                   createdAt: now,
                   updatedAt: now,
                   sessionVersion: 0,
@@ -188,6 +193,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               email,
               createdAt: new Date(),
               role: "reader",
+              beat: "general",
+              secondaryBeats: [],
+              beatConfig: DEFAULT_BEAT_CONFIG,
+              beatData: DEFAULT_BEAT_DATA,
               ...(googleProfile.given_name ? { firstName: googleProfile.given_name } : {}),
               ...(googleProfile.family_name ? { lastName: googleProfile.family_name } : {}),
             },

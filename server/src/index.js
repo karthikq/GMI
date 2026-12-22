@@ -737,6 +737,7 @@ app.post("/api/articles", async (req, res) => {
       : {}),
     seo,
     image,
+    sourceType: "staff",
     status,
     breaking: Boolean(input.breaking),
     reads: 0,

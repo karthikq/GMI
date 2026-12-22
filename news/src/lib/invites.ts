@@ -14,6 +14,7 @@ import {
   type BrevoResult,
 } from "./email";
 import { INVITABLE_ROLES, normalizeRole, type Role } from "./roles";
+import { DEFAULT_BEAT_CONFIG, DEFAULT_BEAT_DATA } from "./authorBeats";
 import {
   hashInvitationToken,
   isKnownRole,
@@ -432,6 +433,10 @@ export async function acceptInvitation(input: {
         {
           $set: {
             ...(roleChanged ? { role } : {}),
+            beat: recipient.beat ?? "general",
+            secondaryBeats: Array.isArray(recipient.secondaryBeats) ? recipient.secondaryBeats : [],
+            beatConfig: recipient.beatConfig ?? DEFAULT_BEAT_CONFIG,
+            beatData: recipient.beatData ?? DEFAULT_BEAT_DATA,
             ...(!recipient.emailVerifiedAt ? { emailVerifiedAt: now } : {}),
           },
         },

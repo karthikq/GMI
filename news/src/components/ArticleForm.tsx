@@ -1192,6 +1192,7 @@ export default function ArticleForm({
           draftFull={draftFull}
           pending={pending}
           canPublish={canPublish}
+          editing={editing}
           onPreview={() => setPreview(true)}
           onSaveDraft={() => publish("draft")}
           onPublish={() => publish("publish")}

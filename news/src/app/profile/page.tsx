@@ -10,10 +10,11 @@ import ProfileTabs, { type ProfileTabId } from "@/components/profile/ProfileTabs
 import PublishedStories from "@/components/profile/PublishedStories";
 import ReadingHistory from "@/components/profile/ReadingHistory";
 import SavedStories from "@/components/profile/SavedStories";
+import AdminCommandCenter from "@/components/profile/AdminCommandCenter";
+import NewsletterPrefs from "@/components/NewsletterPrefs";
 import {
   AccountQuickActions,
   FollowingSummary,
-  NewsletterSummary,
   NewsroomQuickActions,
 } from "@/components/profile/Sidebar";
 import type { Article } from "@/lib/api";
@@ -92,6 +93,32 @@ async function ProfileContent({ searchParams }: Props) {
   if (!sections) return <Offline />;
   if (!user) return <GuestProfile />;
 
+  const canUseAdminView = user.role === "admin" || user.role === "editor";
+  const adminView = canUseAdminView && param("view") !== "reader";
+  if (adminView) {
+    const requestedTab = param("adminTab");
+    const adminTab =
+      requestedTab === "approvals" || requestedTab === "authors" || requestedTab === "site" || requestedTab === "personal"
+        ? requestedTab
+        : "command";
+    const personalReading = adminTab === "personal" ? await personalReadingContent(user) : undefined;
+    const editorPending = user.role === "editor"
+      ? await pendingCount({ id: user.id, role: user.role, desks: user.desks })
+      : 0;
+    return (
+      <AdminCommandCenter
+        name={user.name}
+        role={user.role}
+        bio={user.bio}
+        initials={initialsOf(user.name)}
+        image={profileImage(user)}
+        initialTab={adminTab}
+        personalReading={personalReading}
+        editorPendingApprovals={editorPending}
+      />
+    );
+  }
+
   const userId = new ObjectId(user.id);
   const editorial = isEditorial(user.role);
   // The Premium Plus tab follows the effective plan — an expired mandate
@@ -129,8 +156,6 @@ async function ProfileContent({ searchParams }: Props) {
     .filter((slug) => deskNames.has(slug))
     .map((slug) => ({ slug, name: deskNames.get(slug) as string }));
   const journalists = mine.authors.filter((author) => author.role === "journalist").length;
-  const subscribed = NEWSLETTERS.filter((letter) => letterIds.includes(letter.id));
-
   let overview: { saved: Article[]; recent: Article[] } | null = null;
   let savedResult: Awaited<ReturnType<typeof listSavedArticles>> | null = null;
   let historyResult: Awaited<ReturnType<typeof listReadArticles>> | null = null;
@@ -140,13 +165,20 @@ async function ProfileContent({ searchParams }: Props) {
   if (tab === "overview") {
     const [savedSlugs, readSlugs] = await Promise.all([
       getSavedSlugs(userId, 4),
-      getRecentReadSlugs(userId, 5),
+      getRecentReadSlugs(userId, 12),
     ]);
+    const recentSlugs = readSlugs.filter((slug) => !savedSlugs.includes(slug)).slice(0, 5);
     const [saved, recent] = await Promise.all([
       fetchArticlesBySlugs(savedSlugs),
-      fetchArticlesBySlugs(readSlugs),
+      fetchArticlesBySlugs(recentSlugs),
     ]);
-    overview = { saved, recent };
+    overview = {
+      saved,
+      recent: recent.map((article) => ({
+        ...article,
+        title: article.title.replace(/\s*\|\s*(?:Explained\s*-\s*)?The Hindu\s*$/i, ""),
+      })),
+    };
   } else if (tab === "saved") {
     savedResult = await listSavedArticles(userId, { q, desk, sort, page });
   } else if (tab === "history") {
@@ -179,6 +211,7 @@ async function ProfileContent({ searchParams }: Props) {
         location={location || undefined}
         memberSince={joinedFormat.format(user.createdAt)}
         badge={badge}
+        adminViewHref={canUseAdminView ? "/profile?view=admin" : undefined}
       />
 
       <ReadingStatistics
@@ -193,7 +226,7 @@ async function ProfileContent({ searchParams }: Props) {
 
       {tab === "overview" && overview ? (
         <div className="interior profile-interior">
-          <ProfileOverview saved={overview.saved} recent={overview.recent} />
+          <ProfileOverview saved={overview.saved} recent={overview.recent} removableSaved />
           <aside className="sidebar">
             <NewsroomQuickActions
               role={user.role}
@@ -213,15 +246,20 @@ async function ProfileContent({ searchParams }: Props) {
               editors={mine.authors.length - journalists}
               moreDesks={Math.max(0, followedDesks.length - 6)}
             />
-            <NewsletterSummary
-              total={subscribed.length}
-              items={subscribed.slice(0, 3).map((letter) => ({
-                id: letter.id,
-                name: letter.name,
-                cadence: letter.cadence,
-                premium: letter.premium,
-              }))}
-            />
+            <section className="side-block profile-newsletter-settings">
+              <h2 className="rule-heading">Newsletter settings</h2>
+              <NewsletterPrefs
+                items={NEWSLETTERS.map((letter) => ({
+                  id: letter.id,
+                  name: letter.name,
+                  blurb: letter.blurb,
+                  on: letterIds.includes(letter.id),
+                  premium: letter.premium,
+                }))}
+                editable
+                premium={user.plan === "premium" || user.plan === "premium-plus"}
+              />
+            </section>
             <AccountQuickActions />
           </aside>
         </div>
@@ -249,6 +287,62 @@ async function ProfileContent({ searchParams }: Props) {
         />
       ) : null}
     </>
+  );
+}
+
+async function personalReadingContent(user: NonNullable<Awaited<ReturnType<typeof getSessionUser>>>) {
+  const userId = new ObjectId(user.id);
+  const [sections, mine, letterIds, savedSlugs, readSlugs] = await Promise.all([
+    getSections(),
+    myFollows(user.id),
+    fetchSubscriberLetters(user.email),
+    getSavedSlugs(userId, 4),
+    getRecentReadSlugs(userId, 12),
+  ]);
+  const [saved, recent] = await Promise.all([
+    fetchArticlesBySlugs(savedSlugs),
+    fetchArticlesBySlugs(readSlugs.filter((slug) => !savedSlugs.includes(slug)).slice(0, 5)),
+  ]);
+  const deskNames = new Map((sections ?? []).map((section) => [section.slug, section.name]));
+  const followedDesks = mine.desks
+    .filter((slug) => deskNames.has(slug))
+    .map((slug) => ({ slug, name: deskNames.get(slug) as string }));
+  const journalists = mine.authors.filter((author) => author.role === "journalist").length;
+  return (
+    <div className="interior profile-interior profile-personal-reading">
+      <ProfileOverview
+        saved={saved}
+        recent={recent.map((article) => ({
+          ...article,
+          title: article.title.replace(/\s*\|\s*(?:Explained\s*-\s*)?The Hindu\s*$/i, ""),
+        }))}
+        removableSaved
+      />
+      <aside className="sidebar">
+        <FollowingSummary
+          desks={followedDesks.slice(0, 6)}
+          journalists={journalists}
+          editors={mine.authors.length - journalists}
+          moreDesks={Math.max(0, followedDesks.length - 6)}
+        />
+        <section className="side-block profile-newsletter-settings">
+          <h2 className="rule-heading">Newsletters</h2>
+          <NewsletterPrefs
+            items={NEWSLETTERS.map((letter) => ({
+              id: letter.id,
+              name: letter.name,
+              blurb: letter.blurb,
+              on: letterIds.includes(letter.id),
+              premium: letter.premium,
+            }))}
+            editable
+            premium={user.plan === "premium" || user.plan === "premium-plus"}
+          />
+          <Link href="/newsletters" className="more">Manage newsletters →</Link>
+        </section>
+        <AccountQuickActions />
+      </aside>
+    </div>
   );
 }
 

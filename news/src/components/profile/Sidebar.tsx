@@ -77,27 +77,23 @@ export function FollowingSummary({
         <ul className="profile-desks">
           {desks.map((desk) => (
             <li key={desk.slug}>
-              <Link href={`/${desk.slug}`} className="tag solid">
+              <Link href={`/${desk.slug}`} className="tag profile-follow-pill">
                 {desk.name}
               </Link>
             </li>
           ))}
           {moreDesks > 0 ? (
             <li>
-              <Link href="/following" className="tag">
+              <Link href="/following" className="tag profile-follow-pill">
                 +{moreDesks} more
               </Link>
             </li>
           ) : null}
         </ul>
       ) : null}
-      <p className="side-note">
-        <Link href="/following" className="more">
-          Manage following →
-        </Link>{" "}
-        <Link href="/feed" className="more">
-          View personalised feed →
-        </Link>
+      <p className="side-note profile-follow-links">
+        <Link href="/following" className="more">Manage following →</Link>
+        <Link href="/feed" className="more">View personalized feed →</Link>
       </p>
     </section>
   );
@@ -151,12 +147,6 @@ export function AccountQuickActions() {
         </Link>
         <Link href="/profile/notifications" className="account-link">
           Notifications
-        </Link>
-        <Link href="/following" className="account-link">
-          Following
-        </Link>
-        <Link href="/newsletters" className="account-link">
-          Newsletters
         </Link>
         <Link href="/subscribe" className="account-link">
           Subscription

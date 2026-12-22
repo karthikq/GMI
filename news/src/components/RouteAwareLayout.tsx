@@ -3,6 +3,9 @@
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
+const isArticleStudioRoute = (pathname: string | null) =>
+  pathname === "/write" || /^\/article\/[^/]+\/edit$/.test(pathname ?? "");
+
 export default function RouteAwareLayout({
   header,
   children,
@@ -10,12 +13,12 @@ export default function RouteAwareLayout({
   header: ReactNode;
   children: ReactNode;
 }) {
-  const isWritePage = usePathname() === "/write";
+  const isStudioPage = isArticleStudioRoute(usePathname());
 
   return (
     <>
       {header}
-      <main id="main" className={isWritePage ? "studio-route-main" : "container main"}>
+      <main id="main" className={isStudioPage ? "studio-route-main" : "container main"}>
         {children}
       </main>
     </>
@@ -23,5 +26,5 @@ export default function RouteAwareLayout({
 }
 
 export function RouteAwareFooter({ children }: { children: ReactNode }) {
-  return usePathname() === "/write" ? null : children;
+  return isArticleStudioRoute(usePathname()) ? null : children;
 }

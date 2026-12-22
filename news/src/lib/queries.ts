@@ -163,7 +163,7 @@ export type StoredArticle = {
   editorialDeskSlug?: string;
   // Accountability fields, independent of public authorship.
   createdBy?: string;
-  reviewedBy?: string;
+  reviewedBy?: string | ObjectId;
   publishedBy?: string;
   // Migration flag: the byline can't be confidently classified — excluded
   // from profile pages until an editor reclassifies the story (edit clears
@@ -219,6 +219,11 @@ export type StoredArticle = {
   photoCount?: number;
   notifyOnPublish?: NotifyOnPublish;
   review?: ReviewBlock;
+  // `review.status` is the canonical editorial approval state. These flat
+  // fields are attribution metadata for the shared moderation API.
+  sourceType?: "staff" | "rss" | "web-story";
+  reviewNote?: string;
+  reviewedAt?: Date;
   // Cached machine translations of the public headline/standfirst, keyed by
   // language code — filled on demand via the newsroom translate endpoint.
   translations?: Record<string, ArticleTranslation>;
@@ -2133,6 +2138,7 @@ export type ArticleInput = {
   // Internal handoff from News Discovery — used to mark the lead converted;
   // never persisted as article content.
   discoveryId?: string;
+  sourceType?: "staff" | "rss" | "web-story";
   related?: string[];
   seo?: { title?: string; description?: string };
   breaking?: boolean;
@@ -2776,6 +2782,12 @@ export async function insertArticle(
   await collections.articles.insertOne({
     ...fields,
     slug,
+    sourceType:
+      input.sourceType === "rss" || input.sourceType === "web-story"
+        ? input.sourceType
+        : input.discoveryId
+          ? "rss"
+          : "staff",
     createdBy: creatorId,
     publishedAt,
     reads: 0,
@@ -4135,7 +4147,7 @@ function authorFilter(author: { authorId: string }) {
 
 export async function fetchAuthorPage(
   slug: string,
-  opts: { page?: number; sort?: AuthorSort; pageSize?: number },
+  opts: { page?: number; sort?: AuthorSort; pageSize?: number; beat?: string },
 ): Promise<{ profile: AuthorProfile; total: number; pages: number; articles: Article[] } | null> {
   await connect();
   await io();
@@ -4145,14 +4157,16 @@ export async function fetchAuthorPage(
   const page = Math.max(1, Math.floor(opts.page ?? 1));
   const pageSize = Math.min(Math.max(Math.floor(opts.pageSize ?? 12), 1), 50);
   const sort: AuthorSort = opts.sort === "popular" ? "popular" : "latest";
-  const filter = { ...PUBLISHED(), $and: [RELEASED()], ...authorFilter(author) };
+  const globalFilter = { ...PUBLISHED(), $and: [RELEASED()], ...authorFilter(author) };
+  const filter = opts.beat ? { ...globalFilter, section: opts.beat } : globalFilter;
 
-  const [maps, user, total, docs, stats, lang] = await Promise.all([
+  const [maps, user, total, globalTotal, docs, stats, lang] = await Promise.all([
     categoryMaps(),
     author.authorId && ObjectId.isValid(author.authorId)
       ? collections.users.findOne({ _id: new ObjectId(author.authorId) })
       : Promise.resolve(null),
     collections.articles.countDocuments(filter),
+    opts.beat ? collections.articles.countDocuments(globalFilter) : null,
     collections.articles
       .find(filter, LIST)
       .sort(sort === "popular" ? { views: -1, publishedAt: -1 } : { publishedAt: -1 })
@@ -4161,7 +4175,7 @@ export async function fetchAuthorPage(
       .toArray(),
     collections.articles
       .aggregate<{ totalViews: number; since: Date }>([
-        { $match: filter },
+        { $match: globalFilter },
         {
           $group: {
             _id: null,
@@ -4216,7 +4230,7 @@ export async function fetchAuthorPage(
       languages: strList(block.languages),
       ...(photo ? { photo } : {}),
       desks,
-      articleCount: total,
+      articleCount: globalTotal ?? total,
       ...(views ? { totalViews: views } : {}),
       ...(since ? { since: new Date(since).getFullYear() } : {}),
       ...(author.authorId ? { userId: author.authorId } : {}),

@@ -9,9 +9,11 @@ import PredictionHistory from "@/components/sports/PredictionHistory";
 export default function ProfileOverview({
   saved,
   recent,
+  removableSaved = false,
 }: {
   saved: Article[];
   recent: Article[];
+  removableSaved?: boolean;
 }) {
   return (
     <div className="profile-overview">
@@ -25,7 +27,7 @@ export default function ProfileOverview({
         {saved.length ? (
           <div className="saved-grid preview">
             {saved.map((article) => (
-              <SaveCard key={article.slug} article={article} />
+              <SaveCard key={article.slug} article={article} removable={removableSaved} />
             ))}
           </div>
         ) : (

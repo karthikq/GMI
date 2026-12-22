@@ -28,6 +28,7 @@ async function EditContent({ params }: Props) {
   if (!article) notFound();
   return (
     <ArticleForm
+      studio
       sections={sections ?? []}
       initial={article}
       seriesList={seriesList ?? []}

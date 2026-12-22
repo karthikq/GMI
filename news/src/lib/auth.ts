@@ -5,6 +5,14 @@ import { auth } from "@/auth";
 import { collections, connect } from "./db";
 import { normalizeRole, type Role } from "./roles";
 import { effectivePlan } from "./entitlements";
+import {
+  DEFAULT_BEAT_CONFIG,
+  DEFAULT_BEAT_DATA,
+  isAuthorBeat,
+  normalizeBeatConfig,
+  normalizeBeatData,
+  type AuthorProfileFields,
+} from "./authorBeats";
 
 export type SessionUser = {
   id: string;
@@ -51,7 +59,7 @@ export type SessionUser = {
   preferredNewsletterLanguage?: string;
   preferredNotificationLanguage?: string;
   sportsPredictionBadges?: string[];
-};
+} & AuthorProfileFields;
 
 // The NextAuth JWT only carries our Mongo user id; profile fields, role and
 // plan are read fresh from the users collection on each request.
@@ -105,6 +113,12 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       sportsPredictionBadges: Array.isArray(user.sportsPredictionBadges)
         ? user.sportsPredictionBadges.filter((badge): badge is string => typeof badge === "string")
         : [],
+      beat: isAuthorBeat(user.beat) ? user.beat : "general",
+      secondaryBeats: Array.isArray(user.secondaryBeats)
+        ? user.secondaryBeats.filter((beat): beat is string => typeof beat === "string")
+        : [],
+      beatConfig: normalizeBeatConfig(user.beatConfig ?? DEFAULT_BEAT_CONFIG),
+      beatData: normalizeBeatData(user.beatData ?? DEFAULT_BEAT_DATA),
     };
   } catch {
     return null;

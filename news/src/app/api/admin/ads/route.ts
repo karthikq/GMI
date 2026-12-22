@@ -5,6 +5,7 @@ import {
   saveAdsConfig,
   validateAdsConfigInput,
 } from "@/lib/ads";
+import { recordAdminAction } from "@/lib/adminAudit";
 
 export async function GET() {
   const user = await requireAdmin();
@@ -20,8 +21,15 @@ export async function PUT(request: Request) {
   const parsed = validateAdsConfigInput(await readJson(request));
   if ("error" in parsed) return Response.json({ error: parsed.error }, { status: 400 });
 
+  const previous = await getAdsConfig();
   const config = await saveAdsConfig(parsed.config);
   await audit(user, "ads.settings.update", "advertisements");
+  await recordAdminAction({
+    actor: { id: user.id, name: user.name, role: user.role },
+    action: previous.enabled === config.enabled ? "ads.settings.update" : "ads.toggle",
+    targetType: "adsense",
+    details: { enabled: config.enabled, testMode: config.testMode },
+  });
   revalidatePath("/", "layout");
   revalidatePath("/admin/ads");
   return Response.json({ config });

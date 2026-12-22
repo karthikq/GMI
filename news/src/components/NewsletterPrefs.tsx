@@ -28,12 +28,20 @@ export default function NewsletterPrefs({
   const [on, setOn] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(items.map((item) => [item.id, item.on])),
   );
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   const toggle = async (id: string, checked: boolean) => {
+    setErrors((current) => ({ ...current, [id]: "" }));
     setOn((prev) => ({ ...prev, [id]: checked }));
-    const result = await setNewsletter(id, checked);
-    if ("error" in result) {
+    try {
+      const result = await setNewsletter(id, checked);
+      if ("error" in result) {
+        setOn((prev) => ({ ...prev, [id]: !checked }));
+        setErrors((current) => ({ ...current, [id]: result.error }));
+      }
+    } catch {
       setOn((prev) => ({ ...prev, [id]: !checked }));
+      setErrors((current) => ({ ...current, [id]: "Could not update this newsletter. Try again." }));
     }
   };
 
@@ -61,6 +69,7 @@ export default function NewsletterPrefs({
                     Upgrade to subscribe
                   </Link>
                 )}
+                {errors[item.id] && <span className="profile-pref-error" role="alert">{errors[item.id]}</span>}
               </span>
             </label>
           </li>

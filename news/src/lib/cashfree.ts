@@ -10,6 +10,12 @@ import { safeInternalPath } from "@/lib/paymentStatus";
 export type ReconcileStatus = "success" | "pending" | "failed" | "cancelled";
 
 const API_VERSION = "2025-01-01";
+export type CashfreePlanHealthStatus =
+  | "not_configured"
+  | "healthy"
+  | "profile_inactive"
+  | "plan_missing"
+  | "unavailable";
 
 class CashfreeApiError extends Error {
   constructor(
@@ -142,6 +148,33 @@ async function ensurePlan(plan: PlanId, name: string, amount: number): Promise<s
     await cfFetch(`/plans/${encodeURIComponent(planId)}`, { method: "GET" });
   }
   return planId;
+}
+
+export async function cashfreePlanHealth(): Promise<{
+  configured: boolean;
+  mode: "production" | "sandbox";
+  status: CashfreePlanHealthStatus;
+}> {
+  const configured = Boolean(process.env.CASHFREE_API_KEY && process.env.CASHFREE_API_SECRET);
+  if (!configured) return { configured: false, mode: cashfreeMode(), status: "not_configured" };
+  try {
+    await cfFetch(`/plans/${encodeURIComponent("gmi-premium")}`, {
+      method: "GET",
+      signal: AbortSignal.timeout(5000),
+    });
+    return { configured: true, mode: cashfreeMode(), status: "healthy" };
+  } catch (error) {
+    if (error instanceof CashfreeApiError) {
+      const code = error.providerCode?.toLowerCase();
+      if (code === "profile_inactive") {
+        return { configured: true, mode: cashfreeMode(), status: "profile_inactive" };
+      }
+      if (error.statusCode === 404 || code === "plan_not_found") {
+        return { configured: true, mode: cashfreeMode(), status: "plan_missing" };
+      }
+    }
+    return { configured: true, mode: cashfreeMode(), status: "unavailable" };
+  }
 }
 
 export async function createCashfreeSubscription(args: {

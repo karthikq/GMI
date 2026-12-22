@@ -24,6 +24,7 @@ import type {
   UserNotificationDoc,
 } from "./notifications/types";
 import type { SportsMatch, SportsConfig, ProviderName, Sport } from "./sports/types";
+import type { AuthorProfileFields } from "./authorBeats";
 
 // The shared client/pool lives in ./mongodb — re-exported here so existing
 // imports keep working.
@@ -344,6 +345,17 @@ export type AuditDoc = Document & {
   target: string;
   detail?: string;
   at: Date;
+};
+
+export type AdminAuditLogDoc = Document & {
+  actorId: string;
+  actorName: string;
+  actorRole?: string;
+  action: string;
+  targetType: string;
+  targetId?: string;
+  details?: Record<string, string | number | boolean | null>;
+  createdAt: Date;
 };
 
 // ── Premium Plus ───────────────────────────────────────────────────────────
@@ -715,7 +727,7 @@ export const collections = {
   sportsLocks: db.collection<SportsLockDoc>("sportsLocks"),
   subscribers: db.collection<SubscriberDoc>("subscribers"),
   deliveries: db.collection<DeliveryDoc>("deliveries"),
-  users: db.collection("users"),
+  users: db.collection<Document & Partial<AuthorProfileFields>>("users"),
   payments: db.collection<PaymentDoc>("payments"),
   sessions: db.collection("sessions"),
   authTokens: db.collection("authTokens"),
@@ -739,6 +751,9 @@ export const collections = {
   schedulerState: db.collection<SchedulerStateDoc>("schedulerState"),
   suppressions: db.collection<SuppressionDoc>("suppressions"),
   auditLog: db.collection<AuditDoc>("auditLog"),
+  adminAuditLog: db.collection<AdminAuditLogDoc>("adminAuditLog"),
+  newsSources: db.collection("newsSources"),
+  newsFetchLogs: db.collection("newsFetchLogs"),
   // /contact-us submissions — kept for rate limiting and as a delivery record.
   contactMessages: db.collection<ContactMessageDoc>("contactMessages"),
   engagements: db.collection<EngagementDoc>("engagements"),
@@ -1265,6 +1280,8 @@ export async function connect(): Promise<void> {
       // Contact messages age out after 90 days.
       contactMessages.createIndex({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 }),
       auditLog.createIndex({ at: -1 }),
+      collections.adminAuditLog.createIndex({ createdAt: -1 }),
+      collections.adminAuditLog.createIndex({ action: 1, createdAt: -1 }),
       // ── Notification centre ──────────────────────────────────────────
       collections.notifications.createIndex({ createdAt: -1 }),
       collections.notifications.createIndex({ type: 1, createdAt: -1 }),

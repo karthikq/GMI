@@ -101,6 +101,7 @@ export default function ProfileHeader({
   location,
   memberSince,
   badge,
+  adminViewHref,
 }: {
   name: string;
   initials: string;
@@ -109,6 +110,7 @@ export default function ProfileHeader({
   location?: string;
   memberSince: string;
   badge: string;
+  adminViewHref?: string;
 }) {
   return (
     <header className="profile-head">
@@ -124,6 +126,11 @@ export default function ProfileHeader({
         </p>
       </div>
       <div className="profile-actions">
+        {adminViewHref ? (
+          <Link href={adminViewHref} className="button outline profile-view-link">
+            Admin View
+          </Link>
+        ) : null}
         <Link href="/profile/edit" className="button outline settings-btn">
           <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
             <path
