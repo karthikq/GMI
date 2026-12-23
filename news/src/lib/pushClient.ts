@@ -262,16 +262,20 @@ export async function claimSubscription(): Promise<boolean> {
 export async function unclaimSubscription(): Promise<void> {
   const registration = await registerServiceWorker();
   const sub = await registration?.pushManager.getSubscription();
-  if (!sub) return;
-  const json = sub.toJSON();
+  const json = sub?.toJSON();
   await fetch("/api/push/claim", {
     method: "DELETE",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      endpoint: sub.endpoint,
-      keys: { p256dh: json.keys?.p256dh, auth: json.keys?.auth },
-      claimToken: storedClaimToken(sub.endpoint),
-    }),
+    body: JSON.stringify(
+      sub
+        ? {
+            endpoint: sub.endpoint,
+            keys: { p256dh: json?.keys?.p256dh, auth: json?.keys?.auth },
+            claimToken: storedClaimToken(sub.endpoint),
+          }
+        : { installId: installId() },
+    ),
+    keepalive: true,
   }).catch(() => {});
 }
 

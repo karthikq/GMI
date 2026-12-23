@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Fragment, Suspense, type CSSProperties } from "react";
 import AdSlot from "@/components/AdSlot";
-import ArticleCard, { ArticleImage, Meta } from "@/components/ArticleCard";
+import ArticleCard, { ArticleImage, Meta, shortArticleAuthor } from "@/components/ArticleCard";
 import EditorsPicks from "@/components/EditorsPicks";
+import SaveButton from "@/components/SaveButton";
 import JsonLd from "@/components/JsonLd";
 import { Empty, Offline, PageSkeleton } from "@/components/States";
 import ArchiveSection from "@/components/ArchiveSection";
@@ -65,7 +66,7 @@ function Columnist({ article }: { article: Article }) {
         {initials(article.author)}
       </span>
       <div>
-        <strong>{article.author}</strong>
+        <strong>{shortArticleAuthor(article.author)}</strong>
         <span>{article.subsectionName ?? article.sectionName}</span>
       </div>
     </div>
@@ -92,7 +93,7 @@ async function HomeContent() {
       : null;
   const followingStrip = followingFeedData?.articles.slice(0, 5) ?? [];
   const savedHomeCandidates = [...new Set(
-    [...across, ...followingStrip].map((article) => article.slug),
+    [lead, ...across, ...followingStrip].map((article) => article.slug),
   )];
   const homeSavedSlugs =
     user && savedHomeCandidates.length
@@ -179,7 +180,7 @@ async function HomeContent() {
       case "main-hero":
         if (!meetsMinimum(block, 1)) return null;
         return (
-          <article key={block.id} {...compassAttributes(block)} className="lead" style={frontStyle(block)}>
+          <article key={block.id} {...compassAttributes(block)} className="lead news-article-card news-article-lead" style={frontStyle(block)}>
             <Link href={`/article/${lead.slug}`} className="card-image" tabIndex={-1} aria-hidden="true">
               <ArticleImage
                 article={lead}
@@ -192,8 +193,7 @@ async function HomeContent() {
               <>
                 <Link
                   href={`/${lead.section}`}
-                  className="kicker lead-desk breaking-desk"
-                  style={{ fontFamily: "var(--font-heading)", fontSize: "16px" }}
+                  className="kicker lead-desk breaking-desk news-article-kicker"
                 >
                   {lead.sectionName}
                 </Link>
@@ -202,15 +202,22 @@ async function HomeContent() {
             ) : (
               <Link
                 href={`/${lead.section}`}
-                className="kicker lead-desk"
-                style={{ fontFamily: "var(--font-heading)", fontSize: "16px" }}
+                className="kicker lead-desk news-article-kicker"
               >
                 {lead.sectionName}{leadLocation ? ` · ${leadLocation}` : ""}
               </Link>
             )}
             <h1><Link href={`/article/${lead.slug}`}>{leadTitle}</Link></h1>
-            <p className="dek">{lead.dek}</p>
-            <Meta article={lead} />
+            <p className="dek news-card-excerpt">{lead.dek}</p>
+            <div className="lead-meta-row article-card-meta-row">
+              <Meta article={lead} />
+              <SaveButton
+                slug={lead.slug}
+                section={lead.section}
+                initialSaved={homeSavedSet.has(lead.slug)}
+                signedIn={Boolean(user)}
+              />
+            </div>
           </article>
         );
       case "latest-news": {
@@ -275,13 +282,13 @@ async function HomeContent() {
                   {article.sectionName}
                 </Link>
                 <h3><Link href={`/article/${article.slug}`}>{article.title}</Link></h3>
-                <p className="meta"><span>{article.ago}</span><span>{article.readMinutes} min read</span></p>
+                <Meta article={article} />
               </div>
             </>
           );
           return staggered
-            ? <StaggerItem as="article" className="top-row" key={article.slug} index={index} delay={animation.staggerDelay}>{row}</StaggerItem>
-            : <article key={article.slug} className="top-row">{row}</article>;
+            ? <StaggerItem as="article" className="top-row news-article-card" key={article.slug} index={index} delay={animation.staggerDelay}>{row}</StaggerItem>
+            : <article key={article.slug} className="top-row news-article-card">{row}</article>;
         });
         if (staggered) {
           return (
@@ -413,15 +420,15 @@ async function HomeContent() {
                   <>
                     <div className="section-head"><h2>{section.name}</h2><Link href={`/${section.slug}`} className="more">More {section.name.toLowerCase()} →</Link></div>
                     <div className="desk-grid">
-                      <article className="card desk-feature">
+                      <article className="card desk-feature news-article-card">
                         <Link href={`/article/${feature.slug}`} className="card-image" tabIndex={-1} aria-hidden="true"><ArticleImage article={feature} /></Link>
-                        <div className="card-body"><span className="kicker">{feature.city}</span><h3><Link href={`/article/${feature.slug}`}>{feature.title}</Link></h3>
-                          <p className="dek">{feature.dek}</p><Meta article={feature} /></div>
+                        <div className="card-body news-article-copy"><span className="kicker news-article-kicker">{feature.city}</span><h3 className="news-article-title"><Link href={`/article/${feature.slug}`}>{feature.title}</Link></h3>
+                          <p className="dek news-card-excerpt">{feature.dek}</p><Meta article={feature} /></div>
                       </article>
                       <ul className="desk-list">{list.map((article) => (
-                        <li key={article.slug} className="card">
+                        <li key={article.slug} className="card news-article-card">
                           <Link href={`/article/${article.slug}`} className="card-image" tabIndex={-1} aria-hidden="true"><ArticleImage article={article} /></Link>
-                          <div><span className="kicker muted">{article.city}</span><h3><Link href={`/article/${article.slug}`}>{article.title}</Link></h3></div>
+                          <div className="news-article-copy"><span className="kicker muted news-article-kicker">{article.city}</span><h3 className="news-article-title"><Link href={`/article/${article.slug}`}>{article.title}</Link></h3></div>
                         </li>
                       ))}</ul>
                     </div>
@@ -470,15 +477,19 @@ async function HomeContent() {
               <StaggerContainer as="ol" className="trend most-read-list" duration={animation.duration}>
                 {limited(block, mostRead).map((article, index) => (
                   <StaggerItem as="li" key={article.slug} index={index} delay={animation.staggerDelay}>
-                    <span className="rank">{String(index + 1).padStart(2, "0")}</span><div><h3><Link href={`/article/${article.slug}`}>{article.seoTitle ?? article.title}</Link></h3>
-                      <span className="kicker muted">{article.city || article.sectionName} · {article.readMinutes} min</span></div>
+                    <span className="rank">{String(index + 1).padStart(2, "0")}</span><div>
+                      <Link href={`/${article.section}`} className="kicker">{article.subsectionName ?? article.sectionName}</Link>
+                      <h3><Link href={`/article/${article.slug}`}>{article.seoTitle ?? article.title}</Link></h3>
+                      <Meta article={article} /></div>
                   </StaggerItem>
                 ))}
               </StaggerContainer>
             ) : (
               <ol className="trend most-read-list">{limited(block, mostRead).map((article, index) => (
-                <li key={article.slug}><span className="rank">{String(index + 1).padStart(2, "0")}</span><div><h3><Link href={`/article/${article.slug}`}>{article.seoTitle ?? article.title}</Link></h3>
-                  <span className="kicker muted">{article.city || article.sectionName} · {article.readMinutes} min</span></div>
+                <li key={article.slug}><span className="rank">{String(index + 1).padStart(2, "0")}</span><div>
+                  <Link href={`/${article.section}`} className="kicker">{article.subsectionName ?? article.sectionName}</Link>
+                  <h3><Link href={`/article/${article.slug}`}>{article.seoTitle ?? article.title}</Link></h3>
+                  <Meta article={article} /></div>
               </li>
               ))}</ol>
             )}
@@ -595,7 +606,8 @@ async function HomeContent() {
           block.sectionBackground && `bg-${block.sectionBackground}`,
           block.sectionSpacing && `space-${block.sectionSpacing}`,
           block.deviceVisibility && `visible-${block.deviceVisibility}`,
-          block.imageAspectRatio && `ratio-${block.imageAspectRatio.replace("/", "-")}`,
+          block.imageAspectRatio !== "auto" &&
+            `ratio-${(block.imageAspectRatio ?? "16/9").replace("/", "-")}`,
         ].filter(Boolean).join(" ")}
         enabled={
           animation.enabled &&
@@ -697,7 +709,7 @@ async function HomeContent() {
             </Link>
           </div>
           <div className="op-grid">
-            <article className="op-lead">
+            <article className="op-lead news-article-card news-article-lead">
               <Link
                 href={`/article/${opinionLead.slug}`}
                 className="card-image"
@@ -710,17 +722,23 @@ async function HomeContent() {
               <h3>
                 <Link href={`/article/${opinionLead.slug}`}>{opinionLead.title}</Link>
               </h3>
-              <p>{opinionLead.dek}</p>
-              <p className="op-lead-credit">{opinionLead.author}</p>
+              <p className="news-card-excerpt">{opinionLead.dek}</p>
+              <Meta article={opinionLead} />
             </article>
             <div className="op-list">
               {columns.map((article) => (
-                <article key={article.slug} className="op-card">
-                  <Columnist article={article} />
-                  <h3>
-                    <Link href={`/article/${article.slug}`}>{article.title}</Link>
-                  </h3>
-                  <p>{article.dek}</p>
+                <article key={article.slug} className="op-card news-article-card">
+                  <div className="news-article-copy">
+                    <Columnist article={article} />
+                    <h3 className="news-article-title">
+                      <Link href={`/article/${article.slug}`}>{article.title}</Link>
+                    </h3>
+                    <p className="news-card-excerpt">{article.dek}</p>
+                    <Meta article={article} />
+                  </div>
+                  <Link href={`/article/${article.slug}`} className="card-image" tabIndex={-1} aria-hidden="true">
+                    <ArticleImage article={article} sizes="112px" />
+                  </Link>
                 </article>
               ))}
             </div>

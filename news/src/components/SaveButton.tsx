@@ -9,11 +9,13 @@ export default function SaveButton({
   section,
   initialSaved,
   signedIn,
+  compact = false,
 }: {
   slug: string;
   section: string;
   initialSaved: boolean;
   signedIn: boolean;
+  compact?: boolean;
 }) {
   const [saved, setSaved] = useState(initialSaved);
   const [busy, setBusy] = useState(false);
@@ -33,7 +35,7 @@ export default function SaveButton({
   return (
     <button
       type="button"
-      className={`save-btn${saved ? " saved" : ""}`}
+      className={`save-btn${saved ? " saved" : ""}${compact ? " compact" : ""}`}
       onClick={onClick}
       disabled={busy}
       aria-pressed={saved}
@@ -49,7 +51,7 @@ export default function SaveButton({
           strokeLinejoin="round"
         />
       </svg>
-      {saved ? "Saved" : "Save"}
+      <span className="save-btn-label">{saved ? "Saved" : "Save"}</span>
     </button>
   );
 }

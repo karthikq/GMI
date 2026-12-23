@@ -207,11 +207,17 @@ export async function marketViews(): Promise<MarketView[]> {
         null;
       const change =
         snap?.price != null && prevClose ? ((snap.price - prevClose) / prevClose) * 100 : null;
+      const delta = snap?.price != null && prevClose != null ? snap.price - prevClose : null;
       return {
         name: inst.name,
         value: snap?.price != null ? formatPrice(snap.price) : "—",
+        price: snap?.price ?? null,
+        delta,
         // Never fabricate movement: null renders as an em dash downstream.
         change,
+        high: num(m.regularMarketDayHigh),
+        low: num(m.regularMarketDayLow),
+        volume: num(m.regularMarketVolume),
         stale: snap?.stale ?? false,
         slug: inst.slug,
         kind: inst.kind,
@@ -231,7 +237,12 @@ export async function marketViews(): Promise<MarketView[]> {
 export type MarketView = {
   name: string;
   value: string;
+  price: number | null;
+  delta: number | null;
   change: number | null;
+  high: number | null;
+  low: number | null;
+  volume: number | null;
   // True when the provider failed and last-good cached quotes were served.
   stale: boolean;
   slug: string;

@@ -17,6 +17,7 @@ export type LayoutType =
   | "magazine" // H — two equal large editorial cards
   | "opinion-columns" // I — columnist cards in a row
   | "premium-collection" // J — dark band of premium/longform cards
+  | "market-pulse" // K — live financial dashboard for market pages
   | "adaptive"; // Automatically selects a layout based on article count.
 
 // Which card family a layout renders. Drives the small-count fallbacks so
@@ -33,6 +34,39 @@ export type LayoutMeta = {
 };
 
 export type PageLayoutSlug = "home" | "latest";
+
+export type StructureType = "single" | "tabbed" | "stacked";
+
+export const MARKET_GROUPS = [
+  "indian_indices",
+  "global_markets",
+  "commodities",
+  "forex",
+  "crypto",
+  "sectors",
+  "movers",
+] as const;
+export type MarketGroupKey = (typeof MARKET_GROUPS)[number];
+
+export type MarketConfig = {
+  groups?: MarketGroupKey[];
+  defaultTab?: string;
+  showLiveBadge?: boolean;
+  showDaysRange?: boolean;
+  showVolume?: boolean;
+  compactSidebarLists?: boolean;
+};
+
+export function defaultMarketConfig(): MarketConfig {
+  return {
+    groups: [...MARKET_GROUPS],
+    defaultTab: "overview",
+    showLiveBadge: true,
+    showDaysRange: true,
+    showVolume: true,
+    compactSidebarLists: true,
+  };
+}
 
 const HOME_BLOCKS: Array<{
   id: HomepageBlockType;
@@ -109,6 +143,7 @@ export const LAYOUTS: Record<LayoutType, LayoutMeta> = {
   magazine: { name: "Magazine", ideal: 2, kind: "standard", blurb: "Two equal large editorial stories." },
   "opinion-columns": { name: "Opinion columns", ideal: 3, kind: "opinion", blurb: "Columnists in a row with author credit." },
   "premium-collection": { name: "Premium collection", ideal: 3, kind: "premium", blurb: "Dark band for premium and longform pieces." },
+  "market-pulse": { name: "Market pulse / dashboard", ideal: 1, kind: "standard", blurb: "Live indices, commodities, currencies and market movers." },
   adaptive: { name: "Adaptive layout", ideal: 1, kind: "standard", blurb: "Adapts the story arrangement to the available article count." },
 };
 
@@ -181,6 +216,9 @@ export type LayoutBlock = {
   id: string;
   title: string;
   layout: LayoutType;
+  structureType?: StructureType;
+  subsections?: LayoutBlock[];
+  marketConfig?: MarketConfig;
   source: ArticleSource;
   // Required when source is "subsection"; must be a child of the section.
   subsectionSlug?: string;
@@ -345,6 +383,51 @@ const blockId = () => `b${Date.now().toString(36)}${(blockSeq += 1).toString(36)
 // collections of featured subsections, then the paginated archive feed.
 export function defaultSectionConfig(sectionSlug: string, sectionName?: string): SectionLayoutConfig {
   const pick = SECTION_DEFAULTS[sectionSlug] ?? GENERIC_DEFAULT;
+  if (sectionSlug === "markets") {
+    return {
+      sectionSlug,
+      blocks: [
+        {
+          id: "market-pulse",
+          title: "Market Pulse Dashboard",
+          layout: "market-pulse",
+          source: "latest",
+          articleCount: 0,
+          displayOrder: 1,
+          enabled: true,
+          hideEmptyBlocks: false,
+          marketConfig: defaultMarketConfig(),
+        },
+        {
+          id: "market-insights",
+          title: "Market Insights",
+          layout: "three-column",
+          source: "featured",
+          articleCount: 3,
+          displayOrder: 2,
+          enabled: true,
+        },
+        {
+          id: "market-news",
+          title: "Latest Market News",
+          layout: "horizontal-feed",
+          source: "all",
+          articleCount: FEED_PAGE_SIZE,
+          pageSize: FEED_PAGE_SIZE,
+          paginationEnabled: true,
+          displayOrder: 3,
+          enabled: true,
+        },
+      ],
+      collections: {
+        enabled: false,
+        layout: "three-column",
+        articleCount: 3,
+        max: 1,
+        displayOrder: 4,
+      },
+    };
+  }
   const sports = sectionSlug === "sports";
   if (sports) {
     const defaultBlocks: LayoutBlock[] = [
@@ -484,6 +567,7 @@ export function resolveLayout(
   count: number,
   adaptiveFallback = false,
 ): EffectiveLayout | null {
+  if (configured === "market-pulse") return { id: "market-pulse" };
   if (count <= 0) return null;
   if (configured === "adaptive" || adaptiveFallback) {
     if (count === 1) return { id: "horizontal-feed" };
@@ -511,7 +595,11 @@ export function resolveLayout(
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
 
-export function sanitizeBlock(input: unknown, validSubSlugs: string[]): LayoutBlock | null {
+export function sanitizeBlock(
+  input: unknown,
+  validSubSlugs: string[],
+  depth = 0,
+): LayoutBlock | null {
   if (!input || typeof input !== "object") return null;
   const raw = input as Record<string, unknown>;
   const enumValue = <T extends string>(value: unknown, values: readonly T[]): T | undefined =>
@@ -520,6 +608,46 @@ export function sanitizeBlock(input: unknown, validSubSlugs: string[]): LayoutBl
   const source = String(raw.source ?? "") as ArticleSource;
   if (!LAYOUT_TYPES.includes(layout) || !ARTICLE_SOURCES.includes(source)) return null;
 
+  const structureType = enumValue(raw.structureType, ["single", "tabbed", "stacked"]) ?? "single";
+  let subsections: LayoutBlock[] | undefined;
+  if (Array.isArray(raw.subsections) && raw.subsections.length > 0 && depth < 1) {
+    const children = raw.subsections.slice(0, 12).map((child) =>
+      sanitizeBlock(child, validSubSlugs, depth + 1),
+    );
+    if (children.some((child) => child === null)) return null;
+    subsections = children.filter((child): child is LayoutBlock => child !== null);
+  }
+  const rawMarket = raw.marketConfig && typeof raw.marketConfig === "object"
+    ? raw.marketConfig as Record<string, unknown>
+    : null;
+  const marketConfig: MarketConfig | undefined = rawMarket
+    ? {
+        groups: Array.isArray(rawMarket.groups)
+          ? [...new Set(rawMarket.groups.filter(
+              (group): group is MarketGroupKey =>
+                typeof group === "string" && MARKET_GROUPS.includes(group as MarketGroupKey),
+            ))]
+          : undefined,
+        defaultTab:
+          typeof rawMarket.defaultTab === "string" &&
+          ["overview", ...MARKET_GROUPS, "news"].includes(rawMarket.defaultTab)
+            ? rawMarket.defaultTab
+            : "overview",
+        ...(typeof rawMarket.showLiveBadge === "boolean"
+          ? { showLiveBadge: rawMarket.showLiveBadge }
+          : {}),
+        ...(typeof rawMarket.showDaysRange === "boolean"
+          ? { showDaysRange: rawMarket.showDaysRange }
+          : {}),
+        ...(typeof rawMarket.showVolume === "boolean" ? { showVolume: rawMarket.showVolume } : {}),
+        ...(typeof rawMarket.compactSidebarLists === "boolean"
+          ? { compactSidebarLists: rawMarket.compactSidebarLists }
+          : {}),
+      }
+    : layout === "market-pulse"
+      ? defaultMarketConfig()
+      : undefined;
+
   const subsectionSlug = raw.subsectionSlug ? String(raw.subsectionSlug) : undefined;
   if (source === "subsection" && (!subsectionSlug || !validSubSlugs.includes(subsectionSlug))) {
     return null;
@@ -527,7 +655,10 @@ export function sanitizeBlock(input: unknown, validSubSlugs: string[]): LayoutBl
   const homepageBlockType = enumValue(raw.homepageBlockType, HOME_BLOCKS.map(({ id }) => id));
   const parsedCount = Math.floor(Number(raw.articleCount));
   const articleCount = Math.min(
-    Math.max(Number.isFinite(parsedCount) ? parsedCount : 0, homepageBlockType === "markets" || homepageBlockType === "morning-briefing" ? 0 : 1),
+    Math.max(
+      Number.isFinite(parsedCount) ? parsedCount : 0,
+      layout === "market-pulse" || homepageBlockType === "markets" || homepageBlockType === "morning-briefing" ? 0 : 1,
+    ),
     24,
   );
   const sort = BLOCK_SORTS.includes(raw.sort as BlockSort) ? (raw.sort as BlockSort) : "newest";
@@ -593,6 +724,9 @@ export function sanitizeBlock(input: unknown, validSubSlugs: string[]): LayoutBl
     id: typeof raw.id === "string" && raw.id ? raw.id.slice(0, 40) : blockId(),
     title: String(raw.title ?? "").trim().slice(0, 60) || LAYOUTS[layout].name,
     layout,
+    structureType,
+    ...(subsections?.length ? { subsections } : {}),
+    ...(marketConfig ? { marketConfig } : {}),
     source,
     ...(subsectionSlug && validSubSlugs.includes(subsectionSlug) ? { subsectionSlug } : {}),
     articleCount,

@@ -10,6 +10,7 @@ import { randomBytes } from "node:crypto";
 import { ObjectId, type Filter } from "mongodb";
 import { collections, connect } from "../db";
 import { resolveAudience } from "./audience";
+import { shouldCreateInAppInboxEntry } from "./deliveryPolicy";
 import {
   categoryAllows,
   defaultPreferences,
@@ -482,10 +483,33 @@ export async function executeCampaign(campaignId: ObjectId): Promise<{ ok: true;
       ...anonIds.map((id) => prefKeyForAnon(id)),
     ];
     const prefs = await loadPrefDocs(prefKeys);
+    const wantsPush = campaign.channels.includes("WEB_PUSH");
+    const activePushSubs = wantsPush && (userIds.length || anonIds.length)
+      ? await collections.pushSubscriptions
+          .find({
+            status: "active",
+            $or: [{ userId: { $in: userIds } }, { anonId: { $in: anonIds } }],
+          })
+          .toArray()
+      : [];
+    const activePushRecipients = new Set(
+      activePushSubs.flatMap((sub) =>
+        [
+          ...(sub.userId ? [`user:${String(sub.userId)}`] : []),
+          ...(sub.anonId ? [`anon:${sub.anonId}`] : []),
+        ],
+      ),
+    );
     const inboxWrites = [];
     for (const userId of userIds) {
       const key = prefKeyForUser(userId);
       const pref = prefs.get(key) ?? defaultPreferences(key);
+      if (
+        !shouldCreateInAppInboxEntry(
+          campaign.channels,
+          activePushRecipients.has(`user:${String(userId)}`),
+        )
+      ) continue;
       if (!categoryAllows(pref, campaign.type, "IN_APP")) continue;
       inboxWrites.push({
         updateOne: {
@@ -502,6 +526,12 @@ export async function executeCampaign(campaignId: ObjectId): Promise<{ ok: true;
       if (!anonId) continue;
       const key = prefKeyForAnon(anonId);
       const pref = prefs.get(key) ?? defaultPreferences(key);
+      if (
+        !shouldCreateInAppInboxEntry(
+          campaign.channels,
+          activePushRecipients.has(`anon:${anonId}`),
+        )
+      ) continue;
       if (!categoryAllows(pref, campaign.type, "IN_APP")) continue;
       inboxWrites.push({
         updateOne: {
@@ -513,20 +543,15 @@ export async function executeCampaign(campaignId: ObjectId): Promise<{ ok: true;
         },
       });
     }
-    if (campaign.channels.includes("IN_APP") && inboxWrites.length) {
+    if (inboxWrites.length) {
       const result = await collections.userNotifications.bulkWrite(inboxWrites, { ordered: false });
       inapp = result.upsertedCount;
     }
 
     // ── Web Push queue ────────────────────────────────────────────────
     let push = 0;
-    if (campaign.channels.includes("WEB_PUSH") && (userIds.length || anonIds.length)) {
-      const subs = await collections.pushSubscriptions
-        .find({
-          status: "active",
-          $or: [{ userId: { $in: userIds } }, { anonId: { $in: anonIds } }],
-        })
-        .toArray();
+    if (wantsPush && (userIds.length || anonIds.length)) {
+      const subs = activePushSubs;
       const usage = await pushUsageLast24h(userIds, anonIds);
       const { pushDailyLimit: defaultPushCap } = await getNotifySettings();
       const prefOf = (sub: (typeof subs)[number]) => {

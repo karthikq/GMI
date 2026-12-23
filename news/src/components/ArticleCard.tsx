@@ -3,13 +3,6 @@ import type { Article } from "@/lib/api";
 import ArticleImageClient from "./ArticleImageClient";
 import SaveButton from "./SaveButton";
 
-const monthFormat = new Intl.DateTimeFormat("en-US", { month: "short" });
-
-const acrossDate = (value: string) => {
-  const date = new Date(value);
-  return `${monthFormat.format(date).toUpperCase()} ${date.getDate()}`;
-};
-
 export function ArticleImage({
   article,
   className,
@@ -60,16 +53,25 @@ export function ArticleImage({
 }
 
 export function Meta({ article }: { article: Article }) {
-  const authorTitle = /[,;]|\band\b/i.test(article.author)
-    ? `By ${article.author}`
-    : undefined;
+  const author = shortArticleAuthor(article.author);
   return (
-    <p className="meta">
-      <span title={authorTitle}>By {article.author}</span>
+    <p className="meta article-card-meta" title={`By ${article.author} · ${article.ago} · ${article.readMinutes} min read`}>
+      <span className="article-card-author">By {author}</span>
+      <span className="article-card-meta-separator article-card-author-separator"> · </span>
       <span>{article.ago}</span>
-      <span>{article.readMinutes} min read</span>
+      <span className="article-card-meta-separator article-card-read-separator"> · </span>
+      <span className="article-card-read-time">{article.readMinutes} min read</span>
     </p>
   );
+}
+
+export function firstArticleAuthor(author: string) {
+  return author.split(/\s*(?:,|;|&|\band\b)\s*/i).find(Boolean)?.trim() ?? author;
+}
+
+export function shortArticleAuthor(author: string) {
+  const first = firstArticleAuthor(author);
+  return first !== author.trim() ? `${first} et al.` : author;
 }
 
 type Props = {
@@ -104,18 +106,18 @@ export default function ArticleCard({
 
   if (variant === "mini") {
     return (
-      <article className="mini">
+      <article className="mini news-article-card news-article-mini">
         <Link href={href} className="card-image" tabIndex={-1} aria-hidden="true">
           <ArticleImage article={article} sizes="96px" />
         </Link>
-        <div className="mini-body">
-          <h3>
+        <div className="mini-body news-article-copy">
+          <Link href={`/${article.section}`} className="news-article-kicker">
+            {article.subsectionName ?? article.sectionName}
+          </Link>
+          <h3 className="news-article-title">
             <Link href={href}>{article.title}</Link>
           </h3>
-          <p className="meta">
-            <span>{article.ago}</span>
-            <span>{article.readMinutes} min read</span>
-          </p>
+          <Meta article={article} />
         </div>
       </article>
     );
@@ -123,7 +125,7 @@ export default function ArticleCard({
 
   if (variant === "across") {
     return (
-      <article className="card across-card">
+      <article className="card across-card news-article-card">
         <Link href={href} className="card-image" tabIndex={-1} aria-hidden="true">
           <ArticleImage article={article} sizes="(max-width: 680px) 104px, 30vw" />
         </Link>
@@ -136,20 +138,13 @@ export default function ArticleCard({
               {article.sectionName}
             </Link>
             {labels}
-            <time dateTime={article.publishedAt}>{acrossDate(article.publishedAt)}</time>
           </div>
           <h3>
             <Link href={href}>{article.title}</Link>
           </h3>
-          <p className="across-dek">{article.dek}</p>
-          <p className="across-byline">
-            <span className="across-byline-desktop">
-              By {article.author} <span aria-hidden="true">·</span> {article.readMinutes} min
-            </span>
-            <span className="across-byline-author">By {article.author}</span>
-            <span className="across-mobile-meta">
-              {article.ago} <span aria-hidden="true">·</span> {article.readMinutes} min read
-            </span>
+          <p className="across-dek news-card-excerpt">{article.dek}</p>
+          <div className="across-byline article-card-meta-row">
+            <Meta article={article} />
             {signedIn !== undefined && (
               <span className="across-save">
                 <SaveButton
@@ -157,10 +152,11 @@ export default function ArticleCard({
                   section={article.section}
                   initialSaved={saved}
                   signedIn={signedIn}
+                  compact
                 />
               </span>
             )}
-          </p>
+          </div>
         </div>
       </article>
     );
@@ -178,12 +174,12 @@ export default function ArticleCard({
   }
 
   return (
-    <article className={variant === "row" ? "card row" : "card"}>
+    <article className={`card news-article-card${variant === "row" ? " row" : ""}`}>
       <Link href={href} className="card-image" tabIndex={-1} aria-hidden="true">
         <ArticleImage article={article} />
       </Link>
-      <div className="card-body">
-        <p className="card-kicker">
+      <div className="card-body news-article-copy">
+        <p className="card-kicker news-article-kicker">
           {showSection && (
             <Link
               href={`/${article.section}`}
@@ -197,7 +193,7 @@ export default function ArticleCard({
         <h3>
           <Link href={href}>{article.title}</Link>
         </h3>
-        {variant === "row" && <p className="dek">{article.dek}</p>}
+        {article.dek && <p className="dek news-card-excerpt">{article.dek}</p>}
         <Meta article={article} />
       </div>
     </article>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { ArticleImage } from "@/components/ArticleCard";
+import { ArticleImage, shortArticleAuthor } from "@/components/ArticleCard";
 import { Bookmark, Kicker } from "@/components/editorial/cards/shared";
 import type { FeedArticle } from "@/lib/follows";
 
@@ -31,15 +31,14 @@ function Reason({ article }: { article: FeedArticle }) {
 
 function CompactStory({ article }: { article: FeedArticle }) {
   return (
-    <article className="following-home-compact">
+    <article className="following-home-compact news-article-card">
       <div className="following-home-compact-copy">
-        <Kicker article={article} />
-        <h3>
+        <div className="news-article-kicker"><Kicker article={article} /></div>
+        <h3 className="news-article-title">
           <Link href={`/article/${article.slug}`}>{article.seoTitle ?? article.title}</Link>
         </h3>
-        <p className="following-home-compact-meta">
-          <span>{article.author || article.publishedTime}</span>
-          <span>{article.readMinutes} min read</span>
+        <p className="following-home-compact-meta article-card-meta">
+          By {shortArticleAuthor(article.author)} · {article.ago} · {article.readMinutes} min read
         </p>
       </div>
       <Link
@@ -207,7 +206,7 @@ export default function FollowingHomeSection({
       ) : (
         <div className={`following-home-layout${featured ? "" : " no-feature"}`} data-loading={loading || undefined}>
           {featured && (
-            <article className="following-home-feature">
+            <article className="following-home-feature news-article-card news-article-lead">
               <Link href={`/article/${featured.slug}`} className="card-image following-home-feature-image" tabIndex={-1} aria-hidden="true">
                 <ArticleImage
                   article={featured}
@@ -218,14 +217,14 @@ export default function FollowingHomeSection({
               <div className="following-home-feature-body">
                 <div className="following-home-feature-meta">
                   <Kicker article={featured} />
-                  <time dateTime={featured.publishedAt}>{featured.publishedTime}</time>
                 </div>
-                <h3><Link href={`/article/${featured.slug}`}>{featured.seoTitle ?? featured.title}</Link></h3>
-                <p className="following-home-dek">{featured.dek}</p>
-                <div className="following-home-byline">
-                  <span>{featured.author}</span>
-                  <span>{featured.readMinutes} min read</span>
-                  <Bookmark article={featured} signedIn={signedIn} saved={saved.has(featured.slug)} />
+                <h3 className="news-article-title"><Link href={`/article/${featured.slug}`}>{featured.seoTitle ?? featured.title}</Link></h3>
+                <p className="following-home-dek news-card-excerpt">{featured.dek}</p>
+                <div className="following-home-byline article-card-meta-row">
+                  <p className="article-card-meta" title={`By ${featured.author} · ${featured.ago} · ${featured.readMinutes} min read`}>
+                    By {shortArticleAuthor(featured.author)} · {featured.ago} · {featured.readMinutes} min read
+                  </p>
+                  <Bookmark article={featured} signedIn={signedIn} saved={saved.has(featured.slug)} compact={false} />
                 </div>
                 {showReasons && <Reason article={featured} />}
               </div>

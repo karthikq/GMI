@@ -1,7 +1,9 @@
 import type { ComponentType } from "react";
-import { resolveLayout, type LayoutType } from "@/lib/layouts";
+import type { MarketView } from "@/lib/api";
+import { resolveLayout, type LayoutType, type MarketConfig } from "@/lib/layouts";
 import { KIND_CARD, savedFor } from "./cards/shared";
 import type { LayoutProps } from "./layouts/shared";
+import MarketPulseDashboard from "./MarketPulseDashboard";
 
 import BalancedEditorialLayout from "./layouts/BalancedEditorialLayout";
 import FeaturedHeadlinesLayout from "./layouts/FeaturedHeadlinesLayout";
@@ -14,7 +16,7 @@ import PremiumCollectionLayout from "./layouts/PremiumCollectionLayout";
 import ThreeColumnLayout from "./layouts/ThreeColumnLayout";
 import VisualMosaicLayout from "./layouts/VisualMosaicLayout";
 
-const REGISTRY: Record<Exclude<LayoutType, "adaptive">, ComponentType<LayoutProps>> = {
+const REGISTRY: Record<Exclude<LayoutType, "adaptive" | "market-pulse">, ComponentType<LayoutProps>> = {
   "lead-story": LeadStoryLayout,
   "balanced-editorial": BalancedEditorialLayout,
   "three-column": ThreeColumnLayout,
@@ -36,12 +38,37 @@ export default function ArticleLayoutRenderer({
   signedIn,
   savedSlugs,
   adaptiveFallback,
+  marketData,
+  marketConfig,
+  marketNewsAvailable,
 }: {
   layout: LayoutType;
   adaptiveFallback?: boolean;
+  marketData?: MarketView[];
+  marketConfig?: MarketConfig;
+  marketNewsAvailable?: boolean;
 } & LayoutProps) {
+  if (layout === "market-pulse") {
+    return (
+      <MarketPulseDashboard
+        markets={marketData ?? []}
+        config={marketConfig ?? {}}
+        newsAvailable={marketNewsAvailable ?? false}
+      />
+    );
+  }
+
   const effective = resolveLayout(layout, articles.length, adaptiveFallback);
   if (!effective) return null;
+  if (effective.id === "market-pulse") {
+    return (
+      <MarketPulseDashboard
+        markets={marketData ?? []}
+        config={marketConfig ?? {}}
+        newsAvailable={marketNewsAvailable ?? false}
+      />
+    );
+  }
 
   if (effective.id === "single") {
     const Card = KIND_CARD[effective.kind];

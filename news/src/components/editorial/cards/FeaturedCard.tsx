@@ -6,7 +6,7 @@ import { articleHref, ArticleImage, Bookmark, Kicker, Meta, PremiumBadge, type C
 export default function FeaturedCard({ article, signedIn, saved }: CardProps) {
   const href = articleHref(article);
   return (
-    <article className="ed-featured">
+    <article className="ed-featured news-article-card news-article-lead">
       <Link href={href} className="card-image" tabIndex={-1} aria-hidden="true">
         <ArticleImage article={article} />
       </Link>
@@ -19,9 +19,9 @@ export default function FeaturedCard({ article, signedIn, saved }: CardProps) {
           <Link href={href}>{article.title}</Link>
         </h2>
         <p className="dek">{article.dek}</p>
-        <div className="ed-card-foot">
+        <div className="ed-card-foot article-card-meta-row">
           <Meta article={article} />
-          <Bookmark article={article} signedIn={signedIn} saved={saved} />
+          <Bookmark article={article} signedIn={signedIn} saved={saved} compact={false} />
         </div>
       </div>
     </article>

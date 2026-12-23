@@ -1,6 +1,6 @@
-import Image from "next/image";
 import Link from "next/link";
 import AdSlot from "@/components/AdSlot";
+import { ArticleImage, Meta } from "@/components/ArticleCard";
 import SaveButton from "@/components/SaveButton";
 import SubscribeForm from "@/components/SubscribeForm";
 import type { Article, Section } from "@/lib/api";
@@ -24,13 +24,6 @@ const dateLabelFormat = new Intl.DateTimeFormat("en-IN", {
   year: "numeric",
   timeZone: TIME_ZONE,
 });
-const timeFormat = new Intl.DateTimeFormat("en-IN", {
-  hour: "numeric",
-  minute: "2-digit",
-  timeZone: TIME_ZONE,
-  timeZoneName: "short",
-});
-
 function dateKey(date: Date) {
   const parts = dateKeyFormat.formatToParts(date);
   const year = parts.find((part) => part.type === "year")?.value;
@@ -50,37 +43,25 @@ function groupedArticles(articles: Article[]) {
   return [...groups].map(([key, stories]) => ({ key, stories }));
 }
 
-function isOptimizableImage(url: string) {
-  return (
-    url.startsWith("/") ||
-    url.startsWith("https://res.cloudinary.com/") ||
-    url.startsWith("https://picsum.photos/") ||
-    Boolean(process.env.NEWS_API_URL && url.startsWith(process.env.NEWS_API_URL))
-  );
-}
-
 function ArticleRow({
   article,
   signedIn,
   saved,
-  showAuthor,
 }: {
   article: Article;
   signedIn: boolean;
   saved: boolean;
-  showAuthor: boolean;
 }) {
   const title = article.seoTitle ?? article.title;
   const href = `/article/${article.slug}`;
-  const publishedAt = new Date(article.publishedAt);
   const premium =
     article.accessLevel === "premium" ||
     (article.premium && article.accessLevel !== "premium-plus");
 
   return (
-    <article className="latest-row">
+    <article className="latest-row news-article-card">
       <div className="latest-row-copy">
-        <div className="latest-row-desk">
+        <div className="latest-row-desk news-article-kicker">
           <Link href={`/${article.section}`}>{article.sectionName}</Link>
           {article.articleType === "deep-dive" && <span>Deep-dive</span>}
           {premium && <span>Premium</span>}
@@ -90,30 +71,23 @@ function ArticleRow({
         <h2>
           <Link href={href}>{title}</Link>
         </h2>
-        {article.dek && <p className="latest-row-dek">{article.dek}</p>}
-        <div className="latest-row-meta">
-          {showAuthor && <span className="latest-row-author">By {article.author}</span>}
-          <time dateTime={article.publishedAt} title={publishedAt.toLocaleString("en-IN", { timeZone: TIME_ZONE })}>
-            {timeFormat.format(publishedAt)}
-          </time>
-          <span>{article.ago}</span>
-          <span>{article.readMinutes} min read</span>
+        {article.dek && <p className="latest-row-dek news-card-excerpt">{article.dek}</p>}
+        <div className="latest-row-meta article-card-meta-row">
+          <Meta article={article} />
           <SaveButton
             slug={article.slug}
             section={article.section}
             initialSaved={saved}
             signedIn={signedIn}
+            compact
           />
         </div>
       </div>
       <Link href={href} className="latest-row-image" tabIndex={-1} aria-hidden="true">
-        <Image
-          src={article.image}
-          alt={article.imageAlt ?? ""}
-          fill
+        <ArticleImage
+          article={article}
+          className="latest-row-image-content"
           sizes="(max-width: 600px) 88px, 120px"
-          loading="lazy"
-          unoptimized={!isOptimizableImage(article.image)}
         />
       </Link>
     </article>
@@ -152,9 +126,11 @@ export default function LatestNews({
   const todayKey = dateKey(today);
   const yesterdayKey = dateKey(yesterday);
   const minimumReached = result.articles.length >= (layoutBlock?.minArticleCount ?? 0);
-  const ratioClass = layoutBlock?.imageAspectRatio
-    ? `ratio-${layoutBlock.imageAspectRatio.replace("/", "-")}`
-    : "";
+  const imageAspectRatio = layoutBlock?.imageAspectRatio ?? "16/9";
+  const ratioClass =
+    imageAspectRatio !== "auto"
+      ? `ratio-${imageAspectRatio.replace("/", "-")}`
+      : "";
   const blockStyle = layoutBlock?.descriptionLineClamp
     ? ({ "--ed-description-lines": layoutBlock.descriptionLineClamp } as CSSProperties)
     : undefined;
@@ -183,7 +159,7 @@ export default function LatestNews({
           aria-label="Latest published stories"
           style={blockStyle}
           data-description={layoutBlock?.showDescription === false ? "hidden" : "shown"}
-          data-author={layoutBlock?.showAuthor === false ? "hidden" : "shown"}
+          data-author={layoutBlock?.showAuthor === true ? "shown" : "hidden"}
           data-reading-time={layoutBlock?.showReadingTime === false ? "hidden" : "shown"}
         >
           <div className="latest-feed-heading">
@@ -217,7 +193,6 @@ export default function LatestNews({
                           article={article}
                           signedIn={signedIn}
                           saved={savedSlugs.has(article.slug)}
-                          showAuthor={layoutBlock?.showAuthor === true}
                         />
                       ))}
                     </div>
@@ -267,8 +242,9 @@ export default function LatestNews({
                     <li key={article.slug}>
                       <span className="rank">{String(index + 1).padStart(2, "0")}</span>
                       <div>
+                        <Link href={`/${article.section}`} className="kicker">{article.subsectionName ?? article.sectionName}</Link>
                         <h3><Link href={`/article/${article.slug}`}>{article.seoTitle ?? article.title}</Link></h3>
-                        <span className="kicker muted">{article.city || article.sectionName} · {article.readMinutes} min</span>
+                        <Meta article={article} />
                       </div>
                     </li>
                   ))}

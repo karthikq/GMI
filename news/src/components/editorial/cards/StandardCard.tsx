@@ -6,11 +6,11 @@ import { articleHref, ArticleImage, Bookmark, Kicker, Meta, PremiumBadge, type C
 export default function StandardCard({ article, signedIn, saved }: CardProps) {
   const href = articleHref(article);
   return (
-    <article className="card ed-standard">
+    <article className="card ed-standard news-article-card">
       <Link href={href} className="card-image" tabIndex={-1} aria-hidden="true">
         <ArticleImage article={article} />
       </Link>
-      <div className="card-body">
+      <div className="card-body news-article-copy">
         <div className="ed-labels">
           <Kicker article={article} />
           {article.premium && <PremiumBadge />}
@@ -18,7 +18,7 @@ export default function StandardCard({ article, signedIn, saved }: CardProps) {
         <h3>
           <Link href={href}>{article.title}</Link>
         </h3>
-        <p className="dek ed-excerpt">{article.dek}</p>
+        <p className="dek ed-excerpt news-card-excerpt">{article.dek}</p>
         <div className="ed-card-foot">
           <Meta article={article} />
           <Bookmark article={article} signedIn={signedIn} saved={saved} />

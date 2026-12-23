@@ -1,7 +1,7 @@
 // Search result rows — plain components shared by the server-rendered page
 // and client-side "load more" appends. No server-only imports allowed here.
 import Link from "next/link";
-import { ArticleImage } from "@/components/ArticleCard";
+import { ArticleImage, firstArticleAuthor, shortArticleAuthor } from "@/components/ArticleCard";
 import AvatarImg from "@/components/AvatarImg";
 import FollowButton, { type InitialFollow } from "@/components/FollowButton";
 import SaveButton from "@/components/SaveButton";
@@ -9,12 +9,6 @@ import type { AuthorCard } from "@/lib/follows";
 import type { DeskHit, SearchHit } from "@/lib/search";
 import { authorSlug, initials } from "@/lib/text";
 import Highlight from "./Highlight";
-
-const dateFormat = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
 
 export function ArticleResult({
   article,
@@ -29,41 +23,35 @@ export function ArticleResult({
 }) {
   const href = `/article/${article.slug}`;
   return (
-    <article className="srch-hit">
+    <article className="srch-hit news-article-card">
       <Link href={href} className="srch-hit-image" tabIndex={-1} aria-hidden="true">
         <ArticleImage article={article} />
       </Link>
       <div className="srch-hit-body">
-        <Link href={`/${article.section}`} className="kicker">
+        <Link href={`/${article.section}`} className="kicker news-article-kicker">
           {article.subsectionName ?? article.sectionName}
         </Link>
-        <h3 className="srch-hit-title">
+        <h3 className="srch-hit-title news-article-title">
           <Link href={href}>
             <Highlight text={article.title} terms={terms} />
           </Link>
         </h3>
         {article.excerpt && (
-          <p className="srch-hit-excerpt">
+          <p className="srch-hit-excerpt news-card-excerpt">
             <Highlight text={article.excerpt} terms={terms} />
           </p>
         )}
-        <div className="srch-hit-foot">
-          <p className="meta">
-            <span>
-              By <Link href={`/author/${authorSlug(article.author)}`}>{article.author}</Link>
-            </span>
-            <span>
-              <time dateTime={article.publishedAt}>
-                {dateFormat.format(new Date(article.publishedAt))}
-              </time>
-            </span>
-            <span>{article.readMinutes} min read</span>
+        <div className="srch-hit-foot article-card-meta-row">
+          <p className="meta article-card-meta" title={`By ${article.author} · ${article.ago} · ${article.readMinutes} min read`}>
+            By <Link href={`/author/${authorSlug(firstArticleAuthor(article.author))}`}>{shortArticleAuthor(article.author)}</Link>
+            {" · "}{article.ago} · {article.readMinutes} min read
           </p>
           <SaveButton
             slug={article.slug}
             section={article.section}
             initialSaved={Boolean(saved)}
             signedIn={signedIn}
+            compact
           />
         </div>
       </div>

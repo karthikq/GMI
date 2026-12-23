@@ -5,7 +5,7 @@ import type { NotifyOnPublish } from "./notifications/types";
 import { ADULT_WORDS_MESSAGE, hasAdultWords } from "./censor";
 import { featureImageUrl, isHostedImage, uploadImage } from "./cloudinary";
 import { sanitizeArticleHtml } from "./sanitizeArticleHtml";
-import { collections, connect, type CategoryDoc, type LocationDoc } from "./db";
+import { collections, connect, type CategoryDoc, type LayoutDoc, type LocationDoc } from "./db";
 import { EDITORS_PICKS_LIMIT, type EditorsPicksConfig } from "./editorsPicks";
 import { formatAmount, instrumentBySlug, type MarketRange } from "./markets";
 import {
@@ -3628,6 +3628,16 @@ const LAYOUT_POOL_LIMIT = 150;
 
 const layoutDocs = () => collections.layouts;
 
+function isUntouchedMarketSeed(doc: Pick<LayoutDoc, "blocks" | "createdAt" | "updatedAt" | "adminCustomized">) {
+  return (
+    doc.adminCustomized !== true &&
+    doc.blocks.every((block) => block.id !== "market-pulse") &&
+    doc.createdAt instanceof Date &&
+    doc.updatedAt instanceof Date &&
+    doc.createdAt.getTime() === doc.updatedAt.getTime()
+  );
+}
+
 export async function fetchLayoutConfig(
   sectionSlug: string,
   subsectionSlug?: string,
@@ -3650,6 +3660,9 @@ export async function fetchLayoutConfig(
   }
   const doc = await layoutDocs().findOne({ sectionSlug, subsectionSlug: null });
   if (doc) {
+    if (!subsectionSlug && sectionSlug === "markets" && isUntouchedMarketSeed(doc)) {
+      return defaultSectionConfig(sectionSlug, sectionSlug);
+    }
     return {
       sectionSlug,
       ...(subsectionSlug ? { subsectionSlug } : {}),
@@ -3681,6 +3694,14 @@ export async function fetchLayoutDocs(): Promise<Record<string, SectionLayoutCon
       continue;
     }
     const key = doc.subsectionSlug ? `${doc.sectionSlug}/${doc.subsectionSlug}` : doc.sectionSlug;
+    if (
+      doc.sectionSlug === "markets" &&
+      !doc.subsectionSlug &&
+      isUntouchedMarketSeed(doc)
+    ) {
+      out[key] = defaultSectionConfig(doc.sectionSlug, doc.sectionSlug);
+      continue;
+    }
     out[key] = {
       sectionSlug: doc.sectionSlug,
       ...(doc.subsectionSlug ? { subsectionSlug: doc.subsectionSlug } : {}),
@@ -3743,6 +3764,7 @@ export async function fetchLayoutDoc(
   await io();
   const doc = await layoutDocs().findOne({ sectionSlug, subsectionSlug: subsectionSlug ?? null });
   if (!doc) return null;
+  if (!subsectionSlug && sectionSlug === "markets" && isUntouchedMarketSeed(doc)) return null;
   return {
     sectionSlug,
     ...(doc.subsectionSlug ? { subsectionSlug: doc.subsectionSlug } : {}),
@@ -3769,6 +3791,7 @@ export async function saveLayoutConfig(
     subsectionSlug,
     blocks: input.blocks,
     collections: input.collections,
+    adminCustomized: true,
     updatedAt: new Date(),
   };
   const unset: Record<string, ""> = {};
@@ -3812,6 +3835,7 @@ export async function fetchSavedSlugs(userId: string, slugs: string[]): Promise<
 export type ResolvedBlock = {
   block: LayoutBlock;
   articles: Article[];
+  subsections?: ResolvedBlock[];
   // Set on generated subsection collections — the "View all" target.
   viewAll?: string;
   // Marks blocks generated from the collections config (not editable rows).
@@ -3850,7 +3874,10 @@ export async function fetchSectionBundle(params: {
     categoryFilter(parent, child),
     categoryMaps(),
     collections.sections
-      .find({ parent: parent._id, active: { $ne: false } }, { projection: { featured: 1, order: 1 } })
+      .find(
+        { parent: parent._id, active: { $ne: false } },
+        { projection: { featured: 1, order: 1, slug: 1, name: 1 } },
+      )
       .sort({ order: 1 })
       .toArray() as Promise<CategoryDoc[]>,
     requestLang(),
@@ -3869,7 +3896,9 @@ export async function fetchSectionBundle(params: {
     ? 10
     : feedBlock?.pageSize ?? feedBlock?.articleCount ?? FEED_PAGE_SIZE;
 
-  const manualSlugs = config.blocks.flatMap((block) => block.selectedArticles ?? []);
+  const flattenBlocks = (blocks: LayoutBlock[]): LayoutBlock[] =>
+    blocks.flatMap((block) => [block, ...flattenBlocks(block.subsections ?? [])]);
+  const manualSlugs = flattenBlocks(config.blocks).flatMap((block) => block.selectedArticles ?? []);
 
   const [poolDocs, manualDocs, feedTotal, feedDocs] = await Promise.all([
     collections.articles.find(filter, LIST).sort({ publishedAt: -1 }).limit(LAYOUT_POOL_LIMIT).toArray(),
@@ -3953,14 +3982,40 @@ export async function fetchSectionBundle(params: {
     }
   };
 
+  const resolveSubsections = (block: LayoutBlock) => {
+    if (!block.subsections?.length || (block.structureType ?? "single") === "single") return [];
+    return [...block.subsections]
+      .sort((a, b) => a.displayOrder - b.displayOrder)
+      .flatMap((subsection) => {
+        if (subsection.enabled === false) return [];
+        if (child && subsection.source === "subsection" && subsection.subsectionSlug !== child.slug) return [];
+        const deduplicate =
+          subsection.excludePreviouslyDisplayedArticles !== false &&
+          subsection.source !== "most-read";
+        const docs = take(resolveBlock(subsection), subsection.articleCount, deduplicate);
+        if (docs.length < (subsection.minArticleCount ?? 0)) return [];
+        if (
+          subsection.sportsWidgetType ||
+          docs.length ||
+          subsection.hideEmptyBlocks === false ||
+          subsection.layout === "market-pulse"
+        ) {
+          return [{ block: subsection, docs }];
+        }
+        return [];
+      });
+  };
+
   // Blocks resolve to stored docs first so translations can be filled for
   // exactly the stories this page renders before present() runs.
-  const pending: {
+  type PendingBlock = {
     block: LayoutBlock;
     docs: StoredArticle[];
     viewAll?: string;
     collection?: boolean;
-  }[] = [];
+    subsections?: PendingBlock[];
+  };
+  const pending: PendingBlock[] = [];
   const tasks: Array<{
     block: LayoutBlock;
     collectionSub?: CategoryDoc;
@@ -4009,25 +4064,52 @@ export async function fetchSectionBundle(params: {
     // On a subsection page the pool is already scoped; subsection blocks
     // only make sense when they name the subsection being viewed.
     if (child && block.source === "subsection" && block.subsectionSlug !== child.slug) continue;
+    const subsections = resolveSubsections(block);
+    if ((block.structureType ?? "single") !== "single") {
+      if (
+        subsections.length ||
+        block.hideEmptyBlocks === false ||
+        block.layout === "market-pulse"
+      ) {
+        pending.push({ block, docs: [], subsections });
+      }
+      continue;
+    }
     const deduplicate = block.excludePreviouslyDisplayedArticles !== false && block.source !== "most-read";
     const docs = take(resolveBlock(block), block.articleCount, deduplicate);
     if (docs.length < (block.minArticleCount ?? 0)) continue;
-    if (block.sportsWidgetType || docs.length || block.hideEmptyBlocks === false) pending.push({ block, docs });
+    if (
+      block.sportsWidgetType ||
+      docs.length ||
+      block.hideEmptyBlocks === false ||
+      block.layout === "market-pulse"
+    ) {
+      pending.push({ block, docs });
+    }
   }
 
+  const flattenPending = (entries: PendingBlock[]): PendingBlock[] =>
+    entries.flatMap((entry) => [entry, ...flattenPending(entry.subsections ?? [])]);
   await localizeDocs(
-    [...pending.flatMap((entry) => entry.docs), ...feedStored],
+    [...flattenPending(pending).flatMap((entry) => entry.docs), ...feedStored],
     lang,
   );
   const show = (doc: StoredArticle) => present(doc, maps, { lang });
-  const blocks: ResolvedBlock[] = pending.map((entry) => ({
+  const resolvePending = (entry: PendingBlock): ResolvedBlock => ({
     block: entry.block,
     articles: entry.docs.map(show),
     ...(entry.viewAll ? { viewAll: entry.viewAll } : {}),
     ...(entry.collection ? { collection: true } : {}),
-  }));
+    ...(entry.subsections?.length
+      ? { subsections: entry.subsections.map(resolvePending) }
+      : {}),
+  });
+  const blocks: ResolvedBlock[] = pending.map(resolvePending);
 
   blocks.sort((a, b) => a.block.displayOrder - b.block.displayOrder);
+  const visibleFeed = feedBlock?.excludePreviouslyDisplayedArticles === false
+    ? feedStored
+    : feedStored.filter((article) => !used.has(article.slug));
 
   let feedTitle = feedBlock?.title ?? "All Articles";
   if (child && /^all .+ news$/i.test(feedTitle)) feedTitle = `All ${child.name} News`;
@@ -4040,7 +4122,7 @@ export async function fetchSectionBundle(params: {
     feed: feedBlock && feedTotal >= (feedBlock.minArticleCount ?? 0)
       ? {
           block: { ...feedBlock, title: feedTitle },
-          articles: feedStored.map(show),
+          articles: visibleFeed.map(show),
           total: feedTotal,
         }
       : null,

@@ -890,7 +890,7 @@ export default function WebStoryEditor({
             },
             {
               id: crypto.randomUUID(), type: "text", x: 8, y: 48, width: 84, height: 36, zIndex: 2,
-              text: item.text, fontFamily: "Inter", fontSize: 44, fontWeight: "400",
+              text: item.text, fontFamily: "Geist", fontSize: 44, fontWeight: "400",
               color: "#ffffff", align: "left",
             },
           ],
@@ -953,7 +953,7 @@ export default function WebStoryEditor({
   const addElement = (type: StoryElement["type"]) => {
     const element: StoryElement = {
       id: crypto.randomUUID(), type, x: 8, y: 30, width: 84, height: 18, zIndex: currentSlide.elements.length + 1,
-      ...(type === "text" ? { text: "Add your text", fontFamily: "Inter" as const, fontSize: 44, fontWeight: "400" as const, color: "#ffffff", align: "left" as const } : {}),
+      ...(type === "text" ? { text: "Add your text", fontFamily: "Geist" as const, fontSize: 44, fontWeight: "400" as const, color: "#ffffff", align: "left" as const } : {}),
       ...(type === "image" ? { src: "", alt: "", attribution: "" } : {}),
       ...(type === "shape" ? { shape: "rectangle" as const, fill: "#b5122b" } : {}),
     };

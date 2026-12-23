@@ -186,15 +186,18 @@ export default function ProfilePhotoEditor({
               drag.current = { x: e.clientX, y: e.clientY, start: crop.offset };
             }}
             onPointerMove={(e) => {
-              if (!drag.current) return;
+              const activeDrag = drag.current;
+              if (!activeDrag) return;
+              const deltaX = e.clientX - activeDrag.x;
+              const deltaY = e.clientY - activeDrag.y;
               setCrop((current) =>
                 current
                   ? {
                       ...current,
                       offset: clampOffset(
                         {
-                          x: drag.current!.start.x + e.clientX - drag.current!.x,
-                          y: drag.current!.start.y + e.clientY - drag.current!.y,
+                          x: activeDrag.start.x + deltaX,
+                          y: activeDrag.start.y + deltaY,
                         },
                         scale,
                         current.img.naturalWidth,

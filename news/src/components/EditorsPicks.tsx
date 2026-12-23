@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { shortArticleAuthor } from "@/components/ArticleCard";
 import type { Article } from "@/lib/api";
 import { StaggerContainer, StaggerItem } from "@/components/ScrollReveal";
 
@@ -21,7 +22,7 @@ export default function EditorsPicks({ articles }: { articles: Article[] }) {
       </div>
       <StaggerContainer className="ep-grid">
         {picks.map((article, index) => (
-          <StaggerItem as="article" key={article.slug} index={index} className="ep-card">
+          <StaggerItem as="article" key={article.slug} index={index} className="ep-card news-article-card">
             <Link
               href={`/article/${article.slug}`}
               className="card-image"
@@ -32,17 +33,18 @@ export default function EditorsPicks({ articles }: { articles: Article[] }) {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={article.image} alt="" loading="lazy" />
             </Link>
-            <Link href={`/${article.section}`} className="ep-desk">
-              {article.subsectionName ?? article.sectionName}
-            </Link>
-            <h3>
-              <Link href={`/article/${article.slug}`}>{article.title}</Link>
-            </h3>
-            <p className="ep-dek">{article.dek}</p>
-            <p className="ep-meta">
-              <span>By {article.author}</span>
-              <span>{article.readMinutes} min read</span>
-            </p>
+            <div className="ep-card-copy news-article-copy">
+              <Link href={`/${article.section}`} className="ep-desk news-article-kicker">
+                {article.subsectionName ?? article.sectionName}
+              </Link>
+              <h3 className="news-article-title">
+                <Link href={`/article/${article.slug}`}>{article.title}</Link>
+              </h3>
+              <p className="ep-dek news-card-excerpt">{article.dek}</p>
+              <p className="ep-meta article-card-meta" title={`By ${article.author} · ${article.ago} · ${article.readMinutes} min read`}>
+                By {shortArticleAuthor(article.author)} · {article.ago} · {article.readMinutes} min read
+              </p>
+            </div>
           </StaggerItem>
         ))}
       </StaggerContainer>
