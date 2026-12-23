@@ -3874,7 +3874,10 @@ export async function fetchSectionBundle(params: {
     categoryFilter(parent, child),
     categoryMaps(),
     collections.sections
-      .find({ parent: parent._id, active: { $ne: false } }, { projection: { featured: 1, order: 1 } })
+      .find(
+        { parent: parent._id, active: { $ne: false } },
+        { projection: { featured: 1, order: 1, slug: 1, name: 1 } },
+      )
       .sort({ order: 1 })
       .toArray() as Promise<CategoryDoc[]>,
     requestLang(),

@@ -1095,6 +1095,7 @@ main [id] {
 
 .nav-links {
   display: flex;
+  flex: 1 1 auto;
   min-width: 0;
   gap: 28px;
   overflow-x: auto;
@@ -1121,6 +1122,7 @@ main [id] {
 
 .nav-links-wrap {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   min-width: 0;
   /* Matches .nav-links gap so the pinned More button keeps its spacing. */
@@ -2640,7 +2642,7 @@ nav.drawer-links {
 .grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 32px;
+  gap: 20px;
 }
 
 /* Section page hero: lead story beside a rail of compact headlines, so the
@@ -29174,6 +29176,7 @@ body:has(.profile-head) #main {
 
 .news-article-card {
   min-width: 0;
+  border: 0;
 }
 
 .news-article-kicker,
@@ -29294,7 +29297,7 @@ body:has(.profile-head) #main {
 }
 
 [data-theme="dark"] .news-article-card {
-  border: 1px solid rgb(255 255 255 / 10%);
+  border: 0;
   border-radius: 16px;
   background: rgb(31 31 31 / 60%);
   padding: 16px;
@@ -29863,12 +29866,12 @@ body:has(.profile-head) #main {
 }
 
 .related .grid {
-  gap: 20px;
+  gap: 16px;
 }
 
 .related .news-article-card {
   overflow: hidden;
-  border: 1px solid rgb(26 26 26 / 10%);
+  border: 0;
   border-radius: 12px;
   background: #FAF9F6;
 }
@@ -29999,7 +30002,7 @@ body:has(.profile-head) #main {
 }
 
 [data-theme="dark"] .related .news-article-card {
-  border-color: rgb(255 255 255 / 10%);
+  border: 0;
   background: rgb(31 31 31 / 60%);
 }
 
