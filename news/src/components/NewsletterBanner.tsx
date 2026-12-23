@@ -8,7 +8,7 @@ import SubscribeForm from "./SubscribeForm";
 // hidden on /newsletters itself where the reader is already managing picks.
 export default function NewsletterBanner({ signedIn }: { signedIn: boolean }) {
   const pathname = usePathname();
-  if (pathname?.startsWith("/newsletters")) return null;
+  if (pathname?.startsWith("/newsletters") || pathname === "/analytics") return null;
 
   return (
     <ScrollReveal

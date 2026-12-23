@@ -4,6 +4,7 @@ import { collections, connect } from "./db";
 import { resolveArticleImage } from "./queries";
 import { EDITORIAL_ROLES } from "./roles";
 import { storyOwnerFilter } from "./attribution";
+import { authorSlug } from "./text";
 
 // Days are bucketed in the newsroom's timezone so "today" matches the desk's clock.
 const dayFormat = new Intl.DateTimeFormat("en-CA", {
@@ -147,6 +148,7 @@ export async function fetchDashboard(authorId: string) {
 export type StaffPerformanceRow = {
   id: string;
   name: string;
+  profileSlug?: string;
   role: string;
   stories: number;
   published: number;
@@ -177,7 +179,7 @@ export async function fetchAdminDashboard(): Promise<AdminDashboard> {
     await Promise.all([
       objectIds.length
         ? collections.users
-            .find({ _id: { $in: objectIds } }, { projection: { name: 1, role: 1 } })
+            .find({ _id: { $in: objectIds } }, { projection: { name: 1, username: 1, role: 1 } })
             .toArray()
         : Promise.resolve([]),
       collections.users.countDocuments({}),
@@ -203,9 +205,14 @@ export async function fetchAdminDashboard(): Promise<AdminDashboard> {
   for (const row of rows) {
     const id = row.authorId ?? `byline:${row.author}`;
     const account = row.authorId ? authorNames.get(row.authorId) : undefined;
+    const username = typeof account?.username === "string" ? account.username.trim() : "";
+    const profileSlug = account
+      ? username.toLowerCase() || authorSlug(String(account.name ?? ""))
+      : "";
     const item = staffById.get(id) ?? {
       id,
       name: (account?.name as string | undefined) ?? row.author,
+      ...(profileSlug ? { profileSlug } : {}),
       role: (account?.role as string | undefined) ?? "Contributor",
       stories: 0,
       published: 0,
