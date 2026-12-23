@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { shouldCreateInAppInboxEntry } from "../src/lib/notifications/deliveryPolicy.ts";
+import { shouldCreateInAppInboxEntry } from "../src/lib/notifications/types.ts";
 
 test("in-app channel creates inbox entries regardless of push subscription", () => {
   assert.equal(shouldCreateInAppInboxEntry(["IN_APP"], false), true);

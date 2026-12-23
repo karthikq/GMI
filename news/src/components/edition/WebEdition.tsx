@@ -18,7 +18,7 @@ font-family:var(--font-interface);font-size:16px;line-height:1.6;padding:0 0 56p
 .we-wide{max-width:1160px}
 .we-serif{font-family:var(--font-editorial)}
 .we a{color:inherit;text-decoration:none}
-.we a:hover{color:var(--waccent)}
+.we a:hover{color:#f87171}
 .we-kick{font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--waccent);margin:0}
 .we-cap{font-size:12px;color:var(--wmute);margin:6px 0 0}
 .we-img{width:100%;display:block;border-radius:2px}
@@ -74,7 +74,7 @@ const fmtCss = `
 .we-stat b{font-family:var(--font-editorial);font-size:22px}
 /* Immersive Edition */
 .we-immersive_edition{--wpaper:#1c2420;--wink:#eef2ec;--wsoft:#b9c6ba;--wmute:#7f9384;--waccent:#8fbf9f;--wline:#33513f}
-.we-immersive_edition a:hover{color:var(--waccent)}
+.we-immersive_edition a:hover{color:#f87171}
 .we-imm-mast{position:relative;margin:0 -24px}
 .we-imm-mast img{width:100%;max-height:72vh;object-fit:cover;display:block}
 .we-imm-head{padding:28px 0 8px}

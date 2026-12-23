@@ -10,7 +10,6 @@ import { randomBytes } from "node:crypto";
 import { ObjectId, type Filter } from "mongodb";
 import { collections, connect } from "../db";
 import { resolveAudience } from "./audience";
-import { shouldCreateInAppInboxEntry } from "./deliveryPolicy";
 import {
   categoryAllows,
   defaultPreferences,
@@ -36,6 +35,7 @@ import {
   type NotificationType,
   type Priority,
   type PushPayload,
+  shouldCreateInAppInboxEntry,
 } from "./types";
 
 const HOUR = 3_600_000;

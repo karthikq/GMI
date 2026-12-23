@@ -30,6 +30,16 @@ export type Priority = (typeof PRIORITIES)[number];
 export const CHANNELS = ["IN_APP", "WEB_PUSH"] as const;
 export type Channel = (typeof CHANNELS)[number];
 
+export function shouldCreateInAppInboxEntry(
+  channels: readonly Channel[],
+  hasActivePushSubscription: boolean,
+): boolean {
+  return (
+    channels.includes("IN_APP") ||
+    (channels.includes("WEB_PUSH") && !hasActivePushSubscription)
+  );
+}
+
 export const CAMPAIGN_STATUSES = [
   "DRAFT",
   "PENDING_APPROVAL",

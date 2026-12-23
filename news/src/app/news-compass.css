@@ -106,7 +106,7 @@
 }
 
 .newspaper-index-close:hover {
-  color: var(--accent);
+  color: var(--color-brand-crimson-hover);
 }
 
 .newspaper-index-close svg {
@@ -202,7 +202,11 @@
   stroke-width: 1.4;
 }
 
-.newspaper-index-row:hover .newspaper-index-name,
+.newspaper-index-row:hover .newspaper-index-name {
+  color: var(--color-brand-crimson-hover);
+  stroke: var(--color-brand-crimson-hover);
+}
+
 .newspaper-index-row:focus-visible .newspaper-index-name,
 .newspaper-index-row.is-current .newspaper-index-name,
 .newspaper-index-row.is-current .newspaper-index-number,
@@ -275,8 +279,8 @@
 }
 
 .section-navigator-current:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--color-brand-crimson-hover);
+  color: var(--color-brand-crimson-hover);
   transform: translateY(-2px);
 }
 
