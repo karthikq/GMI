@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   blockAnimation,
   defaultPageConfig,
+  defaultSectionConfig,
   defaultAnimationType,
   sanitizeBlock,
 } from "../src/lib/layouts.ts";
@@ -115,4 +116,42 @@ test("following layout options survive sanitization while invalid options are ig
   assert.ok(legacy);
   assert.equal(legacy.followingPresentation, undefined);
   assert.equal(legacy.followingFeatured, undefined);
+});
+
+test("the default Markets layout has a zero-article dashboard and a separate archive feed", () => {
+  const config = defaultSectionConfig("markets");
+
+  assert.equal(config.blocks[0].layout, "market-pulse");
+  assert.equal(config.blocks[0].articleCount, 0);
+  assert.equal(config.blocks[0].marketConfig?.defaultTab, "overview");
+  assert.equal(config.blocks.at(-1)?.source, "all");
+  assert.equal(config.blocks.at(-1)?.paginationEnabled, true);
+  assert.equal(config.collections.enabled, false);
+});
+
+test("nested block structure and valid market settings survive sanitization", () => {
+  const saved = sanitizeBlock(block({
+    layout: "market-pulse",
+    articleCount: 0,
+    structureType: "tabbed",
+    marketConfig: {
+      groups: ["indian_indices", "not-a-group"],
+      defaultTab: "indian_indices",
+      showVolume: false,
+    },
+    subsections: [
+      block({
+        id: "latest-market",
+        title: "Latest market coverage",
+        source: "subsection",
+        subsectionSlug: "business",
+      }),
+    ],
+  }), ["business"]);
+
+  assert.equal(saved?.structureType, "tabbed");
+  assert.equal(saved?.subsections?.[0].subsectionSlug, "business");
+  assert.deepEqual(saved?.marketConfig?.groups, ["indian_indices"]);
+  assert.equal(saved?.marketConfig?.defaultTab, "indian_indices");
+  assert.equal(saved?.marketConfig?.showVolume, false);
 });

@@ -32,6 +32,7 @@ function googleFont(googleFamily: string, fallback: string, weights: readonly nu
 }
 
 export const STORY_FONT_REGISTRY: Record<StoryFontFamily, StoryFontDefinition> = {
+  Geist: googleFont("Geist", "Arial, sans-serif"),
   Inter: googleFont("Inter", "Arial, sans-serif"),
   Newsreader: googleFont("Newsreader", "Georgia, serif"),
   Manrope: googleFont("Manrope", "Arial, sans-serif"),

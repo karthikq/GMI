@@ -12,19 +12,19 @@ import { normalizeFormatId } from "@/lib/newsletterFormats";
 export const WEB_CSS = `
 .we{--wink:#14171c;--wsoft:#4a5059;--wmute:#7a808a;--wline:#dcdad3;--waccent:#c8102e;--wpaper:#f5f4f0;
 background:var(--wpaper);color:var(--wink);min-height:100vh;
-font-family:Inter,system-ui,-apple-system,sans-serif;font-size:16px;line-height:1.6;padding:0 0 56px}
+font-family:var(--font-interface);font-size:16px;line-height:1.6;padding:0 0 56px}
 .we *{box-sizing:border-box}
 .we-inner{max-width:960px;margin:0 auto;padding:0 24px}
 .we-wide{max-width:1160px}
-.we-serif{font-family:Newsreader,Georgia,'Times New Roman',serif}
+.we-serif{font-family:var(--font-editorial)}
 .we a{color:inherit;text-decoration:none}
 .we a:hover{color:var(--waccent)}
 .we-kick{font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--waccent);margin:0}
 .we-cap{font-size:12px;color:var(--wmute);margin:6px 0 0}
 .we-img{width:100%;display:block;border-radius:2px}
-.we-h1{font-family:Newsreader,Georgia,serif;font-size:clamp(28px,4.5vw,44px);font-weight:800;line-height:1.08;margin:8px 0}
-.we-h2{font-family:Newsreader,Georgia,serif;font-size:clamp(22px,3vw,30px);font-weight:700;line-height:1.15;margin:6px 0}
-.we-h3{font-family:Newsreader,Georgia,serif;font-size:19px;font-weight:700;line-height:1.25;margin:4px 0}
+.we-h1{font-family:var(--font-editorial);font-size:clamp(28px,4.5vw,44px);font-weight:800;line-height:1.08;margin:8px 0}
+.we-h2{font-family:var(--font-editorial);font-size:clamp(22px,3vw,30px);font-weight:700;line-height:1.15;margin:6px 0}
+.we-h3{font-family:var(--font-editorial);font-size:19px;font-weight:700;line-height:1.25;margin:4px 0}
 .we-lede{font-size:18px;line-height:1.65;color:var(--wsoft);margin:12px 0}
 .we-sum{color:var(--wsoft);margin:8px 0}
 .we-meta{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--wmute);margin:8px 0}
@@ -35,12 +35,12 @@ font-family:Inter,system-ui,-apple-system,sans-serif;font-size:16px;line-height:
 .we-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:28px;align-items:start;padding:28px 0;border-top:1px solid var(--wline)}
 .we-row.flip{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
 .we-quote{border-top:1px solid var(--wink);border-bottom:1px solid var(--wink);margin:40px 0;padding:28px 8vw;text-align:center}
-.we-quote p{font-family:Newsreader,Georgia,serif;font-size:clamp(20px,2.6vw,27px);font-style:italic;line-height:1.4;margin:0}
+.we-quote p{font-family:var(--font-editorial);font-size:clamp(20px,2.6vw,27px);font-style:italic;line-height:1.4;margin:0}
 .we-quote cite{display:block;margin-top:12px;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;font-style:normal;color:var(--waccent)}
 .we-foot{max-width:960px;margin:56px auto 0;padding:20px 24px 0;border-top:2px solid var(--wink);font-size:13px;color:var(--wmute)}
 .we-foot a{color:var(--waccent);font-weight:600;margin-right:14px}
 .we-mast{border-bottom:3px double var(--wink);padding:36px 0 0;text-align:center}
-.we-mast .we-name{font-family:Newsreader,Georgia,serif;font-size:clamp(38px,6vw,62px);font-weight:900;line-height:1;letter-spacing:-.01em}
+.we-mast .we-name{font-family:var(--font-editorial);font-size:clamp(38px,6vw,62px);font-weight:900;line-height:1;letter-spacing:-.01em}
 .we-mast .we-strip{display:flex;justify-content:space-between;gap:16px;border-top:1px solid var(--wink);border-bottom:1px solid var(--wink);margin-top:14px;padding:8px 0;font-size:10px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--wmute)}
 .we-list{padding:0;margin:0;list-style:none}
 .we-list li{padding:12px 0;border-bottom:1px solid var(--wline);display:flex;justify-content:space-between;gap:16px;align-items:baseline}
@@ -65,13 +65,13 @@ const fmtCss = `
 /* Executive Edition */
 .we-executive_edition{--wpaper:#f4f7fb;--wink:#10233c;--wsoft:#41506a;--wmute:#7f8ea3;--waccent:#2f5a8a;--wline:#d5deeb}
 .we-exec-mast{background:#12233f;color:#fff;text-align:center;padding:36px 0 20px}
-.we-exec-mast .we-name{font-family:Newsreader,Georgia,serif;font-size:clamp(30px,4.5vw,44px);font-weight:700}
+.we-exec-mast .we-name{font-family:var(--font-editorial);font-size:clamp(30px,4.5vw,44px);font-weight:700}
 .we-exec-mast .we-strip{display:flex;justify-content:space-between;gap:16px;max-width:960px;margin:16px auto 0;padding:10px 24px 0;border-top:1px solid #26405f;font-size:10px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:#93a9c4}
 .we-panel{background:#fff;border-left:3px solid #12233f;padding:20px 24px;margin:24px 0}
 .we-panel.blue{background:#e8eef6;border-color:#2f5a8a}
 .we-stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1px;background:var(--wline);border:1px solid var(--wline);margin:24px 0}
 .we-stat>div{background:#fff;padding:14px 18px}
-.we-stat b{font-family:Newsreader,Georgia,serif;font-size:22px}
+.we-stat b{font-family:var(--font-editorial);font-size:22px}
 /* Immersive Edition */
 .we-immersive_edition{--wpaper:#1c2420;--wink:#eef2ec;--wsoft:#b9c6ba;--wmute:#7f9384;--waccent:#8fbf9f;--wline:#33513f}
 .we-immersive_edition a:hover{color:var(--waccent)}
@@ -95,12 +95,12 @@ const fmtCss = `
 .we-spotlight_edition .we-quote cite{color:#557a94}
 /* Modern Brief */
 .we-modern_brief{--wpaper:#ffffff;--wink:#131313;--wsoft:#44403a;--wmute:#8a857a;--waccent:#9a7414;--wline:#eee7d2}
-.we-modern_brief .we-name{font-family:Inter,system-ui,sans-serif;font-size:clamp(38px,6vw,64px);font-weight:900;letter-spacing:-.03em;text-align:left}
+.we-modern_brief .we-name{font-family:var(--font-interface);font-size:clamp(38px,6vw,64px);font-weight:900;letter-spacing:-.03em;text-align:left}
 .we-modern_brief .we-mast{text-align:left;border-bottom:none}
 .we-modern_brief .we-mast .we-strip{border-top:none}
 .we-bar{width:72px;height:8px;background:#d9a62e;margin:8px 0 14px}
 .we-num{display:grid;grid-template-columns:56px 1fr;gap:16px;padding:16px 0;border-bottom:1px solid var(--wline);align-items:start}
-.we-num b{font-family:Inter,system-ui,sans-serif;font-size:34px;font-weight:900;color:#d9a62e;line-height:1}
+.we-num b{font-family:var(--font-interface);font-size:34px;font-weight:900;color:#d9a62e;line-height:1}
 .we-hlpanel{background:#f7df9e;padding:24px 28px;margin:28px 0}
 .we-hlpanel .we-kick{color:#131313}
 /* Standard formats — shared web vocabulary */
@@ -108,11 +108,11 @@ const fmtCss = `
 .we-card{border:1px solid var(--wline);background:#fff;padding:18px 20px}
 .we-dark .we-card{background:#2b2f35;border-color:#3a3f47}
 .we-std-mast{text-align:center;padding:32px 0 20px;border-bottom:2px solid var(--wink)}
-.we-std-mast .we-name{font-family:Newsreader,Georgia,serif;font-size:clamp(30px,5vw,44px);font-weight:800}
-.we-letter p{font-family:Newsreader,Georgia,serif;font-size:17px;line-height:1.75}
+.we-std-mast .we-name{font-family:var(--font-editorial);font-size:clamp(30px,5vw,44px);font-weight:800}
+.we-letter p{font-family:var(--font-editorial);font-size:17px;line-height:1.75}
 .we-ol{padding:0;margin:0;list-style:none;counter-reset:n}
 .we-ol li{counter-increment:n;display:grid;grid-template-columns:44px 1fr;gap:14px;padding:16px 0;border-bottom:1px solid var(--wline)}
-.we-ol li::before{content:counter(n) ".";font-family:Newsreader,Georgia,serif;font-size:24px;font-weight:700;color:var(--waccent)}
+.we-ol li::before{content:counter(n) ".";font-family:var(--font-editorial);font-size:24px;font-weight:700;color:var(--waccent)}
 `;
 
 // ── Small shared pieces ─────────────────────────────────────────────────────
@@ -553,7 +553,7 @@ function WebModern({ c, unsubscribeUrl }: WP) {
           <article style={{ padding: "8px 0 24px" }}>
             <Img story={lead} />
             <Kicker>{lead.tag} · Top story</Kicker>
-            <a href={lead.url}><h1 className="we-h1" style={{ fontFamily: "Inter,system-ui,sans-serif", fontWeight: 800 }}>{lead.title}</h1></a>
+            <a href={lead.url}><h1 className="we-h1" style={{ fontFamily: "var(--font-editorial)", fontWeight: 800 }}>{lead.title}</h1></a>
             <p className="we-lede">{lead.summary}</p>
             <Read story={lead} />
           </article>
@@ -563,7 +563,7 @@ function WebModern({ c, unsubscribeUrl }: WP) {
           <div key={story.slug} className="we-num">
             <b>{i + 2}</b>
             <div>
-              <a href={story.url}><h3 className="we-h3" style={{ fontFamily: "Inter,system-ui,sans-serif" }}>{story.title}</h3></a>
+              <a href={story.url}><h3 className="we-h3" style={{ fontFamily: "var(--font-editorial)" }}>{story.title}</h3></a>
               <p className="we-sum" style={{ margin: "4px 0 0" }}>{trim(story.summary, 24)}</p>
             </div>
           </div>

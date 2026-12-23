@@ -24,7 +24,7 @@ export default function ArticleImageClient({
 }: Props) {
   const imageRef = useRef<HTMLImageElement>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const failed = failedSrc === src;
+  const failed = !src.trim() || failedSrc === src;
   const markFailed = () => setFailedSrc(src);
 
   useEffect(() => {

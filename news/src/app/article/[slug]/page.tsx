@@ -408,12 +408,15 @@ async function ArticleContent({ params, searchParams }: Props) {
         </header>
 
         <figure className="story-cover">
-          <ArticleImage
-            article={article}
-            alt={article.imageAlt || article.title}
-            loading="eager"
-            fetchPriority="high"
-          />
+          <div className="story-cover-image">
+            <ArticleImage
+              article={article}
+              alt={article.imageAlt || article.title}
+              loading="eager"
+              fetchPriority="high"
+              sizes="(max-width: 1000px) 100vw, 1000px"
+            />
+          </div>
           {(article.imageCaption || article.imageCredit) && (
             <figcaption className="figcap">
               {article.imageCaption}

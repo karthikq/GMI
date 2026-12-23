@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import MarketGroup from "@/components/MarketGroup";
 import SectionRenderer from "@/components/editorial/SectionRenderer";
 import SubsectionNav from "@/components/SubsectionNav";
 import { Offline, PageSkeleton } from "@/components/States";
@@ -33,11 +32,13 @@ async function MarketsContent({ searchParams }: Props) {
   ]);
   if (!markets) return <Offline />;
   const section = tree?.find((item) => item.slug === "markets");
+  const flattenBlocks = (blocks: NonNullable<typeof bundle>["blocks"]): string[] =>
+    blocks.flatMap((block) => [
+      ...block.articles.map((article) => article.slug),
+      ...flattenBlocks(block.subsections ?? []),
+    ]);
   const slugs = bundle
-    ? [
-        ...bundle.blocks.flatMap((block) => block.articles.map((article) => article.slug)),
-        ...(bundle.feed?.articles.map((article) => article.slug) ?? []),
-      ]
+    ? [...flattenBlocks(bundle.blocks), ...(bundle.feed?.articles.map((article) => article.slug) ?? [])]
     : [];
   const saved = user && slugs.length ? await getSavedSlugs(user.id, slugs) : null;
 
@@ -59,7 +60,7 @@ async function MarketsContent({ searchParams }: Props) {
     <>
       <header className="page-head">
         <h1>Markets</h1>
-        <p>Indices, commodities and currencies · daily closes, last three months</p>
+        <p>Live indices, commodities and currencies from across the trading day.</p>
         <p className="market-source">
           Source: Yahoo Finance · figures may be delayed
           {stamp ? ` · last update ${stamp}` : ""}
@@ -68,10 +69,6 @@ async function MarketsContent({ searchParams }: Props) {
           <SubsectionNav section={section} items={section.children} />
         ) : null}
       </header>
-      <MarketGroup title="Indian indices" markets={markets.filter((m) => m.kind === "index" && m.indian)} />
-      <MarketGroup title="Global indices" markets={markets.filter((m) => m.kind === "index" && !m.indian)} />
-      <MarketGroup title="Commodities" markets={markets.filter((m) => m.kind === "commodity")} />
-      <MarketGroup title="Currencies" markets={markets.filter((m) => m.kind === "currency")} />
       {bundle && (
         <SectionRenderer
           bundle={bundle}
@@ -79,6 +76,7 @@ async function MarketsContent({ searchParams }: Props) {
           basePath="/markets"
           signedIn={Boolean(user)}
           savedSlugs={new Set(saved ?? [])}
+          marketData={markets}
         />
       )}
     </>

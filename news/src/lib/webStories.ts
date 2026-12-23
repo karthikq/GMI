@@ -23,6 +23,7 @@ export type StoryAnimation =
   | "pulse";
 
 export type StoryFontFamily =
+  | "Geist"
   | "Inter"
   | "Newsreader"
   | "Manrope"

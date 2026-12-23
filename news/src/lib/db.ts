@@ -508,6 +508,7 @@ export type LayoutDoc = Document & {
   collections: CollectionsConfig;
   sportsExplore?: SportsExploreConfig;
   heroBanner?: string;
+  adminCustomized?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 };

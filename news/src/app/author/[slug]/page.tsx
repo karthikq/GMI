@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ObjectId } from "mongodb";
 import { Suspense } from "react";
-import { ArticleImage } from "@/components/ArticleCard";
+import { ArticleImage, shortArticleAuthor } from "@/components/ArticleCard";
 import AvatarImg from "@/components/AvatarImg";
 import AuthorDashboard from "@/components/author/AuthorDashboard";
 import FollowButton from "@/components/FollowButton";
@@ -233,24 +233,22 @@ function StoryCard({
         ? article.seriesName ?? article.tags?.[0]
         : undefined;
   return (
-    <article className={`au-story${featured ? " au-story-feature" : ""}`}>
+    <article className={`au-story news-article-card${featured ? " au-story-feature news-article-lead" : ""}`}>
       <Link href={`/article/${article.slug}`} className="au-story-image" tabIndex={-1} aria-hidden="true">
         <ArticleImage article={article} sizes={featured ? "(max-width: 800px) 100vw, 760px" : "(max-width: 700px) 100vw, 380px"} />
       </Link>
       <div className="au-story-body">
-        <div className="au-story-kicker">
+        <div className="au-story-kicker news-article-kicker">
           <Link href={`/${article.section}`}>{article.subsectionName ?? article.sectionName}</Link>
           {contextualLabel && <span>{contextualLabel}</span>}
         </div>
-        <h2><Link href={`/article/${article.slug}`}>{article.title}</Link></h2>
-        {featured && <p className="au-story-dek">{article.dek}</p>}
-        <div className="au-story-footer">
-          <p className="au-story-meta">
-            <span>By {article.author}</span>
-            <time dateTime={article.publishedAt}>{article.ago}</time>
-            <span>{article.readMinutes} min read</span>
+        <h2 className="news-article-title"><Link href={`/article/${article.slug}`}>{article.title}</Link></h2>
+        {article.dek && <p className="au-story-dek news-card-excerpt">{article.dek}</p>}
+        <div className="au-story-footer article-card-meta-row">
+          <p className="au-story-meta article-card-meta" title={`By ${article.author} · ${article.ago} · ${article.readMinutes} min read`}>
+            By {shortArticleAuthor(article.author)} · {article.ago} · {article.readMinutes} min read
           </p>
-          <SaveButton slug={article.slug} section={article.section} initialSaved={saved} signedIn={signedIn} />
+          <SaveButton slug={article.slug} section={article.section} initialSaved={saved} signedIn={signedIn} compact={!featured} />
         </div>
       </div>
     </article>
@@ -356,7 +354,7 @@ function ArticleFeed({
                 <h2><Link href={`/article/${article.slug}`}>{article.title}</Link></h2>
                 <p className="au-wire-meta">{article.city} · {article.readMinutes} min read · {article.ago}</p>
               </div>
-              <SaveButton slug={article.slug} section={article.section} initialSaved={saved.has(article.slug)} signedIn={signedIn} />
+              <SaveButton slug={article.slug} section={article.section} initialSaved={saved.has(article.slug)} signedIn={signedIn} compact />
             </article>
           ))}
         </div>

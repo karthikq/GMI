@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { articleHref, ArticleImage, type CardProps } from "./shared";
+import { articleHref, ArticleImage, Meta, type CardProps } from "./shared";
 
 // Image-first card for In Pictures, Travel, Entertainment — the headline
 // sits as a caption over the photo, with an optional photo count for
@@ -7,10 +7,10 @@ import { articleHref, ArticleImage, type CardProps } from "./shared";
 export default function VisualCard({ article }: CardProps) {
   const href = articleHref(article);
   return (
-    <article className="ed-visual">
+    <article className="ed-visual news-article-card">
       <Link href={href} className="ed-visual-link">
         <ArticleImage article={article} />
-        <span className="ed-visual-caption">
+        <div className="ed-visual-caption">
           <span className="ed-visual-top">
             <span className="kicker">{article.subsectionName ?? article.sectionName}</span>
             {article.photoCount ? (
@@ -29,8 +29,10 @@ export default function VisualCard({ article }: CardProps) {
               </span>
             ) : null}
           </span>
-          <span className="ed-visual-title">{article.title}</span>
-        </span>
+          <span className="ed-visual-title news-article-title">{article.title}</span>
+          <span className="ed-visual-excerpt news-card-excerpt">{article.dek}</span>
+          <Meta article={article} />
+        </div>
       </Link>
     </article>
   );

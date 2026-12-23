@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { ArticleImage, Meta } from "@/components/ArticleCard";
+import { ArticleImage, Meta, shortArticleAuthor } from "@/components/ArticleCard";
 import SaveButton from "@/components/SaveButton";
 import type { Article } from "@/lib/api";
 import type { CardKind } from "@/lib/layouts";
 
-export { ArticleImage, Meta };
+export { ArticleImage, Meta, shortArticleAuthor };
 
 // Everything a card needs beyond the article itself. `saved` is the current
 // bookmark state for this story (fetched once for the whole page); cards
@@ -40,9 +40,22 @@ export function Kicker({ article }: { article: Article }) {
   );
 }
 
-export function Bookmark({ article, signedIn, saved }: CardProps) {
+export function Bookmark({
+  article,
+  signedIn,
+  saved,
+  compact = true,
+}: CardProps & { compact?: boolean }) {
   if (signedIn === undefined) return null;
-  return <SaveButton slug={article.slug} section={article.section} initialSaved={Boolean(saved)} signedIn={signedIn} />;
+  return (
+    <SaveButton
+      slug={article.slug}
+      section={article.section}
+      initialSaved={Boolean(saved)}
+      signedIn={signedIn}
+      compact={compact}
+    />
+  );
 }
 
 // Small flag shown on cards when the story is marked premium/exclusive.

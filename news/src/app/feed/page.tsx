@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { ArticleImage } from "@/components/ArticleCard";
+import { ArticleImage, shortArticleAuthor } from "@/components/ArticleCard";
 import { Bookmark, Kicker } from "@/components/editorial/cards/shared";
 import NewspaperLoader from "@/components/loaders/NewspaperLoader";
 import { getSessionUser } from "@/lib/auth";
@@ -57,18 +57,18 @@ function FollowingFeedSkeleton() {
 
 function FeedStory({ article, saved }: { article: FeedArticle; saved: boolean }) {
   return (
-    <article className="following-page-story">
+    <article className="following-page-story news-article-card">
       <div className="following-page-story-copy">
-        <Kicker article={article} />
-        <h2><Link href={`/article/${article.slug}`}>{article.seoTitle ?? article.title}</Link></h2>
-        <p className="following-page-story-dek">{article.dek}</p>
-        <div className="following-page-story-meta">
-          <span>{article.author}</span>
-          <time dateTime={article.publishedAt}>{article.publishedTime}</time>
-          <span>{article.readMinutes} min read</span>
-          {article.feedReason && <span className="feed-reason">{article.feedReason}</span>}
+        <div className="news-article-kicker"><Kicker article={article} /></div>
+        <h2 className="news-article-title"><Link href={`/article/${article.slug}`}>{article.seoTitle ?? article.title}</Link></h2>
+        {article.dek && <p className="following-page-story-dek news-card-excerpt">{article.dek}</p>}
+        <div className="following-page-story-meta article-card-meta-row">
+          <p className="article-card-meta" title={`By ${article.author} · ${article.ago} · ${article.readMinutes} min read`}>
+            By {shortArticleAuthor(article.author)} · {article.ago} · {article.readMinutes} min read
+          </p>
           <Bookmark article={article} signedIn saved={saved} />
         </div>
+        {article.feedReason && <span className="feed-reason">{article.feedReason}</span>}
       </div>
       <Link href={`/article/${article.slug}`} className="card-image following-page-story-image" tabIndex={-1} aria-hidden="true">
         <ArticleImage article={article} sizes="(max-width: 680px) 80px, 120px" />

@@ -6,7 +6,7 @@ import { articleHref, ArticleImage, Kicker, Meta, PremiumBadge, type CardProps }
 export default function HorizontalCard({ article }: CardProps) {
   const href = articleHref(article);
   return (
-    <article className="ed-hcard">
+    <article className="ed-hcard news-article-card">
       <Link href={href} className="card-image ed-hcard-image" tabIndex={-1} aria-hidden="true">
         <ArticleImage article={article} />
       </Link>
