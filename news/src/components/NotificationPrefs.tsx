@@ -159,6 +159,10 @@ export default function NotificationPrefs({
           {pushOn ? "Turn off" : "Turn on"}
         </button>
       </div>
+      <p className="side-note">
+        Browser push and in-app notifications are separate. Notifications enabled for the in-app
+        channel still appear in your Notifications page and the bell.
+      </p>
       {iosNeedsInstall && (
         <p className="side-note">
           On iPhone and iPad: Share → <strong>Add to Home Screen</strong>, open the installed app,

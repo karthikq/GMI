@@ -24,9 +24,20 @@ async function usersWhere(filter: Record<string, unknown>): Promise<ObjectId[]> 
   return docs.map((doc) => doc._id as ObjectId);
 }
 
-async function subsWhere(filter: Record<string, unknown>): Promise<{ userIds: ObjectId[]; anonIds: string[] }> {
+async function subsWhere(
+  filter: Record<string, unknown>,
+  includeInactive = false,
+): Promise<{ userIds: ObjectId[]; anonIds: string[] }> {
   const docs = await collections.pushSubscriptions
-    .find({ status: "active", ...filter }, { projection: { userId: 1, anonId: 1 } })
+    .find(
+      {
+        status: includeInactive
+          ? { $in: ["active", "expired", "deactivated"] }
+          : "active",
+        ...filter,
+      },
+      { projection: { userId: 1, anonId: 1 } },
+    )
     .limit(MAX_RECIPIENTS)
     .toArray();
   const userIds = new Set<string>();
@@ -49,8 +60,12 @@ export async function resolveAudience(spec: AudienceSpec): Promise<ResolvedAudie
 
   switch (spec.kind) {
     case "all-push": {
-      const { userIds, anonIds } = await subsWhere({});
-      return { userIds, anonIds, summary: "Every opted-in browser subscription" };
+      const { userIds, anonIds } = await subsWhere({}, true);
+      return {
+        userIds,
+        anonIds,
+        summary: "Readers with current or previously opted-in browser subscriptions",
+      };
     }
     case "all-users": {
       const userIds = await usersWhere({});

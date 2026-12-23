@@ -142,28 +142,30 @@ function AuthorHero({
         <div className="au-identity">
           <p className="au-eyebrow">Good Morning Indian · Newsroom</p>
           <h1 className="au-name">{profile.name}</h1>
-          <div className="au-beats" aria-label="Author beats">
-            <span className="au-beat-primary">{BEAT_LABELS[beat]}</span>
-            {secondaryBeats.map((item) => {
-              const label = isAuthorBeat(item) ? BEAT_LABELS[item] : item;
-              return <span className="au-beat-tag" key={item}>{label}</span>;
-            })}
-            {profile.designation && <span className="au-beat-tag">{profile.designation}</span>}
+          <div className="au-beat-follow-row">
+            <div className="au-beats" aria-label="Author beats">
+              <span className="au-beat-primary">{BEAT_LABELS[beat]}</span>
+              {secondaryBeats.map((item) => {
+                const label = isAuthorBeat(item) ? BEAT_LABELS[item] : item;
+                return <span className="au-beat-tag" key={item}>{label}</span>;
+              })}
+              {profile.designation && <span className="au-beat-tag">{profile.designation}</span>}
+            </div>
+            {profile.followable && mode === "public" && (
+              <div className="au-follow">
+                <FollowButton
+                  targetType="author"
+                  targetId={profile.slug}
+                  signedIn={signedIn}
+                  returnTo={publicHref}
+                  followerCount={followers}
+                  selfFollow={selfFollow}
+                  initial={followStatus}
+                />
+              </div>
+            )}
           </div>
           {profile.bio && <p className="au-bio">{profile.bio}</p>}
-          {profile.followable && mode === "public" && (
-            <div className="au-follow">
-              <FollowButton
-                targetType="author"
-                targetId={profile.slug}
-                signedIn={signedIn}
-                returnTo={publicHref}
-                followerCount={followers}
-                selfFollow={selfFollow}
-                initial={followStatus}
-              />
-            </div>
-          )}
         </div>
         {isDashboardOwner && (
           <nav className="au-mode-switch" aria-label="Author profile mode">

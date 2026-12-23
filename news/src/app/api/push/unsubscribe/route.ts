@@ -35,7 +35,7 @@ export async function POST(request: Request) {
         "keys.p256dh": keys.p256dh,
         "keys.auth": keys.auth,
       },
-      { $set: { status: "deactivated", deactivatedAt: new Date(), userId: null } },
+      { $set: { status: "deactivated", deactivatedAt: new Date() } },
     );
   }
 
