@@ -3,7 +3,6 @@ import { Suspense } from "react";
 import { getEdition, getMarkets, getNavSections, getSections, getTicker } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { profileImage } from "@/lib/avatar";
-import { marketSlug } from "@/lib/markets";
 import { PLANS } from "@/lib/plans";
 import { pendingCount } from "@/lib/reviewService";
 import { isEditorial } from "@/lib/roles";
@@ -215,7 +214,7 @@ async function Markets() {
   return (
     <div className="ticker ticker-markets">
       <div className="container ticker-inner">
-        <Link href="/markets" className="ticker-label">
+        <Link href="/markets/charts" className="ticker-label">
           Markets
         </Link>
         <div className="ticker-window">
@@ -223,7 +222,7 @@ async function Markets() {
             {loop.map((market, index) => (
               <li key={index} aria-hidden={index >= markets.length}>
                 <Link
-                  href={`/markets/${marketSlug(market.name)}`}
+                  href="/markets/charts"
                   className="market-link"
                   prefetch={false}
                   tabIndex={index >= markets.length ? -1 : 0}

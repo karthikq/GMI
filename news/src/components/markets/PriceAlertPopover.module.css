@@ -67,3 +67,14 @@
 }
 .rearm { color: #b51032; font: 700 11px var(--font-interface), Arial, sans-serif; }
 .error { margin-top: 8px; color: #b51032; font-size: 12px; }
+
+@media (max-width: 560px) {
+  .mobilePopover {
+    position: fixed;
+    right: auto;
+    max-width: none;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    z-index: 1000;
+  }
+}

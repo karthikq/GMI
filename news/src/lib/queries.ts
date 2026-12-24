@@ -1,4 +1,4 @@
-import { ObjectId } from "mongodb";
+import { ObjectId, type Document, type Sort } from "mongodb";
 import { io } from "next/cache";
 import type { Article, CategoryPage, Edition, EditableArticle, HomeData, Market, MarketDetail, MarketView, Section, TickerItem, Weather } from "./api";
 import type { NotifyOnPublish } from "./notifications/types";
@@ -83,6 +83,7 @@ import { requestLang } from "./requestLang";
 import { localizeDocs, type ArticleTranslation } from "./translate";
 import { isDatavizBlock, rewriteDatavizBlocks } from "./dataviz.ts";
 import { topicSlug } from "./seo";
+import { dedupeTopicArticles } from "./topicArticles";
 
 export { authorSlug };
 
@@ -1790,10 +1791,30 @@ export async function fetchArticles(params: {
   return { total, articles: stored.map((a) => present(a, maps, { lang })) };
 }
 
+type TopicArticleCandidate = Document & {
+  _id: ObjectId;
+  slug: string;
+  title: string;
+  publishedAt: Date;
+  updatedAt?: Date;
+  reads: number;
+  tags?: string[];
+  topics?: string[];
+};
+
 export async function fetchTopicPage(
   slug: string,
   page = 1,
-): Promise<{ name: string; total: number; pages: number; page: number; articles: Article[] } | null> {
+  sort: "latest" | "most-read" = "latest",
+): Promise<{
+  name: string;
+  total: number;
+  pages: number;
+  page: number;
+  updatedAt: string;
+  articles: Article[];
+  relatedTopics: { name: string; count: number }[];
+} | null> {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return null;
   const topicPattern = new RegExp(
     `^${slug.split("-").map(escapeRegex).join("[\\s_-]+")}$`,
@@ -1808,32 +1829,89 @@ export async function fetchTopicPage(
   };
   const pageSize = 20;
   const currentPage = Math.max(1, Math.floor(page));
+  const order: Sort =
+    sort === "most-read"
+      ? { reads: -1, publishedAt: -1 }
+      : { publishedAt: -1 };
   await connect();
   await io();
-  const [maps, total, docs, lang] = await Promise.all([
+  const [maps, candidates, lang] = await Promise.all([
     categoryMaps(),
-    collections.articles.countDocuments(filter),
     collections.articles
-      .find(filter, LIST)
-      .sort({ publishedAt: -1 })
-      .skip((currentPage - 1) * pageSize)
-      .limit(pageSize)
+      .find<TopicArticleCandidate>(filter, {
+        projection: {
+          _id: 1,
+          slug: 1,
+          title: 1,
+          publishedAt: 1,
+          updatedAt: 1,
+          reads: 1,
+          tags: 1,
+          topics: 1,
+        },
+      })
+      .sort(order)
       .toArray(),
     requestLang(),
   ]);
+  const uniqueCandidates = dedupeTopicArticles(
+    candidates.map((candidate) => ({
+      ...candidate,
+      id: candidate._id.toHexString(),
+    })),
+  );
+  const total = uniqueCandidates.length;
   if (!total) return null;
-  const stored = docs as unknown as StoredArticle[];
-  const name = stored
+  const name = uniqueCandidates
     .flatMap((article) => [...(article.tags ?? []), ...(article.topics ?? [])])
     .find((value) => topicSlug(value) === slug);
   if (!name) return null;
+
+  const relatedTopicCounts = new Map<string, { name: string; count: number }>();
+  for (const article of uniqueCandidates) {
+    const tags = new Set([...(article.tags ?? []), ...(article.topics ?? [])]);
+    for (const tag of tags) {
+      if (topicSlug(tag) === slug) continue;
+      const current = relatedTopicCounts.get(tag);
+      relatedTopicCounts.set(tag, { name: tag, count: (current?.count ?? 0) + 1 });
+    }
+  }
+  const relatedTopics = [...relatedTopicCounts.values()]
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+    .slice(0, 8);
+  const latestUpdate = uniqueCandidates.reduce(
+    (latest, article) => {
+      const date = article.updatedAt ?? article.publishedAt;
+      return date > latest ? date : latest;
+    },
+    uniqueCandidates[0].publishedAt,
+  );
+
+  const pageCandidates = uniqueCandidates.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize,
+  );
+  const docs = await collections.articles
+    .find({ _id: { $in: pageCandidates.map((article) => article._id) } }, LIST)
+    .toArray();
+  const docsById = new Map(docs.map((article) => [article._id.toHexString(), article]));
+  const stored = pageCandidates
+    .map((candidate) => docsById.get(candidate._id.toHexString()))
+    .filter((article): article is StoredArticle => Boolean(article));
+  if (!stored.length) return null;
   await localizeDocs(stored, lang);
   return {
     name,
     total,
     pages: Math.max(1, Math.ceil(total / pageSize)),
     page: currentPage,
-    articles: stored.map((article) => present(article, maps, { lang })),
+    updatedAt: latestUpdate.toISOString(),
+    articles: stored.map((article) => ({
+      ...present(article, maps, { lang }),
+      ...(article.tags?.length ? { tags: article.tags } : {}),
+      ...(article.updatedAt ? { updatedAt: article.updatedAt.toISOString() } : {}),
+    })),
+    relatedTopics,
   };
 }
 

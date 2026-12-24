@@ -355,9 +355,13 @@ export async function getArticle(
 export const getEditableArticle = (slug: string, userId: string) => get(() => fetchEditableArticle(slug, userId));
 export const getDiscovery = (kind: import("./taxonomy").DiscoveryKind, page = 1) =>
   get(() => fetchDiscovery(kind, page));
-export async function getTopicPage(slug: string, page = 1) {
+export async function getTopicPage(
+  slug: string,
+  page = 1,
+  sort: "latest" | "most-read" = "latest",
+) {
   await connection();
-  return fetchTopicPage(slug, page);
+  return fetchTopicPage(slug, page, sort);
 }
 export const getLatestPage = (params: { desk?: string; page?: number; pageSize?: number }) =>
   get(() => fetchLatestPage(params));
