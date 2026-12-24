@@ -16,7 +16,6 @@ import SaveButton from "@/components/SaveButton";
 import ShareButtons from "@/components/ShareButtons";
 import ArticleComments from "@/components/ArticleComments";
 import { PageSkeleton } from "@/components/States";
-import { articleAdInsertionIndex } from "@/lib/adContent";
 import { getArticle } from "@/lib/api";
 import { getViewer } from "@/lib/access";
 import { getFollowStatuses } from "@/lib/follows";
@@ -195,7 +194,6 @@ async function ArticleContent({ params, searchParams }: Props) {
           }),
         )
       : body;
-  const articleAdIndex = articleAdInsertionIndex(displayBody);
   const sectionHref = `/${article.section}`;
   const articleUrl = canonical(`/article/${article.slug}`);
   const breadcrumbItems = [
@@ -337,7 +335,10 @@ async function ArticleContent({ params, searchParams }: Props) {
               {initials(article.author)}
             </span>
             <div className="by-info">
-              <p className="by-name">
+              <p
+                className="by-name"
+                title={`By ${credits.map((credit) => credit.name).join(", ")}`}
+              >
                 By{" "}
                 {credits.map((credit, index) => {
                   const author = credit.slug ? followableAuthors.get(credit.slug) : undefined;
@@ -374,7 +375,18 @@ async function ArticleContent({ params, searchParams }: Props) {
                   );
                 })}
               </p>
-              <p className="by-meta">
+              <p
+                className="by-meta"
+                title={[
+                  article.authorRole,
+                  `${dateFormat.format(new Date(article.publishedAt))}, ${article.publishedTime}`,
+                  article.updatedAt
+                    ? `Updated ${dateFormat.format(new Date(article.updatedAt))}, ${article.updatedTime}`
+                    : undefined,
+                  `${article.readMinutes} min read`,
+                  ...(article.locations ?? []),
+                ].filter(Boolean).join(" · ")}
+              >
                 {article.authorRole && <>{article.authorRole} · </>}
                 <time dateTime={article.publishedAt}>
                   {dateFormat.format(new Date(article.publishedAt))}, {article.publishedTime}
@@ -474,9 +486,9 @@ async function ArticleContent({ params, searchParams }: Props) {
               {/* Body blocks are sanitized HTML from the newsroom editor;
                   visualization blocks swap in the rendered chart. */}
               <ArticleBodyBlock html={paragraph} />
-              {index === articleAdIndex && <AdSlot placement="article-body" />}
             </Fragment>
           ))}
+          {hasArticleContent && <AdSlot placement="article-body" />}
           {gated && (
             <section className="paywall" aria-label="Premium story">
               <span className={`premium-badge${article.accessLevel === "premium-plus" ? " plus" : ""}`}>

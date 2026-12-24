@@ -1,4 +1,4 @@
-import type { Document, ObjectId } from "mongodb";
+import type { Collection, Document, ObjectId } from "mongodb";
 import { io } from "next/cache";
 import { client, connectMongo, db } from "./mongodb";
 import { sections, subsections } from "./data";
@@ -1048,6 +1048,40 @@ async function migrateArticleCommentPreferenceDefault() {
 // next request retries instead of serving a permanently rejected singleton.
 const globalForDb = globalThis as unknown as { mongoAppReady?: Promise<void> };
 
+async function dedupeNotificationRows(
+  collection: Collection<UserNotificationDoc>,
+  identityField: "userId" | "anonId",
+): Promise<void> {
+  const identityType = identityField === "userId" ? "objectId" : "string";
+  const duplicateGroups = await collection
+    .aggregate<{
+      keepId: ObjectId;
+      ids: ObjectId[];
+    }>([
+      { $match: { [identityField]: { $type: identityType } } },
+      { $sort: { createdAt: -1, _id: -1 } },
+      {
+        $group: {
+          _id: {
+            [identityField]: `$${identityField}`,
+            notificationId: "$notificationId",
+          },
+          keepId: { $first: "$_id" },
+          ids: { $push: "$_id" },
+        },
+      },
+      { $match: { "ids.1": { $exists: true } } },
+    ])
+    .toArray();
+
+  for (const group of duplicateGroups) {
+    const duplicateIds = group.ids.filter(
+      (id) => id.toString() !== group.keepId.toString(),
+    );
+    await collection.deleteMany({ _id: { $in: duplicateIds } });
+  }
+}
+
 export async function connect(): Promise<void> {
   // Mark every call request-time: Mongo reads (and seed()'s Date.now) must
   // never run inside a prerender pass. Resolves immediately at request time.
@@ -1087,6 +1121,8 @@ export async function connect(): Promise<void> {
     // partial indexes that only enforce uniqueness when the id exists.
     await collections.userNotifications.dropIndex("userId_1_notificationId_1").catch(() => {});
     await collections.userNotifications.dropIndex("anonId_1_notificationId_1").catch(() => {});
+    await dedupeNotificationRows(collections.userNotifications, "userId");
+    await dedupeNotificationRows(collections.userNotifications, "anonId");
     await invites.dropIndex("email_1").catch(() => {});
     await invites.updateMany(
       { status: { $exists: false } },
