@@ -1,9 +1,8 @@
 import type { MetadataRoute } from "next";
+import { connection } from "next/server";
 import { authorsDirectory } from "@/lib/follows";
 import { fetchSectionTree } from "@/lib/queries";
 import { qualifyingPublishedArticles } from "@/lib/seoQuality";
-
-export const dynamic = "force-dynamic";
 
 const TRUST_PAGES = [
   "/",
@@ -18,6 +17,7 @@ const SITE_URL = "https://goodmorningindian.com";
 const absolute = (path: string) => `${SITE_URL}${path}`;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  await connection();
   const [articles, tree, authorResult] = await Promise.all([
     qualifyingPublishedArticles(),
     fetchSectionTree(),
