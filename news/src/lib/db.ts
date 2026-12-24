@@ -534,11 +534,21 @@ export type MarketAlertDoc = Document & {
   userId: ObjectId;
   slug: string;
   symbol: string;
-  direction: "above" | "below";
+  direction: "above" | "below" | "crosses";
   price: number;
+  condition?: "above" | "below" | "crosses";
+  targetPrice?: number;
+  repeat?: boolean;
+  cooldownMinutes?: number;
+  channels?: { inApp: boolean; push: boolean; email: boolean };
+  status?: "active" | "triggered" | "paused";
+  lastEvaluatedPrice?: number;
+  triggeredPrice?: number;
+  dismissed?: boolean;
   lastPrice?: number;
   createdAt: Date;
   triggeredAt?: Date;
+  updatedAt?: Date;
 };
 
 export type SportsCacheDoc = Document & {
@@ -1419,6 +1429,8 @@ export async function connect(): Promise<void> {
       // ── Market watchlist + price alerts ─────────────────────────────
       collections.marketWatchlist.createIndex({ userId: 1, slug: 1 }, { unique: true }),
       collections.marketAlerts.createIndex({ userId: 1, slug: 1 }),
+      collections.marketAlerts.createIndex({ status: 1, symbol: 1 }),
+      collections.marketAlerts.createIndex({ userId: 1, symbol: 1, status: 1 }),
       collections.sportsData.createIndex({ updatedAt: 1 }),
       collections.sportsMatches.createIndex({ sport: 1, state: 1, scheduledAt: 1 }),
       collections.sportsMatches.createIndex({ sport: 1, competitionId: 1, scheduledAt: 1 }),

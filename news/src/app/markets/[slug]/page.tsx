@@ -106,6 +106,7 @@ function QuoteBlock({
           previousClose={detail.previousClose}
           timeZone={detail.timeZone}
           indicators={showIndicators}
+          alerts={alerts ?? []}
         />
       </section>
       <p className="quote-sub">

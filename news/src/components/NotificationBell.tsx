@@ -15,6 +15,7 @@ import type { InboxItem } from "@/lib/notifications/queries";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import NotificationToast from "./NotificationToast";
 
 function relTime(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
@@ -87,6 +88,7 @@ export default function NotificationBell({ signedIn }: { signedIn: boolean }) {
   }
 
   return (
+    <>
     <div className="notif" ref={ref}>
       <button
         className="notif-bell"
@@ -180,5 +182,7 @@ export default function NotificationBell({ signedIn }: { signedIn: boolean }) {
         </div>
       )}
     </div>
+    <NotificationToast signedIn={signedIn} />
+    </>
   );
 }

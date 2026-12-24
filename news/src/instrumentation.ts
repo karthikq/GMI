@@ -21,4 +21,12 @@ export async function register() {
     setInterval(tick, discoveryMs).unref();
     tick();
   }
+
+  if (process.env.ENABLE_ALERT_WORKER !== "false") {
+    const intervalMs = Number(process.env.ALERT_POLL_INTERVAL_MS ?? 60_000);
+    const { runPriceAlertTick } = await import("@/lib/priceAlertWorker");
+    const tick = () => runPriceAlertTick().catch(() => {});
+    setInterval(tick, intervalMs).unref();
+    tick();
+  }
 }

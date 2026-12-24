@@ -1,0 +1,31 @@
+.button {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 15px;
+  border: 1px solid #b51032;
+  border-radius: 2px;
+  background: #ffffff;
+  color: #b51032;
+  font: 700 13px/1 var(--font-interface), Arial, sans-serif;
+  cursor: pointer;
+}
+
+.button:hover,
+.button.active {
+  background: #fdf2f4;
+}
+
+.button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.error {
+  display: block;
+  margin-top: 6px;
+  color: #b51032;
+  font-size: 12px;
+}

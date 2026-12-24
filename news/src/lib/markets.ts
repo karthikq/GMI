@@ -241,6 +241,9 @@ export const MARKET_INSTRUMENTS: MarketInstrument[] = [
 export const instrumentBySlug = (slug: string) =>
   MARKET_INSTRUMENTS.find((i) => i.slug === slug);
 
+export const instrumentBySymbol = (symbol: string) =>
+  MARKET_INSTRUMENTS.find((i) => i.symbol === symbol);
+
 // Back-compatible lookups used by the header ticker and older call sites.
 export const MARKET_SYMBOLS: Record<string, string> = Object.fromEntries(
   MARKET_INSTRUMENTS.map((i) => [i.name, i.symbol]),

@@ -65,10 +65,13 @@ export type MarketAlertRow = {
   id: string;
   slug: string;
   symbol: string;
-  direction: "above" | "below";
+  direction: "above" | "below" | "crosses";
   price: number;
   lastPrice: number | null;
   triggered: boolean;
+  status: "active" | "triggered" | "paused";
+  repeat: boolean;
+  channels: { inApp: boolean; push: boolean; email: boolean };
   createdAt: string;
 };
 
@@ -501,10 +504,13 @@ export async function listAlerts(userId: string, slug?: string): Promise<MarketA
     id: String(d._id),
     slug: d.slug,
     symbol: d.symbol,
-    direction: d.direction,
-    price: d.price,
-    lastPrice: d.lastPrice ?? null,
-    triggered: Boolean(d.triggeredAt),
+    direction: d.condition ?? d.direction,
+    price: d.targetPrice ?? d.price,
+    lastPrice: d.lastEvaluatedPrice ?? d.lastPrice ?? null,
+    triggered: d.status === "triggered" || Boolean(d.triggeredAt),
+    status: d.status ?? (d.triggeredAt ? "triggered" : "active"),
+    repeat: d.repeat ?? false,
+    channels: d.channels ?? { inApp: true, push: true, email: false },
     createdAt: d.createdAt.toISOString(),
   }));
 }

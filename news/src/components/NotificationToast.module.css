@@ -1,0 +1,29 @@
+.toast {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 80;
+  display: grid;
+  width: min(360px, calc(100vw - 36px));
+  gap: 6px;
+  padding: 15px 42px 15px 16px;
+  border: 1px solid #e2ddd5;
+  border-left: 4px solid #b51032;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 12px 32px rgb(26 26 26 / 18%);
+  color: #1a1a1a;
+  cursor: pointer;
+}
+.toast strong { font: 700 14px var(--font-interface), Arial, sans-serif; }
+.toast span { color: #6b655d; font-size: 12px; line-height: 1.45; }
+.close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  border: 0;
+  background: transparent;
+  color: #1a1a1a;
+  font-size: 18px;
+  cursor: pointer;
+}

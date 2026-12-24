@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { MarketPoint, MarketRange } from "@/lib/markets";
+import type { MarketAlertRow } from "@/lib/api";
 import { formatAmount, formatPercent, formatSigned, formatVolume } from "@/lib/markets";
 
 const W = 800;
@@ -44,12 +45,14 @@ export default function QuoteChart({
   previousClose,
   timeZone,
   indicators = false,
+  alerts = [],
 }: {
   points: MarketPoint[];
   range: MarketRange;
   previousClose: number;
   timeZone: string;
   indicators?: boolean;
+  alerts?: MarketAlertRow[];
 }) {
   const [mode, setMode] = useState<Mode>("area");
   const [showSma, setShowSma] = useState(false);
@@ -90,7 +93,12 @@ export default function QuoteChart({
   // The previous close shares the price domain so its reference line is always
   // on the same scale — it may sit outside the session's traded range.
   const showPrev = range === "1D" || range === "5D";
-  const domain: number[] = showPrev ? [...values, previousClose] : [...values];
+  const activeAlertPrices = alerts
+    .filter((alert) => alert.status === "active")
+    .map((alert) => alert.price);
+  const domain: number[] = showPrev
+    ? [...values, previousClose, ...activeAlertPrices]
+    : [...values, ...activeAlertPrices];
   let min = Math.min(...domain);
   let max = Math.max(...domain);
   const pad = (max - min || Math.abs(max) * 0.002 || 1) * 0.06;
@@ -205,6 +213,29 @@ export default function QuoteChart({
             </text>
           </>
         )}
+        {alerts.filter((alert) => alert.status === "active").map((alert) => {
+          const alertColor = alert.direction === "below" ? "var(--up)" : "var(--accent)";
+          return (
+            <g key={alert.id}>
+              <line
+                x1={PAD.left}
+                x2={W - PAD.right}
+                y1={y(alert.price)}
+                y2={y(alert.price)}
+                stroke={alertColor}
+                strokeDasharray="6 5"
+              />
+              <text
+                x={W - PAD.right}
+                y={y(alert.price) - 5}
+                textAnchor="end"
+                className="chart-axis"
+              >
+                {alert.direction === "above" ? "Above" : alert.direction === "below" ? "Below" : "Crosses"} {formatAmount(alert.price)}
+              </text>
+            </g>
+          );
+        })}
         {mode !== "candles" && mode === "area" && <path d={area} fill={color} fillOpacity={0.12} />}
         {mode !== "candles" && (
           <path d={line} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />

@@ -268,7 +268,7 @@ export type BrevoResult = {
 // Sends a transactional email via Brevo and reports everything the queue
 // needs: message id for webhooks, Retry-After for rate limits, and a timeout
 // so a hung provider can't stall the scheduler run.
-async function sendViaBrevoDetailed(
+export async function sendViaBrevoDetailed(
   to: string,
   name: string | undefined,
   subject: string,
@@ -288,6 +288,7 @@ async function sendViaBrevoDetailed(
     console.log(`[email] BREVO_API_KEY not set — skipped "${subject}" to ${to}`);
     return { outcome: "skipped", detail: "BREVO_API_KEY not configured.", retryable: false };
   }
+
   // EMAIL_DRY_RUN=true renders and records everything but never calls Brevo —
   // use it for development and smoke tests so no real mail leaves the account.
   if (process.env.EMAIL_DRY_RUN === "true") {
@@ -348,6 +349,44 @@ async function sendViaBrevoDetailed(
     messageId = (await response.json())?.messageId;
   } catch {}
   return { outcome: "sent", messageId, providerStatus: response.status, retryable: false };
+}
+
+export async function sendPriceAlertEmail(input: {
+  to: string;
+  name?: string;
+  displayName: string;
+  condition: "above" | "below" | "crosses";
+  targetPrice: number;
+  triggeredPrice: number;
+  currency: string;
+  href: string;
+}): Promise<BrevoResult> {
+  const condition = input.condition === "above" ? "rose above" :
+    input.condition === "below" ? "fell below" : "crossed";
+  const formatter = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2 });
+  const html = `<!doctype html><html><body style="margin:0;background:#faf9f6;color:#1a1a1a;font-family:Arial,sans-serif">
+  <div style="max-width:560px;margin:0 auto;padding:32px 20px">
+    <div style="height:4px;background:#b51032"></div>
+    <div style="padding:28px;border:1px solid #e2ddd5;background:#fff">
+      <p style="margin:0 0 8px;color:#b51032;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase">Good Morning Indian · Markets</p>
+      <h1 style="margin:0 0 18px;font-family:Georgia,serif;font-size:30px">Price alert triggered</h1>
+      <p style="line-height:1.6">${input.displayName} ${condition} your target.</p>
+      <table style="width:100%;border-collapse:collapse;margin:20px 0">
+        <tr><td style="padding:10px;border-bottom:1px solid #e2ddd5">Condition</td><td style="padding:10px;border-bottom:1px solid #e2ddd5;text-align:right">${input.condition}</td></tr>
+        <tr><td style="padding:10px;border-bottom:1px solid #e2ddd5">Target</td><td style="padding:10px;border-bottom:1px solid #e2ddd5;text-align:right">${input.currency} ${formatter.format(input.targetPrice)}</td></tr>
+        <tr><td style="padding:10px;border-bottom:1px solid #e2ddd5">Triggered at</td><td style="padding:10px;border-bottom:1px solid #e2ddd5;text-align:right">${input.currency} ${formatter.format(input.triggeredPrice)}</td></tr>
+      </table>
+      <a href="${input.href}" style="display:inline-block;padding:12px 18px;background:#b51032;color:#fff;text-decoration:none;font-weight:700">View instrument</a>
+    </div>
+  </div></body></html>`;
+  return sendViaBrevoDetailed(
+    input.to,
+    input.name,
+    `Price alert: ${input.displayName}`,
+    html,
+    undefined,
+    { tags: ["market-price-alert"] },
+  );
 }
 
 // Sends a transactional email via Brevo. No-ops (with a log) when
