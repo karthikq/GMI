@@ -1634,10 +1634,7 @@ export async function fetchHome(): Promise<HomeData> {
       }
       case "most-read": {
         const ranked = [...docs].sort((a, b) => b.reads - a.reads);
-        mostReadDocs = block.excludePreviouslyDisplayedArticles === true
-          ? take([...selected(block), ...ranked], count, true)
-          : [...selected(block), ...ranked.filter((article) => !(block.selectedArticles ?? []).includes(article.slug))]
-              .slice(0, count);
+        mostReadDocs = take([...selected(block), ...ranked], count, true);
         break;
       }
       case "web-stories":

@@ -22,11 +22,11 @@ export default function SubscribeForm({ signedIn }: { signedIn: boolean }) {
           type="email"
           name="email"
           required
-          placeholder="you@example.com"
+          placeholder="Enter your email"
           aria-label="Email address"
         />
         <button type="submit" className="button" disabled={pending}>
-          {pending ? "Sending…" : "Subscribe"}
+          {pending ? "Sending…" : "SUBSCRIBE"}
         </button>
       </div>
       {state && (

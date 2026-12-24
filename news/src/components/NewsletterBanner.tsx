@@ -22,8 +22,8 @@ export default function NewsletterBanner({ signedIn }: { signedIn: boolean }) {
           <span className="kicker">The morning briefing</span>
           <h2>The day, before it starts. In one email.</h2>
           <p>
-            Every weekday before 7am: the five stories that matter, the markets at a glance and one
-            piece worth your full attention. No ads.
+            Five essential stories, markets at a glance, and one piece worth your full attention—
+            before 7am.
           </p>
         </div>
         <SubscribeForm signedIn={signedIn} />

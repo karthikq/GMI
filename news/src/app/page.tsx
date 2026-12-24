@@ -43,6 +43,21 @@ const STAGGERABLE_HOME_BLOCKS = new Set<NonNullable<LayoutBlock["homepageBlockTy
   "most-read",
 ]);
 
+const articleKey = (article: Article) =>
+  article.id || article.url || article.slug;
+
+const editorialPhotoScore = (article: Article) => {
+  if (article.imageIsPlaceholder) return 0;
+  const image = article.image.toLowerCase();
+  if (/(?:logo|icon|graphic|placeholder|white[-_ ]?background)/i.test(image)) return 1;
+  return 3;
+};
+
+const selectHeroLead = (articles: Article[]) =>
+  [...articles].sort(
+    (a, b) => editorialPhotoScore(b) - editorialPhotoScore(a),
+  )[0];
+
 const HOME_SIDEBAR_BLOCKS = new Set<NonNullable<LayoutBlock["homepageBlockType"]>>([
   "most-read",
   "markets",
@@ -73,6 +88,24 @@ function Columnist({ article }: { article: Article }) {
   );
 }
 
+function AdminLayoutDots({ blocks }: { blocks: LayoutBlock[] }) {
+  return (
+    <nav className="admin-layout-dots" aria-label="Homepage layout sections">
+      {blocks.filter((block) => block.enabled).map((block) => (
+        <Link
+          key={block.id}
+          href="/admin/layouts"
+          className="admin-layout-dot"
+          aria-label={`Edit ${block.title} layout`}
+          title={`Edit ${block.title}`}
+        >
+          <span aria-hidden="true" />
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 async function HomeContent() {
   const [home, picks, user, savedHomeLayout] = await Promise.all([
     getHome(),
@@ -84,6 +117,19 @@ async function HomeContent() {
   const homeLayout = savedHomeLayout ?? defaultPageConfig("home");
   const { lead, briefs, briefsFallback, top, across, deskCollections, mostRead, markets, opinion, pictures } = home;
   if (!lead) return <Empty />;
+  const usedArticleIds = new Set<string>();
+  const heroLead = selectHeroLead([lead, ...briefs, ...top, ...across]) ?? lead;
+  const takeUnique = (articles: Article[], limit = Number.POSITIVE_INFINITY) => {
+    const visible: Article[] = [];
+    for (const article of articles) {
+      if (visible.length >= limit) break;
+      const key = articleKey(article);
+      if (usedArticleIds.has(key)) continue;
+      usedArticleIds.add(key);
+      visible.push(article);
+    }
+    return visible;
+  };
 
   // "From your following" — only for signed-in readers who follow something.
   const followed = user ? await myFollows(user.id) : null;
@@ -93,18 +139,17 @@ async function HomeContent() {
       : null;
   const followingStrip = followingFeedData?.articles.slice(0, 5) ?? [];
   const savedHomeCandidates = [...new Set(
-    [lead, ...across, ...followingStrip].map((article) => article.slug),
+    [heroLead, ...across, ...followingStrip].map((article) => article.slug),
   )];
   const homeSavedSlugs =
     user && savedHomeCandidates.length
       ? await fetchSavedSlugs(user.id, savedHomeCandidates)
       : [];
   const homeSavedSet = new Set(homeSavedSlugs);
-  const [opinionLead, ...columns] = opinion;
   // Editorial display headline where one exists; the stored title stays the
   // canonical fallback and is never overwritten.
-  const leadTitle = lead.seoTitle?.trim() || lead.title;
-  const leadLocation = lead.locations?.[0]?.trim() || lead.city.trim();
+  const leadTitle = heroLead.seoTitle?.trim() || heroLead.title;
+  const leadLocation = heroLead.locations?.[0]?.trim() || heroLead.city.trim();
   const blocks = [...homeLayout.blocks].sort((a, b) => a.displayOrder - b.displayOrder);
   const frontTypes = new Set(["main-hero", "latest-news", "more-top-stories"]);
   const frontOrder = blocks
@@ -131,48 +176,69 @@ async function HomeContent() {
     id: `gmi-home-${encodeURIComponent(block.id)}`,
     ...compassDataProps(block),
   });
-  const limited = (block: LayoutBlock, articles: Article[]) =>
-    block.articleCount > 0 ? articles.slice(0, block.articleCount) : articles;
+  const uniqueLimited = (block: LayoutBlock, articles: Article[]) =>
+    takeUnique(articles, block.articleCount > 0 ? block.articleCount : Number.POSITIVE_INFINITY);
   const meetsMinimum = (block: LayoutBlock, count: number) => count >= (block.minArticleCount ?? 0);
+
+  const heroBlock = blocks.find(
+    (block) => block.enabled && block.homepageBlockType === "main-hero",
+  );
+  if (heroBlock && meetsMinimum(heroBlock, 1)) {
+    usedArticleIds.add(articleKey(heroLead));
+  }
 
   const renderHomeBlock = (block: LayoutBlock) => {
     if (!block.enabled) return null;
     const animation = blockAnimation(block);
     const staggered = usesStaggeredAnimation(block);
     const acrossGrid = (articles: Article[]) => {
-      const visibleArticles = limited(block, articles);
+      const visibleArticles = uniqueLimited(block, articles);
+      const fiveCardLead = visibleArticles.length === 5;
+      const card = (article: Article) => (
+        <ArticleCard
+          key={article.slug}
+          article={article}
+          variant="across"
+          highlightBreakingDesk={article.breaking}
+          signedIn={Boolean(user)}
+          saved={homeSavedSet.has(article.slug)}
+        />
+      );
       if (!staggered) {
         return (
-          <div className="across-grid">
-            {visibleArticles.map((article) => (
-              <ArticleCard
-                key={article.slug}
-                article={article}
-                variant="across"
-                highlightBreakingDesk={article.breaking}
-                signedIn={Boolean(user)}
-                saved={homeSavedSet.has(article.slug)}
-              />
-            ))}
+          <div className={`across-grid${fiveCardLead ? " across-grid-five" : ""}`}>
+            {visibleArticles.map((article, index) =>
+              fiveCardLead && index === 0
+                ? <div key={article.slug} className="across-card-lead">{card(article)}</div>
+                : card(article),
+            )}
           </div>
         );
       }
       return (
         <StaggerContainer
-          className="across-grid"
+          className={`across-grid${fiveCardLead ? " across-grid-five" : ""}`}
           duration={animation.duration}
         >
-          {visibleArticles.map((article, index) => (
-            <StaggerItem key={article.slug} index={index} delay={animation.staggerDelay}>
-              <ArticleCard
-                article={article}
-                variant="across"
-                highlightBreakingDesk={article.breaking}
-                signedIn={Boolean(user)}
-                saved={homeSavedSet.has(article.slug)}
-              />
-            </StaggerItem>
-          ))}
+          {visibleArticles.map((article, index) =>
+            fiveCardLead && index === 0
+              ? (
+                  <StaggerItem
+                    as="div"
+                    key={article.slug}
+                    className="across-card-lead"
+                    index={index}
+                    delay={animation.staggerDelay}
+                  >
+                    {card(article)}
+                  </StaggerItem>
+                )
+              : (
+                  <StaggerItem key={article.slug} index={index} delay={animation.staggerDelay}>
+                    {card(article)}
+                  </StaggerItem>
+                ),
+          )}
         </StaggerContainer>
       );
     };
@@ -181,47 +247,47 @@ async function HomeContent() {
         if (!meetsMinimum(block, 1)) return null;
         return (
           <article key={block.id} {...compassAttributes(block)} className="lead news-article-card news-article-lead" style={frontStyle(block)}>
-            <Link href={`/article/${lead.slug}`} className="card-image" tabIndex={-1} aria-hidden="true">
+            <Link href={`/article/${heroLead.slug}`} className="card-image" tabIndex={-1} aria-hidden="true">
               <ArticleImage
-                article={lead}
+                article={heroLead}
                 loading="eager"
                 fetchPriority="high"
                 sizes="(max-width: 640px) 100vw, (max-width: 1100px) 62vw, 48vw"
               />
             </Link>
-            {lead.breaking ? (
+            {heroLead.breaking ? (
               <>
                 <Link
-                  href={`/${lead.section}`}
+                  href={`/${heroLead.section}`}
                   className="kicker lead-desk breaking-desk news-article-kicker"
                 >
-                  {lead.sectionName}
+                  {heroLead.sectionName}
                 </Link>
                 {leadLocation && <span className="kicker">{leadLocation}</span>}
               </>
             ) : (
               <Link
-                href={`/${lead.section}`}
+                href={`/${heroLead.section}`}
                 className="kicker lead-desk news-article-kicker"
               >
-                {lead.sectionName}{leadLocation ? ` · ${leadLocation}` : ""}
+                {heroLead.sectionName}{leadLocation ? ` · ${leadLocation}` : ""}
               </Link>
             )}
-            <h1><Link href={`/article/${lead.slug}`}>{leadTitle}</Link></h1>
-            <p className="dek news-card-excerpt">{lead.dek}</p>
+            <h1><Link href={`/article/${heroLead.slug}`}>{leadTitle}</Link></h1>
+            <p className="dek news-card-excerpt">{heroLead.dek}</p>
             <div className="lead-meta-row article-card-meta-row">
-              <Meta article={lead} />
+              <Meta article={heroLead} />
               <SaveButton
-                slug={lead.slug}
-                section={lead.section}
-                initialSaved={homeSavedSet.has(lead.slug)}
+                slug={heroLead.slug}
+                section={heroLead.section}
+                initialSaved={homeSavedSet.has(heroLead.slug)}
                 signedIn={Boolean(user)}
               />
             </div>
           </article>
         );
       case "latest-news": {
-        const items = limited(block, briefs);
+        const items = uniqueLimited(block, briefs);
         if (!meetsMinimum(block, items.length)) return null;
         if (!items.length && block.hideEmptyBlocks !== false) return null;
         if (staggered) {
@@ -264,7 +330,7 @@ async function HomeContent() {
         );
       }
       case "more-top-stories": {
-        const items = limited(block, top);
+        const items = uniqueLimited(block, top);
         if (!meetsMinimum(block, items.length)) return null;
         if (!items.length && block.hideEmptyBlocks !== false) return null;
         const [topFeature, ...topRest] = items;
@@ -322,24 +388,31 @@ async function HomeContent() {
       }
       case "following":
         if (!user) return null;
+        const followingArticles =
+          block.followingPresentation === "legacy"
+            ? followingStrip
+            : takeUnique(
+                followingStrip,
+                block.articleCount > 0 ? block.articleCount : Number.POSITIVE_INFINITY,
+              );
         if (block.followingPresentation === "legacy") {
-          if (!meetsMinimum(block, followingStrip.length)) return null;
-          if (!followingStrip.length && block.hideEmptyBlocks !== false) return null;
+          if (!meetsMinimum(block, followingArticles.length)) return null;
+          if (!followingArticles.length && block.hideEmptyBlocks !== false) return null;
         }
         return (
           block.followingPresentation === "legacy" ? (
             <section key={block.id} className="band following-band">
               <div className="across-head"><h2>{block.title}</h2><span className="across-rule" aria-hidden="true" />
                 <Link href="/feed" className="across-more">View all →</Link></div>
-              {followingStrip.length
-                ? acrossGrid(limited(block, followingStrip))
+              {followingArticles.length
+                ? acrossGrid(followingArticles)
                 : <p className="side-note">Follow desks or authors to see their latest stories here.</p>}
             </section>
           ) : (
             <FollowingHomeSection
               key={`${block.id}:${user?.id ?? "guest"}`}
               title={block.title}
-              initialArticles={followingStrip.slice(0, Math.min(Math.max(block.articleCount || 5, 1), 5))}
+              initialArticles={followingArticles.slice(0, Math.min(Math.max(block.articleCount || 5, 1), 5))}
               initialSavedSlugs={homeSavedSlugs}
               signedIn={Boolean(user)}
               hasFollows={Boolean(followed && (followed.desks.length || followed.authors.length))}
@@ -370,7 +443,7 @@ async function HomeContent() {
         return (
           <ArchiveSection
             key={block.id}
-            initial={limited(block, home.week)}
+            initial={uniqueLimited(block, home.week)}
             staggered={staggered}
             duration={animation.duration}
             staggerDelay={animation.staggerDelay}
@@ -382,7 +455,10 @@ async function HomeContent() {
         if (block.layout !== "adaptive") {
           return (
             <div key={block.id} className="home-desk-collections">
-              {desks.map(({ section, feature, list }) => (
+              {desks.map(({ section, feature, list }) => {
+                const deskArticles = takeUnique([feature, ...list]);
+                if (!deskArticles.length) return null;
+                return (
                 <section
                   key={section.slug}
                   id={section.slug}
@@ -399,12 +475,13 @@ async function HomeContent() {
                   </div>
                   <ArticleLayoutRenderer
                     layout={block.layout}
-                    articles={[feature, ...list]}
+                    articles={deskArticles}
                     signedIn={Boolean(user)}
                     adaptiveFallback={block.adaptiveFallback}
                   />
                 </section>
-              ))}
+                );
+              })}
             </div>
           );
         }
@@ -416,16 +493,19 @@ async function HomeContent() {
               duration={animation.duration}
             >
               {desks.map(({ section, feature, list }, index) => {
+                const deskArticles = takeUnique([feature, ...list]);
+                const [deskFeature, ...deskList] = deskArticles;
+                if (!deskFeature) return null;
                 const content = (
                   <>
                     <div className="section-head"><h2>{section.name}</h2><Link href={`/${section.slug}`} className="more">More {section.name.toLowerCase()} →</Link></div>
                     <div className="desk-grid">
                       <article className="card desk-feature news-article-card">
-                        <Link href={`/article/${feature.slug}`} className="card-image" tabIndex={-1} aria-hidden="true"><ArticleImage article={feature} /></Link>
-                        <div className="card-body news-article-copy"><span className="kicker news-article-kicker">{feature.city}</span><h3 className="news-article-title"><Link href={`/article/${feature.slug}`}>{feature.title}</Link></h3>
-                          <p className="dek news-card-excerpt">{feature.dek}</p><Meta article={feature} /></div>
+                        <Link href={`/article/${deskFeature.slug}`} className="card-image" tabIndex={-1} aria-hidden="true"><ArticleImage article={deskFeature} /></Link>
+                        <div className="card-body news-article-copy"><span className="kicker news-article-kicker">{deskFeature.city}</span><h3 className="news-article-title"><Link href={`/article/${deskFeature.slug}`}>{deskFeature.title}</Link></h3>
+                          <p className="dek news-card-excerpt">{deskFeature.dek}</p><Meta article={deskFeature} /></div>
                       </article>
-                      <ul className="desk-list">{list.map((article) => (
+                      <ul className="desk-list">{deskList.map((article) => (
                         <li key={article.slug} className="card news-article-card">
                           <Link href={`/article/${article.slug}`} className="card-image" tabIndex={-1} aria-hidden="true"><ArticleImage article={article} /></Link>
                           <div className="news-article-copy"><span className="kicker muted news-article-kicker">{article.city}</span><h3 className="news-article-title"><Link href={`/article/${article.slug}`}>{article.title}</Link></h3></div>
@@ -475,7 +555,7 @@ async function HomeContent() {
             <h2 className="rule-heading most-read-heading">{block.title}</h2>
             {staggered ? (
               <StaggerContainer as="ol" className="trend most-read-list" duration={animation.duration}>
-                {limited(block, mostRead).map((article, index) => (
+                {uniqueLimited(block, mostRead).map((article, index) => (
                   <StaggerItem as="li" key={article.slug} index={index} delay={animation.staggerDelay}>
                     <span className="rank">{String(index + 1).padStart(2, "0")}</span><div>
                       <Link href={`/${article.section}`} className="kicker">{article.subsectionName ?? article.sectionName}</Link>
@@ -485,7 +565,7 @@ async function HomeContent() {
                 ))}
               </StaggerContainer>
             ) : (
-              <ol className="trend most-read-list">{limited(block, mostRead).map((article, index) => (
+              <ol className="trend most-read-list">{uniqueLimited(block, mostRead).map((article, index) => (
                 <li key={article.slug}><span className="rank">{String(index + 1).padStart(2, "0")}</span><div>
                   <Link href={`/${article.section}`} className="kicker">{article.subsectionName ?? article.sectionName}</Link>
                   <h3><Link href={`/article/${article.slug}`}>{article.seoTitle ?? article.title}</Link></h3>
@@ -558,7 +638,10 @@ async function HomeContent() {
         );
       case "web-stories": {
         const stories = home.webStories.slice(0, block.articleCount || 6);
-        if (!stories.length && block.hideEmptyBlocks !== false) return null;
+        if (
+          (stories.length < 4 && user?.role !== "admin") ||
+          (!stories.length && block.hideEmptyBlocks !== false)
+        ) return null;
         return (
           <section key={block.id} className="home-web-stories">
             <div className="section-head">
@@ -631,6 +714,8 @@ async function HomeContent() {
     );
   };
 
+  const renderedPrimaryBlocks = primaryBlocks.map(renderConfiguredBlock);
+  const editorsPicksArticles = picks?.enabled ? takeUnique(picks.articles) : [];
   const renderedRemainingBlocks = new Map(
     remainingBlocks.map((block) => [block, renderConfiguredBlock(block)] as const),
   );
@@ -660,15 +745,18 @@ async function HomeContent() {
     homeSidebarLayoutBlocks.size > 0
       ? Math.min(...[...homeSidebarLayoutBlocks].map((block) => block.displayOrder))
       : undefined;
+  const [opinionLead, ...columns] = takeUnique(opinion);
+  const pictureArticles = takeUnique(pictures);
 
   return (
     <div className="home">
+      {user?.role === "admin" && <AdminLayoutDots blocks={blocks} />}
       <div className="home-front-stage" style={{ order: primaryBlocks.length ? Math.min(...primaryBlocks.map((block) => block.displayOrder)) : 1 }}>
         <section className={`front${hasBriefs ? "" : " no-briefs"}${hasTop ? "" : " no-top"}`}>
-          {primaryBlocks.map(renderConfiguredBlock)}
+          {renderedPrimaryBlocks}
         </section>
         <AdSlot placement="home-leaderboard" />
-        {picks?.enabled && <EditorsPicks articles={picks.articles} />}
+        {editorsPicksArticles.length > 0 && <EditorsPicks articles={editorsPicksArticles} />}
       </div>
       {remainingBlocks.map((block) => {
         if (
@@ -747,7 +835,7 @@ async function HomeContent() {
         </div>
       )}
 
-      {pictures.length > 0 && (
+      {pictureArticles.length > 0 && (
         <div className="home-fixed-block" style={{ order: 101 }}>
         <section id="in-pictures" className="section-block">
           <div className="section-head picture-section-head">
@@ -758,7 +846,7 @@ async function HomeContent() {
             </Link>
           </div>
           <div className="gallery">
-            {pictures.map((article) => (
+            {pictureArticles.map((article) => (
               <Link key={article.slug} href={`/article/${article.slug}`}>
                 <ArticleImage article={article} />
                 <span className="caption">

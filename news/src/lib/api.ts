@@ -81,6 +81,8 @@ export type Section = {
 };
 
 export type Article = {
+  id?: string;
+  url?: string;
   slug: string;
   section: string;
   sectionName: string;
