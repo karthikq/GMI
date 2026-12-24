@@ -3,7 +3,7 @@ import { authorsDirectory } from "@/lib/follows";
 import { fetchSectionTree } from "@/lib/queries";
 import { qualifyingPublishedArticles } from "@/lib/seoQuality";
 
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 const TRUST_PAGES = [
   "/",
