@@ -16,6 +16,8 @@ import { authorFollowerCounts, getFollowStatuses } from "@/lib/follows";
 import { fetchAuthorPage, type AuthorProfile } from "@/lib/queries";
 import type { Article } from "@/lib/api";
 import { canonical, pageMeta } from "@/lib/seo";
+import { cleanPublicBio } from "@/lib/byline";
+import { qualifyingAuthorArticleCount } from "@/lib/seoQuality";
 import {
   DEFAULT_BEAT_CONFIG,
   DEFAULT_BEAT_DATA,
@@ -35,11 +37,15 @@ type Props = {
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
   const page = Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1);
-  const data = await fetchAuthorPage(slug, { pageSize: 1 });
+  const [data, qualityCount] = await Promise.all([
+    fetchAuthorPage(slug, { pageSize: 1 }),
+    qualifyingAuthorArticleCount(slug),
+  ]);
   if (!data) notFound();
   const { profile } = data;
+  const bio = cleanPublicBio(profile.bio);
   const description = (
-    profile.bio ??
+    bio ||
     `${profile.name}${profile.designation ? `, ${profile.designation}` : ""} — ${profile.articleCount} published stor${
       profile.articleCount === 1 ? "y" : "ies"
     } on Good Morning Indian.`
@@ -50,6 +56,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     path: `/author/${slug}${page > 1 ? `?page=${page}` : ""}`,
     type: "profile",
     image: profile.photo ?? null,
+    noindex: qualityCount < 5,
   });
 }
 
@@ -90,6 +97,7 @@ function PersonJsonLd({ profile, slug }: { profile: AuthorProfile; slug: string 
         ...(profile.photo ? { image: profile.photo } : {}),
         ...(profile.designation ? { jobTitle: profile.designation } : {}),
         ...(profile.email ? { email: `mailto:${profile.email}` } : {}),
+        ...(cleanPublicBio(profile.bio) ? { description: cleanPublicBio(profile.bio) } : {}),
         worksFor: { "@type": "NewsMediaOrganization", name: "Good Morning Indian" },
         ...(profile.expertise.length ? { knowsAbout: profile.expertise } : {}),
       },

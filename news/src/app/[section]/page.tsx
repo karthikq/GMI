@@ -8,6 +8,7 @@ import { Offline } from "@/components/States";
 import { getSavedSlugs, getSectionBundle, getSectionTree } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { canonical, pageMeta } from "@/lib/seo";
+import { qualifyingArticleCount } from "@/lib/seoQuality";
 import { listWebStories } from "@/lib/webStories";
 import Link from "next/link";
 
@@ -22,11 +23,13 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const section = tree?.find((item) => item.slug === slug);
   if (!section) return {};
   const page = Math.max(1, parseInt(query.page ?? "1", 10) || 1);
+  const qualityCount = await qualifyingArticleCount({ section: slug });
   return pageMeta({
     title: section.seoTitle ?? section.name,
     description:
       section.seoDescription ?? section.blurb ?? `Latest ${section.name} news and analysis.`,
     path: `/${section.slug}${page > 1 ? `?page=${page}` : ""}`,
+    noindex: qualityCount < 5,
   });
 }
 

@@ -15,7 +15,7 @@ export default function DisclaimerPage() {
       kicker="Policies"
       title="Disclaimer"
       intro="What the site provides — and what it doesn't."
-      updated="7 December 2026"
+      updated="24 December 2026"
     >
       <h2>General information</h2>
       <p>
@@ -26,9 +26,9 @@ export default function DisclaimerPage() {
 
       <h2>Market data</h2>
       <p>
-        Market figures on the site may be delayed or shown as sample data for illustration. Do not
-        make financial decisions from the figures shown here; verify prices with your broker or
-        exchange.
+        Market quotes and index figures may be delayed by upstream feed providers. They are shown
+        for informational purposes only and are not financial advice. Verify prices with your broker
+        or exchange before making a financial decision.
       </p>
 
       <h2>Weather</h2>

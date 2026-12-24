@@ -1,22 +1,28 @@
-import type { MetadataRoute } from "next";
-import { siteUrl } from "@/lib/seo";
+/** @format */
 
+import type { MetadataRoute } from "next";
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       {
+        userAgent: "Mediapartners-Google",
+        allow: "/",
+      },
+      {
         userAgent: "*",
         allow: "/",
-        disallow: ["/api/"],
+        disallow: [
+          "/admin/",
+          "/api/",
+          "/newsroom/",
+          "/profile/",
+          "/saved/",
+          "/following/",
+          "/billing/",
+          "/search",
+        ],
       },
     ],
-    sitemap: [
-      `${siteUrl()}/sitemap.xml`,
-      `${siteUrl()}/news-sitemap.xml`,
-      `${siteUrl()}/articles-sitemap.xml`,
-      `${siteUrl()}/sections-sitemap.xml`,
-      `${siteUrl()}/authors-sitemap.xml`,
-      `${siteUrl()}/pages-sitemap.xml`,
-    ],
+    sitemap: "https://goodmorningindian.com/sitemap.xml",
   };
 }

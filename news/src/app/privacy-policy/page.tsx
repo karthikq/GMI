@@ -10,7 +10,7 @@ export const metadata = pageMeta({
   path: "/privacy-policy",
 });
 
-const UPDATED = "7 December 2026";
+const UPDATED = "24 December 2026";
 
 export default function PrivacyPolicyPage() {
   return (
@@ -71,18 +71,30 @@ export default function PrivacyPolicyPage() {
 
       <h2>Analytics and tracking</h2>
       <p>
-        The newsroom uses first-party analytics (article reads, saves and follows) to run the site —
-        this data stays on our own database. If third-party analytics such as Google Analytics are
-        enabled, they load only after you allow them in your{" "}
-        <Link href="/cookie-policy">cookie preferences</Link>.
+        The newsroom uses first-party analytics (article reads, saves and follows) to operate the
+        site; this data stays in our MongoDB database. Google Analytics 4 loads only when a
+        measurement ID is configured and you allow analytics in your{" "}
+        <Link href="/cookie-policy">cookie preferences</Link>. Google Search Console verification
+        metadata is also present for site ownership and indexing checks.
       </p>
 
       <h2>Advertising</h2>
       <p>
-        The site may display advertising served by Google AdSense or similar networks in future.
-        Where advertising is enabled, ad partners may use cookies to show personalised or
-        non-personalised ads depending on the consent you give in your cookie preferences. We do not
-        sell your personal information to advertisers.
+        Good Morning Indian uses Google AdSense to serve advertising. Google and its third-party
+        vendors use cookies, including the DoubleClick advertising cookie, to serve ads based on
+        your prior visits to this and other websites. Depending on your consent and region, ads may
+        be personalised or non-personalised.
+      </p>
+      <p>
+        You can manage Google ad personalisation through{" "}
+        <a href="https://adssettings.google.com">Google Ad Settings</a>, or opt out of interest-based
+        advertising through <a href="https://www.aboutads.info">aboutads.info</a>. You can also
+        change your choices through our <Link href="/cookie-policy">cookie preferences</Link>.
+      </p>
+      <p>
+        Visitors in the EEA, UK and Switzerland are shown consent choices through a Google-certified
+        Consent Management Platform that supports IAB TCF v2.3. Advertising is loaded only where the
+        required consent and vendor permissions are available.
       </p>
 
       <h2>Newsletters</h2>
@@ -114,14 +126,15 @@ export default function PrivacyPolicyPage() {
       </p>
 
       <h2>Sharing your information</h2>
-      <p>We share data only with the services that run the site:</p>
+      <p>We share data only with the actual services integrated into this site:</p>
       <ul>
-        <li>MongoDB / our hosting provider — the database the site runs on.</li>
-        <li>Brevo — transactional and newsletter email delivery.</li>
-        <li>Cashfree — payment processing, verification and reconciliation.</li>
-        <li>Google — sign-in with Google (if you use it).</li>
-        <li>Cloudinary — hosting of images you or the newsroom upload.</li>
+        <li>MongoDB — hosts account, saved-story and reading-data records.</li>
+        <li>Brevo — transactional and newsletter email delivery when subscribed or configured.</li>
+        <li>Google — sign-in with Google, Google Analytics when configured, and Search Console verification.</li>
+        <li>Google AdSense — advertising delivery and ad cookies.</li>
+        <li>Cloudinary — hosting for newsroom and profile images.</li>
         <li>WeatherAPI.com — supplies the weather line in the edition header.</li>
+        <li>Cashfree — the payment gateway integrated for paid plans and transaction reconciliation.</li>
       </ul>
       <p>We do not sell your personal information.</p>
 
@@ -166,6 +179,7 @@ export default function PrivacyPolicyPage() {
         <a href={`mailto:${BUSINESS_DETAILS.email}`}>{BUSINESS_DETAILS.email}</a> or through the{" "}
         <Link href="/contact-us">contact page</Link> — choose the “Privacy request” category.
       </p>
+      <p className="side-note">Effective date: 24 December 2026.</p>
     </LegalPage>
   );
 }

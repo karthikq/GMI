@@ -26,6 +26,7 @@ import {
 import { EMAIL_FORMATS, NEWSLETTERS } from "./newsletters";
 import { normalizeFormatId } from "./newsletterFormats";
 import { isEditorial, normalizeRole } from "./roles";
+import { cleanPublicBio } from "./byline";
 import {
   accessLevelAt,
   cleanKeyTakeaways,
@@ -222,6 +223,7 @@ export type StoredArticle = {
   // `review.status` is the canonical editorial approval state. These flat
   // fields are attribution metadata for the shared moderation API.
   sourceType?: "staff" | "rss" | "web-story";
+  noindex?: boolean;
   reviewNote?: string;
   reviewedAt?: Date;
   // Cached machine translations of the public headline/standfirst, keyed by
@@ -550,8 +552,8 @@ async function publicAuthorBio(article: StoredArticle): Promise<string | undefin
     { _id: new ObjectId(article.authorId) },
     { projection: { "profile.bio": 1 } },
   );
-  const bio = typeof author?.profile?.bio === "string" ? author.profile.bio.trim() : "";
-  return bio ? bio.slice(0, 1200) : undefined;
+  const bio = cleanPublicBio(author?.profile?.bio);
+  return bio || undefined;
 }
 
 function timeAgo(date: Date) {
@@ -4303,7 +4305,7 @@ export async function fetchAuthorPage(
       ...(location ? { location } : {}),
       // Only the explicitly public address — never the account login email.
       ...(str(block.publicEmail) ? { email: str(block.publicEmail) } : {}),
-      ...(str(block.bio, 1200) ? { bio: str(block.bio, 1200) } : {}),
+      ...(cleanPublicBio(block.bio) ? { bio: cleanPublicBio(block.bio) } : {}),
       ...(str(block.experience, 1200) ? { experience: str(block.experience, 1200) } : {}),
       expertise: strList(block.expertise),
       languages: strList(block.languages),

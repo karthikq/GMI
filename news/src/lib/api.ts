@@ -122,6 +122,7 @@ export type Article = {
   readMinutes: number;
   reads: number;
   status?: "published" | "scheduled";
+  noindex?: boolean;
   body?: string[];
   breaking?: boolean;
   seo?: { title?: string; description?: string };

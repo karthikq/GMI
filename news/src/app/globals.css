@@ -2242,6 +2242,7 @@ nav.drawer-links {
   display: flex;
   align-items: center;
   gap: 10px;
+  color: #fff;
 }
 
 .ticker-track .market-stale {
@@ -3576,9 +3577,17 @@ a.tag.solid:hover {
 
 .author-box p {
   margin: 0;
+  color: var(--ink-soft);
   font-size: 15px;
   line-height: 1.6;
-  color: var(--ink-soft);
+}
+
+.author-box .author-role {
+  margin-bottom: 8px;
+  color: var(--accent);
+  font: 600 12px/1.4 var(--font-interface), Arial, sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .sec-head {
@@ -20459,11 +20468,12 @@ a.srch-f-reset {
 }
 
 .instrument-meta {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 10px;
-  margin-top: 8px;
+  margin-top: 0;
   font: 12px var(--font-mono), monospace;
   color: var(--ink-mute);
 }
@@ -20907,7 +20917,6 @@ a.srch-f-reset {
 @media (max-width: 560px) {
   .instrument-head { grid-template-columns: minmax(0, 1fr); }
   .instrument-quote { text-align: left; }
-  .instrument-meta { justify-content: flex-start; }
   .quote-toolbar { flex-direction: column; align-items: flex-start; }
   .instrument-actions { position: relative; flex-wrap: wrap; }
   .alert-ctrl { position: static; }

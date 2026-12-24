@@ -22,6 +22,8 @@ import { getFollowStatuses } from "@/lib/follows";
 import { resolveEditorialAuthors } from "@/lib/queries";
 import { isBookmarked } from "@/lib/reading";
 import { canonical, pageMeta, publisherJsonLd, topicSlug } from "@/lib/seo";
+import { cleanPublicBio, stripByPrefix } from "@/lib/byline";
+import { plainTextWordCount } from "@/lib/seoQuality";
 import { listWebStories } from "@/lib/webStories";
 import {
   ARTICLE_TYPE_LABELS,
@@ -47,6 +49,7 @@ export async function generateMetadata({ params }: Props) {
     path: `/article/${article.slug}`,
     type: "article",
     image: article.imageIsPlaceholder ? null : article.image,
+    noindex: article.noindex === true || plainTextWordCount(article.body) < 400,
   });
   return {
     ...meta,
@@ -149,9 +152,10 @@ async function ArticleContent({ params, searchParams }: Props) {
 
   // Compact follow buttons appear only for credits backed by an editorial
   // account (external/desk bylines have nothing to follow).
-  const credits = article.credits?.length
+  const credits = (article.credits?.length
     ? article.credits
-    : [{ name: article.author }];
+    : [{ name: article.author }]
+  ).map((credit) => ({ ...credit, name: stripByPrefix(credit.name) }));
   const followableAuthors = await resolveEditorialAuthors(
     [...new Set(credits.map((credit) => credit.slug).filter((s): s is string => Boolean(s)))],
   );
@@ -332,7 +336,7 @@ async function ArticleContent({ params, searchParams }: Props) {
           )}
           <div className="byrow">
             <span className="avatar" aria-hidden="true">
-              {initials(article.author)}
+              {initials(stripByPrefix(article.author))}
             </span>
             <div className="by-info">
               <p
@@ -545,17 +549,20 @@ async function ArticleContent({ params, searchParams }: Props) {
             </section>
           )}
 
-          {article.authorBio && credits[0]?.slug && (
+          {credits[0]?.slug && (
             <aside className="author-box" aria-label="About the author">
               <span className="avatar large" aria-hidden="true">
-                {initials(article.author)}
+                {initials(stripByPrefix(article.author))}
               </span>
               <div>
                 <span className="kicker">About the author</span>
                 <h3>
-                  <Link href={`/author/${credits[0].slug}`}>{article.author}</Link>
+                  <Link href={`/author/${credits[0].slug}`}>{credits[0].name}</Link>
                 </h3>
-                <p>{article.authorBio}</p>
+                {article.authorRole && <p className="author-role">{article.authorRole}</p>}
+                {cleanPublicBio(article.authorBio) && (
+                  <p>{cleanPublicBio(article.authorBio)}</p>
+                )}
               </div>
             </aside>
           )}

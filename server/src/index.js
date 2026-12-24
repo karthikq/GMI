@@ -14,6 +14,7 @@ import { registerPushRoutes } from "./push.js";
 import { registerCommentRoutes } from "./comments.js";
 import { seed, seedCategories } from "./seed.js";
 import { isArticleType } from "./taxonomy.js";
+import { validateArticleForPublish } from "./articleQuality.js";
 
 const PORT = process.env.PORT || 4000;
 // Base the frontend uses for this API; needed to turn stored image paths into absolute URLs.
@@ -99,7 +100,11 @@ function present(article, names, { full = false } = {}) {
 }
 
 // Scheduled stories stay hidden from public listings until their publish time.
-const visible = () => ({ publishedAt: { $lte: new Date() } });
+const visible = () => ({
+  publishedAt: { $lte: new Date() },
+  status: { $ne: "draft" },
+  noindex: { $ne: true },
+});
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -403,7 +408,7 @@ app.get("/api/articles", async (req, res) => {
 });
 
 app.get("/api/articles/:slug", async (req, res) => {
-  const found = await collections.articles.findOne({ slug: req.params.slug });
+  const found = await collections.articles.findOne({ slug: req.params.slug, ...visible() });
   if (!found) return res.status(404).json({ error: "Article not found" });
 
   // Hand-picked related stories win over the automatic same-desk picks.
@@ -706,6 +711,17 @@ app.post("/api/articles", async (req, res) => {
 
   const words = stripHtml(blocks.join(" ")).split(/\s+/).filter(Boolean).length;
   const body = [`<p>${escapeText(lead)}</p>`, ...blocks];
+  const quality = await validateArticleForPublish({
+    title,
+    body,
+    isHumanReviewed: input.isHumanReviewed === true,
+  });
+  if (!quality.ok) {
+    return res.status(422).json({
+      error: "Article quality validation failed.",
+      errors: quality.errors,
+    });
+  }
   const inserted = await collections.articles.insertOne({
     slug,
     section,
@@ -738,6 +754,8 @@ app.post("/api/articles", async (req, res) => {
     seo,
     image,
     sourceType: "staff",
+    isHumanReviewed: input.isHumanReviewed === true,
+    noindex: false,
     status,
     breaking: Boolean(input.breaking),
     reads: 0,

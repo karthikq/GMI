@@ -5,6 +5,7 @@ import ArticleCard from "@/components/ArticleCard";
 import JsonLd from "@/components/JsonLd";
 import { getTopicPage } from "@/lib/api";
 import { canonical, pageMeta } from "@/lib/seo";
+import { qualifyingTopicArticleCount } from "@/lib/seoQuality";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -19,10 +20,12 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const topic = await getTopicPage(slug, page);
   if (!topic) notFound();
   const pageSuffix = page > 1 ? `?page=${page}` : "";
+  const qualityCount = await qualifyingTopicArticleCount(slug);
   return pageMeta({
     title: `${topic.name} news`,
     description: `Latest Good Morning Indian reporting and analysis on ${topic.name}.`,
     path: `/topic/${slug}${pageSuffix}`,
+    noindex: qualityCount < 5,
   });
 }
 

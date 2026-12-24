@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { collections } from "./db.js";
+import { draftArticleMetadata } from "./articleQuality.js";
 import { assertSafeFeedUrl, fetchPublicPage, sha256 } from "./rss.js";
 
 const OPENROUTER_BASE = "https://openrouter.ai";
@@ -678,6 +679,7 @@ export async function sanitizeGeneratedArticle(payload, { story, options, source
     insufficient: Boolean(payload?.insufficient),
     section: text(story.desk, 80),
     subsection: text(story.subsection, 80),
+    ...draftArticleMetadata(),
   };
   draft.bodyHtml = articleToEditorBlocks(draft);
   draft.tiptap = articleToTipTap(draft);

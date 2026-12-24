@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { ObjectId } from "mongodb";
 import { collections, db } from "./db.js";
+import { draftArticleMetadata } from "./articleQuality.js";
 import {
   assertSafeFeedUrl,
   fetchFeedXml,
@@ -762,6 +763,9 @@ async function storeItems(source, items) {
       officialAnnouncement: Boolean(source.officialAnnouncement),
       sourceCredibilityScore: Number(source.credibilityScore ?? 50),
       status: "new",
+      articleStatus: draftArticleMetadata().status,
+      noindex: true,
+      isHumanReviewed: false,
       createdAt: now,
       updatedAt: now,
       ...(item.images?.length

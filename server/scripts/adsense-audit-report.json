@@ -1,0 +1,250 @@
+{
+  "mode": "dry-run",
+  "generatedAt": "2026-12-24T09:34:12.128Z",
+  "counts": {
+    "articlesScanned": 48,
+    "articlesFlagged": 48,
+    "authorsScanned": 18,
+    "authorsFlagged": 17,
+    "desksBelowFive": 21
+  },
+  "reasons": {
+    "low-value": {
+      "count": 48,
+      "urls": [
+        "https://goodmorningindian.in/article/india-and-germany-strengthen-green-partnership-with-over-1-4-billion-in-new-comm",
+        "https://goodmorningindian.in/article/premature-redemption-under-sovereign-gold-bond-sgb-scheme-redemption-price-for-premature-redemption-of-sgb-2019-20-series-vii-due-on-december-10-2026",
+        "https://goodmorningindian.in/article/second-meeting-of-payments-regulatory-board",
+        "https://goodmorningindian.in/article/rbi-laf-rate-increase-december-2026",
+        "https://goodmorningindian.in/article/nasa-iss-long-exposure-southeast-asia-lights",
+        "https://goodmorningindian.in/article/sebi-notice-demand-saket-jalan-orange-rich-financials-dec-2026",
+        "https://goodmorningindian.in/article/appeal-no-7175-2026-narendran-k",
+        "https://goodmorningindian.in/article/nasa-missions-benefit-us-economy-with-jobs-new-technologies",
+        "https://goodmorningindian.in/article/apod-2026-december-9-gaia-discovers-thousands-of-potential-exoplanets",
+        "https://goodmorningindian.in/article/sebi-notice-demand-saket-jalan-orange-rich-financials-dec-2026-2",
+        "https://goodmorningindian.in/article/directions-under-section-35a-read-with-section-56-of-the-banking-regulation-act-1949-amanath-co-operative-bank-ltd-bangalore-extension-of-period",
+        "https://goodmorningindian.in/article/reserve-money-and-money-supply-for-the-fortnight-ended-on-november-30-2026",
+        "https://goodmorningindian.in/article/thirupparankundram-dargah-hearing-highlights-supreme-court-allows-uroos-but-bars-flag-hoisting-outside-dargah-premises-the-hindu",
+        "https://goodmorningindian.in/article/israel-parliament-vote-new-government-eisenkot",
+        "https://goodmorningindian.in/article/embassy-office-parks-reit-participation-waterfield-advisors-session",
+        "https://goodmorningindian.in/article/onmobile-global-cyber-security-breach-subsidiary",
+        "https://goodmorningindian.in/article/basic-object-motion",
+        "https://goodmorningindian.in/article/what-next-after-lapse-of-ganga-water-treaty-explained-the-hindu",
+        "https://goodmorningindian.in/article/wordle-today-the-answer-and-hints-for-december-12-2026-mashable",
+        "https://goodmorningindian.in/article/beyond-viral-suppression-the-value-of-targeting-functional-cure-and-the-need-for-qhbsag-testing-in-chronic-hepatitis-b-emj",
+        "https://goodmorningindian.in/article/onmobile-global-cyber-security-breach-subsidiary-2",
+        "https://goodmorningindian.in/article/south-africa-s-coetzee-wins-igu-amateur-golf-championship-secures-hero-indian-op",
+        "https://goodmorningindian.in/article/lancer-container-lines-achieves-term-loan-debt-free-status-after-full-repayment",
+        "https://goodmorningindian.in/article/d-b-corp-limited",
+        "https://goodmorningindian.in/article/bengal-coal-mine-blast-miners-trapped-rescue",
+        "https://goodmorningindian.in/article/advait-energy-transitions-order-wins-december-2026",
+        "https://goodmorningindian.in/article/zee-entertainment-enterprises-limited",
+        "https://goodmorningindian.in/article/expleo-solutions-limited",
+        "https://goodmorningindian.in/article/vinyas-innovative-technologies-seeks-shareholder-approval-for-nse-main-board-mig",
+        "https://goodmorningindian.in/article/cholamandalam-investment-and-finance-allots-68-760-equity-shares-under-esop-sche",
+        "https://goodmorningindian.in/article/weight-loss-drugs-set-to-become-more-affordable-in-india-as-generic-competition",
+        "https://goodmorningindian.in/article/eli-lilly-partners-with-nvidia-to-accelerate-drug-discovery-using-ai-supercomput",
+        "https://goodmorningindian.in/article/jana-small-finance-bank-limited",
+        "https://goodmorningindian.in/article/ancient-penis-worms-hold-genetic-secrets-from-the-dawn-of-animal-life-science-daily",
+        "https://goodmorningindian.in/article/ed-raids-residences-of-aap-leaders-in-punjab-party-alleges-political-vendetta-ah",
+        "https://goodmorningindian.in/article/tvs-motor-company-submits-acquisition-update-to-stock-exchange",
+        "https://goodmorningindian.in/article/mangalam-organics-limited",
+        "https://goodmorningindian.in/article/sistry-foundation",
+        "https://goodmorningindian.in/article/test",
+        "https://goodmorningindian.in/article/india-s-wtc-final-scenario-what-new-zealand-s-historic-win-over-australia-means",
+        "https://goodmorningindian.in/article/nasa-s-hubble-data-helps-crack-egg-shaped-dwarf-planet-s-interior",
+        "https://goodmorningindian.in/article/difficult-to-reach-88-000-crore-tax-revenue-this-year-karnataka-chief-minister",
+        "https://goodmorningindian.in/article/exercise-support-lifts-activity-in-gestational-diabetes-trial-emj",
+        "https://goodmorningindian.in/article/netanyahu-planned-iran-attack-on-last-day-as-pm-how-it-was-foiled-ndtv",
+        "https://goodmorningindian.in/article/aap-releases-final-list-of-candidates-for-2027-punjab-polls-bhagwant-mann-s-aide-gets-sangrur-ticket-the-times-of-india",
+        "https://goodmorningindian.in/article/karnataka-secures-rs-13-070-crore-investment-commitments-at-wef-davos",
+        "https://goodmorningindian.in/article/yellow-fertility-partners-care-ivf-to-expand-presence-in-east-northeast-india",
+        "https://goodmorningindian.in/article/wall-st-ends-higher-on-nvidia-but-trade-choppy-as-inflation-data-spurs-caution-reuters"
+      ]
+    },
+    "city-location": {
+      "count": 3,
+      "urls": [
+        "https://goodmorningindian.in/article/india-and-germany-strengthen-green-partnership-with-over-1-4-billion-in-new-comm",
+        "https://goodmorningindian.in/article/premature-redemption-under-sovereign-gold-bond-sgb-scheme-redemption-price-for-premature-redemption-of-sgb-2019-20-series-vii-due-on-december-10-2026",
+        "https://goodmorningindian.in/article/apod-2026-december-9-gaia-discovers-thousands-of-potential-exoplanets"
+      ]
+    },
+    "duplicate": {
+      "count": 2,
+      "urls": [
+        "https://goodmorningindian.in/article/sebi-notice-demand-saket-jalan-orange-rich-financials-dec-2026-2",
+        "https://goodmorningindian.in/article/onmobile-global-cyber-security-breach-subsidiary-2"
+      ]
+    },
+    "third-party-press-release": {
+      "count": 4,
+      "urls": [
+        "https://goodmorningindian.in/article/thirupparankundram-dargah-hearing-highlights-supreme-court-allows-uroos-but-bars-flag-hoisting-outside-dargah-premises-the-hindu",
+        "https://goodmorningindian.in/article/what-next-after-lapse-of-ganga-water-treaty-explained-the-hindu",
+        "https://goodmorningindian.in/article/wordle-today-the-answer-and-hints-for-december-12-2026-mashable",
+        "https://goodmorningindian.in/article/ancient-penis-worms-hold-genetic-secrets-from-the-dawn-of-animal-life-science-daily"
+      ]
+    },
+    "placeholder-test": {
+      "count": 1,
+      "urls": [
+        "https://goodmorningindian.in/article/israel-parliament-vote-new-government-eisenkot"
+      ]
+    },
+    "author-bio": {
+      "count": 17,
+      "urls": [
+        "https://goodmorningindian.in/author/there",
+        "https://goodmorningindian.in/author/karthik-js",
+        "https://goodmorningindian.in/author/karthik-j-s",
+        "https://goodmorningindian.in/author/karthik-poojary",
+        "https://goodmorningindian.in/author/test",
+        "https://goodmorningindian.in/author/ytes",
+        "https://goodmorningindian.in/author/test22",
+        "https://goodmorningindian.in/author/test23",
+        "https://goodmorningindian.in/author/newtest",
+        "https://goodmorningindian.in/author/admin",
+        "https://goodmorningindian.in/author/qwaszx",
+        "https://goodmorningindian.in/author/testuser22",
+        "https://goodmorningindian.in/author/testbba",
+        "https://goodmorningindian.in/author/content",
+        "https://goodmorningindian.in/author/davidsharma103",
+        "https://goodmorningindian.in/author/raghav",
+        "https://goodmorningindian.in/author/raghu-verma"
+      ]
+    }
+  },
+  "deskQuality": [
+    {
+      "desk": "Automobile",
+      "slug": "automobile",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "Business",
+      "slug": "business",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "Culture",
+      "slug": "culture",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "Economy",
+      "slug": "economy",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "Education",
+      "slug": "education",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "Entertainment",
+      "slug": "entertainment",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "Environment",
+      "slug": "environment",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "Gaming",
+      "slug": "gaming",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "Health",
+      "slug": "health",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "In Pictures",
+      "slug": "in-pictures",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "India",
+      "slug": "india",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "Lifestyle",
+      "slug": "lifestyle",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "Longform",
+      "slug": "longform",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "Markets",
+      "slug": "markets",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "Opinion",
+      "slug": "opinion",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "Politics",
+      "slug": "politics",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "Science",
+      "slug": "science",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "Sports",
+      "slug": "sports",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "Technology",
+      "slug": "technology",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "Travel",
+      "slug": "travel",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    },
+    {
+      "desk": "World",
+      "slug": "world",
+      "qualityArticles": 0,
+      "belowMinimum": true
+    }
+  ],
+  "rollback": {
+    "articles": [],
+    "authors": []
+  }
+}

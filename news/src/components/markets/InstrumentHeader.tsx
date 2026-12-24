@@ -45,15 +45,15 @@ export default function InstrumentHeader({
         <p className={`quote-delta ${up ? "up" : "down"}`}>
           {formatSigned(detail.delta)} ({formatPercent(detail.change)})
         </p>
-        <p className="instrument-meta">
-          <span className={`mkt-status ${detail.marketState}`}>{detail.marketStatus}</span>
-          {detail.sessionWindow && <span className="instrument-session">Session {detail.sessionWindow}</span>}
-          <span className="instrument-updated">
-            As of {stamp}
-            {detail.stale ? " · delayed — showing last available data" : ""}
-          </span>
-        </p>
       </div>
+      <p className="instrument-meta">
+        <span className={`mkt-status ${detail.marketState}`}>{detail.marketStatus}</span>
+        {detail.sessionWindow && <span className="instrument-session">Session {detail.sessionWindow}</span>}
+        <span className="instrument-updated">
+          As of {stamp}
+          {detail.stale ? " · delayed — showing last available data" : ""}
+        </span>
+      </p>
       <div className="instrument-actions">
         <WatchlistButton slug={detail.slug} watching={watching} signedIn={signedIn} />
         <PriceAlert

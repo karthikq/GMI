@@ -15,7 +15,9 @@
     "gen:categories": "node src/gen-categories.js",
     "migrate:taxonomy": "node --env-file-if-exists=.env src/migrate-taxonomy.js",
     "migrate:taxonomy:dry-run": "node --env-file-if-exists=.env src/migrate-taxonomy.js --dry-run",
-    "migrate:comments": "node --env-file-if-exists=.env src/migrate-comments.js"
+    "migrate:comments": "node --env-file-if-exists=.env src/migrate-comments.js",
+    "audit:adsense": "node --experimental-strip-types --env-file-if-exists=.env scripts/adsense-cleanup-audit.ts --dry-run",
+    "audit:adsense:apply": "node --experimental-strip-types --env-file-if-exists=.env scripts/adsense-cleanup-audit.ts --apply"
   },
   "dependencies": {
     "cors": "^2.8.5",

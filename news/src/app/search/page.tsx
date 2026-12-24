@@ -14,6 +14,7 @@ import { Offline } from "@/components/States";
 import { getSessionUser } from "@/lib/auth";
 import { getFollowStatuses } from "@/lib/follows";
 import { fetchSavedSlugs } from "@/lib/queries";
+import { canonical } from "@/lib/seo";
 import {
   authorNamesFor,
   availableKinds,
@@ -38,8 +39,9 @@ import {
 export const metadata: Metadata = {
   title: "Search",
   description: "Search the GoodMorningIndian archive — stories, desks, journalists and editors.",
+  alternates: { canonical: canonical("/search") },
   // Internal search results are a utility page — keep them out of the index.
-  robots: { index: false, follow: true },
+  robots: { index: false, follow: false },
 };
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };

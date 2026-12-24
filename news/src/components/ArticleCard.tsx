@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Article } from "@/lib/api";
+import { stripByPrefix } from "@/lib/byline";
 import ArticleImageClient from "./ArticleImageClient";
 import SaveButton from "./SaveButton";
 
@@ -55,7 +56,10 @@ export function ArticleImage({
 export function Meta({ article }: { article: Article }) {
   const author = shortArticleAuthor(article.author);
   return (
-    <p className="meta article-card-meta" title={`By ${article.author} · ${article.ago} · ${article.readMinutes} min read`}>
+    <p
+      className="meta article-card-meta"
+      title={`By ${stripByPrefix(article.author)} · ${article.ago} · ${article.readMinutes} min read`}
+    >
       <span className="article-card-author">By {author}</span>
       <span className="article-card-meta-separator article-card-author-separator"> · </span>
       <span>{article.ago}</span>
@@ -66,12 +70,14 @@ export function Meta({ article }: { article: Article }) {
 }
 
 export function firstArticleAuthor(author: string) {
-  return author.split(/\s*(?:,|;|&|\band\b)\s*/i).find(Boolean)?.trim() ?? author;
+  const cleaned = stripByPrefix(author);
+  return cleaned.split(/\s*(?:,|;|&|\band\b)\s*/i).find(Boolean)?.trim() ?? cleaned;
 }
 
 export function shortArticleAuthor(author: string) {
-  const first = firstArticleAuthor(author);
-  return first !== author.trim() ? `${first} et al.` : author;
+  const cleaned = stripByPrefix(author);
+  const first = firstArticleAuthor(cleaned);
+  return first !== cleaned ? `${first} et al.` : cleaned;
 }
 
 type Props = {
