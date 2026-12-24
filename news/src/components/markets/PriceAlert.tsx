@@ -29,6 +29,24 @@ export default function PriceAlert({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const activeCount = alerts.filter((alert) => alert.status === "active").length;
 
+  const togglePopover = () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    if (window.matchMedia("(max-width: 560px)").matches) {
+      const bounds = triggerRef.current?.getBoundingClientRect();
+      if (bounds) {
+        const width = Math.min(390, window.innerWidth - 24);
+        const left = Math.max(12, Math.min(bounds.right - width, window.innerWidth - width - 12));
+        setMobilePlacement({ top: bounds.bottom + 8, left, width });
+      }
+    } else {
+      setMobilePlacement(null);
+    }
+    setOpen(true);
+  };
+
   useEffect(() => {
     if (!open) return;
     const placePopover = () => {
@@ -134,7 +152,7 @@ export default function PriceAlert({
         type="button"
         className={`${styles.trigger}${open ? ` ${styles.open}` : ""}`}
         aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
+        onClick={togglePopover}
       >
         Price alert · {activeCount}
       </button>
