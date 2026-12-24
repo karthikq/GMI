@@ -2335,46 +2335,6 @@ nav.drawer-links {
   flex-direction: column;
 }
 
-.admin-layout-dots {
-  position: fixed;
-  top: 50%;
-  left: 12px;
-  z-index: 20;
-  display: grid;
-  gap: 8px;
-  transform: translateY(-50%);
-}
-
-.admin-layout-dot {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  place-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 50%;
-  background: var(--brand-near-black, #1a1a1a);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
-}
-
-.admin-layout-dot span {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #ffffff;
-}
-
-.admin-layout-dot:hover,
-.admin-layout-dot:focus-visible {
-  border-color: var(--brand-crimson, #b51032);
-  background: var(--brand-crimson, #b51032);
-}
-
-@media (max-width: 900px) {
-  .admin-layout-dots {
-    display: none;
-  }
-}
-
 .home-front-stage,
 .home-fixed-block {
   width: 100%;

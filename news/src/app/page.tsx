@@ -88,24 +88,6 @@ function Columnist({ article }: { article: Article }) {
   );
 }
 
-function AdminLayoutDots({ blocks }: { blocks: LayoutBlock[] }) {
-  return (
-    <nav className="admin-layout-dots" aria-label="Homepage layout sections">
-      {blocks.filter((block) => block.enabled).map((block) => (
-        <Link
-          key={block.id}
-          href="/admin/layouts"
-          className="admin-layout-dot"
-          aria-label={`Edit ${block.title} layout`}
-          title={`Edit ${block.title}`}
-        >
-          <span aria-hidden="true" />
-        </Link>
-      ))}
-    </nav>
-  );
-}
-
 async function HomeContent() {
   const [home, picks, user, savedHomeLayout] = await Promise.all([
     getHome(),
@@ -750,7 +732,6 @@ async function HomeContent() {
 
   return (
     <div className="home">
-      {user?.role === "admin" && <AdminLayoutDots blocks={blocks} />}
       <div className="home-front-stage" style={{ order: primaryBlocks.length ? Math.min(...primaryBlocks.map((block) => block.displayOrder)) : 1 }}>
         <section className={`front${hasBriefs ? "" : " no-briefs"}${hasTop ? "" : " no-top"}`}>
           {renderedPrimaryBlocks}
