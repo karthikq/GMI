@@ -11,6 +11,7 @@
   --accent: #c8102e;
   --accent-dark: #9a0c23;
   --color-brand-crimson: #c8102e;
+  --color-brand-crimson-hover: #a30d25;
   --live: #c8102e;
   --up: #0f7a4d;
   --band: rgb(3, 3, 2);
@@ -30209,7 +30210,7 @@ body:has(.profile-head) #main {
   }
 
   .story-body {
-    font-size: 18px;
+    font-size: 16px;
   }
 
   .related .grid {

@@ -6,6 +6,7 @@ import Analytics from "@/components/Analytics";
 import CookieConsent from "@/components/CookieConsent";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
+import JsonLd from "@/components/JsonLd";
 import PushOptIn from "@/components/PushOptIn";
 import PushRegistrar from "@/components/PushRegistrar";
 import QueryProvider from "@/components/QueryProvider";
@@ -13,7 +14,7 @@ import RouteAwareLayout, { RouteAwareFooter } from "@/components/RouteAwareLayou
 import ScrollToArticleStart from "@/components/ScrollToArticleStart";
 import { getSessionUser } from "@/lib/auth";
 import { LanguageProvider } from "@/components/LanguageProvider";
-import { siteUrl } from "@/lib/seo";
+import { canonical, publisherJsonLd, siteUrl, SITE_NAME } from "@/lib/seo";
 import "./globals.css";
 import "./news-compass.css";
 
@@ -101,6 +102,22 @@ export default function RootLayout({
         </Suspense>
       </head>
       <body id="top" suppressHydrationWarning>
+        <JsonLd
+          data={{
+            "@context": "https://schema.org",
+            "@graph": [
+              publisherJsonLd(),
+              {
+                "@type": "WebSite",
+                "@id": `${siteUrl()}/#website`,
+                url: canonical("/"),
+                name: SITE_NAME,
+                inLanguage: "en-IN",
+                publisher: { "@id": `${siteUrl()}/#organization` },
+              },
+            ],
+          }}
+        />
         {/* Set the theme before paint to avoid a flash of the wrong colours. */}
         <script
           dangerouslySetInnerHTML={{

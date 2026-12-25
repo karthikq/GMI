@@ -12,7 +12,11 @@ export const SITE_LOCALE = "en_IN";
 // The localhost fallback keeps development working but must never reach
 // production — canonicals, sitemaps and JSON-LD would all point at localhost.
 export function siteUrl(): string {
-  return (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+  const fallback =
+    process.env.NODE_ENV === "production"
+      ? "https://goodmorningindian.com"
+      : "http://localhost:3000";
+  return (process.env.SITE_URL ?? fallback).replace(/\/+$/, "");
 }
 
 // Absolute canonical URL for a site-relative path ("/culture", "/article/x").
