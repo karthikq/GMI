@@ -14,7 +14,7 @@ import {
   getSectionTree,
 } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
-import { isMarketRange, instrumentBySlug, MARKET_RANGES, planAtLeast, type MarketPoint, type MarketRange } from "@/lib/markets";
+import { isMarketRange, instrumentBySlug, planAtLeast, type MarketPoint, type MarketRange } from "@/lib/markets";
 import type { MarketDetail } from "@/lib/api";
 import CurrencyToggle from "@/components/CurrencyToggle";
 import QuoteChart from "@/components/QuoteChart";

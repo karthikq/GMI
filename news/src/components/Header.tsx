@@ -214,7 +214,7 @@ async function Markets() {
   return (
     <div className="ticker ticker-markets">
       <div className="container ticker-inner">
-        <Link href="/markets/charts" className="ticker-label">
+        <Link href="/markets" className="ticker-label">
           Markets
         </Link>
         <div className="ticker-window">
@@ -222,7 +222,7 @@ async function Markets() {
             {loop.map((market, index) => (
               <li key={index} aria-hidden={index >= markets.length}>
                 <Link
-                  href="/markets/charts"
+                  href="/markets"
                   className="market-link"
                   prefetch={false}
                   tabIndex={index >= markets.length ? -1 : 0}

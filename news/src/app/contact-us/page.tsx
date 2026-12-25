@@ -20,8 +20,11 @@ export default function ContactUsPage() {
       showBusinessInformation={false}
     >
       <BusinessInformation />
-      <h2>Customer Support</h2>
-      <p>For customer support and newsroom enquiries, email:</p>
+      <h2>Official editorial and support email</h2>
+      <p>
+        For news tips, corrections, editorial questions, subscriptions, billing or privacy requests,
+        email the newsroom:
+      </p>
       <p>
         <a href={`mailto:${BUSINESS_DETAILS.email}`}>{BUSINESS_DETAILS.email}</a>
       </p>

@@ -57,7 +57,7 @@ export default async function Footer() {
             <h3 className="footer-heading">Explore</h3>
             <ul className="footer-links">
               <li>
-                <Link href="/">Front page</Link>
+                <Link href="/">Home</Link>
               </li>
               <li>
                 <Link href="/search">Search the archive</Link>
@@ -80,10 +80,10 @@ export default async function Footer() {
             <h3 className="footer-heading">Policies</h3>
             <ul className="footer-links">
               <li>
-                <Link href="/about-us">About us</Link>
+                <Link href="/about">About Us</Link>
               </li>
               <li>
-                <Link href="/contact-us">Contact us</Link>
+                <Link href="/contact">Contact Us</Link>
               </li>
               <li>
                 <Link href="/ownership-disclosure">Ownership disclosure</Link>
@@ -92,7 +92,7 @@ export default async function Footer() {
                 <Link href="/privacy-policy">Privacy policy</Link>
               </li>
               <li>
-                <Link href="/terms-and-conditions">Terms and conditions</Link>
+                <Link href="/terms">Terms &amp; Conditions</Link>
               </li>
               <li>
                 <Link href="/disclaimer">Disclaimer</Link>
@@ -113,7 +113,10 @@ export default async function Footer() {
                 <Link href="/refund-policy">Refund and Cancellation Policy</Link>
               </li>
               <li>
-                <Link href="/sitemap">Sitemap</Link>
+                <a href="/sitemap.xml">XML sitemap</a>
+              </li>
+              <li>
+                <Link href="/sitemap">HTML sitemap</Link>
               </li>
             </ul>
           </div>

@@ -13,10 +13,10 @@ import { NO_PHOTO } from "@/lib/avatar";
 import { COUNTRIES, INDIAN_STATES } from "@/lib/regions";
 import { isHostedImage, signUpload, uploadImage } from "@/lib/cloudinary";
 import { collections, connect } from "@/lib/db";
+import { submitContactMessageData } from "@/lib/contactSubmission";
 import { DEFAULT_BEAT_CONFIG, DEFAULT_BEAT_DATA } from "@/lib/authorBeats";
 import { deliverLetterNow } from "@/lib/delivery";
 import {
-  sendContactInboxEmail,
   sendNewsletterConfirmEmail,
   sendPasswordChangedEmail,
   sendVerificationEmail,
@@ -2108,122 +2108,21 @@ export async function retryFailedFollowJobs(): Promise<{ ok: true; retried: numb
   return { ok: true, retried: result.modifiedCount };
 }
 
-// ── /contact-us ────────────────────────────────────────────────────────────
-
-const CONTACT_CATEGORIES = new Set([
-  "general",
-  "editorial",
-  "news-tip",
-  "correction",
-  "advertising",
-  "subscription",
-  "privacy",
-]);
-
-// Public contact form — validates, rate-limits, stores, and delivers to the
-// newsroom inbox via Brevo. Reports the true delivery outcome; never claims
-// success when the email didn't leave.
+// Server-action compatibility for contact forms that still submit through actions.
 export async function submitContactMessage(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const honeypot = String(formData.get("website") ?? "");
-  if (honeypot) {
-    // Bot filled the invisible field — pretend success, store nothing.
-    return { ok: true, message: "Message received. Thank you." };
-  }
-
-  const name = String(formData.get("name") ?? "").trim();
-  const email = String(formData.get("email") ?? "").trim();
-  const category = String(formData.get("category") ?? "").trim();
-  const subject = String(formData.get("subject") ?? "").trim();
-  const message = String(formData.get("message") ?? "").trim();
-
-  const errors: Record<string, string> = {};
-  if (name.length < 2 || name.length > 120) errors.name = "Enter your name.";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = "Enter a valid email.";
-  if (!CONTACT_CATEGORIES.has(category)) errors.category = "Choose a category.";
-  if (subject.length < 4 || subject.length > 200) errors.subject = "Enter a subject (4+ characters).";
-  if (message.length < 10 || message.length > 5000)
-    errors.message = "Message must be 10-5000 characters.";
-  if (Object.keys(errors).length) return { ok: false, message: "Fix the highlighted fields.", errors };
-
   const ip = (await headers())
     .get("x-forwarded-for")
     ?.split(",")[0]
     .trim() ?? "unknown";
-
-  try {
-    await connect();
-    const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
-    // Rate limits: 5/hour per IP, 3/hour per address.
-    const [byIp, byEmail] = await Promise.all([
-      collections.contactMessages.countDocuments({ ip, createdAt: { $gt: hourAgo } }),
-      collections.contactMessages.countDocuments({ email, createdAt: { $gt: hourAgo } }),
-    ]);
-    if (byIp >= 5 || byEmail >= 3) {
-      return { ok: false, message: "Too many messages — please try again later." };
-    }
-
-    const doc = {
-      name,
-      email,
-      category,
-      subject,
-      message,
-      ip,
-      delivery: "pending" as const,
-      createdAt: new Date(),
-    };
-    const insert = await collections.contactMessages.insertOne(doc);
-
-    const configuredInboxes = (process.env.CONTACT_INBOX_EMAIL ?? "")
-      .split(/[,;\n]/)
-      .map((address) => address.trim())
-      .filter((address) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address));
-    const adminUsers = await collections.users
-      .find({ role: "admin" }, { projection: { email: 1 } })
-      .toArray();
-    const recipients = new Set(configuredInboxes);
-    for (const admin of adminUsers) {
-      const address = String(admin.email ?? "").trim();
-      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) recipients.add(address);
-    }
-
-    if (!recipients.size) {
-      await collections.contactMessages.updateOne(
-        { _id: insert.insertedId },
-        { $set: { delivery: "skipped" } },
-      );
-      return {
-        ok: false,
-        message:
-          "Your message was recorded but our inbox isn't configured — please reach us via the listed contacts.",
-      };
-    }
-
-    const result = await sendContactInboxEmail({
-      inboxes: [...recipients],
-      name,
-      email,
-      category,
-      subject,
-      message,
-    });
-    await collections.contactMessages.updateOne(
-      { _id: insert.insertedId },
-      { $set: { delivery: result.outcome } },
-    );
-    if (result.outcome === "sent") {
-      return { ok: true, message: "Message sent to the newsroom. We read every note." };
-    }
-    return {
-      ok: false,
-      message: "Your message was recorded but delivery failed — please try again shortly.",
-    };
-  } catch {
-    return { ok: false, message: "Couldn't send — please try again shortly." };
-  }
+  const result = await submitContactMessageData(formData, ip);
+  return {
+    ok: result.ok,
+    message: result.message,
+    ...(result.errors ? { errors: result.errors } : {}),
+  };
 }
 
 // ── Editorial approval workflow ────────────────────────────────────────────

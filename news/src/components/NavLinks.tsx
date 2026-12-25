@@ -90,10 +90,10 @@ export default function NavLinks({ sections }: { sections: Section[] }) {
   // Stores the pathname the menu was opened on — a route change closes it.
   const [openedOn, setOpenedOn] = useState<string | null>(null);
   const open = openedOn === pathname;
-  const [fit, setFit] = useState(() => Math.min(INITIAL_COUNT, sections.length));
+  const [fit, setFit] = useState(() => Math.min(INITIAL_COUNT, sections.length + 1));
 
-  const visible = sections.slice(0, fit);
-  const overflow = sections.slice(fit);
+  const visible = sections.slice(0, Math.max(0, fit - 1));
+  const overflow = sections.slice(Math.max(0, fit - 1));
 
   // Priority+ nav: measure each section link from a hidden duplicate list and
   // show only as many as fit beside the More button — never a clipped item or
@@ -173,6 +173,11 @@ export default function NavLinks({ sections }: { sections: Section[] }) {
   return (
     <div className="nav-links-wrap" ref={wrapRef}>
       <ul className="nav-links">
+        <li>
+          <Link href="/" aria-current={pathname === "/" ? "page" : undefined}>
+            Home
+          </Link>
+        </li>
         {visible.map((section) => (
           <li key={section.slug}>{sectionLink(section)}</li>
         ))}
@@ -180,6 +185,9 @@ export default function NavLinks({ sections }: { sections: Section[] }) {
       {/* Hidden copy used only for width measurements — invisible, out of
           flow, and unreachable for keyboard or screen readers. */}
       <ul className="nav-links nav-links-sizer" ref={sizerRef} aria-hidden="true">
+        <li>
+          <span>Home</span>
+        </li>
         {sections.map((section) => (
           <li key={section.slug}>
             <span>{section.name}</span>

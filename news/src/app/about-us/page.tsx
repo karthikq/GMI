@@ -37,11 +37,21 @@ export default async function AboutPage() {
       intro="An independent, founder-led digital publication based in Udupi, Karnataka, India."
       showBusinessInformation={false}
     >
-      <h2>What we do</h2>
+      <h2>Our mission</h2>
       <p>
-        Good Morning Indian is an independent, founder-led digital publication based in Udupi,
-        Karnataka, India. We publish reported stories, analysis and features across a focused set of
+        We help readers start the day with clear, useful reporting about India and the world. Good
+        Morning Indian is an independent, founder-led digital publication based in Udupi,
+        Karnataka. We publish reported stories, analysis and features across a focused set of
         active desks, with morning briefings delivered by newsletter and push alert.
+      </p>
+
+      <h2>Editorial masthead and credentials</h2>
+      <p>
+        Good Morning Indian is a founder-led sole proprietorship. Publisher and proprietor
+        information is listed below; the newsroom directory links each public byline to its
+        biography and published work. Professional qualifications and affiliations are stated only
+        when supplied for an author profile. A byline is not an endorsement by a third party, and
+        we do not imply credentials that are not listed.
       </p>
 
       <h2>Our coverage</h2>
@@ -77,9 +87,13 @@ export default async function AboutPage() {
 
       <h2>How we check our work</h2>
       <p>
-        Every published story undergoes human editorial review. Editors check the reporting against
-        primary-source evidence where available, verify significant claims, assess attribution and
-        correct errors when they are identified. The process is described in our{" "}
+        Every published story undergoes human editorial review. Where available, editors check
+        claims against primary documents, official records, direct statements or other accountable
+        sources; significant facts are cross-checked, names, dates and figures are reviewed, and
+        allegations are attributed rather than presented as established fact. Reporting, analysis
+        and opinion are labelled distinctly. We update or correct material errors and explain
+        substantive changes under our <Link href="/corrections-policy">corrections policy</Link>.
+        The complete process is described in our{" "}
         <Link href="/editorial-policy">editorial policy</Link>.
       </p>
 
@@ -93,7 +107,7 @@ export default async function AboutPage() {
       <h2>Contact</h2>
       <p>
         News tips, corrections and general enquiries are welcome on the{" "}
-        <Link href="/contact-us">contact page</Link>.
+        <Link href="/contact">contact page</Link>.
       </p>
 
       <h2>Publisher details</h2>
@@ -104,7 +118,7 @@ export default async function AboutPage() {
         Read our <Link href="/editorial-policy">editorial policy</Link>,{" "}
         <Link href="/disclaimer">disclaimer</Link>,{" "}
         <Link href="/privacy-policy">privacy policy</Link>, and{" "}
-        <Link href="/contact-us">contact us</Link>.
+        <Link href="/contact">contact us</Link>.
       </p>
     </LegalPage>
   );

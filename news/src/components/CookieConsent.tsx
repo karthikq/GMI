@@ -14,13 +14,42 @@ export type Consent = { analytics: boolean; ads: boolean };
 const STORAGE_KEY = "gmi-consent";
 const COOKIE_NAME = "gmi_consent";
 
+function parseConsent(raw: string | null | undefined): Consent | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "analytics" in parsed &&
+      "ads" in parsed &&
+      typeof parsed.analytics === "boolean" &&
+      typeof parsed.ads === "boolean"
+    ) {
+      return { analytics: parsed.analytics, ads: parsed.ads };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export function readConsent(): Consent | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return { analytics: !!parsed.analytics, ads: !!parsed.ads };
+    const stored = parseConsent(localStorage.getItem(STORAGE_KEY));
+    if (stored) return stored;
+  } catch {
+    // Continue to the cookie fallback when browser storage is unavailable.
+  }
+  const cookie = document.cookie
+    .split(";")
+    .map((item) => item.trim())
+    .find((item) => item.startsWith(`${COOKIE_NAME}=`))
+    ?.slice(COOKIE_NAME.length + 1);
+  if (!cookie) return null;
+  try {
+    return parseConsent(decodeURIComponent(cookie));
   } catch {
     return null;
   }
@@ -29,9 +58,12 @@ export function readConsent(): Consent | null {
 function persist(consent: Consent) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(consent));
+  } catch {}
+  try {
+    const secure = window.location.protocol === "https:" ? ";Secure" : "";
     document.cookie = `${COOKIE_NAME}=${encodeURIComponent(
       JSON.stringify(consent),
-    )};path=/;max-age=${60 * 60 * 24 * 365};SameSite=Lax`;
+    )};path=/;max-age=${60 * 60 * 24 * 365};SameSite=Lax${secure}`;
   } catch {}
   window.dispatchEvent(new CustomEvent<Consent>("gmi-consent", { detail: consent }));
 }
@@ -118,14 +150,14 @@ export default function CookieConsent() {
                 className="button"
                 onClick={() => save({ analytics: true, ads: true })}
               >
-                Accept all
+                Accept All
               </button>
               <button
                 type="button"
                 className="button outline"
                 onClick={() => save({ analytics: false, ads: false })}
               >
-                Reject non-essential
+                Reject Non-Essential
               </button>
               <button
                 type="button"

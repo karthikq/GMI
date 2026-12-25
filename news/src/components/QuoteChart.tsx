@@ -59,6 +59,14 @@ export default function QuoteChart({
   const [hover, setHover] = useState<number | null>(null);
   const [full, setFull] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
+  const hoverFrame = useRef<number | null>(null);
+  const pendingHover = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (hoverFrame.current != null) cancelAnimationFrame(hoverFrame.current);
+    };
+  }, []);
 
   useEffect(() => {
     const onChange = () => setFull(Boolean(document.fullscreenElement));
@@ -115,6 +123,7 @@ export default function QuoteChart({
   const line = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.c).toFixed(1)}`).join(" ");
   const base = PAD.top + PRICE_H;
   const area = `${line} L${x(points.length - 1).toFixed(1)},${base} L${x(0).toFixed(1)},${base} Z`;
+  const chartDataKey = `${range}:${points.length}:${points[0].t}:${points.at(-1)!.t}`;
 
   const volumes = points.map((p) => p.v ?? 0);
   const volMax = Math.max(...volumes);
@@ -136,7 +145,19 @@ export default function QuoteChart({
     const rect = e.currentTarget.getBoundingClientRect();
     const sx = ((e.clientX - rect.left) / rect.width) * W;
     const i = Math.round(((sx - PAD.left) / innerW) * (points.length - 1));
-    setHover(Math.min(points.length - 1, Math.max(0, i)));
+    pendingHover.current = Math.min(points.length - 1, Math.max(0, i));
+    if (hoverFrame.current == null) {
+      hoverFrame.current = requestAnimationFrame(() => {
+        hoverFrame.current = null;
+        setHover(pendingHover.current);
+      });
+    }
+  };
+  const clearHover = () => {
+    if (hoverFrame.current != null) cancelAnimationFrame(hoverFrame.current);
+    hoverFrame.current = null;
+    pendingHover.current = null;
+    setHover(null);
   };
   const hp = hover == null ? null : points[hover];
   // Intraday ranges compare against the previous close; longer ranges against
@@ -195,7 +216,7 @@ export default function QuoteChart({
         aria-label={`${range} price chart, ${formatAmount(values[0])} to ${formatAmount(values.at(-1)!)}`}
         onPointerMove={pick}
         onPointerDown={pick}
-        onPointerLeave={() => setHover(null)}
+        onPointerLeave={clearHover}
       >
         {ticks.map((tick) => (
           <g key={tick}>
@@ -236,9 +257,26 @@ export default function QuoteChart({
             </g>
           );
         })}
-        {mode !== "candles" && mode === "area" && <path d={area} fill={color} fillOpacity={0.12} />}
+        {mode === "area" && (
+          <path
+            key={`area-${chartDataKey}`}
+            d={area}
+            fill={color}
+            fillOpacity={0.12}
+            className="quote-area"
+          />
+        )}
         {mode !== "candles" && (
-          <path d={line} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
+          <path
+            key={`line-${chartDataKey}`}
+            d={line}
+            fill="none"
+            stroke={color}
+            strokeWidth={2}
+            strokeLinejoin="round"
+            pathLength={1}
+            className="quote-price-line"
+          />
         )}
         {mode === "candles" &&
           points.map((p, i) => {

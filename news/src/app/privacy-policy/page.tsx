@@ -10,7 +10,7 @@ export const metadata = pageMeta({
   path: "/privacy-policy",
 });
 
-const UPDATED = "24 December 2026";
+const UPDATED = "25 December 2026";
 
 export default function PrivacyPolicyPage() {
   return (
@@ -49,8 +49,9 @@ export default function PrivacyPolicyPage() {
           push endpoint and keys needed to deliver them are stored until you unsubscribe.
         </li>
         <li>
-          <strong>Messages you send us.</strong> Details submitted through the{" "}
-          <Link href="/contact-us">contact page</Link> are stored so the newsroom can respond.
+          <strong>Messages you send us.</strong> Details and the request IP address submitted
+          through the <Link href="/contact">contact page</Link> are stored for newsroom follow-up
+          and abuse prevention, then automatically removed after up to 90 days.
         </li>
         <li>
           <strong>Payment records.</strong> For paid plans we store transaction references, plan,
@@ -66,35 +67,46 @@ export default function PrivacyPolicyPage() {
       <p>
         We use a session cookie to keep you signed in, and browser storage for preferences — your
         theme choice, cookie consent decision, recent searches and the article editor’s local
-        drafts. The <Link href="/cookie-policy">cookie policy</Link> lists them individually.
+        drafts. Your consent choice is stored in browser storage and a first-party cookie. The{" "}
+        <Link href="/cookie-policy">cookie policy</Link> lists these technologies individually.
       </p>
 
       <h2>Analytics and tracking</h2>
       <p>
         The newsroom uses first-party analytics (article reads, saves and follows) to operate the
-        site; this data stays in our MongoDB database. Google Analytics 4 loads only when a
-        measurement ID is configured and you allow analytics in your{" "}
-        <Link href="/cookie-policy">cookie preferences</Link>. Google Search Console verification
-        metadata is also present for site ownership and indexing checks.
+        site; this activity is stored in our MongoDB database and is not Google Analytics. Google
+        Analytics 4 may load only when a measurement ID is configured and you allow analytics in
+        your <Link href="/cookie-policy">cookie preferences</Link>. You can withdraw that choice
+        through Cookie preferences at any time. Google also provides a{" "}
+        <a href="https://tools.google.com/dlpage/gaoptout">Google Analytics opt-out browser add-on</a>.
+        Google Search Console verification metadata is used for site ownership and indexing checks,
+        not for advertising.
       </p>
 
-      <h2>Advertising</h2>
+      <h2>Google AdSense, DART and personalised advertising</h2>
       <p>
         Good Morning Indian uses Google AdSense to serve advertising. Google and its third-party
-        vendors use cookies, including the DoubleClick advertising cookie, to serve ads based on
-        your prior visits to this and other websites. Depending on your consent and region, ads may
-        be personalised or non-personalised.
+        advertising partners may use cookies and similar identifiers to measure ad delivery, prevent
+        fraud and, where allowed, select personalised ads based on visits to this and other
+        websites. Google’s advertising cookie has historically been called the DoubleClick DART
+        cookie. Ad personalisation can use information associated with your browser; it does not
+        give us access to your Google account password or private Google account data.
       </p>
       <p>
-        You can manage Google ad personalisation through{" "}
-        <a href="https://adssettings.google.com">Google Ad Settings</a>, or opt out of interest-based
-        advertising through <a href="https://www.aboutads.info">aboutads.info</a>. You can also
-        change your choices through our <Link href="/cookie-policy">cookie preferences</Link>.
+        Live advertising scripts are not loaded until you choose to allow advertising in our consent
+        banner. You may reject non-essential cookies or change that choice later through{" "}
+        <Link href="/cookie-policy">Cookie preferences</Link>. You can also manage personalised ads
+        in <a href="https://myadcenter.google.com/">Google My Ad Center</a> or{" "}
+        <a href="https://adssettings.google.com/">Google Ads Settings</a>, and use{" "}
+        <a href="https://www.aboutads.info/">aboutads.info</a> to manage participating companies’
+        interest-based advertising. Turning off personalisation does not necessarily remove all
+        advertising.
       </p>
       <p>
         Visitors in the EEA, UK and Switzerland are shown consent choices through a Google-certified
-        Consent Management Platform that supports IAB TCF v2.3. Advertising is loaded only where the
-        required consent and vendor permissions are available.
+        Consent Management Platform that supports IAB TCF v2.3. Advertising is loaded only where
+        the required consent and vendor permissions are available. In other regions, our banner
+        still offers a clear accept or reject choice for non-essential advertising and analytics.
       </p>
 
       <h2>Newsletters</h2>
@@ -121,8 +133,9 @@ export default function PrivacyPolicyPage() {
       <h2>Data retention</h2>
       <p>
         Account data is kept while your account exists. Reading history and saves can be cleared
-        from your profile. Contact messages and delivery records are reviewed periodically and
-        removed when no longer needed.
+        from your profile. Contact messages and their rate-limit records are automatically removed
+        after up to 90 days. Other operational records are retained only as long as needed for the
+        service, security, editorial accountability or applicable accounting requirements.
       </p>
 
       <h2>Sharing your information</h2>
@@ -142,14 +155,16 @@ export default function PrivacyPolicyPage() {
       <p>
         You can view and edit your information on your <Link href="/profile">profile</Link>, clear
         saved stories and reading history, unsubscribe from newsletters and notifications, and
-        request a copy or deletion of your data by contacting us through the{" "}
-        <Link href="/contact-us">contact page</Link>.
+        change non-essential cookie choices. You may contact us to request access to, correction of,
+        or deletion of personal information, subject to applicable Indian law and records we must
+        retain for security, editorial or accounting purposes. Use the{" "}
+        <Link href="/contact">contact page</Link> or email the address below.
       </p>
 
       <h2>Account deletion</h2>
       <p>
         To delete your account and the personal data attached to it, contact us through the{" "}
-        <Link href="/contact-us">contact page</Link>. Deleting the account removes your profile,
+        <Link href="/contact">contact page</Link>. Deleting the account removes your profile,
         reading history, saves, follows and notification settings; content you published as part of
         the newsroom may be retained under the editorial terms.
       </p>
@@ -177,9 +192,18 @@ export default function PrivacyPolicyPage() {
       <p>
         Questions about this policy or a privacy request can be sent to{" "}
         <a href={`mailto:${BUSINESS_DETAILS.email}`}>{BUSINESS_DETAILS.email}</a> or through the{" "}
-        <Link href="/contact-us">contact page</Link> — choose the “Privacy request” category.
+        <Link href="/contact">contact page</Link> — choose the “Privacy request” category.
       </p>
-      <p className="side-note">Effective date: 24 December 2026.</p>
+      <h2>Grievance officer</h2>
+      <p>
+        For a privacy or website grievance, write to {BUSINESS_DETAILS.proprietor}, the registered
+        proprietor and grievance contact for {BUSINESS_DETAILS.name}, at{" "}
+        <a href={`mailto:${BUSINESS_DETAILS.email}`}>{BUSINESS_DETAILS.email}</a>. Include the
+        relevant page URL, a description of the concern and a way for us to reply. We aim to
+        acknowledge a grievance within 24 hours and resolve it within 15 days, or within any shorter
+        period required by applicable law.
+      </p>
+      <p className="side-note">Effective date: 25 December 2026.</p>
     </LegalPage>
   );
 }

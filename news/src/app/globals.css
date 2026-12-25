@@ -1131,7 +1131,7 @@ main [id] {
   padding: 18px 0 15px;
   border-bottom: 3px solid transparent;
   font-family: var(--font-heading), sans-serif;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1173,7 +1173,7 @@ main [id] {
   padding: 18px 0 15px;
   border-bottom: 3px solid transparent;
   font-family: var(--font-heading), sans-serif;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1190,7 +1190,7 @@ main [id] {
   background: none;
   color: var(--ink);
   font-family: var(--font-heading), sans-serif;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
   line-height: inherit;
   letter-spacing: 0.08em;
@@ -1362,7 +1362,7 @@ main [id] {
   padding: 9px 10px;
   border-radius: 6px;
   font-family: var(--font-heading), sans-serif;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1865,7 +1865,7 @@ nav.drawer-links {
   border: 0;
   border-radius: 6px;
   color: var(--ink);
-  font: 500 15px/1.35 var(--font-sans), sans-serif;
+  font: 500 16px/1.35 var(--font-sans), sans-serif;
   text-decoration: none;
   overflow-wrap: anywhere;
   transition: color 0.16s ease, background-color 0.16s ease;
@@ -2022,7 +2022,7 @@ nav.drawer-links {
   min-height: 44px;
   padding-left: 12px;
   color: var(--ink-soft);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 400;
 }
 
@@ -3667,6 +3667,7 @@ a.tag.solid:hover {
 .footer {
   background: #1a1a1a;
   color: #c9cdd4;
+  font-size: 16px;
 }
 
 .footer-inner {
@@ -3685,7 +3686,7 @@ a.tag.solid:hover {
 
 .footer-heading {
   margin-bottom: 14px;
-  font: 700 12px var(--font-heading), sans-serif;
+  font: 700 16px var(--font-heading), sans-serif;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: #fff;
@@ -3695,7 +3696,7 @@ a.tag.solid:hover {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px 16px;
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .footer-links a:hover {
@@ -3711,7 +3712,7 @@ a.tag.solid:hover {
 }
 
 .footer-brand {
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .footer-brand .brand-name {
@@ -5025,11 +5026,32 @@ a.tag.solid:hover {
 .quote-cursor {
   stroke: var(--ink-mute);
   stroke-width: 1;
+  transition: x1 90ms linear, x2 90ms linear, y1 90ms linear, y2 90ms linear;
 }
 
 .quote-dot {
   stroke: var(--surface);
   stroke-width: 2;
+  transition: cx 90ms linear, cy 90ms linear;
+}
+
+.quote-price-line {
+  stroke-dasharray: 1;
+  animation: quote-line-draw 850ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.quote-area {
+  animation: quote-area-fade 650ms ease-out both;
+}
+
+@keyframes quote-line-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes quote-area-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .quote-tip {
@@ -5046,6 +5068,24 @@ a.tag.solid:hover {
   font: 12px var(--font-mono), monospace;
   white-space: nowrap;
   pointer-events: none;
+  transition: left 90ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quote-price-line,
+  .quote-area {
+    animation: none;
+  }
+
+  .quote-price-line {
+    stroke-dasharray: none;
+  }
+
+  .quote-cursor,
+  .quote-dot,
+  .quote-tip {
+    transition: none;
+  }
 }
 
 .quote-tip strong {
@@ -5817,7 +5857,7 @@ a.tag.solid:hover {
   padding-top: 20px;
   padding-bottom: 24px;
   border-top: 1px solid #2f3640;
-  font: 11px var(--font-mono), monospace;
+  font: 16px var(--font-sans), sans-serif;
   letter-spacing: 0.04em;
   color: #8a929d;
 }
@@ -18973,7 +19013,7 @@ a.srch-f-reset {
 /* ── Legal / policy pages ─────────────────────────────────────────────── */
 .legal-page .dir-head { border-bottom: 1px solid var(--line); padding-bottom: 16px; }
 
-.legal-body { max-width: 72ch; font-size: 15.5px; line-height: 1.65; color: var(--ink); }
+.legal-body { max-width: 72ch; font-size: 16px; line-height: 1.65; color: var(--ink); }
 .legal-body h2 {
   margin: 28px 0 8px;
   font-family: var(--font-display), Georgia, serif;
@@ -19797,13 +19837,13 @@ a.srch-f-reset {
   flex-direction: column;
   gap: 12px;
 }
-.consent-inner p { margin: 0; font-size: 14px; line-height: 1.5; }
+.consent-inner p { margin: 0; font-size: 16px; line-height: 1.5; }
 .consent-inner a { color: var(--accent); }
 .consent-choices {
   display: flex;
   flex-wrap: wrap;
   gap: 18px;
-  font-size: 14px;
+  font-size: 16px;
 }
 .consent-choices label {
   display: flex;
@@ -19811,6 +19851,19 @@ a.srch-f-reset {
   gap: 8px;
 }
 .consent-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.drawer-policy-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+  font-size: 16px;
+}
+.drawer-policy-links a {
+  padding: 4px 0;
+  color: var(--ink-soft);
+  text-decoration: none;
+}
+.drawer-policy-links a:hover { color: var(--accent); }
 
 /* ── Advertising slots ────────────────────────────────────────────────── */
 .ad-slot {
@@ -20953,6 +21006,12 @@ a.srch-f-reset {
 }
 
 .market-newsletter .subscribe-form { margin-top: 10px; }
+.market-newsletter .subscribe-row input {
+  border-color: var(--input-border, rgba(26, 26, 26, 0.22));
+  background: var(--input-bg, #ffffff);
+  color: var(--ink);
+}
+.market-newsletter .subscribe-row input:focus { border-color: var(--accent); }
 .side-note.big { font: 13px var(--font-sans), sans-serif; }
 
 @media (max-width: 900px) {

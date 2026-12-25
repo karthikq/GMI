@@ -83,15 +83,15 @@ export function publisherJsonLd() {
 // Public legal + information pages — single source for the sitemap, the HTML
 // sitemap and the footer.
 export const POLICY_PAGES: { path: string; title: string }[] = [
-  { path: "/about-us", title: "About us" },
-  { path: "/contact-us", title: "Contact us" },
+  { path: "/about", title: "About us" },
+  { path: "/contact", title: "Contact us" },
   { path: "/ownership-disclosure", title: "Ownership disclosure" },
   { path: "/editorial-policy", title: "Editorial policy" },
   { path: "/fact-checking-policy", title: "Fact-checking policy" },
   { path: "/corrections-policy", title: "Corrections policy" },
   { path: "/privacy-policy", title: "Privacy policy" },
   { path: "/cookie-policy", title: "Cookie policy" },
-  { path: "/terms-and-conditions", title: "Terms and conditions" },
+  { path: "/terms", title: "Terms and conditions" },
   { path: "/refund-policy", title: "Refund and cancellation policy" },
   { path: "/disclaimer", title: "Disclaimer" },
   { path: "/sitemap", title: "Sitemap" },

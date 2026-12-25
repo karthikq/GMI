@@ -22,15 +22,34 @@ export default function Analytics() {
   }, []);
 
   useEffect(() => {
-    if (!allowed || document.getElementById("gmi-ga")) return;
+    if (!GA_ID) return;
+    const w = window as unknown as {
+      dataLayer?: unknown[];
+      gtag?: (...a: unknown[]) => void;
+      [key: string]: unknown;
+    };
+    const disableKey = `ga-disable-${GA_ID}`;
+    if (!allowed) {
+      w[disableKey] = true;
+      w.gtag?.("consent", "update", { analytics_storage: "denied" });
+      return;
+    }
+
+    w[disableKey] = false;
+    if (document.getElementById("gmi-ga")) {
+      w.gtag?.("consent", "update", { analytics_storage: "granted" });
+      return;
+    }
+
     const script = document.createElement("script");
     script.id = "gmi-ga";
     script.async = true;
     script.src = `https://www.googletagmanager.com/gtag/js?id=${GA_ID}`;
     document.head.appendChild(script);
-    const w = window as unknown as { dataLayer?: unknown[]; gtag?: (...a: unknown[]) => void };
     w.dataLayer = w.dataLayer || [];
     w.gtag = (...args: unknown[]) => w.dataLayer!.push(args);
+    w.gtag("consent", "default", { analytics_storage: "denied" });
+    w.gtag("consent", "update", { analytics_storage: "granted" });
     w.gtag("js", new Date());
     w.gtag("config", GA_ID, { anonymize_ip: true });
   }, [allowed]);

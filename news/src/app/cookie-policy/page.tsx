@@ -15,7 +15,7 @@ export default function CookiePolicyPage() {
       kicker="Policies"
       title="Cookie policy"
       intro="The cookies and browser storage the site uses, and how to control them."
-      updated="7 December 2026"
+      updated="25 December 2026"
     >
       <h2>Strictly necessary</h2>
       <p>These keep you signed in and keep the site working — they can’t be turned off:</p>
@@ -25,7 +25,8 @@ export default function CookiePolicyPage() {
           with your session.
         </li>
         <li>
-          <strong>Consent record</strong> — stores your cookie choices so we don’t ask on every
+          <strong>Consent record</strong> — the `gmi_consent` cookie and `gmi-consent` browser
+          storage entry remember your cookie choices for up to one year, so we don’t ask on every
           visit.
         </li>
       </ul>
@@ -54,14 +55,20 @@ export default function CookiePolicyPage() {
 
       <h2>Advertising</h2>
       <p>
-        If advertising is enabled, ad partners such as Google AdSense may set cookies to personalise
-        or measure ads. Personalised advertising only runs where your consent allows it.
+        If you accept advertising, Google AdSense and its vendors may use cookies, including
+        Google’s advertising cookie historically known as DoubleClick DART, to measure ads and
+        personalise them based on visits to this and other sites. Advertising scripts are not
+        loaded before your choice. You can manage personalisation at{" "}
+        <a href="https://myadcenter.google.com/">Google My Ad Center</a> or reject non-essential
+        advertising through Cookie preferences.
       </p>
 
       <h2>Managing cookies</h2>
       <p>
         Change your choices any time via “Cookie preferences” in the site footer, or clear cookies
-        in your browser settings. Blocking the session cookie will sign you out.
+        in your browser settings. You can also opt out of personalised advertising through{" "}
+        <a href="https://adssettings.google.com/">Google Ads Settings</a>. Blocking the session
+        cookie will sign you out.
       </p>
     </LegalPage>
   );

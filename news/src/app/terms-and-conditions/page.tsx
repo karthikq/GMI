@@ -10,7 +10,7 @@ export const metadata = pageMeta({
   path: "/terms-and-conditions",
 });
 
-const UPDATED = "7 December 2026";
+const UPDATED = "25 December 2026";
 
 export default function TermsPage() {
   return (
@@ -24,7 +24,11 @@ export default function TermsPage() {
       <p>
         Good Morning Indian publishes journalism for personal, non-commercial reading. You may read
         and share links to our articles. You may not scrape, republish wholesale, or frame our
-        content as your own.
+        content as your own. These terms apply to your access to the website, newsletters and
+        associated reader features. By using them, you agree to these terms and the linked{" "}
+        <Link href="/privacy-policy">privacy policy</Link>,{" "}
+        <Link href="/cookie-policy">cookie policy</Link> and{" "}
+        <Link href="/disclaimer">disclaimer</Link>.
       </p>
 
       <h2>Your account</h2>
@@ -41,6 +45,11 @@ export default function TermsPage() {
         or its licensors. Quoting brief excerpts with credit and a link is fine; reproducing full
         articles requires permission.
       </p>
+      <p>
+        Names, logos and other marks may belong to their respective owners. Nothing in these terms
+        transfers ownership of our work or grants a licence beyond ordinary personal reading and
+        sharing a link.
+      </p>
 
       <h2>User-generated content and submissions</h2>
       <p>
@@ -48,6 +57,11 @@ export default function TermsPage() {
         grant Good Morning Indian the right to publish, edit, distribute and archive their work, and
         confirm it is their own and accurate to the best of their knowledge. The desk may edit,
         correct or remove submissions.
+      </p>
+      <p>
+        Do not submit confidential material unless you have agreed a secure method with an editor.
+        You remain responsible for the rights and accuracy of material you provide. We may retain
+        correspondence and submissions as needed for editorial, legal and security purposes.
       </p>
 
       <h2>Acceptable use</h2>
@@ -62,16 +76,24 @@ export default function TermsPage() {
 
       <h2>Premium subscriptions</h2>
       <p>
-        Paid plans are purchased through Cashfree monthly Autopay after you authorize a mandate.
-        Cancel a mandate through Cashfree or your bank/payment app and verify future debits have stopped. See the{" "}
+        Paid plans are purchased through Cashfree monthly Autopay after you authorise a mandate.
+        Prices, billing intervals and plan features are shown before checkout. Cancel a mandate
+        through Cashfree or your bank/payment app and verify future debits have stopped. See the{" "}
         <Link href="/refund-policy">refund policy</Link> for how cancellations and payments already
-        made are handled.
+        made are handled. Payment credentials are handled by the payment provider, not stored by us.
       </p>
 
       <h2>Third-party links and services</h2>
       <p>
         Articles link to external sources and documents. We are not responsible for third-party
         sites, their content or their policies.
+      </p>
+
+      <h2>Service availability and changes</h2>
+      <p>
+        We may update, suspend or discontinue a feature for maintenance, security, editorial or
+        operational reasons. We will take reasonable steps to keep the site available, but do not
+        promise uninterrupted service or that every feature will work on every device.
       </p>
 
       <h2>Disclaimers and limitation of liability</h2>
@@ -88,6 +110,13 @@ export default function TermsPage() {
         we will explain the suspension through the account email.
       </p>
 
+      <h2>Governing law</h2>
+      <p>
+        These terms are governed by the laws of India. Disputes are subject to the jurisdiction of
+        courts of competent jurisdiction in India, without limiting any mandatory consumer rights
+        or other protections available under applicable law.
+      </p>
+
       <h2>Changes to these terms</h2>
       <p>
         Updated terms are posted on this page with a new “last updated” date; continued use after an
@@ -98,7 +127,7 @@ export default function TermsPage() {
       <p>
         Questions about these terms can be sent to{" "}
         <a href={`mailto:${BUSINESS_DETAILS.email}`}>{BUSINESS_DETAILS.email}</a> or through the{" "}
-        <Link href="/contact-us">contact page</Link>.
+        <Link href="/contact">contact page</Link>.
       </p>
     </LegalPage>
   );

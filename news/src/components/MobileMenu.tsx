@@ -510,6 +510,14 @@ export default function MobileMenu({
           </div>
 
           <footer className="drawer-foot">
+            <nav className="drawer-policy-links" aria-label="Site information">
+              <Link href="/about">About Us</Link>
+              <Link href="/contact">Contact Us</Link>
+              <Link href="/privacy-policy">Privacy Policy</Link>
+              <Link href="/terms">Terms &amp; Conditions</Link>
+              <Link href="/disclaimer">Disclaimer</Link>
+              <a href="/sitemap.xml">Sitemap</a>
+            </nav>
             {signedIn ? (
               <div className="drawer-account">
                 <Link
