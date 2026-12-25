@@ -9,6 +9,7 @@ export async function register() {
       runNotificationTick("cron").catch(() => {});
     };
     setInterval(tick, intervalMs).unref();
+    
     tick();
   }
 
