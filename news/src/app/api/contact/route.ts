@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
 import { submitContactMessageData } from "@/lib/contactSubmission";
 
-export const runtime = "nodejs";
-
 export async function POST(request: Request) {
   let formData: FormData;
   try {
