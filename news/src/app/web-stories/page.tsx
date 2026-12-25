@@ -17,7 +17,13 @@ function StoryCard({ story }: { story: WebStory }) {
     <article className="web-story-card">
       <Link href={`/web-stories/${story.slug}`} aria-label={`Read ${story.title}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={story.posters.portrait} alt="" loading="lazy" />
+        <img
+          src={story.posters.portrait}
+          alt={story.title}
+          width="1080"
+          height="1920"
+          loading="lazy"
+        />
         <span className="web-story-card-label">Web Story</span>
         <span className="web-story-card-copy">
           <span className="kicker">{story.deskSlug}</span>
@@ -43,7 +49,7 @@ export default async function WebStoriesPage({ searchParams }: Props) {
   ]);
   const featureRows = featured.stories.filter((story) => story.featured);
   return (
-    <main className="web-stories-index">
+    <div className="web-stories-index">
       <header className="page-head web-stories-heading">
         <p className="kicker">Good Morning Indian · Visual journalism</p>
         <h1>Web Stories</h1>
@@ -77,6 +83,6 @@ export default async function WebStoriesPage({ searchParams }: Props) {
           </nav>
         )}
       </section>
-    </main>
+    </div>
   );
 }

@@ -118,7 +118,7 @@ export default async function ApprovalsPage({
   };
 
   return (
-    <main className="wrap">
+    <div className="wrap">
       <header className="page-head">
         <div>
           <p className="eyebrow">Newsroom</p>
@@ -295,6 +295,6 @@ export default async function ApprovalsPage({
           )}
         </nav>
       )}
-    </main>
+    </div>
   );
 }

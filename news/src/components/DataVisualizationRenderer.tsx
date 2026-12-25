@@ -692,7 +692,7 @@ export default function DataVisualizationRenderer({ config }: { config: VizConfi
   config.sources.forEach((s, i) => {
     attribution.push(
       s.url ? (
-        <a key={i} href={s.url} target="_blank" rel="noopener">
+        <a key={i} href={s.url} target="_blank" rel="noopener noreferrer">
           {s.label}
         </a>
       ) : (

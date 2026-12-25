@@ -2348,7 +2348,7 @@ export async function prepareArticle(
   // re-validated and re-encoded so only canonical configs reach storage.
   const rewritten = rewriteDatavizBlocks(rawBody);
   if ("error" in rewritten) return { error: rewritten.error };
-  const body = rewritten.blocks.map(sanitizeArticleHtml);
+  const body = rewritten.blocks.map((block) => sanitizeArticleHtml(block));
 
   if (title.length < 10 || title.length > 200) {
     return { error: "Give the story a headline between 10 and 200 characters." };

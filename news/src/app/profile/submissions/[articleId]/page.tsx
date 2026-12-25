@@ -36,7 +36,7 @@ export default async function SubmissionDetailPage({
   if (!detail) notFound();
   if ("error" in detail) {
     return (
-      <main className="wrap">
+      <div className="wrap">
         <div className="empty-state">
           <h1>Not available</h1>
           <p>{detail.error}</p>
@@ -44,7 +44,7 @@ export default async function SubmissionDetailPage({
             Back to my submissions
           </Link>
         </div>
-      </main>
+      </div>
     );
   }
 
@@ -57,7 +57,7 @@ export default async function SubmissionDetailPage({
     row.status === "rejected";
 
   return (
-    <main className="wrap">
+    <div className="wrap">
       <header className="page-head">
         <div>
           <p className="eyebrow">Editorial review</p>
@@ -205,6 +205,6 @@ export default async function SubmissionDetailPage({
           </div>
         </aside>
       </div>
-    </main>
+    </div>
   );
 }

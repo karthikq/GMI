@@ -108,6 +108,7 @@ export default function LatestNews({
   result,
   mostRead,
   signedIn,
+  newsletterEmail,
   savedSlugs,
   layoutBlock,
 }: {
@@ -116,6 +117,7 @@ export default function LatestNews({
   result: DiscoveryResult;
   mostRead: Article[] | null;
   signedIn: boolean;
+  newsletterEmail?: string;
   savedSlugs: Set<string>;
   layoutBlock?: LayoutBlock;
 }) {
@@ -262,7 +264,7 @@ export default function LatestNews({
             <p className="kicker">The Morning Briefing</p>
             <h2>The day, before it starts.</h2>
             <p>Our essential stories, delivered to your inbox every weekday morning.</p>
-            <SubscribeForm signedIn={signedIn} />
+            <SubscribeForm signedIn={signedIn} email={newsletterEmail} />
           </section>
           <AdSlot placement="article-sidebar" />
         </aside>

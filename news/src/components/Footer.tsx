@@ -24,14 +24,14 @@ export default async function Footer() {
   return (
     <>
       <Suspense fallback={null}>
-        <NewsletterBanner signedIn={Boolean(user)} />
+        <NewsletterBanner signedIn={Boolean(user)} email={user?.email} />
       </Suspense>
 
       <footer className="footer">
         <div className="container footer-inner">
           <div className="footer-brand">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo-dark.png" alt="Good Morning Indian" className="brand-logo" />
+            <img src="/logo-dark.png" alt="Good Morning Indian" width="1456" height="121" className="brand-logo" />
             <p>
               An independent daily covering the world, business, technology and culture.
             </p>

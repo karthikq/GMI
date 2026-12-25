@@ -43,7 +43,7 @@ export function ArticleImage({
   return (
     <ArticleImageClient
       src={image}
-      alt={alt ?? article.imageAlt ?? ""}
+      alt={alt ?? (article.imageAlt?.trim() || article.title)}
       className={className}
       loading={loading}
       fetchPriority={fetchPriority}

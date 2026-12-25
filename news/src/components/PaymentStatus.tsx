@@ -130,7 +130,7 @@ export default function PaymentStatus({
           : "Your subscription hasn’t been activated. You can try setting up the mandate again.";
 
   return (
-    <main className="payment-status-page">
+    <div className="payment-status-page">
       <section className={`payment-status-panel is-${status}`} aria-live="polite">
         <header className="payment-status-header">
           <StatusMark status={status} />
@@ -234,6 +234,6 @@ export default function PaymentStatus({
           </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

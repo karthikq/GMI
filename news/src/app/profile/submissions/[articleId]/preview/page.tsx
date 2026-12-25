@@ -30,7 +30,7 @@ export default async function SubmissionPreviewPage({
   const image = content?.image === null ? undefined : content?.image ?? row.image;
 
   return (
-    <main className="wrap">
+    <div className="wrap">
       <p className="cms-note" role="status">
         Private story preview — this story is not publicly available until it is published.
       </p>
@@ -92,6 +92,6 @@ export default async function SubmissionPreviewPage({
           </Link>
         </div>
       </article>
-    </main>
+    </div>
   );
 }

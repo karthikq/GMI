@@ -31,7 +31,7 @@ function MatchCard({ match }: { match: SportsMatch }) {
         {match.teams.map((team, index) => (
           <div className="sports-match-side" key={team.id}>
             <span className="sports-team-identity">
-              {team.logo && <img src={team.logo} alt="" width="28" height="28" loading="lazy" />}
+              {team.logo && <img src={team.logo} alt={`${team.name} team logo`} width="28" height="28" loading="lazy" />}
               <span>{team.name}</span>
             </span>
             <b className="sports-score">{score(match, index)}</b>

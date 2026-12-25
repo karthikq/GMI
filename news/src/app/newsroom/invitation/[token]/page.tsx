@@ -22,14 +22,14 @@ export default async function NewsroomInvitationPage({ params, searchParams }: P
   const invitation = await getInvitation(token);
   if (!invitation) {
     return (
-      <main className="invitation-page">
+      <div className="invitation-page">
         <section className="invitation-card">
           <p className="kicker">Good Morning Indian · Newsroom</p>
           <h1>Invitation unavailable</h1>
           <p>This invitation link is invalid or has been replaced. Ask the administrator who invited you to send a new one.</p>
           <Link href="/" className="more">Return to Good Morning Indian</Link>
         </section>
-      </main>
+      </div>
     );
   }
   const user = await getSessionUser();
@@ -38,7 +38,7 @@ export default async function NewsroomInvitationPage({ params, searchParams }: P
   }
   const role = NEWSROOM_ROLE_DESCRIPTIONS[invitation.role];
   return (
-    <main className="invitation-page">
+    <div className="invitation-page">
       <section className="invitation-card">
         <p className="kicker">Good Morning Indian · Newsroom</p>
         <h1>You&rsquo;re invited to join the newsroom</h1>
@@ -78,6 +78,6 @@ export default async function NewsroomInvitationPage({ params, searchParams }: P
           action={query.action}
         />
       </section>
-    </main>
+    </div>
   );
 }

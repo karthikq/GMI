@@ -9,11 +9,11 @@ export const metadata: Metadata = {
 
 export default function EmailVerifiedPage() {
   return (
-    <main className="auth">
+    <div className="auth">
       <p className="kicker">Account verification</p>
       <h1>Email verified</h1>
       <p className="dek">Your email address is verified. You can now sign in to your account.</p>
       <p className="auth-foot"><Link href="/signin">Continue to sign in</Link></p>
-    </main>
+    </div>
   );
 }

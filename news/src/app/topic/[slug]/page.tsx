@@ -252,7 +252,7 @@ export default async function TopicPage({ params, searchParams }: Props) {
       </header>
 
       <div className={styles.bodyGrid}>
-        <main className={styles.mainColumn}>
+        <div className={styles.mainColumn}>
           <section
             className={`${styles.storyGrid}${topic.total <= 2 && page === 1 ? ` ${styles.leadOnly}` : ""}`}
             aria-label={`${displayName} articles`}
@@ -317,7 +317,7 @@ export default async function TopicPage({ params, searchParams }: Props) {
               )}
             </nav>
           )}
-        </main>
+        </div>
 
         <aside className={styles.sidebar} aria-label="Related topic information">
           <section>

@@ -43,9 +43,14 @@ export async function generateMetadata({ params }: Props) {
   const data = await getArticle(slug);
   if (!data) return {};
   const { article } = data;
+  const description = (
+    article.seo?.description?.trim() ||
+    article.dek?.trim() ||
+    article.title
+  ).replace(/\s+/g, " ").slice(0, 160);
   const meta = pageMeta({
     title: article.seo?.title ?? article.title,
-    description: article.seo?.description ?? article.dek,
+    description,
     path: `/article/${article.slug}`,
     type: "article",
     image: article.imageIsPlaceholder ? null : article.image,
@@ -217,7 +222,15 @@ async function ArticleContent({ params, searchParams }: Props) {
     "@type": ARTICLE_TYPE_SCHEMA[isArticleType(article.articleType) ? article.articleType : DEFAULT_ARTICLE_TYPE],
     headline: article.title,
     description: article.dek,
-    ...(article.imageIsPlaceholder ? {} : { image: [article.image] }),
+    ...(article.imageIsPlaceholder
+      ? {}
+      : {
+          image: [
+            article.image.startsWith("/")
+              ? canonical(article.image)
+              : article.image,
+          ],
+        }),
     datePublished: article.publishedAt,
     dateModified: article.updatedAt ?? article.publishedAt,
     // Structured-data authorship follows the same rules as the rendered
@@ -489,7 +502,7 @@ async function ArticleContent({ params, searchParams }: Props) {
               )}
               {/* Body blocks are sanitized HTML from the newsroom editor;
                   visualization blocks swap in the rendered chart. */}
-              <ArticleBodyBlock html={paragraph} />
+              <ArticleBodyBlock html={paragraph} imageAlt={article.imageAlt || article.title} />
             </Fragment>
           ))}
           {hasArticleContent && <AdSlot placement="article-body" />}
@@ -540,7 +553,7 @@ async function ArticleContent({ params, searchParams }: Props) {
               <ul>
                 {article.sources.map((source, index) => (
                   <li key={index}>
-                    <a href={source.url} target="_blank" rel="noopener">
+                    <a href={source.url} target="_blank" rel="noopener noreferrer">
                       {source.label}
                     </a>
                   </li>
@@ -620,7 +633,13 @@ async function ArticleContent({ params, searchParams }: Props) {
             {relatedWebStories.stories.map((story) => (
               <Link key={story.id} href={`/web-stories/${story.slug}`} className="home-web-story-card">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={story.posters.portrait} alt="" loading="lazy" />
+                <img
+                  src={story.posters.portrait}
+                  alt={story.title}
+                  width="1080"
+                  height="1920"
+                  loading="lazy"
+                />
                 <span><small>{story.deskSlug}</small><strong>{story.title}</strong></span>
               </Link>
             ))}

@@ -54,7 +54,7 @@ export default function WatchlistTable() {
   };
 
   return (
-    <main className={styles.page}>
+    <div className={styles.page}>
       <h1 className={styles.title}>My market watchlist</h1>
       <div className={styles.controls}>
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search symbols or names" />
@@ -88,6 +88,6 @@ export default function WatchlistTable() {
           </tbody>
         </table>
       )}
-    </main>
+    </div>
   );
 }

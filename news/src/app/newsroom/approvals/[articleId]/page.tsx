@@ -43,7 +43,7 @@ export default async function ReviewPage({
   if (!detail) notFound();
   if ("error" in detail) {
     return (
-      <main className="wrap">
+      <div className="wrap">
         <div className="empty-state">
           <h1>Not available</h1>
           <p>{detail.error}</p>
@@ -51,7 +51,7 @@ export default async function ReviewPage({
             Back to approvals
           </Link>
         </div>
-      </main>
+      </div>
     );
   }
 
@@ -64,7 +64,7 @@ export default async function ReviewPage({
   }));
 
   return (
-    <main className="wrap">
+    <div className="wrap">
       <nav className="breadcrumb" aria-label="Breadcrumb">
         <Link href="/newsroom/approvals">Content approvals</Link> ·{" "}
         <span>{row.section}</span> · <span>Rev {revision.rev || "—"}</span>
@@ -238,6 +238,6 @@ export default async function ReviewPage({
           </div>
         </aside>
       </div>
-    </main>
+    </div>
   );
 }

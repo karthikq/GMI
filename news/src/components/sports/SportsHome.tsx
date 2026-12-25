@@ -71,7 +71,7 @@ export default function SportsHome({
                 </div>
                 {match.teams.map((team, index) => (
                   <div className="sports-editorial-team" key={team.id}>
-                    <span>{team.logo ? <img src={team.logo} alt="" loading="lazy" width="28" height="28" /> : null}{team.shortName || team.name}</span>
+                    <span>{team.logo ? <img src={team.logo} alt={`${team.name} team logo`} loading="lazy" width="28" height="28" /> : null}{team.shortName || team.name}</span>
                     <b>{match.scores[index]?.runs !== undefined
                       ? `${match.scores[index].runs}/${match.scores[index].wickets ?? 0}${match.scores[index].overs !== undefined ? ` · ${match.scores[index].overs} ov` : ""}`
                       : match.scores[index]?.value || ""}</b>
@@ -95,7 +95,13 @@ export default function SportsHome({
             {stories.slice(0, 6).map((story) => (
               <Link key={story.id} className="sports-story-card" href={`/web-stories/${story.slug}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={story.posters.portrait} alt="" loading="lazy" />
+                <img
+                  src={story.posters.portrait}
+                  alt={story.title}
+                  width="1080"
+                  height="1920"
+                  loading="lazy"
+                />
                 <span className="sports-story-overlay" />
                 <span className="sports-story-copy">
                   <small>{story.subsectionId ? "Sports" : "Sports"}</small>

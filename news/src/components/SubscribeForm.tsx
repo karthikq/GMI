@@ -4,7 +4,13 @@ import { useActionState } from "react";
 import Link from "next/link";
 import { subscribe } from "@/app/actions";
 
-export default function SubscribeForm({ signedIn }: { signedIn: boolean }) {
+export default function SubscribeForm({
+  signedIn,
+  email,
+}: {
+  signedIn: boolean;
+  email?: string;
+}) {
   const [state, action, pending] = useActionState(subscribe, null);
 
   if (!signedIn) {
@@ -22,6 +28,7 @@ export default function SubscribeForm({ signedIn }: { signedIn: boolean }) {
           type="email"
           name="email"
           required
+          defaultValue={email ?? ""}
           placeholder="Enter your email"
           aria-label="Email address"
         />

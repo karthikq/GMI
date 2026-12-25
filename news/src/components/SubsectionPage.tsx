@@ -115,7 +115,13 @@ export default async function SubsectionPage({
           {stories.stories.map((story) => (
             <Link key={story.id} href={`/web-stories/${story.slug}`} className="home-web-story-card">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={story.posters.portrait} alt="" loading="lazy" />
+              <img
+                src={story.posters.portrait}
+                alt={story.title}
+                width="1080"
+                height="1920"
+                loading="lazy"
+              />
               <span><small>{story.deskSlug}</small><strong>{story.title}</strong></span>
             </Link>
           ))}

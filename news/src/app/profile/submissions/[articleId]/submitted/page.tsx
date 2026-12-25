@@ -40,7 +40,7 @@ export default async function SubmittedPage({
   const stage = live || scheduled ? 3 : row.status === "draft" ? 1 : 2;
 
   return (
-    <main className="wrap narrow">
+    <div className="wrap narrow">
       <div className="submitted-hero">
         <span className="submitted-clock" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="1.6">
@@ -123,6 +123,6 @@ export default async function SubmittedPage({
           Create another story
         </Link>
       </div>
-    </main>
+    </div>
   );
 }

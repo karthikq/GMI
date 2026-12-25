@@ -4,7 +4,6 @@ import AdSlot from "@/components/AdSlot";
 import ArticleCard, { ArticleImage, Meta, shortArticleAuthor } from "@/components/ArticleCard";
 import EditorsPicks from "@/components/EditorsPicks";
 import SaveButton from "@/components/SaveButton";
-import JsonLd from "@/components/JsonLd";
 import { Empty, Offline, PageSkeleton } from "@/components/States";
 import ArchiveSection from "@/components/ArchiveSection";
 import { ScrollReveal, StaggerContainer, StaggerItem } from "@/components/ScrollReveal";
@@ -17,7 +16,7 @@ import { followingFeedForSources, myFollows } from "@/lib/follows";
 import { marketSlug } from "@/lib/markets";
 import { blockAnimation, defaultPageConfig, type LayoutBlock } from "@/lib/layouts";
 import { fetchSavedSlugs } from "@/lib/queries";
-import { canonical, pageMeta, publisherJsonLd, SITE_NAME } from "@/lib/seo";
+import { pageMeta } from "@/lib/seo";
 
 export const metadata = pageMeta({
   title: "World, business and culture news",
@@ -225,8 +224,9 @@ async function HomeContent() {
       );
     };
     switch (block.homepageBlockType) {
-      case "main-hero":
+      case "main-hero": {
         if (!meetsMinimum(block, 1)) return null;
+        const heroHeading = block.id === heroBlock?.id ? "h1" : "h2";
         return (
           <article key={block.id} {...compassAttributes(block)} className="lead news-article-card news-article-lead" style={frontStyle(block)}>
             <Link href={`/article/${heroLead.slug}`} className="card-image" tabIndex={-1} aria-hidden="true">
@@ -255,7 +255,11 @@ async function HomeContent() {
                 {heroLead.sectionName}{leadLocation ? ` · ${leadLocation}` : ""}
               </Link>
             )}
-            <h1><Link href={`/article/${heroLead.slug}`}>{leadTitle}</Link></h1>
+            {heroHeading === "h1" ? (
+              <h1><Link href={`/article/${heroLead.slug}`}>{leadTitle}</Link></h1>
+            ) : (
+              <h2><Link href={`/article/${heroLead.slug}`}>{leadTitle}</Link></h2>
+            )}
             <p className="dek news-card-excerpt">{heroLead.dek}</p>
             <div className="lead-meta-row article-card-meta-row">
               <Meta article={heroLead} />
@@ -268,6 +272,7 @@ async function HomeContent() {
             </div>
           </article>
         );
+      }
       case "latest-news": {
         const items = uniqueLimited(block, briefs);
         if (!meetsMinimum(block, items.length)) return null;
@@ -635,7 +640,13 @@ async function HomeContent() {
                 {stories.map((story) => (
                   <Link key={story.id} href={`/web-stories/${story.slug}`} className="home-web-story-card">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={story.posters.portrait} alt="" loading="lazy" />
+                    <img
+                      src={story.posters.portrait}
+                      alt={story.title}
+                      width="1080"
+                      height="1920"
+                      loading="lazy"
+                    />
                     <span><small>{story.deskSlug}</small><strong>{story.title}</strong></span>
                   </Link>
                 ))}
@@ -732,6 +743,9 @@ async function HomeContent() {
 
   return (
     <div className="home">
+      {!heroBlock || !meetsMinimum(heroBlock, 1) ? (
+        <h1 className="sr-only">Good Morning Indian — latest news and reporting</h1>
+      ) : null}
       <div className="home-front-stage" style={{ order: primaryBlocks.length ? Math.min(...primaryBlocks.map((block) => block.displayOrder)) : 1 }}>
         <section className={`front${hasBriefs ? "" : " no-briefs"}${hasTop ? "" : " no-top"}`}>
           {renderedPrimaryBlocks}
@@ -847,23 +861,8 @@ async function HomeContent() {
 }
 
 export default function Home() {
-  const siteLd = {
-    "@context": "https://schema.org",
-    "@graph": [
-      publisherJsonLd(),
-      {
-        "@type": "WebSite",
-        "@id": `${canonical("/")}#website`,
-        url: canonical("/"),
-        name: SITE_NAME,
-        publisher: { "@id": `${canonical("/")}#organization` },
-        inLanguage: "en-IN",
-      },
-    ],
-  };
   return (
     <>
-      <JsonLd data={siteLd} />
       <Suspense fallback={<PageSkeleton />}>
         <HomeContent />
       </Suspense>

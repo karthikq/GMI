@@ -5,7 +5,13 @@ import SubscribeForm from "./SubscribeForm";
 
 // The Morning Briefing signup band rendered above the footer site-wide —
 // hidden on /newsletters itself where the reader is already managing picks.
-export default function NewsletterBanner({ signedIn }: { signedIn: boolean }) {
+export default function NewsletterBanner({
+  signedIn,
+  email,
+}: {
+  signedIn: boolean;
+  email?: string;
+}) {
   const pathname = usePathname();
   if (pathname?.startsWith("/newsletters") || pathname === "/analytics") return null;
 
@@ -23,7 +29,7 @@ export default function NewsletterBanner({ signedIn }: { signedIn: boolean }) {
             before 7am.
           </p>
         </div>
-        <SubscribeForm signedIn={signedIn} />
+        <SubscribeForm signedIn={signedIn} email={email} />
       </div>
     </section>
   );

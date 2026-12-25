@@ -7,7 +7,7 @@ import { EMPTY_AVATAR } from "@/lib/avatar";
 export default function AvatarImg({
   src,
   className,
-  alt = "",
+  alt = "Profile photo",
 }: {
   src?: string;
   className?: string;
@@ -26,6 +26,8 @@ export default function AvatarImg({
       ref={ref}
       src={!src || failed ? EMPTY_AVATAR : src}
       alt={alt}
+      width={160}
+      height={160}
       className={className}
       onError={() => setFailedSrc(src)}
     />

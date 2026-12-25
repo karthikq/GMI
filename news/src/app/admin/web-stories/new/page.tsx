@@ -16,12 +16,12 @@ export default async function NewWebStoryPage({
   if (!user) redirect("/signin");
   if (!["admin", "editor", "journalist"].includes(user.role)) redirect("/admin");
   const params = await searchParams;
-  return <main className="story-editor-page"><WebStoryEditor
+  return <div className="story-editor-page"><WebStoryEditor
     desks={await getSectionTree() ?? []}
     role={user.role}
     articleSlug={params.article}
     discoveryId={params.discovery}
     returnTo={safeDiscoveryReturnHref(params.returnTo)}
     initialDeskSlug={params.desk}
-  /></main>;
+  /></div>;
 }

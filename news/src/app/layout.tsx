@@ -32,9 +32,28 @@ const kannadaSans = Noto_Sans_Kannada({ variable: "--font-kannada-sans", subsets
 const kannadaSerif = Noto_Serif_Kannada({ variable: "--font-kannada-serif", subsets: ["kannada"] });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl()),
-  title: { default: "Good Morning Indian", template: "%s · Good Morning Indian" },
-  description: "World, business and culture news, reported with care.",
+  metadataBase: new URL("https://goodmorningindian.com"),
+  title: { default: "Good Morning Indian", template: "%s | Good Morning Indian" },
+  description:
+    "Independent reporting on India, world affairs, business, technology and culture, with trusted news and analysis every day.",
+  alternates: { canonical: "https://goodmorningindian.com/" },
+  openGraph: {
+    type: "website",
+    locale: "en_IN",
+    siteName: SITE_NAME,
+    url: "https://goodmorningindian.com/",
+    title: "Good Morning Indian",
+    description:
+      "Independent reporting on India, world affairs, business, technology and culture, with trusted news and analysis every day.",
+    images: ["https://goodmorningindian.com/logo.png"],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Good Morning Indian",
+    description:
+      "Independent reporting on India, world affairs, business, technology and culture, with trusted news and analysis every day.",
+    images: ["https://goodmorningindian.com/logo.png"],
+  },
   ...(process.env.GOOGLE_SITE_VERIFICATION
     ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } }
     : {}),
@@ -66,6 +85,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
   themeColor: "#c8102e",
 };
 

@@ -27,8 +27,8 @@ export default async function EditWebStoryPage({ params, searchParams }: Props) 
     slides: story.slides, templateSnapshot: story.templateSnapshot, seo: story.seo, featured: story.featured, status: story.status,
     modifiedAt: story.modifiedAt,
   };
-  return <main className="story-editor-page">
+  return <div className="story-editor-page">
     <WebStoryEditor initial={initial} storyId={String(story._id)} desks={desks ?? []} role={user.role}
       returnTo={safeDiscoveryReturnHref(query.returnTo)} />
-  </main>;
+  </div>;
 }

@@ -13,11 +13,11 @@ export default async function ConfirmEmailPage({
 }) {
   const { token } = await searchParams;
   return (
-    <main className="auth">
+    <div className="auth">
       <p className="kicker">Account verification</p>
       <h1>Confirm your email address</h1>
       <p className="dek">For your security, confirmation happens only after you press the button below.</p>
       {token ? <ConfirmEmail token={token} /> : <p className="form-note error">This verification link is invalid or has expired.</p>}
-    </main>
+    </div>
   );
 }

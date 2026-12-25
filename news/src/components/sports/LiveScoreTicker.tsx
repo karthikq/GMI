@@ -12,7 +12,7 @@ function MatchTickerCard({ match, stale }: { match: SportsMatch; stale: boolean 
       <span className="sports-ticker-teams">
         {match.teams.map((team, index) => (
           <span key={team.id} className="sports-ticker-team">
-            {team.logo && <img src={team.logo} alt="" width="20" height="20" loading="lazy" />}
+            {team.logo && <img src={team.logo} alt={`${team.name} team logo`} width="20" height="20" loading="lazy" />}
             {team.shortName}
             <b>{formatTeamScore(match, index)}</b>
           </span>

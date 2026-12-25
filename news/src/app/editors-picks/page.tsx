@@ -35,7 +35,13 @@ async function Content() {
               >
                 {/* Remote hosted photos; next/image gains nothing here. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={article.image} alt="" loading="lazy" />
+                <img
+                  src={article.image}
+                  alt={article.imageAlt?.trim() || article.title}
+                  width="1200"
+                  height="800"
+                  loading="lazy"
+                />
               </Link>
               <div className="ep-card-copy news-article-copy">
                 <Link href={`/${article.section}`} className="ep-desk news-article-kicker">
@@ -54,7 +60,7 @@ async function Content() {
         </div>
       ) : (
         <div className="notice">
-          <h1>No picks yet</h1>
+          <h2>No picks yet</h2>
           <p>The editorial team hasn&apos;t published any picks so far.</p>
           <Link href="/" className="button outline">
             Back to the front page

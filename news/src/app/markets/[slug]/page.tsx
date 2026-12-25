@@ -24,6 +24,7 @@ import ConstituentsPanel from "@/components/markets/ConstituentsPanel";
 import HistoryPanel from "@/components/markets/HistoryPanel";
 import InstrumentHeader from "@/components/markets/InstrumentHeader";
 import KeyStats from "@/components/markets/KeyStats";
+import MarketRangeNav from "@/components/markets/MarketRangeNav";
 import MarketNewsList from "@/components/markets/MarketNewsList";
 import MarketSidebar from "@/components/markets/MarketSidebar";
 import MarketTabs, { type MarketTab } from "@/components/markets/MarketTabs";
@@ -51,18 +52,6 @@ function toRupees(detail: MarketDetail, rate: number): MarketDetail {
     week52Low: scale(detail.week52Low),
     points: detail.points.map(point),
   };
-}
-
-function RangeNav({ slug, current }: { slug: string; current: MarketRange }) {
-  return (
-    <nav className="quote-ranges" aria-label="Chart range">
-      {(Object.keys(MARKET_RANGES) as MarketRange[]).map((r) => (
-        <Link key={r} href={`/markets/${slug}?range=${r}`} className={`quote-range${r === current ? " current" : ""}`}>
-          {r}
-        </Link>
-      ))}
-    </nav>
-  );
 }
 
 // The quote column: header + range nav + chart + stats. Rendered inside the
@@ -97,9 +86,9 @@ function QuoteBlock({
       />
       <MarketTabs slug={slug} tabs={tabs} current="overview" />
       <div className="quote-toolbar">
-        <RangeNav slug={slug} current={detail.range} />
+        <MarketRangeNav slug={slug} current={detail.range} />
       </div>
-      <section className="market-chart-frame" aria-label={`${detail.name} chart`}>
+      <section id="market-chart" className="market-chart-frame" aria-label={`${detail.name} chart`}>
         <QuoteChart
           points={detail.points}
           range={detail.range}
@@ -180,7 +169,7 @@ async function InstrumentPage({ params, searchParams }: Props) {
   );
 
   return (
-    <main className="main">
+    <div className="main">
       <div className="container">
         <Link href="/markets" className="more market-back">
           ← All markets
@@ -260,10 +249,10 @@ async function InstrumentPage({ params, searchParams }: Props) {
               )
             )}
           </div>
-          <MarketSidebar detail={detail} views={views ?? []} trending={trending ?? []} signedIn={signedIn} />
+          <MarketSidebar detail={detail} views={views ?? []} trending={trending ?? []} signedIn={signedIn} email={user?.email} />
         </div>
       </div>
-    </main>
+    </div>
   );
 }
 

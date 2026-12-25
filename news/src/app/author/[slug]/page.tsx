@@ -506,7 +506,7 @@ async function AuthorContent({ params, searchParams }: Props) {
             <About profile={profile} />
           ) : (
             <div className={`au-public-layout${Object.values(beatConfig).some(Boolean) ? "" : " no-rail"}`}>
-              <main className="au-feed">
+              <div className="au-feed">
                 <ArticleFeed
                   articles={articles}
                   signedIn={Boolean(user)}
@@ -519,7 +519,7 @@ async function AuthorContent({ params, searchParams }: Props) {
                   selectedBeat={selectedBeat}
                   availableBeats={availableBeats}
                 />
-              </main>
+              </div>
               <BeatRail beatConfig={beatConfig} beatData={beatData} />
             </div>
           )}

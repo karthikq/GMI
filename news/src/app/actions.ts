@@ -115,6 +115,16 @@ export type FormState = {
   errors?: Record<string, string>;
 } | null;
 
+function accountEmailError(accountEmail: string | undefined, submittedEmail: string) {
+  if (!accountEmail) {
+    return "Add an email address to your account before subscribing.";
+  }
+  if (submittedEmail !== accountEmail.trim().toLowerCase()) {
+    return "Only your signed-up email can receive newsletters.";
+  }
+  return null;
+}
+
 export async function subscribe(_previous: FormState, formData: FormData): Promise<FormState> {
   const user = await getSessionUser();
   if (!user) {
@@ -123,6 +133,8 @@ export async function subscribe(_previous: FormState, formData: FormData): Promi
   const email = String(formData.get("email") ?? "")
     .trim()
     .toLowerCase();
+  const emailError = accountEmailError(user.email, email);
+  if (emailError) return { ok: false, message: emailError };
   try {
     const result = await insertSubscriber(email, "briefing");
     if ("error" in result) {
@@ -165,6 +177,8 @@ export async function subscribeLetter(_previous: FormState, formData: FormData):
   const email = String(formData.get("email") ?? "")
     .trim()
     .toLowerCase();
+  const emailError = accountEmailError(user.email, email);
+  if (emailError) return { ok: false, message: emailError };
   try {
     const result = await insertSubscriber(email, letter);
     if ("error" in result) {

@@ -38,7 +38,25 @@ const options: sanitizeHtml.IOptions = {
     },
   },
   transformTags: {
-    a: sanitizeHtml.simpleTransform("a", { rel: "noopener noreferrer" }),
+    a: (_tagName, attributes) => {
+      let external = false;
+      try {
+        const url = new URL(attributes.href ?? "", "https://goodmorningindian.com");
+        external =
+          (url.protocol === "http:" || url.protocol === "https:") &&
+          url.hostname.replace(/^www\./, "") !== "goodmorningindian.com";
+      } catch {
+        external = false;
+      }
+      return {
+        tagName: "a",
+        attribs: {
+          ...attributes,
+          ...(external ? { target: "_blank" } : {}),
+          rel: "noopener noreferrer",
+        },
+      };
+    },
     iframe: (_tagName, attributes) => ({
       tagName: "iframe",
       attribs: {
@@ -51,6 +69,27 @@ const options: sanitizeHtml.IOptions = {
   },
 };
 
-export function sanitizeArticleHtml(html: string): string {
-  return sanitizeHtml(html, options);
+export function sanitizeArticleHtml(
+  html: string,
+  fallbackImageAlt = "Article illustration",
+): string {
+  return sanitizeHtml(html, {
+    ...options,
+    transformTags: {
+      ...options.transformTags,
+      img: (_tagName, attributes) => {
+        const validDimension = (value: string | undefined) =>
+          Boolean(value && /^\d{1,5}$/.test(value) && Number(value) > 0);
+        return {
+          tagName: "img",
+          attribs: {
+            ...attributes,
+            alt: attributes.alt?.trim() || fallbackImageAlt,
+            width: validDimension(attributes.width) ? attributes.width : "1200",
+            height: validDimension(attributes.height) ? attributes.height : "675",
+          },
+        };
+      },
+    },
+  });
 }

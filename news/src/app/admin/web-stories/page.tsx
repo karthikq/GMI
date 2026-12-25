@@ -32,12 +32,12 @@ export default async function AdminWebStoriesPage({ searchParams }: Props) {
     dashboardWebStoryCounts(user.role === "journalist" ? user.id : undefined),
     getSectionTree(),
   ]);
-  return <main className="admin-content">
+  return <div className="admin-content">
     <header className="page-head"><p className="kicker">Newsroom</p><h1>Web Stories</h1>
       <p>Draft, review, validate and publish standalone AMP stories. <Link className="more" href="/admin/layouts">Configure homepage blocks →</Link></p>
     </header>
     <WebStoryDashboard stories={result.stories} total={result.total} page={result.page} pages={result.pages}
       filters={{ q: params.q ?? "", desk: params.desk ?? "", status: status ?? "", sort }}
       counts={counts} desks={desks ?? []} role={user.role} />
-  </main>;
+  </div>;
 }

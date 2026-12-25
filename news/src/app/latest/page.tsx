@@ -109,6 +109,7 @@ async function LatestContent({ searchParams }: Props) {
         result={result}
         mostRead={mostRead?.articles.slice(0, 5) ?? null}
         signedIn={Boolean(user)}
+        newsletterEmail={user?.email}
         savedSlugs={new Set(savedSlugs ?? [])}
         layoutBlock={feedBlock}
       />

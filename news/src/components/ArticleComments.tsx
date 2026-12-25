@@ -46,7 +46,9 @@ function CommentAvatar({ author, className = "" }: { author: Author; className?:
       {author.picture && (
         <img
           src={author.picture}
-          alt=""
+          alt={`${author.name}'s profile photo`}
+          width="40"
+          height="40"
           onError={(event) => {
             event.currentTarget.hidden = true;
             event.currentTarget.nextElementSibling?.removeAttribute("hidden");

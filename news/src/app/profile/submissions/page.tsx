@@ -108,7 +108,7 @@ export default async function SubmissionsPage({
   };
 
   return (
-    <main className="wrap">
+    <div className="wrap">
       <header className="page-head">
         <div>
           <p className="eyebrow">Editorial review</p>
@@ -253,6 +253,6 @@ export default async function SubmissionsPage({
           )}
         </nav>
       )}
-    </main>
+    </div>
   );
 }

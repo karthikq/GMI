@@ -105,7 +105,7 @@ export default function SectionRenderer({
           />
           {!feed.articles.length && page === 1 && !bundle.blocks.length && (
             <div className="notice">
-              <h1>No stories yet</h1>
+              <h2>No stories yet</h2>
               <p>Nothing has been published under {feed.block.title} so far.</p>
               <Link href={basePath} className="button outline">
                 Back to top
@@ -114,7 +114,7 @@ export default function SectionRenderer({
           )}
           {!feed.articles.length && page > 1 && (
             <div className="notice">
-              <h1>That&apos;s everything</h1>
+              <h2>That&apos;s everything</h2>
               <p>There are no more stories in this section.</p>
               <Link href={basePath} className="button outline">
                 Back to the first page

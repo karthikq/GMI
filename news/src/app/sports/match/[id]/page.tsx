@@ -128,14 +128,15 @@ export default async function MatchPage({
   const articles = related?.blocks.flatMap((block) => block.articles).slice(0, 3) ?? [];
   return (
     <article className="sports-match-detail">
+      <h1 className="sr-only">{match.teams[0].name} vs {match.teams[1].name}</h1>
       <p className="kicker"><Link href={`/sports/${match.sport}`}>{match.sport === "formula-1" ? "Formula 1" : match.sport}</Link> · {match.competition.name}</p>
       <header className="sports-detail-score">
-        <div className="sports-detail-team">{match.teams[0].logo && <img src={match.teams[0].logo} alt="" width="44" height="44" />}
-          <h1><Link href={`/sports/team/${encodeURIComponent(match.teams[0].id)}?sport=${match.sport}&opponent=${encodeURIComponent(match.teams[1].id)}`}>{match.teams[0].name}</Link></h1>
+        <div className="sports-detail-team">{match.teams[0].logo && <img src={match.teams[0].logo} alt={`${match.teams[0].name} team logo`} width="44" height="44" />}
+          <h2><Link href={`/sports/team/${encodeURIComponent(match.teams[0].id)}?sport=${match.sport}&opponent=${encodeURIComponent(match.teams[1].id)}`}>{match.teams[0].name}</Link></h2>
           <strong>{formatTeamScore(match, 0)}</strong></div>
         <div className={`sports-match-state ${match.state}`}>{match.state === "live" && <i aria-hidden="true" />}{match.statusText}{match.minute !== undefined ? ` · ${match.minute}'` : ""}</div>
-        <div className="sports-detail-team">{match.teams[1].logo && <img src={match.teams[1].logo} alt="" width="44" height="44" />}
-          <h1><Link href={`/sports/team/${encodeURIComponent(match.teams[1].id)}?sport=${match.sport}&opponent=${encodeURIComponent(match.teams[0].id)}`}>{match.teams[1].name}</Link></h1>
+        <div className="sports-detail-team">{match.teams[1].logo && <img src={match.teams[1].logo} alt={`${match.teams[1].name} team logo`} width="44" height="44" />}
+          <h2><Link href={`/sports/team/${encodeURIComponent(match.teams[1].id)}?sport=${match.sport}&opponent=${encodeURIComponent(match.teams[0].id)}`}>{match.teams[1].name}</Link></h2>
           <strong>{formatTeamScore(match, 1)}</strong></div>
       </header>
       {feed?.stale && <p className="sports-stale-notice" role="status">This score may be delayed. Last successful update: {new Date(feed.lastUpdated).toLocaleString()}.</p>}
