@@ -1190,7 +1190,7 @@ main [id] {
   background: none;
   color: var(--ink);
   font-family: var(--font-heading), sans-serif;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   line-height: inherit;
   letter-spacing: 0.08em;
