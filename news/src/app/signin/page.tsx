@@ -11,6 +11,10 @@ type Props = {
 
 async function Form({ searchParams }: Props) {
   const { error, mode } = await searchParams;
+  const toastMessage =
+    error === "email-already-registered"
+      ? "An account already exists with this email. Sign in with your email and password."
+      : undefined;
   const oauthError =
     error === "google"
       ? "Google sign-in didn't complete. Please try again."
@@ -18,6 +22,7 @@ async function Form({ searchParams }: Props) {
   return (
     <SignInCard
       oauthError={oauthError}
+      toastMessage={toastMessage}
       phoneLoginEnabled={phoneAuthEnabled("phone-login")}
       phoneRegistrationEnabled={phoneAuthEnabled("phone-registration")}
       initialMode={mode === "signup" ? "signup" : "signin"}

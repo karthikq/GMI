@@ -1131,7 +1131,7 @@ main [id] {
   padding: 18px 0 15px;
   border-bottom: 3px solid transparent;
   font-family: var(--font-heading), sans-serif;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -28996,6 +28996,40 @@ body:has(.profile-head) #main {
   color: var(--profile-ink);
 }
 
+.modal-panel.profile-invite-modal {
+  --profile-red: #B51032;
+  --profile-paper: #FAF9F6;
+  --profile-surface: #FFFFFF;
+  --profile-ink: #1A1A1A;
+  --profile-muted: #595959;
+  --profile-line: #D9D6D1;
+  width: min(480px, 100%);
+  padding: 28px;
+  border: 1px solid var(--profile-line);
+  border-radius: 4px;
+  background: var(--profile-surface);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 24%);
+}
+
+[data-theme="dark"] .modal-panel.profile-invite-modal {
+  --profile-paper: #121212;
+  --profile-surface: #1A1A1A;
+  --profile-ink: #F5F3EF;
+  --profile-muted: #C2BEB8;
+  --profile-line: #393634;
+}
+
+.profile-invite-modal .profile-invite-form {
+  gap: 16px;
+  padding: 0;
+}
+
+.profile-invite-modal .modal-close {
+  border-color: var(--profile-line);
+  background: var(--profile-surface);
+  color: var(--profile-ink);
+}
+
 .profile-request-form h2,
 .profile-invite-form h2 {
   font-size: 27px;
@@ -29111,6 +29145,8 @@ body:has(.profile-head) #main {
 .profile-view-link { color: var(--accent) !important; }
 [data-theme="dark"] .profile-view-link { color: #FF8399 !important; }
 .profile-personal-reading .profile-overview { min-width: 0; }
+.profile-personal-reading .section-head h2,
+.profile-personal-reading .rule-heading { font-size: 16px; }
 .profile-overview .saved-grid.preview { align-items: stretch; }
 .profile-overview .save-card { height: 100%; }
 .profile-overview .save-card-body { flex: 1; }
@@ -30254,10 +30290,21 @@ body:has(.profile-head) #main {
 
   .by-info {
     flex: 1 1 180px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
   }
 
   .by-name {
-    max-width: 46%;
+    max-width: 100%;
+  }
+
+  .by-meta {
+    flex: none;
+  }
+
+  .by-meta::before {
+    content: none;
   }
 
   .story-actions {

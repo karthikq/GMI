@@ -728,7 +728,7 @@ function InviteAuthorModal({ onClose }: { onClose: () => void }) {
     }
   }
   return (
-    <Modal label="Invite an author" onClose={onClose}>
+    <Modal label="Invite an author" onClose={onClose} panelClassName="profile-invite-modal">
       <form className="profile-invite-form" onSubmit={submit}>
         <p className="profile-command-eyebrow">NEWSROOM</p>
         <h2>Invite an author</h2>

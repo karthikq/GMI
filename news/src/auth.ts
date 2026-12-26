@@ -180,6 +180,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (!email || googleProfile.email_verified !== true) return false;
       try {
         await connect();
+        const existingUser = await collections.users.findOne(
+          { email },
+          { projection: { googleId: 1, passwordHash: 1 } },
+        );
+        if (existingUser?.passwordHash && existingUser.googleId !== googleProfile.sub) {
+          return "/signin?error=email-already-registered";
+        }
         const result = await collections.users.findOneAndUpdate(
           { email, googleId: googleProfile.sub },
           {
