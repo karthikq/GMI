@@ -20195,6 +20195,15 @@ a.srch-f-reset {
   color: var(--ink-soft);
   font-style: italic;
 }
+.review-preview > .story-lead::first-letter {
+  float: left;
+  padding: 6px 10px 0 0;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 66px;
+  font-weight: 800;
+  line-height: 0.8;
+  color: var(--accent);
+}
 .sub-detail-title { max-width: 26ch; }
 .sub-detail-meta {
   display: flex;
@@ -27897,6 +27906,11 @@ body:has(.studio-route-main) .studio-header {
   border-radius: 8px;
   background: #FAFBFC;
   text-align: center;
+}
+
+.studio-cms .cms-side .cms-drop.has-image {
+  aspect-ratio: auto;
+  place-content: initial;
 }
 
 .studio-cms .cms-side .cms-drop p {

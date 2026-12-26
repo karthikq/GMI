@@ -19,6 +19,7 @@ import EditorRailTabs, { type EditorTab } from "@/components/EditorRailTabs";
 import FeatureImagePicker, { type PickedImage } from "@/components/FeatureImagePicker";
 import InfoTip from "@/components/InfoTip";
 import Modal from "@/components/Modal";
+import { resolvePullQuote } from "@/lib/articleQuote";
 import { ADULT_WORDS_MESSAGE, findAdultWords, hasAdultWords } from "@/lib/censor";
 import { proofread, type ProofIssue } from "@/lib/proofread";
 import type { EditableArticle, Section } from "@/lib/api";
@@ -1162,14 +1163,10 @@ export default function ArticleForm({
         : "Submitting…";
 
   const previewBody = [`<p>${lead.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</p>`, ...blocks];
-  // Same pick the article page makes — a custom line wins, "off" hides it,
-  // otherwise the opening sentence of the closing paragraph.
-  const autoQuote =
-    previewBody.length >= 4
-      ? previewBody[previewBody.length - 1].replace(/<[^>]*>/g, " ").match(/^.+?[.!?](?=\s|$)/)?.[0]
-      : undefined;
-  const previewQuote =
-    quoteMode === "off" ? undefined : quoteMode === "custom" && pullQuote.trim() ? pullQuote.trim() : autoQuote;
+  const previewQuote = resolvePullQuote(
+    quoteMode === "off" ? false : quoteMode === "custom" && pullQuote.trim() ? pullQuote.trim() : undefined,
+    previewBody,
+  );
 
   return (
     <section className={`cms${studio ? " studio-cms" : ""}`}>
@@ -2214,7 +2211,7 @@ export default function ArticleForm({
           >
           <Panel title={studio ? "Featured Image" : "Featured image"}>
             <div
-              className="cms-drop"
+              className={imageData ? "cms-drop has-image" : "cms-drop"}
               onDragOver={(event) => event.preventDefault()}
               onDrop={(event) => {
                 event.preventDefault();

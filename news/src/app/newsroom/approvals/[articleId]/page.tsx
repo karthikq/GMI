@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
+import { Fragment } from "react";
 import { getSessionUser } from "@/lib/auth";
 import { CHECKLIST_ITEMS, STATUS_LABELS } from "@/lib/review";
 import { approvalDetail } from "@/lib/reviewService";
+import { resolvePullQuote } from "@/lib/articleQuote";
 import ArticleBodyBlock from "@/components/ArticleBodyBlock";
 import ReviewPanel from "@/components/review/ReviewPanel";
 
@@ -62,6 +64,8 @@ export default async function ReviewPage({
     required: requiredItems.includes(item.id),
     checked: revision.checklist?.[item.id] === true,
   }));
+  const body = content.body ?? [];
+  const quote = resolvePullQuote(content.pullQuote, body);
 
   return (
     <div className="wrap">
@@ -143,10 +147,18 @@ export default async function ReviewPage({
           ) : null}
 
           <div className="story-body">
-            {(content.body ?? []).map((paragraph: string, index: number) => (
-              /* Body blocks are sanitized HTML from the newsroom editor;
-                 visualization blocks swap in the rendered chart. */
-              <ArticleBodyBlock key={index} html={paragraph} />
+            {body.map((paragraph: string, index: number) => (
+              <Fragment key={index}>
+                {quote && index === 2 && (
+                  <blockquote className="pull-quote">
+                    <p>{quote}</p>
+                    <cite>From the story</cite>
+                  </blockquote>
+                )}
+                {/* Body blocks are sanitized HTML from the newsroom editor;
+                    visualization blocks swap in the rendered chart. */}
+                <ArticleBodyBlock html={paragraph} />
+              </Fragment>
             ))}
           </div>
 

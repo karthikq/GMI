@@ -3,17 +3,14 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { ObjectId } from "mongodb";
 import { BUSINESS_DETAILS } from "@/lib/business";
-import { createElement } from "react";
-import EditionEmail from "@/components/email/formats";
-import { RESPONSIVE_CSS } from "@/components/email/shared";
+import { renderNewsletter } from "../../emails";
 import { selectEditionArticles } from "./articleSelection";
 import { collections, connect } from "./db";
-import { buildEditionContent, editionPlainText, type EditionContent } from "./editionContent";
+import { buildEditionContent, editionPlainText } from "./editionContent";
 import { articlesBySlugs } from "./issue";
 import { seedTemplates, type LetterTemplate } from "./letterTemplates";
 import type { Newsletter } from "./newsletters";
 import { NEWSLETTERS } from "./newsletters";
-import { normalizeFormatId } from "./newsletterFormats";
 import type { Plan } from "./plans";
 import { recordDelivery } from "./queries";
 import { NEWSROOM_ROLE_DESCRIPTIONS } from "./roles";
@@ -54,116 +51,6 @@ function transactionalSender(extra?: { senderEmail?: string; senderName?: string
       || process.env.BREVO_SENDER_EMAIL
       || BUSINESS_DETAILS.email,
   };
-}
-
-function welcomeHtml(name: string, siteUrl: string): string {
-  const safeName = escape(name.trim() || "there");
-  const briefingUrl = escape(`${siteUrl}/`);
-  const preferencesUrl = escape(`${siteUrl}/profile?view=reader`);
-  return `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Welcome to Good Morning Indian</title>
-</head>
-<body style="margin:0;padding:0;background-color:#FAF8F5;color:#181818;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#FAF8F5;padding:40px 16px">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background-color:#FFFFFF;border:1px solid #EAE5DC;border-radius:10px;overflow:hidden">
-          <tr>
-            <td style="padding:36px 40px 22px">
-              <div style="font-family:Georgia,'Times New Roman',serif;font-size:21px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#111111">
-                Good Morning Indian
-              </div>
-              <div style="margin-top:10px;font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#A82420">
-                World &middot; Business &middot; Culture &mdash; Reported with Care
-              </div>
-              <div style="margin-top:22px;border-bottom:1px solid #EFECE6"></div>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:10px 40px 28px">
-              <h1 style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-size:34px;line-height:1.15;font-weight:700;color:#111111">
-                Welcome, ${safeName}
-              </h1>
-              <p style="margin:0;font-size:15px;line-height:1.6;color:#3F3B36">
-                Thanks for joining Good Morning Indian. Your account is ready &mdash; dive into today&rsquo;s edition, follow the desks you care about, and save the stories that matter to you.
-              </p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:0 40px 30px">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#FAF8F5;border:1px solid #EAE5DC;border-radius:8px">
-                <tr>
-                  <td style="padding:24px 26px">
-                    <div style="margin-bottom:16px;font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#B36A66">
-                      Start Here
-                    </div>
-                    <div style="margin-bottom:24px">
-                      <a href="${briefingUrl}" style="display:inline-block;padding:12px 24px;border-radius:6px;background-color:#B4231F;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:600">
-                        Read Today&rsquo;s Edition &rarr;
-                      </a>
-                    </div>
-                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-                      <tr>
-                        <td width="32" valign="top" style="padding-bottom:16px">
-                          <div style="width:22px;height:22px;line-height:22px;border-radius:50%;background-color:#EAE5DC;color:#5A554E;text-align:center;font-size:12px;font-weight:600">1</div>
-                        </td>
-                        <td valign="top" style="padding-bottom:16px">
-                          <div style="margin-bottom:2px;color:#181818;font-size:14px;font-weight:700">1. Explore today&rsquo;s top stories</div>
-                          <div style="color:#5C5750;font-size:13px;line-height:1.45">Get caught up with the essential daily dispatches.</div>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td width="32" valign="top" style="padding-bottom:16px">
-                          <div style="width:22px;height:22px;line-height:22px;border-radius:50%;background-color:#EAE5DC;color:#5A554E;text-align:center;font-size:12px;font-weight:600">2</div>
-                        </td>
-                        <td valign="top" style="padding-bottom:16px">
-                          <div style="margin-bottom:2px;color:#181818;font-size:14px;font-weight:700">2. Customize your desks</div>
-                          <div style="color:#5C5750;font-size:13px;line-height:1.45">Follow specific beats: Business, Tech, Culture, and World.</div>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td width="32" valign="top">
-                          <div style="width:22px;height:22px;line-height:22px;border-radius:50%;background-color:#EAE5DC;color:#5A554E;text-align:center;font-size:12px;font-weight:600">3</div>
-                        </td>
-                        <td valign="top">
-                          <div style="margin-bottom:2px;color:#181818;font-size:14px;font-weight:700">3. Manage your notifications</div>
-                          <div style="color:#5C5750;font-size:13px;line-height:1.45">Choose your preferred briefing times and digests.</div>
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:0 40px 28px;color:#3F3B36;font-size:14px;line-height:1.6">
-              See you in the morning briefing,<br />
-              The Good Morning Indian team
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:18px 40px 32px;border-top:1px solid #EFECE6;color:#6E685F;font-size:12px;line-height:1.6">
-              <div style="margin-bottom:8px">
-                <a href="${preferencesUrl}" style="color:#6E685F;text-decoration:none">Preferences</a>
-                &nbsp;&middot;&nbsp;
-                <a href="${briefingUrl}" style="color:#6E685F;text-decoration:none">Visit Good Morning Indian</a>
-              </div>
-              <div style="color:#8A8379;font-size:11px">
-                You are receiving this email because you created a Good Morning Indian account.
-              </div>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
 }
 
 function authEmailHtml(input: {
@@ -293,23 +180,6 @@ async function templateForLetter(letterId: string): Promise<LetterTemplate | und
   return seedTemplates().find((t) => t.id === letterId);
 }
 
-async function renderEdition(content: EditionContent, format: string, logoSrc?: string, unsubscribeUrl?: string, webUrl?: string): Promise<string> {
-  const { renderToStaticMarkup } = await import("react-dom/server");
-  return renderToStaticMarkup(
-    createElement(EditionEmail, { format: normalizeFormatId(format), c: content, logoSrc, unsubscribeUrl, webUrl }),
-  );
-}
-
-async function editionHtmlDocument(content: EditionContent, format: string, logoSrc: string | undefined, unsubscribeUrl?: string, webUrl?: string): Promise<string> {
-  const body = await renderEdition(content, format, logoSrc, unsubscribeUrl, webUrl);
-  return `<!doctype html>
-<html><head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<style>${RESPONSIVE_CSS}</style>
-</head><body style="margin:0;padding:0;background:#E9E7E1">${body}</body></html>`;
-}
-
 // A delivered newsletter issue: real stories rendered in the format the
 // reader picked on /newsletters.
 async function newsletterIssueHtml(
@@ -331,7 +201,7 @@ async function newsletterIssueHtml(
     ...(resolved ? { template: resolved } : {}),
   });
   return {
-    html: await editionHtmlDocument(content, normalizeFormatId(format), logoUrl),
+    html: await renderNewsletter(format ?? "daily_digest", { content, logoSrc: logoUrl }),
     text: editionPlainText(content),
   };
 }
@@ -578,7 +448,14 @@ export async function sendContactInboxEmail(input: {
 
 export async function sendWelcomeEmail(to: string, name: string): Promise<void> {
   const siteUrl = publicAppUrl();
-  await sendViaBrevo(to, name, "Welcome to Good Morning Indian", welcomeHtml(name, siteUrl));
+  const html = await renderNewsletter("welcome", {
+    name,
+    siteUrl: `${siteUrl}/`,
+    preferencesUrl: `${siteUrl}/profile?view=reader`,
+    viewInBrowserUrl: `${siteUrl}/`,
+    unsubscribeUrl: unsubscribeUrl(to, "briefing"),
+  });
+  await sendViaBrevo(to, name, "Welcome to Good Morning Indian", html);
 }
 
 export async function sendVerificationEmail(to: string, name: string, token: string): Promise<void> {
@@ -958,7 +835,12 @@ async function renderEditionBundle(input: {
     ...(input.template ? { template: input.template } : {}),
   });
   return {
-    html: await editionHtmlDocument(content, normalizeFormatId(input.format), input.logoUrl, input.unsubscribe, input.webUrl),
+    html: await renderNewsletter(input.format ?? "daily_digest", {
+      content,
+      logoSrc: input.logoUrl,
+      unsubscribeUrl: input.unsubscribe,
+      webUrl: input.webUrl,
+    }),
     text: editionPlainText(content, input.unsubscribe),
   };
 }

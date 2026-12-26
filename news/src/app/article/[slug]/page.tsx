@@ -24,6 +24,7 @@ import { isBookmarked } from "@/lib/reading";
 import { canonical, pageMeta, publisherJsonLd, topicSlug } from "@/lib/seo";
 import { cleanPublicBio, stripByPrefix } from "@/lib/byline";
 import { plainTextWordCount } from "@/lib/seoQuality";
+import { resolvePullQuote } from "@/lib/articleQuote";
 import { listWebStories } from "@/lib/webStories";
 import {
   ARTICLE_TYPE_LABELS,
@@ -172,17 +173,7 @@ async function ArticleContent({ params, searchParams }: Props) {
   const hasArticleContent = body.some((block) =>
     block.replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").trim(),
   );
-  // Longer stories get a pull quote shown mid-story: the author's own line
-  // when set, nothing when they turned it off, otherwise the opening
-  // sentence of the closing paragraph.
-  const quote =
-    article.pullQuote === false
-      ? undefined
-      : typeof article.pullQuote === "string" && article.pullQuote.trim()
-        ? article.pullQuote.trim()
-        : body.length >= 4
-          ? body[body.length - 1].replace(/<[^>]*>/g, " ").match(/^.+?[.!?](?=\s|$)/)?.[0]
-          : undefined;
+  const quote = resolvePullQuote(article.pullQuote, body);
   const isDeepDive = article.articleType === "deep-dive";
   // Auto table of contents — headings pulled from the rendered blocks and
   // anchor ids injected into each matching block. Gated readers see no TOC:

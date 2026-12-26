@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { getSessionUser } from "@/lib/auth";
-import { STATUS_LABELS } from "@/lib/review";
+import { EDITABLE_STATUSES, STATUS_LABELS } from "@/lib/review";
 import { submissionDetail } from "@/lib/reviewService";
 import StatusChip from "@/components/StatusChip";
 import SubmissionActions from "@/components/review/SubmissionActions";
@@ -51,10 +51,7 @@ export default async function SubmissionDetailPage({
   const { row, events, revisions, content, authorName } = detail;
   const showFeedback =
     row.status === "changes_requested" || row.status === "rejected";
-  const canEdit =
-    row.status === "draft" ||
-    row.status === "changes_requested" ||
-    row.status === "rejected";
+  const canEdit = EDITABLE_STATUSES.includes(row.status);
 
   return (
     <div className="wrap">
