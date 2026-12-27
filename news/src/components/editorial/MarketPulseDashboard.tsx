@@ -5,6 +5,7 @@ import { useState } from "react";
 import MarketChart from "@/components/MarketChart";
 import type { MarketView } from "@/lib/api";
 import { MARKET_GROUPS, type MarketConfig, type MarketGroupKey } from "@/lib/layouts";
+import { formatMarketQuoteValue } from "@/lib/markets";
 
 const GROUP_NAMES: Record<MarketGroupKey, string> = {
   indian_indices: "Indian indices",
@@ -17,6 +18,17 @@ const GROUP_NAMES: Record<MarketGroupKey, string> = {
 };
 
 const hasQuote = (market: MarketView) => market.price != null || market.points.length > 0;
+
+function quoteUnitLabel(market: MarketView) {
+  if (market.kind === "index") return market.convertedToInr ? "INR equivalent" : "index points";
+  if (market.kind === "currency") {
+    const baseCurrency = market.name.split("/")[0];
+    return `${market.currency} per ${baseCurrency}`;
+  }
+  return market.unit
+    ? `${market.currency} per ${market.unit}`
+    : market.currency;
+}
 
 function marketsForGroup(markets: MarketView[], group: MarketGroupKey) {
   const available = markets.filter(hasQuote);
@@ -74,9 +86,9 @@ function MarketCard({
       {config.showDaysRange !== false && range != null && (
         <div className="mp-range">
           <div className="mp-range-values tabular-nums">
-            <span>{market.low?.toLocaleString("en-IN")}</span>
+            <span>{formatMarketQuoteValue(market.low, market.kind, market.currency, market.convertedToInr)}</span>
             <span>Day range</span>
-            <span>{market.high?.toLocaleString("en-IN")}</span>
+            <span>{formatMarketQuoteValue(market.high, market.kind, market.currency, market.convertedToInr)}</span>
           </div>
           <div className="mp-range-track">
             <span style={{ left: `${range}%` }} />
@@ -88,7 +100,7 @@ function MarketCard({
           <span>Volume</span><span>{formatVolume(market.volume)}</span>
         </div>
       )}
-      <span className="mp-exchange">{market.exchange} · {market.currency}</span>
+      <span className="mp-exchange">{market.exchange} · {quoteUnitLabel(market)}</span>
     </Link>
   );
 }
@@ -106,7 +118,7 @@ function QuoteTable({ markets, compact = false }: { markets: MarketView[]; compa
             <tr key={market.slug}>
               <td>
                 <Link href={`/markets/${market.slug}`} className="mp-table-instrument">
-                  <span>{market.name}</span><small>{market.exchange}</small>
+                  <span>{market.name}</span><small>{market.exchange} · {quoteUnitLabel(market)}</small>
                 </Link>
               </td>
               <td className="tabular-nums">{market.value}</td>

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, IBM_Plex_Mono, Newsreader, Noto_Sans_Devanagari, Noto_Sans_Kannada, Noto_Serif_Devanagari, Noto_Serif_Kannada } from "next/font/google";
+import { Archivo, Geist, IBM_Plex_Mono, Newsreader, Noto_Sans_Devanagari, Noto_Sans_Kannada, Noto_Serif_Devanagari, Noto_Serif_Kannada } from "next/font/google";
 import { Suspense } from "react";
 import AdsenseVerificationMeta from "@/components/AdsenseVerificationMeta";
 import Analytics from "@/components/Analytics";
@@ -20,6 +20,7 @@ import "./news-compass.css";
 
 const editorial = Newsreader({ variable: "--font-newsreader", subsets: ["latin"] });
 const interfaceFont = Geist({ variable: "--font-geist", subsets: ["latin"] });
+const archivo = Archivo({ variable: "--font-archivo", subsets: ["latin"] });
 const mono = IBM_Plex_Mono({
   variable: "--font-mono",
   subsets: ["latin"],
@@ -114,7 +115,7 @@ export default function RootLayout({
     <html
       lang="en"
       data-scroll-behavior="smooth"
-      className={`${editorial.variable} ${interfaceFont.variable} ${mono.variable} ${hindiSans.variable} ${hindiSerif.variable} ${kannadaSans.variable} ${kannadaSerif.variable}`}
+      className={`${editorial.variable} ${interfaceFont.variable} ${archivo.variable} ${mono.variable} ${hindiSans.variable} ${hindiSerif.variable} ${kannadaSans.variable} ${kannadaSerif.variable}`}
       suppressHydrationWarning
     >
       <head>

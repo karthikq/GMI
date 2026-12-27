@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { signUp } from "@/app/actions";
 import PasswordInput, { PasswordRules } from "@/components/PasswordInput";
-import { PASSWORD_MAX } from "@/lib/passwordRules";
+import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/passwordRules";
 import PhoneOtpPanel from "@/components/auth/PhoneOtpPanel";
 
 export default function SignUpForm({ phoneRegistrationEnabled }: { phoneRegistrationEnabled: boolean }) {
@@ -60,7 +60,7 @@ export default function SignUpForm({ phoneRegistrationEnabled }: { phoneRegistra
         <PasswordInput
           name="password"
           required
-          minLength={12}
+          minLength={PASSWORD_MIN}
           maxLength={PASSWORD_MAX}
           autoComplete="new-password"
           value={fields.password}
@@ -74,7 +74,7 @@ export default function SignUpForm({ phoneRegistrationEnabled }: { phoneRegistra
         <PasswordInput
           name="confirm"
           required
-          minLength={12}
+          minLength={PASSWORD_MIN}
           maxLength={PASSWORD_MAX}
           autoComplete="new-password"
           value={fields.confirm}

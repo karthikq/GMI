@@ -108,6 +108,7 @@ export function renderAmpStory(story: WebStory, options: {
   preview?: boolean;
   debug?: boolean;
   validationPaths?: boolean;
+  storyAds?: { adClient: string; adSlot: string };
 } = {}): string {
   const storyUrl = canonical(`/web-stories/${story.slug}`);
   const poster = ampUrl(story.posters.portrait);
@@ -205,6 +206,24 @@ export function renderAmpStory(story: WebStory, options: {
   const ampFontStylesheet = fontStylesheet
     ? `<link rel="stylesheet" href="${esc(fontStylesheet)}">`
     : "";
+  const storyAds = !options.preview &&
+    options.storyAds &&
+    /^ca-pub-\d{16}$/.test(options.storyAds.adClient) &&
+    /^\d{1,20}$/.test(options.storyAds.adSlot)
+    ? options.storyAds
+    : null;
+  const storyAdsMarkup = storyAds
+    ? `<amp-story-auto-ads><script type="application/json">${JSON.stringify({
+        "ad-attributes": {
+          type: "adsense",
+          "data-ad-client": storyAds.adClient,
+          "data-ad-slot": storyAds.adSlot,
+        },
+      })}</script></amp-story-auto-ads>`
+    : "";
+  const storyAdsScript = storyAds
+    ? '<script async custom-element="amp-story-auto-ads" src="https://cdn.ampproject.org/v0/amp-story-auto-ads-0.1.js"></script>'
+    : "";
   return `<!doctype html>
 <html amp lang="${esc(story.language)}">
 <head>
@@ -224,12 +243,14 @@ ${options.preview ? '<meta name="robots" content="noindex,nofollow">' : ""}
 <script async custom-element="amp-story" src="https://cdn.ampproject.org/v0/amp-story-1.0.js"></script>
 <script async custom-element="amp-video" src="https://cdn.ampproject.org/v0/amp-video-0.1.js"></script>
 <script async custom-element="amp-analytics" src="https://cdn.ampproject.org/v0/amp-analytics-0.1.js"></script>
+${storyAdsScript}
 <script type="application/ld+json">${structured}</script>
 <style amp-boilerplate>body{-webkit-animation:-amp-start 8s steps(1,end) 0s 1 normal both;-moz-animation:-amp-start 8s steps(1,end) 0s 1 normal both;-ms-animation:-amp-start 8s steps(1,end) 0s 1 normal both;animation:-amp-start 8s steps(1,end) 0s 1 normal both}@-webkit-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@-moz-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@-ms-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@-o-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}</style><noscript><style amp-boilerplate>body{-webkit-animation:none;-moz-animation:none;-ms-animation:none;animation:none}</style></noscript>
 <style amp-custom>html,body{margin:0;width:100%;height:100%;font-family:Arial,sans-serif}.story-background{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%}.story-canvas{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%}.story-backdrop{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;z-index:0;pointer-events:none}.story-text,.story-image-layer,.story-shape{position:absolute;box-sizing:border-box}.story-text{display:flex;align-items:center;margin:0;white-space:pre-wrap;overflow-wrap:break-word}.story-image-layer{overflow:hidden}.story-image-layer amp-img{object-fit:cover}.story-image-placeholder{display:grid;place-items:center;border:1px dashed #fff8;background:#606060;color:#fff;font:600 1.2vh Arial,sans-serif}.story-credit{position:absolute;right:2%;bottom:2%;z-index:20;max-width:96%;color:#fff;font-family:Arial,sans-serif;font-size:${storyDesignUnitsToVh(STORY_CREDIT_FONT_SIZE)}vh;line-height:1.2;text-align:right;text-shadow:0 ${1 / STORY_CREDIT_FONT_SIZE}em ${3 / STORY_CREDIT_FONT_SIZE}em #000}.story-debug-bounds{position:absolute;z-index:9998;box-sizing:border-box;border:1px dashed #ff00ff;pointer-events:none}.story-debug-bounds span{position:absolute;top:0;left:0;padding:2px;background:#a000a0;color:#fff;font:10px/1.2 monospace;white-space:nowrap}.story-debug-label{position:absolute;top:1%;left:1%;z-index:9999;padding:2px 4px;background:#000b;color:#fff;font:10px/1.2 monospace;pointer-events:none}.amp-story-page-outlink{font-family:Arial,sans-serif}.story-related{color:#fff}.amp-story-page{background:#171717}</style>
 </head>
 <body>
 <amp-story standalone title="${esc(story.title)}" publisher="${esc(SITE_NAME)}" publisher-logo-src="${esc(logo)}" poster-portrait-src="${esc(poster)}">
+${storyAdsMarkup}
 ${pageHtml}
 <amp-analytics>
 <script type="application/json">{"requests":{"event":"${esc(analyticsEndpoint)}&event=\${eventName}&slide=\${storyPageId}&source=\${DOCUMENT_REFERRER}"},"triggers":{"storyView":{"on":"story-open","request":"event","vars":{"eventName":"view"}},"slideView":{"on":"story-page-visible","request":"event","vars":{"eventName":"slide"}},"complete":{"on":"story-end","request":"event","vars":{"eventName":"complete"}},"relatedArticleClick":{"on":"story-page-outlink-tap","request":"event","vars":{"eventName":"related-click"}}}}</script>

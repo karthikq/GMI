@@ -23,7 +23,7 @@ import {
   sendWelcomeEmail,
 } from "@/lib/email";
 import { EMAIL_FORMATS, NEWSLETTERS } from "@/lib/newsletters";
-import { normalizeFormatId, normalizeFormatList } from "@/lib/newsletterFormats";
+import { getFormat, normalizeFormatId, normalizeFormatList } from "@/lib/newsletterFormats";
 import { PLANS } from "@/lib/plans";
 import { isEditorial, type Role } from "@/lib/roles";
 import { configuredPaymentProvider } from "@/lib/paymentProvider";
@@ -243,6 +243,9 @@ export async function chooseEmailFormat(
   const formatId = normalizeFormatId(format);
   const found = EMAIL_FORMATS.find((item) => item.id === formatId);
   if (!found) return { error: "Unknown format." };
+  if (found.category === "health" && letter !== "health") {
+    return { error: "Health layouts are only available for the Health Desk." };
+  }
   if (found.premium && user.plan !== "premium" && user.plan !== "premium-plus") {
     return { error: "That's a premium format — upgrade your plan to use it." };
   }
@@ -1854,6 +1857,9 @@ export async function previewSampleEdition(input: {
     const letter = NEWSLETTERS.find((item) => item.id === input.letterId);
     if (!letter) return { error: "Unknown newsletter." };
     const format = normalizeFormatId(input.format);
+    if (getFormat(format).category === "health" && letter.id !== "health") {
+      return { error: "Health layouts are only available for the Health Desk." };
+    }
     const siteUrl = (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
     const [{ renderToStaticMarkup }, { createElement }, { sampleEditionContent }] = await Promise.all([
       import("react-dom/server"),
@@ -1868,6 +1874,16 @@ export async function previewSampleEdition(input: {
       ]);
     const content = sampleEditionContent(letter, siteUrl);
     const unsubscribe = `${siteUrl}/newsletters`;
+      if (getFormat(format).category === "health") {
+        const { renderNewsletter } = await import("../../emails/index");
+        const emailHtml = await renderNewsletter(format, {
+          content,
+          logoSrc: `${siteUrl}/logo.png`,
+          unsubscribeUrl: unsubscribe,
+          webUrl: `${siteUrl}/newsletters`,
+        });
+        return { ok: true, emailHtml, webHtml: "" };
+      }
     const emailBody = renderToStaticMarkup(
       createElement(EditionEmail, {
         format,
@@ -1885,6 +1901,40 @@ export async function previewSampleEdition(input: {
     return { ok: true, emailHtml, webHtml };
   } catch {
     return { error: "Couldn't build the preview." };
+  }
+}
+
+export async function previewHealthEdition(input: {
+  templateId: string;
+}): Promise<{ ok: true; emailHtml: string } | { error: string }> {
+  try {
+    const [{ renderNewsletter }, samples] = await Promise.all([
+      import("../../emails/index"),
+      import("../../emails/fixtures/healthEditions"),
+    ]);
+    let emailHtml: string;
+    switch (input.templateId) {
+      case "health-newspaper":
+        emailHtml = await renderNewsletter(input.templateId, samples.editorialNewspaperSample);
+        break;
+      case "health-lifestyle":
+        emailHtml = await renderNewsletter(input.templateId, samples.lifestyleHabitsSample);
+        break;
+      case "health-wellness-monthly":
+        emailHtml = await renderNewsletter(input.templateId, samples.illustratedWellnessSample);
+        break;
+      case "health-athletic":
+        emailHtml = await renderNewsletter(input.templateId, samples.athleticActiveSample);
+        break;
+      case "health-journal":
+        emailHtml = await renderNewsletter(input.templateId, samples.wellnessJournalSample);
+        break;
+      default:
+        return { error: "Unknown Health & Wellness template." };
+    }
+    return { ok: true, emailHtml };
+  } catch {
+    return { error: "Couldn't build the Health & Wellness preview." };
   }
 }
 

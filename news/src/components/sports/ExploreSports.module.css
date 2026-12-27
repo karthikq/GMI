@@ -1,0 +1,293 @@
+.section:global(.sports-explore) {
+  min-width: 0;
+  margin: 30px 0 38px;
+  color: #1a1a1a;
+  font-family: var(--font-archivo, Arial, sans-serif);
+}
+
+.section .heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #1a1a1a;
+}
+
+.section .heading :global(.kicker) {
+  margin-bottom: 4px;
+}
+
+.section .heading h2 {
+  margin: 0;
+  color: #1a1a1a;
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: clamp(26px, 3vw, 34px);
+}
+
+.section .heading > span {
+  flex: 0 0 auto;
+  color: #5e5e5e;
+  font-size: 12px;
+}
+
+.section .grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.section:global(.sports-explore) .card {
+  position: relative;
+  display: block;
+  min-width: 0;
+  height: min(var(--sports-card-height, 190px), 200px);
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 5px;
+  background: #1a1a1a;
+  color: #faf9f6;
+  text-decoration: none;
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.section:global(.sports-explore) .card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(181, 16, 50, 0.85);
+  box-shadow: 0 8px 20px rgba(26, 26, 26, 0.12);
+}
+
+.section:global(.sports-explore) .card:focus-visible,
+.directoryTile:focus-visible,
+.toggle:focus-visible {
+  outline: 2px solid #b51032;
+  outline-offset: 3px;
+}
+
+.section .image {
+  z-index: -2;
+  object-fit: cover;
+  opacity: 0.18;
+  transition: opacity 240ms ease, transform 360ms cubic-bezier(0.2, 0.7, 0.25, 1);
+}
+
+.section:global(.sports-explore) .card:hover .image,
+.section:global(.sports-explore) .card:focus-visible .image {
+  opacity: 0.28;
+  transform: scale(1.04);
+}
+
+.section .shade {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background:
+    linear-gradient(90deg, #1a1a1a 0%, rgba(26, 26, 26, 0.92) 50%, rgba(26, 26, 26, 0.35) 100%),
+    linear-gradient(0deg, rgba(26, 26, 26, 0.72), transparent 70%);
+}
+
+.section .illustration {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  display: grid;
+  width: clamp(76px, 9vw, 108px);
+  aspect-ratio: 1;
+  place-items: center;
+  color: rgba(250, 249, 246, 0.5);
+  transform: translateY(-50%);
+  transition: color 180ms ease, transform 180ms ease;
+}
+
+.section .illustration svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3.5;
+}
+
+.section:global(.sports-explore) .card:hover .illustration,
+.section:global(.sports-explore) .card:focus-visible .illustration {
+  color: rgba(250, 249, 246, 0.72);
+  transform: translateY(-50%) scale(1.04);
+}
+
+.section .cardCopy {
+  position: absolute;
+  z-index: 2;
+  right: 42%;
+  bottom: 16px;
+  left: 16px;
+  display: grid;
+  gap: 5px;
+}
+
+.section:global(.sports-explore) .card .name {
+  color: #faf9f6;
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: clamp(19px, 2vw, 24px);
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.section .card .cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: rgba(250, 249, 246, 0.68);
+  font-size: 11px;
+  font-weight: 500;
+  transition: color 160ms ease;
+}
+
+.section .cue span {
+  display: inline-block;
+  transition: transform 160ms ease;
+}
+
+.section:global(.sports-explore) .card:hover .cue,
+.section:global(.sports-explore) .card:focus-visible .cue {
+  color: #faf9f6;
+}
+
+.section:global(.sports-explore) .card:hover .cue span,
+.section:global(.sports-explore) .card:focus-visible .cue span {
+  transform: translateX(4px);
+}
+
+.section .directory {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.section .directoryTile {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid rgba(26, 26, 26, 0.12);
+  background: #ffffff;
+  color: #1a1a1a;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.section .directoryTile:hover {
+  border-color: #b51032;
+  color: #b51032;
+}
+
+.section .directoryTile svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.section .toggle {
+  display: block;
+  min-height: 38px;
+  margin: 18px auto 0;
+  padding: 8px 17px;
+  border: 1px solid #1a1a1a;
+  border-radius: 999px;
+  background: transparent;
+  color: #1a1a1a;
+  cursor: pointer;
+  font: 700 12px/1.2 var(--font-archivo, Arial, sans-serif);
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.section .toggle:hover {
+  border-color: #b51032;
+  background: #b51032;
+  color: #ffffff;
+}
+
+:global([data-theme="dark"]) .section .heading h2 {
+  color: #faf9f6;
+}
+
+:global([data-theme="dark"]) .section .heading {
+  border-bottom-color: rgba(250, 249, 246, 0.42);
+}
+
+:global([data-theme="dark"]) .section .heading > span {
+  color: #c4c0b9;
+}
+
+:global([data-theme="dark"]) .section .directoryTile {
+  border-color: rgba(250, 249, 246, 0.16);
+  background: #202020;
+  color: #faf9f6;
+}
+
+:global([data-theme="dark"]) .section .toggle {
+  border-color: rgba(250, 249, 246, 0.48);
+  color: #faf9f6;
+}
+
+@media (max-width: 900px) {
+  .section .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .section .directory {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .section .grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .section:global(.sports-explore) .card {
+    height: min(var(--sports-card-height, 190px), 160px);
+  }
+
+  .section .illustration {
+    right: 15px;
+    width: 90px;
+  }
+
+  .section .cardCopy {
+    right: 38%;
+    bottom: 13px;
+    left: 14px;
+  }
+
+  .section .directory {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section .card,
+  .section .image,
+  .section .illustration,
+  .section .cue,
+  .section .cue span,
+  .section .toggle {
+    transition: none;
+  }
+
+  .section .card:hover {
+    transform: none;
+  }
+}

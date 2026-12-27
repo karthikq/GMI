@@ -11,6 +11,7 @@ import {
   MAX_ARTICLE_COUNT,
   MIN_STORIES,
   isKnownFormatId,
+  normalizeFormatsForDesk,
   normalizeFormatId,
   type NewsletterFormatId,
 } from "./newsletterFormats";
@@ -63,7 +64,13 @@ export type LetterTemplate = {
 };
 
 // Sensible defaults when the admin form leaves a field unset.
-const DEFAULT_FORMATS = EMAIL_FORMATS.map((format) => format.id);
+const DEFAULT_FORMATS = EMAIL_FORMATS
+  .filter((format) => format.category !== "health")
+  .map((format) => format.id);
+
+function formatsForTemplate(id: string, deskSlug?: string): NewsletterFormatId[] {
+  return normalizeFormatsForDesk(DEFAULT_FORMATS, id, deskSlug);
+}
 
 // Editorial pairings for the code-catalogue newsletters — recommendations
 // only; a subscriber's saved pick always wins.
@@ -91,7 +98,7 @@ function fromConstant(letter: Newsletter): LetterTemplate {
     schedule: { ...scheduleFromCadence(letter.cadence), time: "07:30" },
     topics: letter.topics,
     articleCount: DEFAULT_ARTICLE_COUNT,
-    formats: DEFAULT_FORMATS,
+    formats: formatsForTemplate(letter.id),
     defaultFormat: DEFAULT_FORMAT_ID,
     ...(RECOMMENDED_FORMATS[letter.id] ? { recommendedFormat: RECOMMENDED_FORMATS[letter.id] } : {}),
     premium: Boolean(letter.premium),
@@ -144,7 +151,7 @@ export function seedTemplates(): LetterTemplate[] {
       topics: t.topics,
       ...(t.deskSlug ? { deskSlug: t.deskSlug } : {}),
       articleCount: DEFAULT_ARTICLE_COUNT,
-      formats: DEFAULT_FORMATS,
+      formats: formatsForTemplate(t.id, t.deskSlug),
       defaultFormat: DEFAULT_FORMAT_ID,
       premium: false,
       active: false, // new templates stay off until an admin enables them
@@ -218,9 +225,13 @@ export function sanitizeTemplateInput(
     : [];
   // Legacy format ids are accepted and migrated so older admin payloads and
   // stored docs keep validating.
-  const formats = Array.isArray(raw.formats)
-    ? [...new Set(raw.formats.filter(isKnownFormatId).map(normalizeFormatId))]
-    : [];
+  const formats = normalizeFormatsForDesk(
+    Array.isArray(raw.formats)
+      ? [...new Set(raw.formats.filter(isKnownFormatId).map(normalizeFormatId))]
+      : [],
+    String(raw.id ?? slugBase),
+    typeof raw.deskSlug === "string" ? raw.deskSlug : undefined,
+  );
   if (!formats.length) return { error: "Pick at least one supported format." };
   const onEmpty: EmptyPolicy =
     raw.onEmpty === "skip" || raw.onEmpty === "hold" ? raw.onEmpty : "send-with-fallback";

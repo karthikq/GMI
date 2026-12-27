@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { MARKET_RANGES, type MarketRange } from "@/lib/markets";
+import styles from "./MarketDetail.module.css";
 
 function scrollToChart() {
   const chart = document.getElementById("market-chart");
@@ -25,14 +26,14 @@ export default function MarketRangeNav({
   current: MarketRange;
 }) {
   return (
-    <nav className="quote-ranges" aria-label="Chart range">
+    <nav className={styles.rangeNav} aria-label="Chart range">
       {(Object.keys(MARKET_RANGES) as MarketRange[]).map((range) => (
         <Link
           key={range}
           href={`/markets/${slug}?range=${range}`}
           scroll={false}
           onClick={scrollToChart}
-          className={`quote-range${range === current ? " current" : ""}`}
+          className={`${styles.rangeButton}${range === current ? ` ${styles.rangeButtonCurrent}` : ""}`}
           aria-current={range === current ? "page" : undefined}
         >
           {range}

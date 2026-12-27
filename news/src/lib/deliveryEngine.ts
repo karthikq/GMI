@@ -30,7 +30,7 @@ import {
   getFormat,
   isKnownFormatId,
   normalizeFormatId,
-  normalizeFormatList,
+  normalizeFormatsForDesk,
 } from "./newsletterFormats";
 import { selectEditionArticles, requiredArticleCount } from "./articleSelection";
 import { dueSlots, recipientSendAt, GLOBAL_SEND_TIME, type Schedule } from "./scheduler";
@@ -59,14 +59,14 @@ const workerId = process.env.HOSTNAME || `worker-${randomBytes(3).toString("hex"
 // Docs written against the legacy format catalogue keep their ids — migrate
 // them at read time so admins and renders always see current format ids.
 function normalizeTemplate(template: LetterTemplate): LetterTemplate {
-  const formats = normalizeFormatList(template.formats);
+  const availableFormats = normalizeFormatsForDesk(template.formats, template.id, template.deskSlug);
   const recommendedFormat =
-    isKnownFormatId(template.recommendedFormat) && formats.includes(normalizeFormatId(template.recommendedFormat))
+    isKnownFormatId(template.recommendedFormat) && availableFormats.includes(normalizeFormatId(template.recommendedFormat))
       ? normalizeFormatId(template.recommendedFormat)
       : undefined;
   return {
     ...template,
-    formats: formats.length ? formats : [DEFAULT_FORMAT_ID],
+    formats: availableFormats.length ? availableFormats : [DEFAULT_FORMAT_ID],
     defaultFormat: isKnownFormatId(template.defaultFormat)
       ? normalizeFormatId(template.defaultFormat)
       : DEFAULT_FORMAT_ID,

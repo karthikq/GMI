@@ -1,6 +1,6 @@
 import Link from "next/link";
-import type { MarketPoint } from "@/lib/markets";
-import { formatAmount, formatPercent, formatVolume } from "@/lib/markets";
+import type { MarketKind, MarketPoint } from "@/lib/markets";
+import { formatMarketQuoteValue, formatPercent, formatVolume } from "@/lib/markets";
 
 const PER_PAGE = 15;
 
@@ -12,6 +12,9 @@ export default function HistoryPanel({
   to,
   page,
   canExport,
+  currency,
+  kind,
+  convertedToInr,
 }: {
   slug: string;
   points: MarketPoint[];
@@ -20,7 +23,12 @@ export default function HistoryPanel({
   to?: string;
   page: number;
   canExport: boolean;
+  currency: string;
+  kind: MarketKind;
+  convertedToInr: boolean;
 }) {
+  const formatValue = (value: number | null) =>
+    formatMarketQuoteValue(value, kind, currency, convertedToInr);
   const dateFmt = new Intl.DateTimeFormat("en-GB", { timeZone, day: "numeric", month: "short", year: "numeric" });
   const fromMs = from ? Date.parse(from) : NaN;
   const toMs = to ? Date.parse(to) : NaN;
@@ -87,11 +95,11 @@ export default function HistoryPanel({
               return (
                 <tr key={p.t}>
                   <td>{dateFmt.format(p.t)}</td>
-                  <td className="num">{formatAmount(p.o)}</td>
-                  <td className="num">{formatAmount(p.h)}</td>
-                  <td className="num">{formatAmount(p.l)}</td>
-                  <td className="num">{formatAmount(p.c)}</td>
-                  <td className={`num ${chg != null ? (chg >= 0 ? "up" : "down") : ""}`}>
+                  <td className="num tabular-nums">{formatValue(p.o)}</td>
+                  <td className="num tabular-nums">{formatValue(p.h)}</td>
+                  <td className="num tabular-nums">{formatValue(p.l)}</td>
+                  <td className="num tabular-nums">{formatValue(p.c)}</td>
+                  <td className={`num tabular-nums ${chg != null ? (chg >= 0 ? "up" : "down") : ""}`}>
                     {formatPercent(chg)}
                   </td>
                   {hasVolume && <td className="num">{formatVolume(p.v)}</td>}

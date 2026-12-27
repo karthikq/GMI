@@ -2,23 +2,23 @@
 
 import { usePathname } from "next/navigation";
 import SubscribeForm from "./SubscribeForm";
+import styles from "./NewsletterBanner.module.css";
 
 // The Morning Briefing signup band rendered above the footer site-wide —
 // hidden on /newsletters itself where the reader is already managing picks.
 export default function NewsletterBanner({
   signedIn,
-  email,
 }: {
   signedIn: boolean;
-  email?: string;
 }) {
   const pathname = usePathname();
   if (pathname?.startsWith("/newsletters") || pathname === "/analytics") return null;
+  const marketDetail = /^\/markets\/[^/]+\/?$/.test(pathname ?? "");
 
   return (
     <section
       id="subscribe"
-      className="newsletter"
+      className={`newsletter${marketDetail ? ` ${styles.marketCompact}` : ""}`}
     >
       <div className="container newsletter-inner">
         <div>
@@ -29,7 +29,7 @@ export default function NewsletterBanner({
             before 7am.
           </p>
         </div>
-        <SubscribeForm signedIn={signedIn} email={email} />
+        <SubscribeForm signedIn={signedIn} />
       </div>
     </section>
   );

@@ -11,14 +11,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   NEWSLETTER_FORMATS,
+  HEALTH_FORMAT_IDS,
   DEFAULT_FORMAT_ID,
   LEGACY_FORMAT_MAP,
   getFormat,
   isKnownFormatId,
   normalizeFormatId,
   normalizeFormatList,
+  normalizeFormatsForDesk,
   migrateLegacyFormatList,
 } from "../src/lib/newsletterFormats.ts";
+import { seedTemplates } from "../src/lib/letterTemplates.ts";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const src = (file) => readFileSync(path.join(root, file), "utf8");
@@ -43,6 +46,14 @@ const EDITORIAL_REQUIRED = [
   ["modern_brief", "Modern Brief"],
 ];
 
+const HEALTH_REQUIRED = [
+  ["health-newspaper", "Editorial Newspaper"],
+  ["health-lifestyle", "Lifestyle & Habits"],
+  ["health-wellness-monthly", "Illustrated Wellness"],
+  ["health-athletic", "Athletic & Active Living"],
+  ["health-journal", "Wellness Journal & Nature"],
+];
+
 test("registry contains the six standard formats with stable ids", () => {
   for (const [id, name] of STANDARD_REQUIRED) {
     const format = NEWSLETTER_FORMATS.find((item) => item.id === id);
@@ -64,6 +75,18 @@ test("registry contains all eight editorial formats, premium and enabled", () =>
   }
 });
 
+test("registry contains selectable Health & Wellness formats", () => {
+  for (const [id, name] of HEALTH_REQUIRED) {
+    const format = NEWSLETTER_FORMATS.find((item) => item.id === id);
+    assert.ok(format, `missing Health & Wellness format ${id}`);
+    assert.equal(format.name, name);
+    assert.equal(format.category, "health");
+    assert.equal(format.premium, false);
+    assert.equal(normalizeFormatId(id), id);
+  }
+  assert.deepEqual(HEALTH_FORMAT_IDS, HEALTH_REQUIRED.map(([id]) => id));
+});
+
 test("every format carries complete picker metadata", () => {
   const ids = new Set();
   for (const format of NEWSLETTER_FORMATS) {
@@ -72,7 +95,7 @@ test("every format carries complete picker metadata", () => {
     assert.ok(format.name.length > 0);
     assert.ok(format.description.length > 0);
     assert.ok(format.readTime.length > 0);
-    assert.ok(["standard", "editorial"].includes(format.category));
+    assert.ok(["standard", "editorial", "health"].includes(format.category));
     assert.equal(typeof format.premium, "boolean");
     assert.ok(format.minStories >= 5, "five-story minimum");
   }
@@ -81,12 +104,14 @@ test("every format carries complete picker metadata", () => {
 test("category filtering counts are registry-driven (standard/editorial/all)", () => {
   const standard = NEWSLETTER_FORMATS.filter((f) => f.category === "standard");
   const editorial = NEWSLETTER_FORMATS.filter((f) => f.category === "editorial");
+  const health = NEWSLETTER_FORMATS.filter((f) => f.category === "health");
   assert.equal(editorial.length, 8);
+  assert.equal(health.length, 5);
   // The six required standards plus the two pre-existing extras
   // (readers_edition, minimalist) — none may be removed.
   assert.ok(standard.length >= 6);
   for (const [id] of STANDARD_REQUIRED) assert.ok(standard.some((f) => f.id === id));
-  assert.equal(NEWSLETTER_FORMATS.length, standard.length + editorial.length);
+  assert.equal(NEWSLETTER_FORMATS.length, standard.length + editorial.length + health.length);
 });
 
 test("editorial ids resolve to their own format, never the Daily Digest fallback", () => {
@@ -119,14 +144,32 @@ test("legacy template docs upgrade to the full catalogue exactly once", () => {
   const legacy = ["daily", "classic", "corporate", "heritage", "scrapbook", "storefront", "skyline", "digest"];
   const upgraded = migrateLegacyFormatList(legacy);
   assert.ok(upgraded, "legacy doc must migrate");
-  // Existing picks survive (normalised) and every current id is enabled.
-  for (const format of NEWSLETTER_FORMATS) assert.ok(upgraded.includes(format.id), `missing ${format.id}`);
+  // Existing picks survive; non-health formats are enabled for general letters.
+  for (const format of NEWSLETTER_FORMATS.filter((item) => item.category !== "health")) {
+    assert.ok(upgraded.includes(format.id), `missing ${format.id}`);
+  }
   assert.ok(upgraded.includes("daily_digest"));
+  for (const format of HEALTH_FORMAT_IDS) assert.ok(!upgraded.includes(format));
   assert.equal(new Set(upgraded).size, upgraded.length, "no duplicate ids");
   // Idempotent: the migrated list contains no legacy ids, so a second run
   // returns null and leaves the doc alone.
   assert.equal(migrateLegacyFormatList(upgraded), null);
   assert.ok(!upgraded.some((id) => id in LEGACY_FORMAT_MAP));
+});
+
+test("Health formats are added to Health desk templates only", () => {
+  const health = normalizeFormatsForDesk(["daily_digest"], "health");
+  const healthEdit = normalizeFormatsForDesk(["daily_digest"], "health-edit", "health");
+  const sports = normalizeFormatsForDesk(["daily_digest"], "sports", "sports");
+  const sportsWithHealth = normalizeFormatsForDesk(["daily_digest", "health-journal"], "sports", "sports");
+  for (const id of HEALTH_FORMAT_IDS) {
+    assert.ok(health.includes(id));
+    assert.ok(healthEdit.includes(id));
+    assert.ok(!sports.includes(id));
+    assert.ok(!sportsWithHealth.includes(id));
+  }
+  const seeded = seedTemplates();
+  assert.ok(HEALTH_FORMAT_IDS.every((id) => seeded.find((item) => item.id === "health")?.formats.includes(id)));
 });
 
 test("admin-curated format lists are never rewritten by the migration", () => {
@@ -176,4 +219,26 @@ test("every format has a gallery thumbnail (standard + editorial)", () => {
   for (const [id] of EDITORIAL_REQUIRED) {
     assert.ok(editorial.includes(`"${id}"`), `EditorialThumb missing ${id}`);
   }
+});
+
+test("Health layouts are wired to selectable Health previews and live email renderers", () => {
+  const dispatcher = src("emails/index.ts");
+  const gallery = src("src/components/NewsletterSampleModal.tsx");
+  const actions = src("src/app/actions.ts");
+  const components = [
+    "EditorialNewspaper",
+    "LifestyleHabits",
+    "IllustratedWellness",
+    "AthleticActive",
+    "WellnessJournal",
+  ];
+  for (const [index, [id]] of HEALTH_REQUIRED.entries()) {
+    assert.ok(dispatcher.includes(`templateId === "${id}"`), `email dispatcher missing ${id}`);
+    assert.ok(dispatcher.includes(`import ${components[index]} from "./templates/health/${components[index]}"`));
+    assert.ok(src(`emails/templates/health/${components[index]}.tsx`).length > 0);
+  }
+  assert.ok(gallery.includes('item.category === "health"'), "Health layouts need distinct selectable cards");
+  assert.ok(gallery.includes("healthTemplates.map"), "Health category must show the enabled Health formats");
+  assert.ok(actions.includes("renderNewsletter(format"), "Health previews must use the production renderer");
+  assert.ok(actions.includes("Health layouts are only available for the Health Desk."));
 });

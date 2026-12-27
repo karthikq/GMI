@@ -1,5 +1,5 @@
-// The supported newsletter email formats: the original catalogue (category
-// "standard") plus the premium editorial collection (category "editorial").
+// The supported newsletter email formats: standard, premium editorial, and
+// Health & Wellness layouts scoped to the Health desk.
 // `id` is stored on the subscriber's `letterFormats` map and on
 // `letterDeliveries.format`, so ids are stable once shipped. DAILY_DIGEST is
 // the default — every unrecognised or missing value resolves to it.
@@ -17,7 +17,7 @@ export const MIN_STORIES = 5;
 export const DEFAULT_ARTICLE_COUNT = 7;
 export const MAX_ARTICLE_COUNT = 15;
 
-export type FormatCategory = "standard" | "editorial";
+export type FormatCategory = "standard" | "editorial" | "health";
 
 export type NewsletterFormatId =
   | "quick_read"
@@ -35,7 +35,20 @@ export type NewsletterFormatId =
   | "minimalist_edition"
   | "insight_edition"
   | "spotlight_edition"
-  | "modern_brief";
+  | "modern_brief"
+  | "health-newspaper"
+  | "health-lifestyle"
+  | "health-wellness-monthly"
+  | "health-athletic"
+  | "health-journal";
+
+export const HEALTH_FORMAT_IDS = [
+  "health-newspaper",
+  "health-lifestyle",
+  "health-wellness-monthly",
+  "health-athletic",
+  "health-journal",
+] as const satisfies readonly NewsletterFormatId[];
 
 export type NewsletterFormat = {
   id: NewsletterFormatId;
@@ -48,7 +61,7 @@ export type NewsletterFormat = {
   readTime: string;
   minStories: number;
   hasImages: boolean;
-  // Only the default format is free; the rest are a paid-plan perk.
+  // Whether this format requires a paid plan.
   premium: boolean;
   // Gallery grouping: the original set vs the premium editorial collection.
   category: FormatCategory;
@@ -281,6 +294,71 @@ export const NEWSLETTER_FORMATS: NewsletterFormat[] = [
     category: "editorial",
     imageLed: true,
   },
+  {
+    id: "health-newspaper",
+    code: "HEALTH_NEWSPAPER",
+    name: "Editorial Newspaper",
+    style: "Warm newsprint health edition",
+    description: "A newspaper-inspired health edition with a lead story, wellbeing notes and food coverage.",
+    readTime: "≈ 6 min",
+    minStories: MIN_STORIES,
+    hasImages: true,
+    premium: false,
+    category: "health",
+    imageLed: true,
+  },
+  {
+    id: "health-lifestyle",
+    code: "HEALTH_LIFESTYLE",
+    name: "Lifestyle & Habits",
+    style: "Soft stone and sage daily edition",
+    description: "A calm, practical layout for health reporting, habits and reflection.",
+    readTime: "≈ 5 min",
+    minStories: MIN_STORIES,
+    hasImages: true,
+    premium: false,
+    category: "health",
+    imageLed: true,
+  },
+  {
+    id: "health-wellness-monthly",
+    code: "HEALTH_WELLNESS_MONTHLY",
+    name: "Illustrated Wellness",
+    style: "Pastel community edition",
+    description: "A colorful, illustrated collection of health and wellbeing stories.",
+    readTime: "≈ 5 min",
+    minStories: MIN_STORIES,
+    hasImages: true,
+    premium: false,
+    category: "health",
+    imageLed: true,
+  },
+  {
+    id: "health-athletic",
+    code: "HEALTH_ATHLETIC",
+    name: "Athletic & Active Living",
+    style: "High-contrast active living edition",
+    description: "A bold movement-focused layout for activity, mobility and community stories.",
+    readTime: "≈ 5 min",
+    minStories: MIN_STORIES,
+    hasImages: true,
+    premium: false,
+    category: "health",
+    imageLed: true,
+  },
+  {
+    id: "health-journal",
+    code: "HEALTH_JOURNAL",
+    name: "Wellness Journal & Nature",
+    style: "Botanical journal layout",
+    description: "A quiet, nature-led journal layout for health and everyday wellbeing.",
+    readTime: "≈ 5 min",
+    minStories: MIN_STORIES,
+    hasImages: true,
+    premium: false,
+    category: "health",
+    imageLed: true,
+  },
 ];
 
 export const DEFAULT_FORMAT_ID: NewsletterFormatId = "daily_digest";
@@ -333,6 +411,18 @@ export function normalizeFormatList(raw: unknown): NewsletterFormatId[] {
   return [...out];
 }
 
+export function normalizeFormatsForDesk(
+  raw: unknown,
+  templateId: string,
+  deskSlug?: string,
+): NewsletterFormatId[] {
+  const formats = normalizeFormatList(raw).filter(
+    (format) => !HEALTH_FORMAT_IDS.some((healthFormat) => healthFormat === format),
+  );
+  if (templateId !== "health" && deskSlug !== "health") return formats;
+  return [...new Set([...formats, ...HEALTH_FORMAT_IDS])];
+}
+
 // One-time upgrade for letterTemplates docs seeded before the current
 // catalogue shipped: their `formats` arrays still hold legacy ids ("daily",
 // "classic", …), which normalise to only the original standard set and so
@@ -346,5 +436,8 @@ export function migrateLegacyFormatList(raw: unknown): NewsletterFormatId[] | nu
   if (!Array.isArray(raw) || !raw.some((item) => typeof item === "string" && item in LEGACY_FORMAT_MAP)) {
     return null;
   }
-  return [...new Set([...normalizeFormatList(raw), ...NEWSLETTER_FORMATS.map((format) => format.id)])];
+  const generalFormats = NEWSLETTER_FORMATS
+    .filter((format) => format.category !== "health")
+    .map((format) => format.id);
+  return [...new Set([...normalizeFormatList(raw), ...generalFormats])];
 }

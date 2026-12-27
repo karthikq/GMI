@@ -3,6 +3,7 @@
 import { ObjectId } from "mongodb";
 import { collections, connect } from "../db";
 import { localParts, timeZoneOrDefault, TIME_RE } from "../scheduler";
+import { resolveArticleCommentPreference } from "./articleCommentPreferences";
 import {
   PREF_CATEGORIES,
   TYPE_TO_PREF,
@@ -34,7 +35,8 @@ export function defaultPreferences(id: string): NotificationPreferenceDoc {
     frequency: "balanced",
     quietHours: { enabled: true, start: "22:00", end: "07:00", timeZone: DEFAULT_TIME_ZONE },
     pushDailyLimit: DEFAULT_PUSH_DAILY_LIMIT,
-    articleComments: false,
+    articleComments: true,
+    articleCommentsExplicit: false,
     commentReplies: true,
     updatedAt: new Date(),
   };
@@ -56,7 +58,11 @@ export async function getPreferences(key: string): Promise<NotificationPreferenc
     categories: { ...base.categories, ...(doc.categories ?? {}) },
     quietHours: { ...base.quietHours, ...(doc.quietHours ?? {}) },
     desks: Array.isArray(doc.desks) ? doc.desks : [],
-    articleComments: typeof doc.articleComments === "boolean" ? doc.articleComments : false,
+    articleComments: resolveArticleCommentPreference(
+      doc.articleComments,
+      doc.articleCommentsExplicit,
+    ),
+    articleCommentsExplicit: doc.articleCommentsExplicit === true,
     commentReplies: typeof doc.commentReplies === "boolean" ? doc.commentReplies : base.commentReplies,
   };
 }
@@ -115,6 +121,7 @@ export async function savePreferences(
   }
   if (typeof input.articleComments === "boolean") {
     next.articleComments = input.articleComments;
+    next.articleCommentsExplicit = true;
   }
   if (typeof input.commentReplies === "boolean") {
     next.commentReplies = input.commentReplies;

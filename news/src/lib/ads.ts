@@ -41,17 +41,34 @@ function environmentClientId(): string {
 }
 
 function defaultConfig(): AdsConfig {
+  const clientId = environmentClientId();
   return {
     enabled: false,
-    clientId: environmentClientId(),
+    clientId,
     testMode: process.env.NEXT_PUBLIC_ADSENSE_TEST_MODE !== "false",
     requireCertifiedCmp: true,
     subscriptions: { anonymous: true, free: true },
     placements: Object.fromEntries(
       AD_PLACEMENTS.map((placement) => [placement, { ...DEFAULT_PLACEMENT }]),
     ) as Record<AdPlacement, AdPlacementConfig>,
+    webStoryInterstitial: {
+      enabled: true,
+      adClient: clientId,
+      adSlot: "",
+      frequency: 3,
+      minContentSlides: 4,
+    },
     updatedAt: null,
   };
+}
+
+function positiveInteger(value: unknown, fallback: number): number {
+  return typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value > 0 &&
+    value <= 1000
+    ? value
+    : fallback;
 }
 
 function normalizeConfig(value: unknown): AdsConfig {
@@ -84,17 +101,25 @@ function normalizeConfig(value: unknown): AdsConfig {
     }),
   ) as Record<AdPlacement, AdPlacementConfig>;
   const subscriptions = isRecord(value.subscriptions) ? value.subscriptions : {};
+  const rawClientId =
+    typeof value.clientId === "string"
+      ? value.clientId === ""
+        ? ""
+        : isAdsenseClientId(value.clientId)
+          ? value.clientId
+          : ""
+      : defaults.clientId;
+  const interstitial = isRecord(value.webStoryInterstitial)
+    ? value.webStoryInterstitial
+    : {};
+  const interstitialSlot =
+    typeof interstitial.adSlot === "string" && /^\d{1,20}$/.test(interstitial.adSlot.trim())
+      ? interstitial.adSlot.trim()
+      : "";
 
   return {
     enabled: typeof value.enabled === "boolean" ? value.enabled : defaults.enabled,
-    clientId:
-      typeof value.clientId === "string"
-        ? value.clientId === ""
-          ? ""
-          : isAdsenseClientId(value.clientId)
-            ? value.clientId
-            : ""
-        : defaults.clientId,
+    clientId: rawClientId,
     testMode: typeof value.testMode === "boolean" ? value.testMode : defaults.testMode,
     requireCertifiedCmp:
       typeof value.requireCertifiedCmp === "boolean"
@@ -106,6 +131,22 @@ function normalizeConfig(value: unknown): AdsConfig {
       free: typeof subscriptions.free === "boolean" ? subscriptions.free : true,
     },
     placements: normalizedPlacements,
+    webStoryInterstitial: {
+      enabled:
+        typeof interstitial.enabled === "boolean"
+          ? interstitial.enabled
+          : defaults.webStoryInterstitial.enabled,
+      adClient: rawClientId,
+      adSlot: interstitialSlot,
+      frequency: positiveInteger(
+        interstitial.frequency,
+        defaults.webStoryInterstitial.frequency,
+      ),
+      minContentSlides: positiveInteger(
+        interstitial.minContentSlides,
+        defaults.webStoryInterstitial.minContentSlides,
+      ),
+    },
     updatedAt:
       typeof value.updatedAt === "string" && !Number.isNaN(Date.parse(value.updatedAt))
         ? value.updatedAt
@@ -151,6 +192,45 @@ export function validateAdsConfigInput(value: unknown):
   ) {
     return { error: "Anonymous and free-reader settings must be enabled or disabled." };
   }
+  const interstitial = isRecord(value.webStoryInterstitial)
+    ? value.webStoryInterstitial
+    : {};
+  if (value.webStoryInterstitial !== undefined && !isRecord(value.webStoryInterstitial)) {
+    return { error: "Web Story interstitial settings are incomplete." };
+  }
+  if (
+    interstitial.enabled !== undefined &&
+    typeof interstitial.enabled !== "boolean"
+  ) {
+    return { error: "Web Story interstitial must be enabled or disabled." };
+  }
+  if (
+    interstitial.adClient !== undefined &&
+    (typeof interstitial.adClient !== "string" ||
+      (interstitial.adClient !== "" && interstitial.adClient !== value.clientId.trim()))
+  ) {
+    return { error: "Web Story ads must use the configured AdSense publisher ID." };
+  }
+  if (
+    interstitial.adSlot !== undefined &&
+    (typeof interstitial.adSlot !== "string" ||
+      (interstitial.adSlot.trim() !== "" && !/^\d{1,20}$/.test(interstitial.adSlot.trim())))
+  ) {
+    return { error: "Enter a numeric AdSense slot ID for Web Story interstitials." };
+  }
+  for (const field of ["frequency", "minContentSlides"] as const) {
+    if (
+      interstitial[field] !== undefined &&
+      (typeof interstitial[field] !== "number" ||
+        !Number.isSafeInteger(interstitial[field]) ||
+        interstitial[field] < 1 ||
+        interstitial[field] > 1000)
+    ) {
+      return {
+        error: `Web Story ${field === "frequency" ? "frequency" : "minimum content slides"} must be a whole number from 1 to 1000.`,
+      };
+    }
+  }
 
   const normalizedPlacements = {} as Record<AdPlacement, AdPlacementConfig>;
   for (const placement of AD_PLACEMENTS) {
@@ -187,6 +267,25 @@ export function validateAdsConfigInput(value: unknown):
         free: value.subscriptions.free,
       },
       placements: normalizedPlacements,
+      webStoryInterstitial: {
+        enabled:
+          typeof interstitial.enabled === "boolean"
+            ? interstitial.enabled
+            : true,
+        adClient: value.clientId.trim(),
+        adSlot:
+          typeof interstitial.adSlot === "string"
+            ? interstitial.adSlot.trim()
+            : "",
+        frequency:
+          typeof interstitial.frequency === "number"
+            ? interstitial.frequency
+            : 3,
+        minContentSlides:
+          typeof interstitial.minContentSlides === "number"
+            ? interstitial.minContentSlides
+            : 4,
+      },
     },
   };
 }
@@ -211,6 +310,7 @@ export function publicAdsConfig(config: AdsConfig) {
     requireCertifiedCmp: config.requireCertifiedCmp,
     subscriptions: config.subscriptions,
     placements: config.placements,
+    webStoryInterstitial: config.webStoryInterstitial,
     updatedAt: config.updatedAt,
   };
 }

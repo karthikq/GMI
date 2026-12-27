@@ -15,7 +15,7 @@ type Props = { searchParams: Promise<{ desk?: string; page?: string }> };
 function StoryCard({ story }: { story: WebStory }) {
   return (
     <article className="web-story-card">
-      <Link href={`/web-stories/${story.slug}`} aria-label={`Read ${story.title}`}>
+      <Link href={`/web-stories/${story.slug}/view`} aria-label={`Read ${story.title}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={story.posters.portrait}

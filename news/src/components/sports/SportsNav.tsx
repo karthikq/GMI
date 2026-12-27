@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Section } from "@/lib/api";
+import styles from "./SportsNav.module.css";
 
 export default function SportsNav({
   active,
@@ -21,12 +22,13 @@ export default function SportsNav({
   const primary = ordered.slice(0, 8);
   const remaining = ordered.filter((item) => !primary.includes(item));
   return (
-    <nav className="sports-nav" aria-label="Sports">
-      <div className="sports-nav-scroll">
-        <Link href="/sports" aria-current={!active ? "page" : undefined}>Overview</Link>
+    <nav className={`${styles.nav} sports-nav`} aria-label="Sports">
+      <div className={`${styles.scroll} sports-nav-scroll`}>
+        <Link className={styles.link} href="/sports" aria-current={!active ? "page" : undefined}>Overview</Link>
         {primary.map((sport) => (
           <Link
             key={sport.slug}
+            className={styles.link}
             href={`/sports/${sport.slug}`}
             aria-current={active === sport.slug ? "page" : undefined}
           >
@@ -36,14 +38,18 @@ export default function SportsNav({
         ))}
       </div>
       {remaining.length > 0 && (
-        <details className="sports-nav-more">
-          <summary aria-current={remaining.some((sport) => sport.slug === active) ? "page" : undefined}>
+        <details className={`${styles.more} sports-nav-more`}>
+          <summary
+            className={styles.moreSummary}
+            aria-current={remaining.some((sport) => sport.slug === active) ? "page" : undefined}
+          >
             More
           </summary>
-          <div className="sports-nav-menu">
+          <div className={`${styles.menu} sports-nav-menu`}>
             {remaining.map((sport) => (
               <Link
                 key={sport.slug}
+                className={styles.menuLink}
                 href={`/sports/${sport.slug}`}
                 aria-current={active === sport.slug ? "page" : undefined}
               >

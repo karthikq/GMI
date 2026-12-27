@@ -27,7 +27,7 @@ export default function ShareButtons({ title }: { title: string }) {
 
   return (
     <div className="share">
-      <button type="button" aria-label="Share on X" onClick={() => share("x")}>
+      <button type="button" aria-label="Share on X" title="Share on X" onClick={() => share("x")}>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
           <path
             fill="currentColor"
@@ -35,7 +35,7 @@ export default function ShareButtons({ title }: { title: string }) {
           />
         </svg>
       </button>
-      <button type="button" aria-label="Share on Facebook" onClick={() => share("facebook")}>
+      <button type="button" aria-label="Share on Facebook" title="Share on Facebook" onClick={() => share("facebook")}>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
           <path fill="currentColor" d="M13.5 21v-7.5h2.6l.4-3h-3V8.6c0-.9.3-1.5 1.6-1.5h1.6V4.4c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.2H7.9v3h2.6V21z" />
         </svg>
@@ -44,6 +44,7 @@ export default function ShareButtons({ title }: { title: string }) {
         type="button"
         className={copied ? "copied" : undefined}
         aria-label={copied ? "Link copied" : "Copy link"}
+        title={copied ? "Copied!" : "Copy link"}
         onClick={copy}
       >
         {copied ? (

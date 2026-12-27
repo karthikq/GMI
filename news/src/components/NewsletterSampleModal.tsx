@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { chooseEmailFormat, previewSampleEdition } from "@/app/actions";
+import {
+  chooseEmailFormat,
+  previewSampleEdition,
+} from "@/app/actions";
 import { FormatThumb } from "@/components/email/formats";
 import Modal from "./Modal";
 import {
@@ -25,6 +28,7 @@ const CATEGORIES = [
   ["all", "All formats"],
   ["standard", "Standard"],
   ["editorial", "Editorial"],
+  ["health", "Health & Wellness"],
 ] as const;
 
 const FILTERS = [
@@ -37,6 +41,17 @@ const FILTERS = [
 
 type Category = (typeof CATEGORIES)[number][0];
 type Filter = (typeof FILTERS)[number][0];
+
+function HealthTemplateThumb({ templateId }: { templateId: string }) {
+  return (
+    <div className="fmt-health-thumb" data-edition={templateId} aria-hidden="true">
+      <div className="fmt-health-masthead"><span /><span /></div>
+      <div className="fmt-health-hero" />
+      <div className="fmt-health-lines"><i /><i /><i /></div>
+      <div className="fmt-health-columns"><span /><span /></div>
+    </div>
+  );
+}
 
 function matches(f: EmailFormat, category: Category, filter: Filter): boolean {
   if (category !== "all" && f.category !== category) return false;
@@ -75,7 +90,8 @@ export default function NewsletterSampleModal({
   signedIn: boolean;
   premium: boolean;
   initialFormat?: string;
-  // Formats the newsletter's template enables — defaults to the full set.
+  // Formats enabled by the newsletter's template. Health layouts are limited
+  // to the Health Desk when no explicit list is provided.
   supportedFormats?: string[];
   // The template's recommended pick — a badge only, never an overwrite.
   recommendedFormat?: string;
@@ -85,7 +101,7 @@ export default function NewsletterSampleModal({
 }) {
   const formats = supportedFormats?.length
     ? EMAIL_FORMATS.filter((item) => supportedFormats.includes(item.id))
-    : EMAIL_FORMATS;
+    : EMAIL_FORMATS.filter((item) => item.category !== "health" || letter.id === "health");
   const initial =
     formats.find((item) => item.id === initialFormat)?.id ?? formats[0].id;
   const [format, setFormat] = useState(initial);
@@ -100,15 +116,22 @@ export default function NewsletterSampleModal({
   const [pending, startTransition] = useTransition();
   const [previewPending, startPreview] = useTransition();
   const active = formats.find((item) => item.id === format) ?? formats[0];
+  const healthPreview = active.category === "health" ? active : undefined;
+  const previewName = healthPreview?.name ?? active.name;
   const allowed = !active.premium || premium;
   const visible = formats.filter((item) => matches(item, category, filter));
+  const healthTemplates = formats.filter((item) => item.category === "health");
+  const previewIndex = visible.findIndex((item) => item.id === format);
+  const previewCount = visible.length;
   // Tab counts come from the formats this newsletter actually enables —
   // never hardcoded, so a restricted template's tabs stay truthful.
   const counts: Record<Category, number> = {
     all: formats.length,
     standard: formats.filter((item) => item.category === "standard").length,
     editorial: formats.filter((item) => item.category === "editorial").length,
+    health: healthTemplates.length,
   };
+  const categories = CATEGORIES.filter(([id]) => id !== "health" || counts.health > 0);
 
   const select = (item: EmailFormat) => {
     setFormat(item.id);
@@ -120,11 +143,16 @@ export default function NewsletterSampleModal({
   // input; both documents come back together).
   useEffect(() => {
     if (!previewing || doc) return;
+    let cancelled = false;
     startPreview(async () => {
       const result = await previewSampleEdition({ letterId: letter.id, format });
+      if (cancelled) return;
       if ("ok" in result) setDoc(result);
       else setNote({ kind: "error", text: result.error });
     });
+    return () => {
+      cancelled = true;
+    };
   }, [previewing, doc, letter.id, format]);
 
   const openPreview = (item: EmailFormat) => {
@@ -132,6 +160,19 @@ export default function NewsletterSampleModal({
     setDoc(null);
     setView("email");
     setPreviewing(true);
+  };
+
+  const movePreview = (direction: -1 | 1) => {
+    const next = visible[previewIndex + direction];
+    if (next) {
+      select(next);
+      setDoc(null);
+    }
+  };
+
+  const backToGallery = () => {
+    setPreviewing(false);
+    setDoc(null);
   };
 
   const save = () => {
@@ -178,7 +219,7 @@ export default function NewsletterSampleModal({
         {!previewing && (
           <div className="fmt-toolbar">
             <div className="fmt-tabs" role="tablist" aria-label="Format category">
-              {CATEGORIES.map(([id, label]) => (
+              {categories.map(([id, label]) => (
                 <button
                   key={id}
                   type="button"
@@ -191,24 +232,77 @@ export default function NewsletterSampleModal({
                 </button>
               ))}
             </div>
-            <div className="fmt-tabs" role="group" aria-label="Filter formats">
-              {FILTERS.map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={filter === id}
-                  className={`fmt-tab fmt-filter${filter === id ? " on" : ""}`}
-                  onClick={() => setFilter(id)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            {category !== "health" ? (
+              <div className="fmt-tabs" role="group" aria-label="Filter formats">
+                {FILTERS.map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={filter === id}
+                    className={`fmt-tab fmt-filter${filter === id ? " on" : ""}`}
+                    onClick={() => setFilter(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <span className="fmt-health-filter-note">Choose a Health &amp; Wellness layout</span>
+            )}
           </div>
         )}
 
         <div className="fmt-scroll">
-          {!previewing ? (
+          {!previewing && category === "health" ? (
+            <div className="fmt-grid fmt-health-grid" role="radiogroup" aria-label="Health and Wellness templates">
+              {healthTemplates.map((item) => {
+                const selected = format === item.id;
+                return (
+                  <div
+                    key={item.id}
+                    role="radio"
+                    aria-checked={selected}
+                    tabIndex={0}
+                    className={`fmt-card fmt-health-card${selected ? " selected" : ""}`}
+                    onClick={() => select(item)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        select(item);
+                      }
+                    }}
+                  >
+                    <span className="fmt-card-thumb" aria-hidden="true">
+                      <HealthTemplateThumb templateId={item.id} />
+                    </span>
+                    <span className="fmt-card-head">
+                      <span className={`fmt-card-radio${selected ? " on" : ""}`} aria-hidden="true" />
+                      <strong>{item.name}</strong>
+                      <span className="fmt-card-tag">Health</span>
+                    </span>
+                    <span className="fmt-card-desc">{item.description}</span>
+                    <span className="fmt-card-meta">
+                      <span>{item.readTime}</span>
+                      <span>{item.minStories}+ stories</span>
+                      <span>Email layout</span>
+                    </span>
+                    <span className="fmt-card-actions">
+                      <button
+                        type="button"
+                        className="fmt-card-preview fmt-health-preview"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openPreview(item);
+                        }}
+                      >
+                        Preview edition
+                      </button>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : !previewing ? (
             <div className="fmt-grid" role="radiogroup" aria-label="Email format">
               {visible.map((item) => {
                 const locked = item.premium && !premium;
@@ -229,7 +323,9 @@ export default function NewsletterSampleModal({
                     }}
                   >
                     <span className="fmt-card-thumb" aria-hidden="true">
-                      <FormatThumb format={item.id} />
+                      {item.category === "health"
+                        ? <HealthTemplateThumb templateId={item.id} />
+                        : <FormatThumb format={item.id} />}
                     </span>
                     <span className="fmt-card-head">
                       <span className={`fmt-card-radio${selected ? " on" : ""}`} aria-hidden="true" />
@@ -275,12 +371,43 @@ export default function NewsletterSampleModal({
           ) : (
             <div className="fmt-preview">
               <div className="fmt-preview-bar">
-                <button type="button" className="fmt-back" onClick={() => setPreviewing(false)}>
-                  <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M15 18l-6-6 6-6" />
-                  </svg>
-                  All formats
-                </button>
+                <div className="fmt-preview-start">
+                  <button type="button" className="fmt-back" onClick={backToGallery}>
+                    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M15 18l-6-6 6-6" />
+                    </svg>
+                    {healthPreview ? "Health templates" : "All formats"}
+                  </button>
+                  {previewCount > 1 && (
+                    <div className="fmt-template-nav" role="group" aria-label="Switch templates">
+                      <button
+                        type="button"
+                        aria-label="Previous template"
+                        title="Previous template"
+                        disabled={previewIndex <= 0}
+                        onClick={() => movePreview(-1)}
+                      >
+                        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="m15 18-6-6 6-6" />
+                        </svg>
+                      </button>
+                      <span aria-live="polite">
+                        {previewIndex >= 0 ? previewIndex + 1 : 1} / {previewCount}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Next template"
+                        title="Next template"
+                        disabled={previewIndex < 0 || previewIndex >= previewCount - 1}
+                        onClick={() => movePreview(1)}
+                      >
+                        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="m9 18 6-6-6-6" />
+                        </svg>
+                      </button>
+                    </div>
+                  )}
+                </div>
                 <div className="fmt-preview-views">
                   <button
                     type="button"
@@ -289,13 +416,15 @@ export default function NewsletterSampleModal({
                   >
                     Email
                   </button>
-                  <button
-                    type="button"
-                    className={`fmt-tab${view === "web" ? " on" : ""}`}
-                    onClick={() => setView("web")}
-                  >
-                    Web edition
-                  </button>
+                  {!healthPreview && (
+                    <button
+                      type="button"
+                      className={`fmt-tab${view === "web" ? " on" : ""}`}
+                      onClick={() => setView("web")}
+                    >
+                      Web edition
+                    </button>
+                  )}
                   <button
                     type="button"
                     className={`fmt-tab${!mobile ? " on" : ""}`}
@@ -311,24 +440,27 @@ export default function NewsletterSampleModal({
                     Mobile
                   </button>
                 </div>
-                <button type="button" className="fmt-select" onClick={() => setPreviewing(false)}>
-                  Select {active.name}
-                </button>
+                {!healthPreview && (
+                  <button type="button" className="fmt-select" onClick={backToGallery}>
+                    Select {active.name}
+                  </button>
+                )}
               </div>
               <p className="fmt-preview-note">
-                {active.name} — sample edition, rendered by the live {view === "email" ? "email" : "web"} renderer
-                {!allowed && " · premium preview"}
+                {healthPreview
+                  ? `${healthPreview.name} — Health & Wellness sample email template`
+                  : `${active.name} — sample edition, rendered by the live ${view === "email" ? "email" : "web"} renderer${!allowed ? " · premium preview" : ""}`}
               </p>
               {previewPending || !doc ? (
                 <div className="fmt-frame-loading" role="status">
-                  Rendering {active.name}…
+                  Rendering {previewName}…
                 </div>
               ) : (
                 <iframe
-                  title={`${active.name} ${view} preview`}
-                  className={`fmt-frame${view === "web" ? " web" : ""}`}
+                  title={`${previewName} ${healthPreview ? "email" : view} preview`}
+                  className={`fmt-frame${view === "web" && !healthPreview ? " web" : ""}`}
                   style={mobile ? { maxWidth: 400 } : undefined}
-                  srcDoc={view === "email" ? doc.emailHtml : doc.webHtml}
+                  srcDoc={healthPreview || view === "email" ? doc.emailHtml : doc.webHtml}
                   sandbox=""
                 />
               )}
@@ -339,8 +471,7 @@ export default function NewsletterSampleModal({
         <footer className="fmt-footer">
           <div className="fmt-footer-info">
             <span className="fmt-footer-selected">
-              Selected: <strong>{active.name}</strong>
-              {active.premium ? " · Premium" : ""}
+              <>Selected: <strong>{active.name}</strong>{active.premium ? " · Premium" : ""}</>
             </span>
             {note && (
               <p className={`form-note ${note.kind}`} role="status">

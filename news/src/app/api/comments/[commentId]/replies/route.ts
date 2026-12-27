@@ -4,6 +4,7 @@ import { collections, connect } from "@/lib/db";
 import { err, isResponse, readJson, requireUser } from "@/lib/notifications/http";
 import { authorSlug } from "@/lib/text";
 import { commentVisibilityFilter, createComment, plainText, resolveArticle } from "@/lib/comments";
+import { canUserComment } from "@/lib/commentPolicy";
 import {
   enqueueArticleCommentNotification,
 } from "@/lib/notifications/articleComments";
@@ -94,6 +95,9 @@ export async function POST(
   if (!parent) return err("Comment not found.", 404);
   const article = await resolveArticle(String(parent.articleId));
   if (!article) return err("Article not found.", 404);
+  if (!canUserComment(user)) {
+    return err("Please subscribe to comment on this article.", 403);
+  }
   const body = await readJson(request) as Record<string, unknown> | null;
   try {
     const comment = await createComment({
@@ -109,7 +113,7 @@ export async function POST(
       try {
         await enqueueArticleCommentNotification(comment._id);
       } catch (error) {
-        console.error("[notifications] Could not queue article reply notification:", error);
+        console.error("[notifications] Could not process article reply notification:", error);
       }
     }
     return Response.json({ comment: { ...comment, id: String(comment._id) }, pendingApproval: comment.status === "pending" }, { status: 201 });

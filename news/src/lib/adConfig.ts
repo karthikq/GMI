@@ -25,6 +25,14 @@ export type AdPlacementConfig = {
   mobileVisible: boolean;
 };
 
+export type WebStoryInterstitialConfig = {
+  enabled: boolean;
+  adClient: string;
+  adSlot: string;
+  frequency: number;
+  minContentSlides: number;
+};
+
 export type AdsConfig = {
   enabled: boolean;
   clientId: string;
@@ -35,5 +43,6 @@ export type AdsConfig = {
     free: boolean;
   };
   placements: Record<AdPlacement, AdPlacementConfig>;
+  webStoryInterstitial: WebStoryInterstitialConfig;
   updatedAt: string | null;
 };

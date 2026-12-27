@@ -26,6 +26,29 @@ export default function AdsManagementForm({ initial }: { initial: AdsConfig }) {
     }));
   }
 
+  function updateStoryInterstitial(
+    patch: Partial<AdsConfig["webStoryInterstitial"]>,
+  ) {
+    setConfig((current) => ({
+      ...current,
+      webStoryInterstitial: {
+        ...current.webStoryInterstitial,
+        ...patch,
+      },
+    }));
+  }
+
+  function updatePublisherId(clientId: string) {
+    setConfig((current) => ({
+      ...current,
+      clientId,
+      webStoryInterstitial: {
+        ...current.webStoryInterstitial,
+        adClient: clientId,
+      },
+    }));
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
@@ -73,7 +96,7 @@ export default function AdsManagementForm({ initial }: { initial: AdsConfig }) {
             spellCheck={false}
             placeholder="Paste your AdSense publisher ID"
             value={config.clientId}
-            onChange={(event) => setConfig({ ...config, clientId: event.target.value.trim() })}
+            onChange={(event) => updatePublisherId(event.target.value.trim())}
             maxLength={24}
           />
           <small>Use the actual ca-pub ID shown in your AdSense account. No ID is generated.</small>
@@ -139,6 +162,77 @@ export default function AdsManagementForm({ initial }: { initial: AdsConfig }) {
 
       <section className="pp-section" aria-labelledby="ads-placements">
         <h2 id="ads-placements">Placements</h2>
+        <fieldset className="ads-placement" aria-labelledby="ads-story-interstitial">
+          <legend id="ads-story-interstitial">Web Story interstitial</legend>
+          <label className="pp-check">
+            <input
+              type="checkbox"
+              checked={config.webStoryInterstitial.enabled}
+              onChange={(event) =>
+                updateStoryInterstitial({ enabled: event.target.checked })
+              }
+            />
+            Enable interstitials for eligible Web Story readers
+          </label>
+          <label className="ads-admin-field">
+            <span>AdSense publisher ID</span>
+            <input
+              type="text"
+              value={config.webStoryInterstitial.adClient}
+              readOnly
+              aria-describedby="ads-story-client-note"
+            />
+            <small id="ads-story-client-note">
+              Uses the publisher ID from Global settings.
+            </small>
+          </label>
+          <label className="ads-admin-field">
+            <span>Google AdSense slot ID</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              value={config.webStoryInterstitial.adSlot}
+              onChange={(event) =>
+                updateStoryInterstitial({ adSlot: event.target.value })
+              }
+              placeholder="e.g. 1234567890"
+              maxLength={20}
+            />
+          </label>
+          <div className="ads-visibility">
+            <label className="ads-admin-field">
+              <span>Insert after every N content slides</span>
+              <input
+                type="number"
+                min={1}
+                max={1000}
+                step={1}
+                value={config.webStoryInterstitial.frequency}
+                onChange={(event) =>
+                  updateStoryInterstitial({ frequency: Number(event.target.value) })
+                }
+              />
+            </label>
+            <label className="ads-admin-field">
+              <span>Minimum content slides</span>
+              <input
+                type="number"
+                min={1}
+                max={1000}
+                step={1}
+                value={config.webStoryInterstitial.minContentSlides}
+                onChange={(event) =>
+                  updateStoryInterstitial({ minContentSlides: Number(event.target.value) })
+                }
+              />
+            </label>
+          </div>
+          <p className="form-note">
+            Premium and Premium Plus readers, and all editor previews, never receive story ads.
+            The interstitial appears only after enough content slides and never as the final slide.
+          </p>
+        </fieldset>
         <div className="ads-placement-list">
           {AD_PLACEMENTS.map((placement) => {
             const slot = config.placements[placement];

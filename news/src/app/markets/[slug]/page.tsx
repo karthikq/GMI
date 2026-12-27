@@ -16,7 +16,6 @@ import {
 import { getSessionUser } from "@/lib/auth";
 import { isMarketRange, instrumentBySlug, planAtLeast, type MarketPoint, type MarketRange } from "@/lib/markets";
 import type { MarketDetail } from "@/lib/api";
-import CurrencyToggle from "@/components/CurrencyToggle";
 import QuoteChart from "@/components/QuoteChart";
 import { PageSkeleton } from "@/components/States";
 import SubsectionPage from "@/components/SubsectionPage";
@@ -29,6 +28,7 @@ import MarketNewsList from "@/components/markets/MarketNewsList";
 import MarketSidebar from "@/components/markets/MarketSidebar";
 import MarketTabs, { type MarketTab } from "@/components/markets/MarketTabs";
 import PerformanceTable from "@/components/markets/PerformanceTable";
+import styles from "@/components/markets/MarketDetail.module.css";
 
 function toRupees(detail: MarketDetail, rate: number): MarketDetail {
   const scale = (n: number | null) => (n == null ? null : n * rate);
@@ -41,6 +41,7 @@ function toRupees(detail: MarketDetail, rate: number): MarketDetail {
   });
   return {
     ...detail,
+    sourceCurrency: detail.sourceCurrency ?? detail.currency,
     currency: "INR",
     price: detail.price * rate,
     delta: detail.delta * rate,
@@ -65,6 +66,7 @@ function QuoteBlock({
   canAlert,
   showIndicators,
   tabs,
+  sourceToDisplayRate,
 }: {
   detail: MarketDetail;
   slug: string;
@@ -74,7 +76,17 @@ function QuoteBlock({
   canAlert: boolean;
   showIndicators: boolean;
   tabs: MarketTab[];
+  sourceToDisplayRate: number;
 }) {
+  const displayAlerts = (alerts ?? []).map((alert) => ({
+    ...alert,
+    price: alert.price * sourceToDisplayRate,
+    lastPrice: alert.lastPrice == null ? null : alert.lastPrice * sourceToDisplayRate,
+  }));
+  const formatAsINR =
+    detail.currency === "INR" &&
+    (detail.kind !== "index" || detail.sourceCurrency != null);
+
   return (
     <>
       <InstrumentHeader
@@ -83,22 +95,22 @@ function QuoteBlock({
         alerts={alerts ?? []}
         signedIn={signedIn}
         canAlert={canAlert}
+        sourceToDisplayRate={sourceToDisplayRate}
       />
       <MarketTabs slug={slug} tabs={tabs} current="overview" />
-      <div className="quote-toolbar">
-        <MarketRangeNav slug={slug} current={detail.range} />
-      </div>
-      <section id="market-chart" className="market-chart-frame" aria-label={`${detail.name} chart`}>
+      <section id="market-chart" className={styles.chartSection} aria-label={`${detail.name} chart`}>
         <QuoteChart
           points={detail.points}
           range={detail.range}
           previousClose={detail.previousClose}
           timeZone={detail.timeZone}
           indicators={showIndicators}
-          alerts={alerts ?? []}
+          alerts={displayAlerts}
+          formatAsINR={formatAsINR}
+          timeframeNavigation={<MarketRangeNav slug={slug} current={detail.range} />}
         />
       </section>
-      <p className="quote-sub">
+      <p className={styles.quoteSub}>
         Source: Yahoo Finance · figures may be delayed
         {detail.stale ? " — showing last available data" : ""} · Times shown in {detail.timeZone}.
       </p>
@@ -154,7 +166,10 @@ async function InstrumentPage({ params, searchParams }: Props) {
   const constituents = tab === "constituents" ? await getMarketConstituents(slug) : null;
   const hpage = Math.max(1, Math.floor(Number(query.hpage) || 1));
 
-  const inr = detail.inrRate ? toRupees(detail, detail.inrRate) : null;
+  const inrRate = detail.inrRate;
+  const shouldConvert = detail.currency !== "INR" && inrRate != null;
+  const displayDetail = shouldConvert && inrRate != null ? toRupees(detail, inrRate) : detail;
+  const sourceToDisplayRate = shouldConvert && inrRate != null ? inrRate : 1;
   const block = (d: MarketDetail) => (
     <QuoteBlock
       detail={d}
@@ -165,24 +180,21 @@ async function InstrumentPage({ params, searchParams }: Props) {
       canAlert={canAlert}
       showIndicators={canAlert}
       tabs={tabs}
+      sourceToDisplayRate={sourceToDisplayRate}
     />
   );
 
   return (
-    <div className="main">
+    <div className={`main ${styles.page}`}>
       <div className="container">
         <Link href="/markets" className="more market-back">
           ← All markets
         </Link>
-        <div className="market-layout">
-          <div className="market-main">
+        <div className={styles.layout}>
+          <div className={styles.main}>
             {tab === "overview" && (
               <>
-                {inr ? (
-                  <CurrencyToggle usd={block(detail)} inr={block(inr)} />
-                ) : (
-                  block(detail)
-                )}
+                {block(displayDetail)}
                 {daily?.rows?.length ? <PerformanceTable rows={daily.rows} /> : null}
                 {news?.length ? (
                   <section className="section-block">
@@ -207,11 +219,12 @@ async function InstrumentPage({ params, searchParams }: Props) {
             {tab !== "overview" && (
               <>
                 <InstrumentHeader
-                  detail={detail}
+                  detail={displayDetail}
                   watching={Boolean(watching)}
                   alerts={alerts ?? []}
                   signedIn={signedIn}
                   canAlert={canAlert}
+                  sourceToDisplayRate={sourceToDisplayRate}
                 />
                 <MarketTabs slug={slug} tabs={tabs} current={tab} />
               </>
@@ -225,6 +238,9 @@ async function InstrumentPage({ params, searchParams }: Props) {
                 to={query.to}
                 page={hpage}
                 canExport={canExport}
+                currency={displayDetail.currency}
+                kind={displayDetail.kind}
+                convertedToInr={displayDetail.sourceCurrency != null}
               />
             )}
             {tab === "constituents" &&
@@ -249,7 +265,7 @@ async function InstrumentPage({ params, searchParams }: Props) {
               )
             )}
           </div>
-          <MarketSidebar detail={detail} views={views ?? []} trending={trending ?? []} signedIn={signedIn} email={user?.email} />
+          <MarketSidebar detail={detail} views={views ?? []} trending={trending ?? []} />
         </div>
       </div>
     </div>

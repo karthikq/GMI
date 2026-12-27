@@ -11,6 +11,7 @@ import {
   plainText,
   resolveArticle,
 } from "@/lib/comments";
+import { canUserComment } from "@/lib/commentPolicy";
 import { enqueueArticleCommentNotification } from "@/lib/notifications/articleComments";
 
 export async function GET(
@@ -109,6 +110,9 @@ export async function POST(
   if (!article || !(await articleCommentAccess(article))) {
     return err("Article not found or not accessible.", 404);
   }
+  if (!canUserComment(user)) {
+    return err("Please subscribe to comment on this article.", 403);
+  }
   await connect();
   const settings = await commentSettings();
   if (article.commentsEnabled === false || settings.enabled === false) {
@@ -125,7 +129,7 @@ export async function POST(
       try {
         await enqueueArticleCommentNotification(comment._id);
       } catch (error) {
-        console.error("[notifications] Could not queue article comment notification:", error);
+        console.error("[notifications] Could not process article comment notification:", error);
       }
     }
     return Response.json({

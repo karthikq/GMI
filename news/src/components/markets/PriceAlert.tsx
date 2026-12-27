@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { MarketAlertRow } from "@/lib/api";
+import { formatINR } from "@/lib/markets";
 import styles from "./PriceAlertPopover.module.css";
 
 export default function PriceAlert({
@@ -12,6 +13,7 @@ export default function PriceAlert({
   alerts: initialAlerts,
   signedIn,
   canAlert,
+  displayRate = 1,
 }: {
   slug: string;
   price: number;
@@ -19,12 +21,13 @@ export default function PriceAlert({
   alerts: MarketAlertRow[];
   signedIn: boolean;
   canAlert: boolean;
+  displayRate?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [alerts, setAlerts] = useState(initialAlerts);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [mobilePlacement, setMobilePlacement] = useState<{ top: number; left: number; width: number } | null>(null);
+  const [popoverPlacement, setPopoverPlacement] = useState<{ top: number; left: number; width: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const activeCount = alerts.filter((alert) => alert.status === "active").length;
@@ -34,15 +37,12 @@ export default function PriceAlert({
       setOpen(false);
       return;
     }
-    if (window.matchMedia("(max-width: 560px)").matches) {
-      const bounds = triggerRef.current?.getBoundingClientRect();
-      if (bounds) {
-        const width = Math.min(390, window.innerWidth - 24);
-        const left = Math.max(12, Math.min(bounds.right - width, window.innerWidth - width - 12));
-        setMobilePlacement({ top: bounds.bottom + 8, left, width });
-      }
-    } else {
-      setMobilePlacement(null);
+    const bounds = triggerRef.current?.getBoundingClientRect();
+    if (bounds) {
+      const width = Math.min(390, window.innerWidth - 24);
+      const centeredLeft = bounds.left + (bounds.width - width) / 2;
+      const left = Math.max(12, Math.min(centeredLeft, window.innerWidth - width - 12));
+      setPopoverPlacement({ top: bounds.bottom + 8, left, width });
     }
     setOpen(true);
   };
@@ -50,16 +50,13 @@ export default function PriceAlert({
   useEffect(() => {
     if (!open) return;
     const placePopover = () => {
-      if (!window.matchMedia("(max-width: 560px)").matches) {
-        setMobilePlacement(null);
-        return;
-      }
       const trigger = triggerRef.current;
       if (!trigger) return;
       const bounds = trigger.getBoundingClientRect();
       const width = Math.min(390, window.innerWidth - 24);
-      const left = Math.max(12, Math.min(bounds.right - width, window.innerWidth - width - 12));
-      setMobilePlacement({ top: bounds.bottom + 8, left, width });
+      const centeredLeft = bounds.left + (bounds.width - width) / 2;
+      const left = Math.max(12, Math.min(centeredLeft, window.innerWidth - width - 12));
+      setPopoverPlacement({ top: bounds.bottom + 8, left, width });
     };
     const pointer = (event: PointerEvent) => {
       if (!ref.current?.contains(event.target as Node)) setOpen(false);
@@ -81,7 +78,18 @@ export default function PriceAlert({
   }, [open]);
 
   if (!signedIn) {
-    return <Link href="/signin" className={styles.trigger}>Price alert · 0</Link>;
+    return (
+      <Link
+        href="/signin"
+        className={`${styles.trigger} ${styles.guest}`}
+        title="Sign in to set price alerts"
+      >
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M16 7a6 6 0 0 0-12 0c0 7-2.5 7-2.5 9h17C18.5 14 16 14 16 7ZM8 18h4" />
+        </svg>
+        <span>Sign in for alerts</span>
+      </Link>
+    );
   }
 
   const create = async (form: FormData) => {
@@ -94,7 +102,7 @@ export default function PriceAlert({
         body: JSON.stringify({
           slug,
           condition: form.get("condition"),
-          targetPrice: Number(form.get("targetPrice")),
+          targetPrice: Number(form.get("targetPrice")) / displayRate,
           repeat: form.get("repeat") === "on",
           channels: {
             inApp: form.get("inApp") === "on",
@@ -106,14 +114,14 @@ export default function PriceAlert({
       const data = await res.json() as { id?: string; error?: string };
       if (!res.ok) throw new Error(data.error ?? "Couldn't set alert.");
       const condition = String(form.get("condition")) as MarketAlertRow["direction"];
-      const targetPrice = Number(form.get("targetPrice"));
+      const targetPrice = Number(form.get("targetPrice")) / displayRate;
       setAlerts((rows) => [{
         id: String(data.id ?? ""),
         slug,
         symbol: slug,
         direction: condition,
         price: targetPrice,
-        lastPrice: price,
+        lastPrice: price / displayRate,
         triggered: false,
         status: "active",
         repeat: form.get("repeat") === "on",
@@ -158,16 +166,8 @@ export default function PriceAlert({
       </button>
       {open && (
         <div
-          className={`${styles.popover}${mobilePlacement ? ` ${styles.mobilePopover}` : ""}`}
-          style={
-            mobilePlacement
-              ? {
-                  top: mobilePlacement.top,
-                  left: mobilePlacement.left,
-                  width: mobilePlacement.width,
-                }
-              : undefined
-          }
+          className={styles.popover}
+          style={popoverPlacement ?? undefined}
         >
           {canAlert ? (
             <form action={create}>
@@ -205,7 +205,9 @@ export default function PriceAlert({
                 <li key={alert.id} className={alert.triggered ? styles.triggered : ""}>
                   <span>
                     {alert.direction === "above" ? "Above" : alert.direction === "below" ? "Below" : "Crosses"}{" "}
-                    {new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2 }).format(alert.price)} · {alert.status}
+                    {currency === "INR"
+                      ? formatINR(alert.price * displayRate)
+                      : `${new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(alert.price)} ${currency}`} · {alert.status}
                   </span>
                   {alert.triggered && <button type="button" className={styles.rearm} onClick={() => rearm(alert.id)}>Re-arm</button>}
                   <button type="button" className={styles.delete} aria-label="Delete alert" onClick={() => remove(alert.id)}>×</button>

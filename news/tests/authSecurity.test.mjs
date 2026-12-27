@@ -13,12 +13,12 @@ test("auth tokens are random and stored only as SHA-256 hashes", () => {
   assert.notEqual(hashAuthToken(first), first);
 });
 
-test("password validation requires 12 characters, uppercase, and a special character", () => {
+test("password validation requires 8 characters, uppercase, and a special character", () => {
   const uppercase = String.fromCharCode(65);
   const lowercase = String.fromCharCode(97);
   const special = String.fromCharCode(33);
-  assert.equal(passwordProblem(uppercase.repeat(11) + special), null);
-  assert.equal(passwordProblem(uppercase.repeat(10) + special), "Password needs: at least 12 characters.");
-  assert.equal(passwordProblem(lowercase.repeat(11) + special), "Password needs: at least one uppercase letter.");
-  assert.equal(passwordProblem(uppercase.repeat(12)), "Password needs: at least one special character.");
+  assert.equal(passwordProblem(uppercase.repeat(7) + special), null);
+  assert.equal(passwordProblem(uppercase.repeat(6) + special), "Password needs: at least 8 characters.");
+  assert.equal(passwordProblem(lowercase.repeat(7) + special), "Password needs: at least one uppercase letter.");
+  assert.equal(passwordProblem(uppercase.repeat(8)), "Password needs: at least one special character.");
 });

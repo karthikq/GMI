@@ -3,9 +3,9 @@
 
 // Email format options live in newsletterFormats.ts — the eight editorial
 // formats (QUICK_READ, DAILY_DIGEST, FULL_EDITION, VISUAL_EDITION, DEEP_DIVE,
-// DATA_BRIEF, READERS_EDITION, MINIMALIST). `daily_digest` is the default and
-// the only free format; the rest are a paid-plan perk. Legacy ids stored on
-// older templates/subscribers migrate via normalizeFormatId().
+// DATA_BRIEF, READERS_EDITION, MINIMALIST). `daily_digest` is the general
+// default; Health desk layouts have their own free formats. Legacy ids stored
+// on older templates/subscribers migrate via normalizeFormatId().
 export {
   NEWSLETTER_FORMATS as EMAIL_FORMATS,
   type NewsletterFormat as EmailFormat,

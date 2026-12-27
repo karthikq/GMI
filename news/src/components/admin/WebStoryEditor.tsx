@@ -211,6 +211,7 @@ const StoryboardSlideCard = memo(function StoryboardSlideCard({
   onReorder,
   onCopy,
   onPaste,
+  onOpenSettings,
 }: {
   slide: StorySlide;
   index: number;
@@ -224,6 +225,7 @@ const StoryboardSlideCard = memo(function StoryboardSlideCard({
   onReorder: (fromId: string, toId: string) => void;
   onCopy: (slideId: string) => void;
   onPaste: (slideId: string) => void;
+  onOpenSettings: (slideId: string) => void;
 }) {
   const title = slide.elements.find((element) => element.type === "text")?.text?.replace(/\s+/g, " ").trim()
     || `Slide ${index + 1}`;
@@ -260,9 +262,25 @@ const StoryboardSlideCard = memo(function StoryboardSlideCard({
         <span className="studio-slide-duration">{slide.duration}s</span>
         <small title={title}>{title}</small>
       </button>
-      <details className="studio-slide-actions">
+      <details
+        className="studio-slide-actions"
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          event.stopPropagation();
+          event.currentTarget.removeAttribute("open");
+          event.currentTarget.querySelector("summary")?.focus();
+        }}
+      >
         <summary aria-label={`Actions for slide ${index + 1}`} title="Slide actions">⋯</summary>
+        <button
+          type="button"
+          className="studio-slide-actions-backdrop"
+          aria-label="Close slide actions"
+          onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}
+        />
         <div className="studio-slide-actions-menu">
+          <button type="button" onClick={(event) => runAction(event, () => onOpenSettings(slide.id))}>Slide settings</button>
           <button type="button" onClick={(event) => runAction(event, () => onDuplicate(slide.id))}>Duplicate</button>
           <button type="button" onClick={(event) => runAction(event, () => onCopy(slide.id))}>Copy slide</button>
           <button type="button" onClick={(event) => runAction(event, () => onPaste(slide.id))}>Paste slide</button>
@@ -1082,6 +1100,12 @@ export default function WebStoryEditor({
     setSlideIndex(index);
     setSelectedElementId("");
   }, []);
+  const openSlideSettings = useCallback((slideId: string) => {
+    setActiveTool(null);
+    selectStoryboardSlide(slideId);
+    setInspectorTab("content");
+    setShowProperties(true);
+  }, [selectStoryboardSlide]);
 
   const submitForApproval = async () => {
     if (!(await save(true)) || !recordId) return;
@@ -1343,7 +1367,13 @@ export default function WebStoryEditor({
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const typing = target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName ?? "");
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      if (event.key === "Escape") {
+        if (showMoreMenu) setShowMoreMenu(false);
+        if (showProperties) setShowProperties(false);
+        if (activeTool) setActiveTool(null);
+        studioRef.current?.querySelectorAll<HTMLDetailsElement>(".studio-slide-actions[open]")
+          .forEach((details) => details.removeAttribute("open"));
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
         void save();
       } else if (!typing && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
@@ -1388,27 +1418,58 @@ export default function WebStoryEditor({
   return (
     <div className={`story-editor story-studio${timelineExpanded ? "" : " timeline-collapsed"}${focusMode ? " focus-mode" : ""}${devicePreview ? " device-preview" : ""}`} ref={studioRef}>
       <header className="studio-topbar">
-        <Link href={returnTo ?? "/admin/web-stories"} className="studio-back" title={returnTo ? "Back to source" : "Back to Web Stories"}>
-          ← <span>{returnTo ? "Source" : "Stories"}</span>
-        </Link>
-        <div className="studio-title-block">
-          <label className="story-editor-title"><span className="sr-only">Story title</span>
-          <input value={story.title} placeholder="Untitled Web Story" onChange={(event) => updateTitle(event.target.value)} />
-          </label>
-          <span className={`studio-status status-${storyStatus}`}>{storyStatus}</span>
-          <span className={`studio-save-state${dirty ? " is-dirty" : ""}`} role="status">{saveLabel}</span>
+        <div className="studio-header-main">
+          <Link href={returnTo ?? "/admin/web-stories"} className="studio-back" title={returnTo ? "Back to source" : "Back to Web Stories"}>
+            ← <span>{returnTo ? "Source" : "Stories"}</span>
+          </Link>
+          <div className="studio-title-block">
+            <label className="story-editor-title"><span className="sr-only">Story title</span>
+              <input value={story.title} placeholder="Untitled Web Story" onChange={(event) => updateTitle(event.target.value)} />
+            </label>
+            <div className="studio-status-line">
+              <span className={`studio-status status-${storyStatus}`}>{storyStatus}</span>
+              <span
+                className={`studio-save-state${dirty ? " is-dirty" : ""}`}
+                data-mobile-state={busy ? "Saving…" : dirty || !recordId ? "Not saved yet" : "Saved"}
+                role="status"
+              >
+                <span className="studio-editor-save-dot" aria-hidden="true" />
+                <span className="studio-save-desktop-label">{saveLabel}</span>
+                <span className="studio-save-mobile-label">{busy ? "Saving…" : dirty || !recordId ? "Not saved yet" : "Saved"}</span>
+              </span>
+            </div>
+          </div>
         </div>
         <div className="studio-top-actions">
-          <button type="button" className="studio-icon-button" title="Undo (Ctrl+Z)" aria-label="Undo" onClick={undo} disabled={!historyDepth}>↶</button>
-          <button type="button" className="studio-icon-button" title="Redo (Ctrl+Y)" aria-label="Redo" onClick={redo} disabled={!futureDepth}>↷</button>
-          <button type="button" className="studio-action" onClick={() => void previewStory()} disabled={busy || !storyFontsReady}
-            title={!storyFontsReady ? "Waiting for the story fonts to load" : undefined}>Preview</button>
-          <button type="button" className="studio-action" onClick={() => toggleTool("settings")}>Story settings</button>
-          <button type="button" className="studio-action" onClick={() => void save()} disabled={busy}>Save draft</button>
-          {role !== "admin" && ["draft", "rejected"].includes(storyStatus) && <button type="button" className="studio-action primary" onClick={() => void submitForApproval()} disabled={busy || !recordId}>Submit for review</button>}
+          <div className="studio-history-controls" role="group" aria-label="History">
+            <button type="button" className="studio-icon-button" title="Undo (Ctrl+Z)" aria-label="Undo" onClick={undo} disabled={!historyDepth}>↶</button>
+            <button type="button" className="studio-icon-button" title="Redo (Ctrl+Y)" aria-label="Redo" onClick={redo} disabled={!futureDepth}>↷</button>
+          </div>
+          <button type="button" className="studio-action studio-preview-action" aria-label="Preview"
+            onClick={() => void previewStory()} disabled={busy || !storyFontsReady}
+            title={!storyFontsReady ? "Waiting for the story fonts to load" : "Preview"}>
+            <svg className="studio-mobile-action-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" fill="none" stroke="currentColor" strokeWidth="1.8" />
+              <circle cx="12" cy="12" r="2.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+            </svg>
+            <span className="studio-top-action-label">Preview</span>
+          </button>
+          <button type="button" className="studio-action studio-settings-action" aria-label="Story settings" title="Story settings"
+            onClick={() => toggleTool("settings")}>
+            <svg className="studio-mobile-action-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 8.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2Z" fill="none" stroke="currentColor" strokeWidth="1.8" />
+              <path d="m19.4 13.5 1.2.9-1.2 2.1-1.4-.5a7.9 7.9 0 0 1-1.5.9l-.2 1.5h-2.5l-.3-1.5a7.9 7.9 0 0 1-1.7 0l-.8 1.3-2.2-1.2.5-1.4a7.9 7.9 0 0 1-.9-1.5l-1.5-.2v-2.5l1.5-.3a7.9 7.9 0 0 1 .7-1.6l-.8-1.3 1.8-1.7 1.2.9a7.9 7.9 0 0 1 1.7-.4l.5-1.4 2.5.4.1 1.5a7.9 7.9 0 0 1 1.5 1l1.4-.5 1.2 2.2-1.1 1a7.9 7.9 0 0 1 .3 1.6Z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+            </svg>
+            <span className="studio-top-action-label">Story settings</span>
+          </button>
+          <button type="button" className="studio-action studio-save-action" onClick={() => void save()} disabled={busy}>
+            <span className="studio-save-desktop-label">Save draft</span>
+            <span className="studio-save-mobile-label">Save</span>
+          </button>
+          {role !== "admin" && ["draft", "rejected"].includes(storyStatus) && <button type="button" className="studio-action primary studio-staff-header-action" onClick={() => void submitForApproval()} disabled={busy || !recordId}>Submit for review</button>}
           {((role === "admin" && ["draft", "rejected"].includes(storyStatus)) ||
             (["admin", "editor"].includes(role) && ["approved", "unpublished"].includes(storyStatus))) &&
-            <button type="button" className="studio-action primary" onClick={() => void openPublisher()} disabled={busy || !recordId}>Publish</button>}
+            <button type="button" className="studio-action primary studio-staff-header-action" onClick={() => void openPublisher()} disabled={busy || !recordId}>Publish</button>}
           {storyStatus === "pending" && <span className="studio-pending">Awaiting approval</span>}
           <div className="studio-more-menu">
             <button type="button" className="studio-icon-button" aria-label="More actions" aria-expanded={showMoreMenu}
@@ -1417,6 +1478,13 @@ export default function WebStoryEditor({
               <button type="button" role="menuitem" onClick={() => { setShowExportDialog(true); setShowMoreMenu(false); }}>Export story JSON</button>
               <button type="button" role="menuitem" onClick={() => void duplicateStory()} disabled={!recordId}>Duplicate story</button>
               <button type="button" role="menuitem" onClick={() => void validate()} disabled={!recordId}>AMP validation</button>
+              {role !== "admin" && ["draft", "rejected"].includes(storyStatus) && (
+                <button type="button" role="menuitem" className="studio-mobile-more-item" onClick={() => void submitForApproval()} disabled={busy || !recordId}>Submit for review</button>
+              )}
+              {((role === "admin" && ["draft", "rejected"].includes(storyStatus)) ||
+                (["admin", "editor"].includes(role) && ["approved", "unpublished"].includes(storyStatus))) && (
+                <button type="button" role="menuitem" className="studio-mobile-more-item" onClick={() => void openPublisher()} disabled={busy || !recordId}>Publish</button>
+              )}
               <button type="button" role="menuitem" onClick={() => { setFocusMode((value) => !value); setShowMoreMenu(false); }}>
                 {focusMode ? "Exit focus mode" : "Focus mode"}
               </button>
@@ -1443,10 +1511,14 @@ export default function WebStoryEditor({
           ] as const).map(([tool, icon, label]) => (
             <button type="button" key={tool} className={`studio-tool${activeTool === tool ? " active" : ""}`}
               title={label} aria-label={label} aria-pressed={activeTool === tool} onClick={() => toggleTool(tool)}>
-              <span aria-hidden="true">{icon}</span><small>{label}</small>
+              <span aria-hidden="true">{icon}</span>
+              <small>{tool === "animations" ? <><span className="studio-tool-desktop-label">Animations</span><span className="studio-tool-mobile-label">Animate</span></> : label}</small>
             </button>
           ))}
         </nav>
+          {activeTool && (
+            <button type="button" className="studio-tool-sheet-backdrop" aria-label="Close tool panel" onClick={() => setActiveTool(null)} />
+          )}
         {activeTool && <aside className="studio-tool-panel" aria-label={`${activeTool} panel`}>
           <div className="studio-panel-heading">
             <h2>{activeTool === "settings" ? "Story settings" : activeTool[0].toUpperCase() + activeTool.slice(1)}</h2>
@@ -1649,18 +1721,26 @@ export default function WebStoryEditor({
         </aside>}
         <section className="story-editor-stage studio-stage" aria-label="Editable Web Story canvas">
           <div className="studio-canvas-controls">
-            <span>Slide {slideIndex + 1} of {story.slides.length} · {currentSlide.duration}s · 9:16 · 1080×1920</span>
-            <div>
-              <button type="button" className="studio-icon-button" aria-label="Zoom out" title="Zoom out" onClick={() => setZoom((value) => value === "fit" ? 25 : Math.max(25, value - 25))} disabled={zoom !== "fit" && zoom <= 25}>−</button>
-              <label className="studio-zoom-select">
+            <div className="studio-canvas-metadata">
+              <span>Slide {slideIndex + 1} of {story.slides.length} · {currentSlide.duration}s · 9:16</span>
+              <span className="studio-canvas-resolution">1080×1920</span>
+            </div>
+            <div className="studio-canvas-control-actions">
+              <div className="studio-zoom-controls">
+                <button type="button" className="studio-icon-button" aria-label="Zoom out" title="Zoom out" onClick={() => setZoom((value) => value === "fit" ? 25 : Math.max(25, value - 25))} disabled={zoom !== "fit" && zoom <= 25}>−</button>
+                <label className="studio-zoom-select">
                 <span className="sr-only">Canvas zoom</span>
                 <select aria-label="Canvas zoom" value={zoom === "fit" ? "fit" : String(zoom)} onChange={(event) => setZoom(event.target.value === "fit" ? "fit" : Number(event.target.value) as 25 | 50 | 75 | 100)}>
                   <option value="fit">Fit</option><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100">100%</option>
                 </select>
-              </label>
-              <button type="button" className="studio-icon-button" aria-label="Zoom in" title="Zoom in" onClick={() => setZoom((value) => value === "fit" ? 50 : Math.min(100, value + 25))} disabled={zoom === 100}>+</button>
-              <button type="button" className="studio-action" onClick={() => setZoom("fit")}>Reset zoom</button>
-              <button type="button" className="studio-icon-button" title="Toggle full screen" aria-label="Toggle full screen" onClick={() => void toggleFullscreen()}>{fullscreen ? "⊡" : "⛶"}</button>
+                </label>
+                <button type="button" className="studio-icon-button" aria-label="Zoom in" title="Zoom in" onClick={() => setZoom((value) => value === "fit" ? 50 : Math.min(100, value + 25))} disabled={zoom === 100}>+</button>
+              </div>
+              <button type="button" className="studio-action studio-reset-zoom" onClick={() => setZoom("fit")}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="m16 16 5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+                Reset zoom
+              </button>
+              <button type="button" className="studio-icon-button studio-fullscreen-action" title="Toggle full screen" aria-label="Toggle full screen" onClick={() => void toggleFullscreen()}>{fullscreen ? "⊡" : "⛶"}</button>
             </div>
           </div>
           <div ref={canvasViewportRef} className={`studio-canvas-viewport${canvasOverflows ? " is-overflowing" : ""}`}>
@@ -1823,6 +1903,7 @@ export default function WebStoryEditor({
           </div>
           <p className="story-canvas-hint studio-canvas-hint">9:16 canvas · Drag to position · Alt-drag images to crop · Use the corner handle to resize · Ctrl/⌘ Z to undo</p>
         </section>
+        {showProperties && <button type="button" className="studio-inspector-backdrop" aria-label="Close slide settings" onClick={() => setShowProperties(false)} />}
         <aside className={`story-editor-properties studio-inspector${showProperties ? " open" : ""}`}>
           <div className="studio-inspector-heading">
             <h2>{selectedElement ? `Edit ${selectedElement.type}` : "Slide settings"}</h2>
@@ -1930,7 +2011,7 @@ export default function WebStoryEditor({
       </div>
       <footer className={`studio-timeline${timelineExpanded ? "" : " is-collapsed"}`}>
         <div className="studio-timeline-toolbar">
-          <div className="studio-timeline-heading"><strong>Storyboard</strong><span>{story.slides.length} slides · {storyDuration}s total</span></div>
+          <div className="studio-timeline-heading"><strong>Storyboard</strong><span>{story.slides.length} {story.slides.length === 1 ? "slide" : "slides"} · {storyDuration}s</span></div>
           <div className="studio-timeline-actions">
             <button type="button" className="studio-timeline-toggle"
               aria-label={timelineExpanded ? "Collapse storyboard" : "Expand storyboard"}
@@ -1960,7 +2041,7 @@ export default function WebStoryEditor({
             <StoryboardSlideCard key={slide.id} slide={slide} index={index} slideCount={story.slides.length}
               selected={slideIndex === index} onSelect={selectStoryboardSlide} onDuplicate={duplicateSlideAt}
               onDelete={deleteSlideAt} onMoveLeft={moveSlideLeft} onMoveRight={moveSlideRight}
-              onReorder={reorderDraggedSlides} onCopy={copySlide} onPaste={pasteSlide} />
+              onReorder={reorderDraggedSlides} onCopy={copySlide} onPaste={pasteSlide} onOpenSettings={openSlideSettings} />
           ))}
           <button type="button" className="studio-timeline-add-tile" aria-label="Add slide" onClick={addSlide}>
             <span className="studio-timeline-add-preview" aria-hidden="true">＋</span>

@@ -40,6 +40,10 @@ export async function enqueueArticleCommentNotification(commentId: ObjectId): Pr
     payload: { commentId },
   });
   if ("error" in result) throw new Error(result.error);
+  const delivered = await notifyArticleCommentAuthor(commentId);
+  if ("error" in delivered) {
+    throw new Error(`Notification queued for retry; immediate delivery failed: ${delivered.error}`);
+  }
 }
 
 export async function notifyArticleCommentAuthor(

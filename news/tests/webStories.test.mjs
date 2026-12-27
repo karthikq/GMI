@@ -449,3 +449,22 @@ test("AMP renderer escapes untrusted story text and preview is private", () => {
   assert.match(document, /&lt;\/script&gt;&lt;script&gt;/);
   assert.match(document, /<meta name="robots" content="noindex,nofollow">/);
 });
+
+test("AMP story auto ads require a valid placement and are omitted in previews", () => {
+  const story = storyFor("Breaking News");
+  const storyAds = {
+    adClient: "ca-pub-1234567890123456",
+    adSlot: "1234567890",
+  };
+  const document = renderAmpStory(story, { storyAds });
+  assert.match(document, /<amp-story standalone[^>]*>\s*<amp-story-auto-ads>/);
+  assert.match(document, /"type":"adsense","data-ad-client":"ca-pub-1234567890123456","data-ad-slot":"1234567890"/);
+  assert.doesNotMatch(
+    renderAmpStory(story, { preview: true, storyAds }),
+    /amp-story-auto-ads/,
+  );
+  assert.doesNotMatch(
+    renderAmpStory(story, { storyAds: { ...storyAds, adSlot: "invalid" } }),
+    /amp-story-auto-ads/,
+  );
+});

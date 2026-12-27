@@ -23,6 +23,7 @@ import { resolveEditorialAuthors } from "@/lib/queries";
 import { isBookmarked } from "@/lib/reading";
 import { canonical, pageMeta, publisherJsonLd, topicSlug } from "@/lib/seo";
 import { cleanPublicBio, stripByPrefix } from "@/lib/byline";
+import { canUserComment } from "@/lib/commentPolicy";
 import { plainTextWordCount } from "@/lib/seoQuality";
 import { resolvePullQuote } from "@/lib/articleQuote";
 import { listWebStories } from "@/lib/webStories";
@@ -33,6 +34,7 @@ import {
   isArticleType,
   LABELLED_TYPES,
 } from "@/lib/taxonomy";
+import styles from "./ArticleByline.module.css";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -70,6 +72,11 @@ export async function generateMetadata({ params }: Props) {
 }
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
+const bylineDateFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+});
 
 const initials = (name: string) =>
   name
@@ -155,6 +162,10 @@ async function ArticleContent({ params, searchParams }: Props) {
   // levels get the subscription pitch; everything else stays open.
   const gated = bodyGated;
   const saved = user ? await isBookmarked(new ObjectId(user.id), slug) : false;
+  const hasDistinctUpdatedAt = Boolean(
+    article.updatedAt &&
+      new Date(article.updatedAt).getTime() !== new Date(article.publishedAt).getTime(),
+  );
 
   // Compact follow buttons appear only for credits backed by an editorial
   // account (external/desk bylines have nothing to follow).
@@ -338,81 +349,91 @@ async function ArticleContent({ params, searchParams }: Props) {
               <Link href={`/series/${article.seriesSlug}`}>{article.seriesName} →</Link>
             </p>
           )}
-          <div className="byrow">
-            <span className="avatar" aria-hidden="true">
-              {initials(stripByPrefix(article.author))}
-            </span>
-            <div className="by-info">
-              <p
-                className="by-name"
-                title={`By ${credits.map((credit) => credit.name).join(", ")}`}
-              >
-                By{" "}
-                {credits.map((credit, index) => {
-                  const author = credit.slug ? followableAuthors.get(credit.slug) : undefined;
-                  const ownByline = Boolean(user && author?.userId === user.id);
-                  return (
-                    <Fragment key={`${credit.slug ?? credit.url ?? credit.name}-${index}`}>
-                      {index > 0 && ", "}
-                      {credit.kind === "desk" && credit.url ? (
-                        // Editorial desk byline → the desk's public page.
-                        <Link href={credit.url}>{credit.name}</Link>
-                      ) : credit.slug ? (
-                        // Registered author → canonical public profile slug.
-                        <Link href={`/author/${credit.slug}`}>{credit.name}</Link>
-                      ) : credit.url ? (
-                        // External author — only when the editor supplied an
-                        // explicit profile URL; otherwise plain text.
-                        <a href={credit.url} rel="noopener noreferrer" target="_blank">
-                          {credit.name}
-                        </a>
-                      ) : (
-                        credit.name
-                      )}
-                      {author && !ownByline && (
-                        <FollowButton
-                          targetType="author"
-                          targetId={credit.slug!}
-                          signedIn={Boolean(user)}
-                          returnTo={`/article/${article.slug}`}
-                          variant="compact"
-                          initial={followStatuses.get(`author:${credit.slug}`)}
-                        />
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </p>
-              <p
-                className="by-meta"
-                title={[
-                  article.authorRole,
-                  `${dateFormat.format(new Date(article.publishedAt))}, ${article.publishedTime}`,
-                  article.updatedAt
-                    ? `Updated ${dateFormat.format(new Date(article.updatedAt))}, ${article.updatedTime}`
-                    : undefined,
-                  `${article.readMinutes} min read`,
-                  ...(article.locations ?? []),
-                ].filter(Boolean).join(" · ")}
-              >
-                {article.authorRole && <>{article.authorRole} · </>}
-                <time dateTime={article.publishedAt}>
-                  {dateFormat.format(new Date(article.publishedAt))}, {article.publishedTime}
-                </time>
-                {article.updatedAt && (
-                  <time dateTime={article.updatedAt}>
-                    {" "}
-                    · Updated {dateFormat.format(new Date(article.updatedAt))},{" "}
-                    {article.updatedTime}
+          <div className={styles.strip}>
+            <div className={styles.identity}>
+              <span className={styles.avatar} aria-hidden="true">
+                {initials(stripByPrefix(article.author))}
+              </span>
+              <div className={styles.metadata}>
+                <p
+                  className={styles.byline}
+                  title={`By ${credits.map((credit) => credit.name).join(", ")}`}
+                >
+                  By{" "}
+                  {credits.map((credit, index) => {
+                    const author = credit.slug ? followableAuthors.get(credit.slug) : undefined;
+                    const ownByline = Boolean(user && author?.userId === user.id);
+                    return (
+                      <Fragment key={`${credit.slug ?? credit.url ?? credit.name}-${index}`}>
+                        {index > 0 && ", "}
+                        {credit.kind === "desk" && credit.url ? (
+                          // Editorial desk byline → the desk's public page.
+                          <Link href={credit.url}>{credit.name}</Link>
+                        ) : credit.slug ? (
+                          // Registered author → canonical public profile slug.
+                          <Link href={`/author/${credit.slug}`}>{credit.name}</Link>
+                        ) : credit.url ? (
+                          // External author — only when the editor supplied an
+                          // explicit profile URL; otherwise plain text.
+                          <a href={credit.url} rel="noopener noreferrer" target="_blank">
+                            {credit.name}
+                          </a>
+                        ) : (
+                          credit.name
+                        )}
+                        {author && !ownByline && (
+                          <FollowButton
+                            targetType="author"
+                            targetId={credit.slug!}
+                            signedIn={Boolean(user)}
+                            returnTo={`/article/${article.slug}`}
+                            variant="compact"
+                            initial={followStatuses.get(`author:${credit.slug}`)}
+                          />
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                  {article.authorRole && (
+                    <>
+                      <span className={styles.separator}> · </span>
+                      <span className={styles.role}>{article.authorRole}</span>
+                    </>
+                  )}
+                </p>
+                <p
+                  className={styles.metaLine}
+                  title={[
+                    `${bylineDateFormat.format(new Date(article.publishedAt))}, ${article.publishedTime}`,
+                    hasDistinctUpdatedAt
+                      ? `Updated ${bylineDateFormat.format(new Date(article.updatedAt ?? article.publishedAt))}, ${article.updatedTime}`
+                      : undefined,
+                    `${article.readMinutes} min read`,
+                    ...(article.locations ?? []),
+                  ].filter(Boolean).join(" · ")}
+                >
+                  <time dateTime={article.publishedAt}>
+                    Published {bylineDateFormat.format(new Date(article.publishedAt))},{" "}
+                    {article.publishedTime}
                   </time>
-                )}{" "}
-                · <span className="by-read-time">{article.readMinutes} min read</span>
-                {article.locations && article.locations.length > 0 && (
-                  <> · {article.locations.join(" · ")}</>
-                )}
-              </p>
+                  {hasDistinctUpdatedAt && (
+                    <time dateTime={article.updatedAt}>
+                      {" "}
+                      · Updated {bylineDateFormat.format(
+                        new Date(article.updatedAt ?? article.publishedAt),
+                      )},{" "}
+                      {article.updatedTime}
+                    </time>
+                  )}
+                  {" · "}
+                  {article.readMinutes} min read
+                  {article.locations && article.locations.length > 0 && (
+                    <> · {article.locations.join(" · ")}</>
+                  )}
+                </p>
+              </div>
             </div>
-            <div className="story-actions">
+            <div className={styles.actions}>
               <ShareButtons title={article.title} />
               <SaveButton
                 slug={article.slug}
@@ -421,7 +442,10 @@ async function ArticleContent({ params, searchParams }: Props) {
                 signedIn={Boolean(user)}
               />
               {isOwner && (
-                <OwnerActions slug={article.slug} published={article.status === "published"} />
+                <div className={styles.staffActions}>
+                  <span className={styles.divider} aria-hidden="true" />
+                  <OwnerActions slug={article.slug} published={article.status === "published"} />
+                </div>
               )}
             </div>
           </div>
@@ -591,6 +615,7 @@ async function ArticleContent({ params, searchParams }: Props) {
           articleId={article.slug}
           initialCommentId={comment}
           signedIn={Boolean(user)}
+          canComment={canUserComment(user)}
           userId={user?.id ?? null}
           canModerate={user?.role === "admin" || user?.role === "editor"}
           initialCount={Number(article.commentCount ?? 0)}
@@ -622,7 +647,7 @@ async function ArticleContent({ params, searchParams }: Props) {
           </div>
           <div className="web-story-grid story-horizontal">
             {relatedWebStories.stories.map((story) => (
-              <Link key={story.id} href={`/web-stories/${story.slug}`} className="home-web-story-card">
+              <Link key={story.id} href={`/web-stories/${story.slug}/view`} className="home-web-story-card">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={story.posters.portrait}

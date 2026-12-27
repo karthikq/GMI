@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { AdPlacement, AdsConfig } from "@/lib/adConfig";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { AdPlacement, AdPlacementConfig, AdsConfig } from "@/lib/adConfig";
 import { loadAdsenseScript } from "./AdsenseScript";
 import { readConsent } from "./CookieConsent";
 
@@ -66,16 +66,31 @@ export default function AdSlotView({
   placement,
   config,
   mode,
+  slotConfig,
+  fallbackContent,
 }: {
-  placement: AdPlacement;
+  placement: AdPlacement | "web-story-interstitial";
   config: AdsConfig;
   mode: "mock" | "live";
+  slotConfig?: AdPlacementConfig;
+  fallbackContent?: ReactNode;
 }) {
-  const slot = config.placements[placement];
+  const slot: AdPlacementConfig = slotConfig ?? (
+    placement === "web-story-interstitial"
+      ? {
+          enabled: true,
+          slotId: "",
+          desktopVisible: true,
+          mobileVisible: true,
+        }
+      : config.placements[placement]
+  );
   const [visible, setVisible] = useState(true);
   const [consented, setConsented] = useState(mode === "mock");
+  const [filled, setFilled] = useState(false);
   const pushed = useRef(false);
   const slotRef = useRef<HTMLModElement>(null);
+  const hasFallback = fallbackContent !== undefined;
 
   useEffect(() => {
     const media = window.matchMedia("(min-width: 900px)");
@@ -132,6 +147,24 @@ export default function AdSlotView({
   }, [config.requireCertifiedCmp, mode]);
 
   useEffect(() => {
+    const slotElement = slotRef.current;
+    if (mode !== "live" || !consented || !visible || !slotElement || !hasFallback) {
+      setFilled(false);
+      return;
+    }
+    const updateFillState = () => {
+      setFilled(slotElement.dataset.adStatus === "filled");
+    };
+    updateFillState();
+    const observer = new MutationObserver(updateFillState);
+    observer.observe(slotElement, {
+      attributes: true,
+      attributeFilter: ["data-ad-status"],
+    });
+    return () => observer.disconnect();
+  }, [consented, hasFallback, mode, visible]);
+
+  useEffect(() => {
     if (mode !== "live" || !visible || !consented || pushed.current) return;
     let active = true;
     void loadAdsenseScript(config.clientId)
@@ -177,22 +210,29 @@ export default function AdSlotView({
     >
       <span className="ad-slot-label">Advertisements</span>
       {mode === "mock" ? (
-        <div className="ad-mock" aria-hidden="true">
-          <strong>Mock advertisement</strong>
-          <span>Preview only · no ad request is made</span>
-        </div>
-      ) : (
-        consented && (
-          <ins
-            ref={slotRef}
-            className="adsbygoogle"
-            style={{ display: "block" }}
-            data-ad-client={config.clientId}
-            data-ad-slot={slot.slotId}
-            data-ad-format="auto"
-            data-full-width-responsive="true"
-          />
+        fallbackContent ?? (
+          <div className="ad-mock" aria-hidden="true">
+            <strong>Mock advertisement</strong>
+            <span>Preview only · no ad request is made</span>
+          </div>
         )
+      ) : (
+        <>
+          {fallbackContent && !filled && (
+            <div className="ad-slot-fallback">{fallbackContent}</div>
+          )}
+          {consented && (
+            <ins
+              ref={slotRef}
+              className="adsbygoogle"
+              style={{ display: "block" }}
+              data-ad-client={config.clientId}
+              data-ad-slot={slot.slotId}
+              data-ad-format="auto"
+              data-full-width-responsive="true"
+            />
+          )}
+        </>
       )}
     </aside>
   );

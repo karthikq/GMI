@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import PasswordInput, { PasswordRules } from "@/components/PasswordInput";
-import { PASSWORD_MAX } from "@/lib/passwordRules";
+import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/passwordRules";
 
 export default function ResetPasswordForm() {
   const searchParams = useSearchParams();
@@ -40,12 +40,12 @@ export default function ResetPasswordForm() {
     <form className="auth-form" onSubmit={submit}>
       <label>
         <span>New password</span>
-        <PasswordInput required minLength={12} maxLength={PASSWORD_MAX} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+        <PasswordInput required minLength={PASSWORD_MIN} maxLength={PASSWORD_MAX} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
         {password && <PasswordRules password={password} />}
       </label>
       <label>
         <span>Confirm password</span>
-        <PasswordInput required minLength={12} maxLength={PASSWORD_MAX} autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />
+        <PasswordInput required minLength={PASSWORD_MIN} maxLength={PASSWORD_MAX} autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />
         {confirm && confirm !== password && <p className="field-error">Passwords don&rsquo;t match.</p>}
       </label>
       <button type="submit" className="button" disabled={busy || !token}>{busy ? "Resetting…" : "Reset password"}</button>

@@ -17,7 +17,10 @@ import { collections, connect } from "./db";
 import {
   MARKET_INSTRUMENTS,
   MARKET_RANGES,
+  marketCurrencyToInrRate,
   instrumentBySlug,
+  marketQuoteForDisplay,
+  type MarketInrRates,
   type MarketInstrument,
   type MarketPoint,
   type MarketRange,
@@ -134,6 +137,42 @@ async function yahoo(
   }
 }
 
+async function currentMarketInrRates(
+  currencies: string[],
+  knownSnapshots?: ReadonlyMap<string, Snapshot | null>,
+): Promise<MarketInrRates> {
+  const wantsUsd = currencies.includes("USD") || currencies.includes("GBP") || currencies.includes("GBX");
+  const wantsGbp = currencies.includes("GBP") || currencies.includes("GBX");
+  const wantsEur = currencies.includes("EUR");
+  const quote = async (symbol: string) => {
+    if (knownSnapshots?.has(symbol)) return knownSnapshots.get(symbol)?.price ?? null;
+    const { result } = await yahoo(symbol, "1d", "5m");
+    return result
+      ? num(result.meta.regularMarketPrice) ?? result.points.at(-1)?.c ?? null
+      : null;
+  };
+  const [usdInr, gbpUsd, eurInr] = await Promise.all([
+    wantsUsd ? quote("INR=X") : null,
+    wantsGbp ? quote("GBPUSD=X") : null,
+    wantsEur ? quote("EURINR=X") : null,
+  ]);
+  return {
+    USD: usdInr,
+    GBP: usdInr != null && gbpUsd != null ? usdInr * gbpUsd : null,
+    EUR: eurInr,
+  };
+}
+
+async function recentAverageVolume(symbol: string): Promise<number | null> {
+  const { result } = await yahoo(symbol, "3mo", "1d");
+  const volumes = result?.points.slice(-20)
+    .map((point) => point.v)
+    .filter((volume): volume is number => volume != null && volume > 0) ?? [];
+  return volumes.length
+    ? volumes.reduce((total, volume) => total + volume, 0) / volumes.length
+    : null;
+}
+
 // ── Alerts ───────────────────────────────────────────────────────────────
 // Evaluated whenever a fresh (non-stale) price lands for a tracked symbol —
 // at most once per minute per symbol so list pages don't stampede the write
@@ -190,51 +229,72 @@ export async function snapshot(inst: MarketInstrument, range = "1d", interval = 
   };
 }
 
-const formatPrice = (n: number) =>
-  n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
 // One request per instrument covers the cards, the ticker and the sidebar:
 // the 3-month daily series carries both the sparkline and the latest quote.
 export async function marketViews(): Promise<MarketView[]> {
   await io();
-  return Promise.all(
-    MARKET_INSTRUMENTS.map(async (inst) => {
-      const snap = await snapshot(inst, "3mo", "1d");
-      const m = snap?.meta ?? {};
-      // The 3-month chart's chartPreviousClose predates the whole window —
-      // the day's change must be measured against the previous daily close.
-      const prevClose =
-        num(m.regularMarketPreviousClose) ??
-        snap?.points.at(-2)?.c ??
-        num(m.previousClose) ??
-        null;
-      const change =
-        snap?.price != null && prevClose ? ((snap.price - prevClose) / prevClose) * 100 : null;
-      const delta = snap?.price != null && prevClose != null ? snap.price - prevClose : null;
-      return {
-        name: inst.name,
-        value: snap?.price != null ? formatPrice(snap.price) : "—",
-        price: snap?.price ?? null,
-        delta,
-        // Never fabricate movement: null renders as an em dash downstream.
-        change,
-        high: num(m.regularMarketDayHigh),
-        low: num(m.regularMarketDayLow),
-        volume: num(m.regularMarketVolume),
-        stale: snap?.stale ?? false,
-        slug: inst.slug,
-        kind: inst.kind,
-        commodity: inst.kind === "commodity",
-        exchange: inst.exchange,
-        currency: inst.currency,
-        indian: Boolean(inst.indian),
-        updated: num(snap?.meta?.regularMarketTime)
-          ? (snap?.meta?.regularMarketTime as number) * 1000
-          : 0,
-        points: snap?.points.map((p) => ({ t: p.t, c: p.c })) ?? [],
-      };
-    }),
+  const snapshots = await Promise.all(
+    MARKET_INSTRUMENTS.map((inst) => snapshot(inst, "3mo", "1d")),
   );
+  const knownSnapshots = new Map(
+    MARKET_INSTRUMENTS.map((inst, index) => [inst.symbol, snapshots[index]]),
+  );
+  const rates = await currentMarketInrRates(
+    MARKET_INSTRUMENTS.map((inst) => inst.currency),
+    knownSnapshots,
+  );
+  return MARKET_INSTRUMENTS.map((inst, index) => {
+    const snap = snapshots[index];
+    const m = snap?.meta ?? {};
+    const quote = marketQuoteForDisplay(
+      snap?.price ?? null,
+      inst.kind,
+      inst.currency,
+      rates,
+    );
+    const scale = (value: number | null) =>
+      value == null ? null : value * quote.conversionRate;
+    // The 3-month chart's chartPreviousClose predates the whole window —
+    // the day's change must be measured against the previous daily close.
+    const prevClose =
+      num(m.regularMarketPreviousClose) ??
+      snap?.points.at(-2)?.c ??
+      num(m.previousClose) ??
+      null;
+    const change =
+      snap?.price != null && prevClose ? ((snap.price - prevClose) / prevClose) * 100 : null;
+    const delta =
+      snap?.price != null && prevClose != null
+        ? (snap.price - prevClose) * quote.conversionRate
+        : null;
+    return {
+      name: inst.name,
+      value: quote.value,
+      price: quote.price,
+      delta,
+      // Never fabricate movement: null renders as an em dash downstream.
+      change,
+      high: scale(num(m.regularMarketDayHigh)),
+      low: scale(num(m.regularMarketDayLow)),
+      volume: num(m.regularMarketVolume),
+      stale: snap?.stale ?? false,
+      slug: inst.slug,
+      kind: inst.kind,
+      commodity: inst.kind === "commodity",
+      exchange: inst.exchange,
+      currency: quote.currency,
+      unit: inst.unit,
+      convertedToInr: quote.convertedToInr,
+      indian: Boolean(inst.indian),
+      updated: num(snap?.meta?.regularMarketTime)
+        ? (snap?.meta?.regularMarketTime as number) * 1000
+        : 0,
+      points: snap?.points.map((p) => ({
+        t: p.t,
+        c: p.c * quote.conversionRate,
+      })) ?? [],
+    };
+  });
 }
 
 export type MarketView = {
@@ -253,6 +313,8 @@ export type MarketView = {
   commodity: boolean;
   exchange: string;
   currency: string;
+  unit?: string;
+  convertedToInr: boolean;
   indian: boolean;
   updated: number;
   points: { t: number; c: number }[];
@@ -320,6 +382,7 @@ export type InstrumentDetail = {
   kind: "index" | "commodity" | "currency";
   commodity: boolean;
   currency: string;
+  sourceCurrency?: string;
   exchange: string;
   timeZone: string;
   indian: boolean;
@@ -331,6 +394,7 @@ export type InstrumentDetail = {
   high: number | null;
   low: number | null;
   volume: number | null;
+  averageVolume: number | null;
   week52High: number | null;
   week52Low: number | null;
   updated: number;
@@ -356,9 +420,17 @@ export async function marketDetail(slug: string, range: MarketRange): Promise<In
   const m = today.meta;
   const price = today.price;
   if (price == null || today.previousClose == null) return null;
-  // USD-priced instruments get an INR conversion toggle.
-  const fx =
-    inst.currency === "USD" ? await yahoo("INR=X", "1d", "5m") : null;
+  const currency =
+    (typeof m.currency === "string" && m.currency) || inst.currency;
+  const reportedAverageVolume =
+    num(m.averageDailyVolume10Day) ?? num(m.averageDailyVolume3Month);
+  const [rates, volumeFallback] = await Promise.all([
+    currency === "INR" ? Promise.resolve({}) : currentMarketInrRates([currency]),
+    reportedAverageVolume != null
+      ? Promise.resolve(null)
+      : recentAverageVolume(inst.symbol),
+  ]);
+  const inrRate = marketCurrencyToInrRate(currency, rates);
   const session = marketSession(m, inst);
   return {
     name: inst.name,
@@ -366,8 +438,7 @@ export async function marketDetail(slug: string, range: MarketRange): Promise<In
     symbol: inst.symbol,
     kind: inst.kind,
     commodity: inst.kind === "commodity",
-    currency:
-      (typeof m.currency === "string" && m.currency) || inst.currency,
+    currency,
     exchange:
       (typeof m.fullExchangeName === "string" && m.fullExchangeName) || inst.exchange,
     timeZone:
@@ -381,12 +452,13 @@ export async function marketDetail(slug: string, range: MarketRange): Promise<In
     high: num(m.regularMarketDayHigh),
     low: num(m.regularMarketDayLow),
     volume: num(m.regularMarketVolume) || null,
+    averageVolume: reportedAverageVolume ?? volumeFallback,
     week52High: num(m.fiftyTwoWeekHigh),
     week52Low: num(m.fiftyTwoWeekLow),
     updated: num(m.regularMarketTime) ? (m.regularMarketTime as number) * 1000 : Date.now(),
     range,
     points: series.result.points,
-    inrRate: fx?.result ? num(fx.result.meta.regularMarketPrice) : null,
+    inrRate,
     marketState: session.state,
     marketStatus: session.label,
     sessionWindow: session.window,
@@ -400,7 +472,19 @@ export async function marketDaily(inst: MarketInstrument): Promise<HistoryResult
   await io();
   const { result, stale, error } = await yahoo(inst.symbol, "5y", "1d");
   if (!result) return { points: [], stale: false, error };
-  return { points: result.points, stale, error };
+  if (inst.currency === "INR") return { points: result.points, stale, error };
+  const rates = await currentMarketInrRates([inst.currency]);
+  const inrRate = marketCurrencyToInrRate(inst.currency, rates);
+  const points = inrRate == null
+    ? result.points
+    : result.points.map((point) => ({
+        ...point,
+        o: point.o == null ? null : point.o * inrRate,
+        h: point.h == null ? null : point.h * inrRate,
+        l: point.l == null ? null : point.l * inrRate,
+        c: point.c * inrRate,
+      }));
+  return { points, stale, error };
 }
 
 // Period returns computed from actual daily closes — nothing is estimated.
@@ -415,7 +499,7 @@ export function performanceFromDaily(points: MarketPoint[]): PerformanceRow[] {
   const ytd = prevYear ? ((last - prevYear.c) / prevYear.c) * 100 : null;
   return [
     { label: "1D", value: back(1) },
-    { label: "5D", value: back(5) },
+    { label: "1W", value: back(5) },
     { label: "1M", value: back(21) },
     { label: "3M", value: back(63) },
     { label: "6M", value: back(126) },

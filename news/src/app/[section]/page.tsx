@@ -94,7 +94,7 @@ async function SectionContent({ params, searchParams }: Props) {
           </div>
           <div className="web-story-grid story-horizontal">
             {stories.stories.map((story) => (
-              <Link key={story.id} href={`/web-stories/${story.slug}`} className="home-web-story-card">
+              <Link key={story.id} href={`/web-stories/${story.slug}/view`} className="home-web-story-card">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={story.posters.portrait}

@@ -1,0 +1,428 @@
+.page {
+  --sports-paper: #faf9f6;
+  --sports-surface: #ffffff;
+  --sports-ink: #1a1a1a;
+  --sports-muted: #5e5e5e;
+  --sports-border: rgba(26, 26, 26, 0.14);
+  --sports-crimson: #b51032;
+  min-width: 0;
+  color: var(--sports-ink);
+  font-family: var(--font-archivo, Arial, sans-serif);
+}
+
+:global([data-theme="dark"]) .page {
+  --sports-paper: #171717;
+  --sports-surface: #202020;
+  --sports-ink: #faf9f6;
+  --sports-muted: #c4c0b9;
+  --sports-border: rgba(250, 249, 246, 0.18);
+}
+
+.page:global(.sports-public-page) .header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  min-width: 0;
+  padding: 22px 0 18px;
+  border-bottom: 1px solid var(--sports-border);
+}
+
+.headerCopy {
+  min-width: 0;
+}
+
+.page:global(.sports-public-page) .headerCopy h1 {
+  margin: 3px 0 4px;
+  color: var(--sports-ink);
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: clamp(38px, 5vw, 54px);
+  line-height: 1;
+}
+
+.page:global(.sports-public-page) .headerCopy > p:last-child {
+  max-width: 620px;
+  margin: 8px 0 0;
+  color: var(--sports-muted);
+  font-size: 14px;
+}
+
+.page:global(.sports-public-page) .actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.page:global(.sports-public-page) .action {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 13px;
+  border: 1px solid var(--sports-border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sports-ink);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.action svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.page:global(.sports-public-page) .action:hover {
+  border-color: var(--sports-ink);
+  background: rgba(26, 26, 26, 0.05);
+}
+
+.page:global(.sports-public-page) .primaryAction {
+  border-color: var(--sports-crimson);
+  background: var(--sports-crimson);
+  color: #ffffff;
+}
+
+.page:global(.sports-public-page) .primaryAction:hover {
+  border-color: #930d29;
+  background: #930d29;
+}
+
+.page a:focus-visible,
+.page button:focus-visible,
+.page summary:focus-visible {
+  outline: 2px solid var(--sports-crimson);
+  outline-offset: 3px;
+}
+
+.page:global(.sports-public-page) .railSection {
+  min-width: 0;
+  margin: 28px 0 34px;
+}
+
+.page:global(.sports-public-page) .sectionHeading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding-bottom: 9px;
+  border-bottom: 2px solid var(--sports-ink);
+}
+
+.page .sectionHeading h2 {
+  margin: 0;
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: clamp(24px, 3vw, 32px);
+}
+
+.page .sectionHeading a {
+  color: var(--sports-muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.sectionHeading a:hover {
+  color: var(--sports-crimson);
+}
+
+.matchRail,
+.storyRail {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scroll-snap-type: x proximity;
+}
+
+.matchRail {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(260px, 1fr);
+  grid-template-rows: 1fr;
+}
+
+.page:global(.sports-public-page) .matchCard {
+  display: grid;
+  min-width: 260px;
+  min-height: 138px;
+  align-content: start;
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid var(--sports-border);
+  background: var(--sports-surface);
+  color: var(--sports-ink);
+  scroll-snap-align: start;
+  text-decoration: none;
+}
+
+.matchCard:hover {
+  border-color: var(--sports-crimson);
+}
+
+.matchMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--sports-muted);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.team {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.team > span {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+}
+
+.team img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.team b {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.matchCard > small {
+  color: var(--sports-muted);
+  font-size: 10px;
+}
+
+.storyRail {
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - 60px) / 6);
+  grid-template-rows: 1fr;
+}
+
+.page:global(.sports-public-page) .storyCard {
+  position: relative;
+  display: block;
+  min-width: 150px;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background: #1a1a1a;
+  color: #fff;
+  scroll-snap-align: start;
+  text-decoration: none;
+}
+
+.storyCard img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.storyCard > span:nth-of-type(1) {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 35%, rgba(5, 8, 12, 0.88));
+}
+
+.storyCard > span:nth-of-type(2) {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  left: 10px;
+  display: grid;
+  gap: 4px;
+}
+
+.storyCard small {
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.storyCard strong {
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: 16px;
+  line-height: 1.12;
+}
+
+.page:global(.sports-public-page) .emptyState {
+  display: grid;
+  justify-items: center;
+  max-width: 680px;
+  margin: 32px auto 0;
+  padding: clamp(24px, 5vw, 42px);
+  border: 1px solid var(--sports-border);
+  border-radius: 6px;
+  background: var(--sports-surface);
+  text-align: center;
+}
+
+.emptyIcon {
+  width: 42px;
+  height: 42px;
+  margin-bottom: 12px;
+  fill: none;
+  stroke: var(--sports-crimson);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+.emptyState h2 {
+  margin: 0;
+  color: var(--sports-ink);
+  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-size: clamp(25px, 4vw, 32px);
+}
+
+.emptyState > p {
+  max-width: 490px;
+  margin: 10px 0 22px;
+  color: var(--sports-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.emptyActions a {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 15px;
+  border: 1px solid var(--sports-border);
+  border-radius: 4px;
+  color: var(--sports-ink);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.emptyActions a:hover {
+  border-color: var(--sports-ink);
+  background: rgba(26, 26, 26, 0.05);
+}
+
+.emptyActions .outlineButton {
+  background: transparent;
+}
+
+.emptyActions .writeButton {
+  border-color: var(--sports-crimson);
+  background: var(--sports-crimson);
+  color: #fff;
+}
+
+.emptyActions .writeButton:hover {
+  border-color: #930d29;
+  background: #930d29;
+}
+
+.backToTop {
+  display: block;
+  width: max-content;
+  margin: 18px auto 24px;
+  color: var(--sports-muted);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.backToTop:hover {
+  color: var(--sports-crimson);
+}
+
+@media (min-width: 681px) {
+  .matchRail {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-flow: initial;
+    overflow: visible;
+  }
+
+  .matchCard:nth-child(n + 5) {
+    display: none;
+  }
+}
+
+@media (max-width: 1100px) {
+  .matchRail {
+    grid-auto-columns: minmax(250px, 42%);
+  }
+
+  .storyRail {
+    grid-auto-columns: calc((100% - 36px) / 4);
+  }
+}
+
+@media (max-width: 680px) {
+  .page:global(.sports-public-page) .header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .page:global(.sports-public-page) .headerCopy h1 {
+    font-size: 40px;
+  }
+
+  .page:global(.sports-public-page) .actions {
+    width: 100%;
+  }
+
+  .page:global(.sports-public-page) .action {
+    flex: 1 1 auto;
+  }
+
+  .matchRail {
+    grid-auto-columns: 78%;
+  }
+
+  .storyRail {
+    grid-auto-columns: 38%;
+  }
+
+  .storyCard {
+    min-width: 120px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action,
+  .emptyActions a {
+    transition: none;
+  }
+
+  .matchRail,
+  .storyRail {
+    scroll-behavior: auto;
+  }
+}

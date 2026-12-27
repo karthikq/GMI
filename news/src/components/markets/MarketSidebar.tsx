@@ -1,23 +1,55 @@
 import Link from "next/link";
 import type { Article, MarketDetail, MarketView } from "@/lib/api";
-import SubscribeForm from "@/components/SubscribeForm";
+import styles from "./MarketDetail.module.css";
+
+function Sparkline({ market }: { market: MarketView }) {
+  const points = market.points.slice(-20);
+  if (points.length < 2) return <span className={styles.sparklineEmpty} aria-hidden="true" />;
+
+  const values = points.map((point) => point.c);
+  const min = Math.min(...values);
+  const span = Math.max(...values) - min || 1;
+  const coordinates = values
+    .map((value, index) => {
+      const x = (index / (values.length - 1)) * 96;
+      const y = 24 - ((value - min) / span) * 20;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+  const trendClass = market.change == null
+    ? styles.sparklineNeutral
+    : market.change >= 0
+      ? styles.sparklinePositive
+      : styles.sparklineNegative;
+
+  return (
+    <svg className={`${styles.sparkline} ${trendClass}`} viewBox="0 0 96 28" aria-hidden="true">
+      <polyline points={coordinates} />
+    </svg>
+  );
+}
 
 function MarketRows({ views, current }: { views: MarketView[]; current: string }) {
   return (
-    <ul className="markets">
-      {views.map((m) => (
-        <li key={m.slug}>
-          <Link href={`/markets/${m.slug}`} aria-current={m.slug === current ? "page" : undefined}>
-            {m.name}
+    <ul className={styles.marketRows}>
+      {views.map((market) => (
+        <li key={market.slug} className={styles.marketRow}>
+          <Link
+            href={`/markets/${market.slug}`}
+            className={styles.marketAsset}
+            aria-current={market.slug === current ? "page" : undefined}
+          >
+            <span>{market.name}</span>
+            {market.change == null ? (
+              <small>—</small>
+            ) : (
+              <small className={market.change >= 0 ? styles.positive : styles.negative}>
+                {market.change >= 0 ? "+" : ""}{market.change.toFixed(2)}%
+              </small>
+            )}
           </Link>
-          <span className="market-value">{m.value}</span>
-          {m.change == null ? (
-            <span className="market-change">—</span>
-          ) : (
-            <span className={m.change >= 0 ? "market-change up" : "market-change down"}>
-              {m.change >= 0 ? "▲" : "▼"} {Math.abs(m.change).toFixed(2)}%
-            </span>
-          )}
+          <Sparkline market={market} />
+          <strong className={`${styles.marketValue} tabular-nums`}>{market.value}</strong>
         </li>
       ))}
     </ul>
@@ -28,64 +60,40 @@ export default function MarketSidebar({
   detail,
   views,
   trending,
-  signedIn,
-  email,
 }: {
   detail: MarketDetail;
   views: MarketView[];
   trending: Article[];
-  signedIn: boolean;
-  email?: string;
 }) {
-  const groups: [string, MarketView[]][] = [
-    ["Indian indices", views.filter((v) => v.kind === "index" && v.indian)],
-    ["Global indices", views.filter((v) => v.kind === "index" && !v.indian)],
-    ["Commodities", views.filter((v) => v.kind === "commodity")],
-    ["Currencies", views.filter((v) => v.kind === "currency")],
+  const groups: [string, string, MarketView[]][] = [
+    ["indian", "Indian indices", views.filter((market) => market.kind === "index" && market.indian)],
+    ["global", "Global indices (INR)", views.filter((market) => market.kind === "index" && !market.indian)],
+    ["commodities", "Commodities (INR)", views.filter((market) => market.kind === "commodity")],
+    ["currencies", "Currencies (INR)", views.filter((market) => market.kind === "currency")],
   ];
+
   return (
-    <aside className="sidebar market-side">
-      <section className="side-block">
-        <h3 className="rule-heading">Market status</h3>
-        <p className="mkt-side-status">
-          <span className={`mkt-status ${detail.marketState}`}>{detail.marketStatus}</span>
-          <strong>{detail.name}</strong>
-        </p>
-        {detail.sessionWindow && <p className="side-note">Session {detail.sessionWindow}</p>}
-        <p className="side-note">
-          Source: Yahoo Finance · data may be delayed
-          {detail.stale ? " — showing last available data" : ""}
-        </p>
-      </section>
-      {groups.map(([title, list]) =>
-        list.length ? (
-          <section key={title} className="side-block">
-            <h3 className="rule-heading">{title}</h3>
-            <MarketRows views={list} current={detail.slug} />
+    <aside className={styles.sidebar} aria-label="Market quotes">
+      {groups.map(([key, title, markets]) =>
+        markets.length ? (
+          <section key={key} className={styles.marketGroup}>
+            <h2>{title}</h2>
+            <MarketRows views={markets} current={detail.slug} />
           </section>
         ) : null,
       )}
       {trending.length > 0 && (
-        <section className="side-block">
-          <h3 className="rule-heading">Trending in markets</h3>
-          <ul className="trend">
-            {trending.map((a) => (
-              <li key={a.slug}>
-                <div>
-                  <h3>
-                    <Link href={`/article/${a.slug}`}>{a.title}</Link>
-                  </h3>
-                </div>
+        <section className={styles.trending}>
+          <h2>Trending in markets</h2>
+          <ul>
+            {trending.map((article) => (
+              <li key={article.slug}>
+                <Link href={`/article/${article.slug}`}>{article.title}</Link>
               </li>
             ))}
           </ul>
         </section>
       )}
-      <section className="side-block market-newsletter">
-        <h3 className="rule-heading">Market newsletter</h3>
-        <p className="side-note big">The daily briefing — top stories and the numbers that matter, each morning.</p>
-        <SubscribeForm signedIn={signedIn} email={email} />
-      </section>
     </aside>
   );
 }

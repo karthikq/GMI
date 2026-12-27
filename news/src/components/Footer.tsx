@@ -24,7 +24,7 @@ export default async function Footer() {
   return (
     <>
       <Suspense fallback={null}>
-        <NewsletterBanner signedIn={Boolean(user)} email={user?.email} />
+        <NewsletterBanner signedIn={Boolean(user)} />
       </Suspense>
 
       <footer className="footer">

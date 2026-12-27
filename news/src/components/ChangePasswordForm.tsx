@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { changePassword } from "@/app/actions";
 import PasswordInput, { PasswordRules } from "@/components/PasswordInput";
-import { PASSWORD_MAX } from "@/lib/passwordRules";
+import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/passwordRules";
 
 const EMPTY = { current: "", next: "", confirm: "" };
 
@@ -55,7 +55,7 @@ export default function ChangePasswordForm() {
           <PasswordInput
             name="next"
             required
-            minLength={12}
+            minLength={PASSWORD_MIN}
             maxLength={PASSWORD_MAX}
             autoComplete="new-password"
             value={fields.next}
@@ -68,7 +68,7 @@ export default function ChangePasswordForm() {
           <PasswordInput
             name="confirm"
             required
-            minLength={12}
+            minLength={PASSWORD_MIN}
             maxLength={PASSWORD_MAX}
             autoComplete="new-password"
             value={fields.confirm}

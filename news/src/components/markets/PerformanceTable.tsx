@@ -1,22 +1,23 @@
 import type { PerformanceRow } from "@/lib/api";
 import { formatPercent } from "@/lib/markets";
+import styles from "./MarketDetail.module.css";
 
 export default function PerformanceTable({ rows }: { rows: PerformanceRow[] }) {
   if (!rows.length) return null;
   return (
-    <section className="perf-block" aria-label="Performance">
-      <h3 className="rule-heading">Performance</h3>
-      <div className="perf-grid">
-        {rows.map((r) => (
-          <div key={r.label} className="perf-cell">
-            <span className="perf-label">{r.label}</span>
-            <span className={`perf-value ${r.value != null && r.value >= 0 ? "up" : r.value != null ? "down" : ""}`}>
-              {formatPercent(r.value)}
+    <section className={styles.performance} aria-label="Performance">
+      <h3>Performance</h3>
+      <div className={styles.performanceGrid}>
+        {rows.map((row) => (
+          <div key={row.label} className={styles.performanceCell}>
+            <span className={styles.performanceLabel}>{row.label}</span>
+            <span className={`${styles.performanceValue} tabular-nums ${row.value != null && row.value >= 0 ? styles.positive : row.value != null ? styles.negative : ""}`}>
+              {formatPercent(row.value)}
             </span>
           </div>
         ))}
       </div>
-      <p className="side-note">Total return over the period, from actual daily closes.</p>
+      <p className={styles.performanceNote}>Total return over the period in INR terms.</p>
     </section>
   );
 }

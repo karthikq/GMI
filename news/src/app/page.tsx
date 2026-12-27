@@ -638,7 +638,7 @@ async function HomeContent() {
             {stories.length ? (
               <div className={`web-story-grid ${block.webStoriesLayout === "grid" ? "grid-layout" : "story-horizontal"}`}>
                 {stories.map((story) => (
-                  <Link key={story.id} href={`/web-stories/${story.slug}`} className="home-web-story-card">
+                  <Link key={story.id} href={`/web-stories/${story.slug}/view`} className="home-web-story-card">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={story.posters.portrait}

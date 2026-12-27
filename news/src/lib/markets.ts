@@ -15,6 +15,7 @@ export type MarketInstrument = {
   kind: MarketKind;
   exchange: string; // display label
   currency: string; // denomination (provider may override per quote)
+  unit?: string;
   timeZone: string; // IANA zone used for timestamps and session labels
   // Indian instruments format dates in IST and report to an Indian desk.
   indian?: boolean;
@@ -205,6 +206,7 @@ export const MARKET_INSTRUMENTS: MarketInstrument[] = [
     kind: "commodity",
     exchange: "ICE",
     currency: "USD",
+    unit: "barrel",
     timeZone: "America/New_York",
   },
   {
@@ -214,6 +216,7 @@ export const MARKET_INSTRUMENTS: MarketInstrument[] = [
     kind: "commodity",
     exchange: "COMEX",
     currency: "USD",
+    unit: "troy ounce",
     timeZone: "America/New_York",
   },
   {
@@ -272,6 +275,88 @@ export const isMarketRange = (value: string): value is MarketRange =>
 
 export const formatAmount = (n: number | null) =>
   n == null ? "—" : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const INR_CURRENCY_FORMAT = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+});
+const USD_CURRENCY_FORMAT = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+export const formatINR = (value: number | null) =>
+  value == null ? "—" : INR_CURRENCY_FORMAT.format(value);
+
+export function formatMarketQuoteValue(
+  value: number | null,
+  kind: MarketKind,
+  currency: string,
+  convertedToInr = false,
+): string {
+  if (value == null) return "—";
+  if (kind === "index" && !convertedToInr) return formatAmount(value);
+  if (currency === "INR") return formatINR(value);
+  if (currency === "USD") return USD_CURRENCY_FORMAT.format(value);
+  return `${formatAmount(value)} ${currency}`;
+}
+
+export type MarketInrRates = {
+  USD?: number | null;
+  GBP?: number | null;
+  EUR?: number | null;
+};
+
+export function marketCurrencyToInrRate(
+  currency: string,
+  rates: MarketInrRates,
+): number | null {
+  if (currency === "INR") return 1;
+  if (currency === "GBX" || currency === "GBp") {
+    const gbpRate = rates.GBP;
+    return typeof gbpRate === "number" && Number.isFinite(gbpRate) && gbpRate > 0
+      ? gbpRate / 100
+      : null;
+  }
+  const rate =
+    currency === "USD" ? rates.USD :
+    currency === "GBP" ? rates.GBP :
+    currency === "EUR" ? rates.EUR :
+    null;
+  return typeof rate === "number" && Number.isFinite(rate) && rate > 0
+    ? rate
+    : null;
+}
+
+export function marketQuoteForDisplay(
+  price: number | null,
+  kind: MarketKind,
+  sourceCurrency: string,
+  rates: MarketInrRates,
+): {
+  price: number | null;
+  currency: string;
+  conversionRate: number;
+  convertedToInr: boolean;
+  value: string;
+} {
+  const shouldConvert =
+    (kind === "index" || kind === "commodity") && sourceCurrency !== "INR";
+  const rate = shouldConvert ? marketCurrencyToInrRate(sourceCurrency, rates) : null;
+  const convertedToInr = rate != null;
+  const conversionRate = rate ?? 1;
+  const displayCurrency = convertedToInr ? "INR" : sourceCurrency;
+  const displayPrice = price == null ? null : price * conversionRate;
+  return {
+    price: displayPrice,
+    currency: displayCurrency,
+    conversionRate,
+    convertedToInr,
+    value: formatMarketQuoteValue(displayPrice, kind, displayCurrency, convertedToInr),
+  };
+}
 
 export const formatSigned = (n: number | null) =>
   n == null ? "—" : `${n >= 0 ? "+" : ""}${formatAmount(n)}`;

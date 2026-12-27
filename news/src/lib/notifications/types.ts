@@ -257,6 +257,7 @@ export type NotificationPreferenceDoc = Document & {
   quietHours: { enabled: boolean; start: string; end: string; timeZone: string };
   pushDailyLimit: number;
   articleComments: boolean;
+  articleCommentsExplicit?: boolean;
   commentReplies: boolean;
   updatedAt: Date;
 };

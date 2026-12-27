@@ -111,6 +111,10 @@ function TemplateEditor({
       else setPreview({ subject: result.subject, html: result.html });
     });
 
+  const availableFormats = EMAIL_FORMATS.filter(
+    (format) => format.category !== "health" || form.id === "health" || form.deskSlug === "health",
+  );
+
   return (
     <div className="cat-form">
       <div className="cat-form-flags">
@@ -250,7 +254,7 @@ function TemplateEditor({
       <fieldset className="cms-field">
         <span>Supported formats</span>
         <div className="nc-format-picks">
-          {EMAIL_FORMATS.map((fmt) => (
+          {availableFormats.map((fmt) => (
             <label key={fmt.id} className={`cat-flag${form.formats.includes(fmt.id) ? " on" : ""}`}>
               <input
                 type="checkbox"
@@ -275,7 +279,7 @@ function TemplateEditor({
               value={form.defaultFormat}
               onChange={(e) => patch({ defaultFormat: e.target.value as LetterTemplate["defaultFormat"] })}
             >
-              {EMAIL_FORMATS.filter((fmt) => form.formats.includes(fmt.id)).map((fmt) => (
+              {availableFormats.filter((fmt) => form.formats.includes(fmt.id)).map((fmt) => (
                 <option key={fmt.id} value={fmt.id}>
                   {fmt.name}
                 </option>
@@ -293,7 +297,7 @@ function TemplateEditor({
               }
             >
               <option value="">None</option>
-              {EMAIL_FORMATS.filter((fmt) => form.formats.includes(fmt.id)).map((fmt) => (
+              {availableFormats.filter((fmt) => form.formats.includes(fmt.id)).map((fmt) => (
                 <option key={fmt.id} value={fmt.id}>
                   {fmt.name}
                 </option>
@@ -463,7 +467,7 @@ function TemplateEditor({
           <div className="nc-preview-head">
             <strong>{preview.subject}</strong>
             <div className="nc-format-picks">
-              {EMAIL_FORMATS.map((fmt) => (
+              {availableFormats.map((fmt) => (
                 <button
                   key={fmt.id}
                   type="button"

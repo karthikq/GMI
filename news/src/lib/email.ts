@@ -188,6 +188,7 @@ async function newsletterIssueHtml(
   format: string | undefined,
   logoUrl: string,
   siteUrl: string,
+  recipientEmail: string,
   template?: LetterTemplate,
 ): Promise<{ html: string; text: string }> {
   const resolved = template ?? (await templateForLetter(letter.id));
@@ -201,8 +202,13 @@ async function newsletterIssueHtml(
     ...(resolved ? { template: resolved } : {}),
   });
   return {
-    html: await renderNewsletter(format ?? "daily_digest", { content, logoSrc: logoUrl }),
-    text: editionPlainText(content),
+    html: await renderNewsletter(format ?? "daily_digest", {
+      content,
+      logoSrc: logoUrl,
+      unsubscribeUrl: unsubscribeUrl(recipientEmail, letter.id),
+      webUrl: `${siteUrl}/newsletters`,
+    }),
+    text: editionPlainText(content, unsubscribeUrl(recipientEmail, letter.id)),
   };
 }
 
@@ -754,7 +760,7 @@ export async function sendNewsletterIssueEmail(
 ): Promise<SendStatus> {
   const siteUrl = (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
   const logo = logoForEmail(siteUrl);
-  const { html } = await newsletterIssueHtml(letter, issueDate, format, logo.src, siteUrl);
+  const { html } = await newsletterIssueHtml(letter, issueDate, format, logo.src, siteUrl, to);
   const status = await sendViaBrevo(to, undefined, `${letter.name} — ${issueDate}`, html, logo.attachment);
   try {
     await recordDelivery(to, letter.id, status, "issue");
