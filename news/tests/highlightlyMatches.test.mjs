@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   formatMatchTimeIST,
   normalizeHighlightlyMatches,
+  normalizeHighlightlyPlayers,
   todayInIST,
 } from "../src/lib/highlightlyMatches.ts";
 
@@ -11,9 +12,9 @@ test("normalizes Highlightly football matches and live status from nested team d
     data: [{
       id: 123,
       date: "2026-12-27T14:00:00Z",
-      league: { name: "Premier League" },
-      homeTeam: { name: "Home FC", code: "HOM", logo: "https://example.com/home.png" },
-      awayTeam: { name: "Away FC", shortName: "AWY" },
+      league: { id: 39, name: "Premier League", logo: "https://example.com/league.png" },
+      homeTeam: { id: 10, name: "Home FC", shortName: "Home", code: "HOM", logo: "https://example.com/home.png" },
+      awayTeam: { id: 11, name: "Away FC", shortName: "AWY" },
       homeScore: 2,
       awayScore: 1,
       status: { code: "LIVE" },
@@ -22,7 +23,11 @@ test("normalizes Highlightly football matches and live status from nested team d
 
   assert.equal(matches.length, 1);
   assert.equal(matches[0].competition, "Premier League");
-  assert.equal(matches[0].homeCode, "HOM");
+  assert.equal(matches[0].competitionId, "39");
+  assert.equal(matches[0].competitionLogo, "https://example.com/league.png");
+  assert.equal(matches[0].homeCode, "Home");
+  assert.equal(matches[0].homeTeamId, "10");
+  assert.equal(matches[0].awayTeamId, "11");
   assert.equal(matches[0].homeLogo, "https://example.com/home.png");
   assert.equal(matches[0].homeScore, "2");
   assert.equal(matches[0].awayScore, "1");
@@ -36,7 +41,7 @@ test("normalizes cricket innings and break statuses from a wrapped response", ()
     response: [{
       matchId: "test-1",
       dateTime: "2026-12-27T08:00:00Z",
-      series: { shortName: "Border-Gavaskar Trophy" },
+      series: { id: 1234, shortName: "Border-Gavaskar Trophy", logo_url: "https://example.com/series.png" },
       teams: ["India", "Australia"],
       score: [{ r: 145, w: 4, o: 28.2 }, { r: 87, w: 2, o: 19 }],
       status: "Lunch break",
@@ -45,11 +50,86 @@ test("normalizes cricket innings and break statuses from a wrapped response", ()
 
   assert.equal(matches.length, 1);
   assert.equal(matches[0].competition, "Border-Gavaskar Trophy");
+  assert.equal(matches[0].competitionId, "1234");
+  assert.equal(matches[0].competitionLogo, "https://example.com/series.png");
   assert.equal(matches[0].homeName, "India");
   assert.equal(matches[0].homeScore, "145/4 (28.2 ov)");
   assert.equal(matches[0].awayScore, "87/2 (19 ov)");
   assert.equal(matches[0].status, "LUNCH");
   assert.equal(matches[0].state, "live");
+});
+
+test("maps league IDs, score extras and live minute and period details", () => {
+  const [match] = normalizeHighlightlyMatches({
+    data: [{
+      id: "live-football",
+      league: { id: 39, name: "Premier League" },
+      homeTeam: { name: "Home FC", code: "HOM" },
+      awayTeam: { name: "Away FC" },
+      homeScore: { goals: 2, penalties: 4, aggregate: 3 },
+      status: { code: "LIVE", elapsed: 74, periodName: "Second Half" },
+    }],
+  }, "football");
+
+  assert.equal(match.competitionId, "39");
+  assert.equal(match.competition, "Premier League");
+  assert.equal(match.homeScore, "2 · Pens 4 · Agg 3");
+  assert.equal(match.homeCode, "HOM");
+  assert.equal(match.awayCode, "AWA");
+  assert.equal(match.statusDetail, "74' · Second Half");
+});
+
+test("normalizes team roster data with optional position, number and image", () => {
+  const players = normalizeHighlightlyPlayers({
+    data: {
+      squad: [
+        { id: 8, fullName: "Player One", position: { name: "Goalkeeper" }, shirtNumber: 1, photo: "https://example.com/player.png" },
+        { playerId: "p2", name: "Player Two" },
+        { name: "Invalid image", image: "javascript:alert(1)" },
+      ],
+    },
+  });
+
+  assert.equal(players.length, 3);
+  assert.deepEqual(players[0], {
+    id: "8",
+    name: "Player One",
+    position: "Goalkeeper",
+    number: "1",
+    image: "https://example.com/player.png",
+  });
+  assert.equal(players[1].id, "p2");
+  assert.equal(players[2].image, undefined);
+});
+
+test("omits dash-only score placeholders from sports cards", () => {
+  const [match] = normalizeHighlightlyMatches({
+    data: [{
+      id: "no-score",
+      teams: ["Home", "Away"],
+      homeScore: "—",
+      awayScore: "-/-",
+      status: "Stumps",
+    }],
+  }, "cricket");
+
+  assert.equal(match.homeScore, "");
+  assert.equal(match.awayScore, "");
+});
+
+test("does not label an unconfirmed past fixture finished", () => {
+  const [match] = normalizeHighlightlyMatches({
+    data: [{
+      id: "past-scheduled",
+      date: "2020-01-01T12:00:00Z",
+      league: { id: 39, name: "League" },
+      teams: ["Home", "Away"],
+      status: "Not started",
+    }],
+  }, "football");
+
+  assert.equal(match.status, "TBC");
+  assert.equal(match.state, "upcoming");
 });
 
 test("filters malformed records and formats today's date as an IST calendar date", () => {

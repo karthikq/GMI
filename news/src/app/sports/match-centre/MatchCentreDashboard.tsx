@@ -12,16 +12,23 @@ import {
 import {
   formatMatchTimeIST,
   normalizeHighlightlyMatches,
+  normalizeHighlightlyPlayers,
   todayInIST,
   type HighlightlyMatchCard,
+  type HighlightlyPlayer,
 } from "@/lib/highlightlyMatches";
 import styles from "./matchCentre.module.css";
 
 type SportFilter = "all" | HighlightlySport;
 type ErrorPayload = { error?: string };
+type SelectedTeam = { sport: HighlightlySport; id: string; name: string };
 
 function message(error: unknown) {
   return error instanceof Error ? error.message : "Sports data could not be loaded.";
+}
+
+function matchCardId(match: Pick<HighlightlyMatchCard, "sport" | "id">) {
+  return `match-${match.sport}-${encodeURIComponent(match.id)}`;
 }
 
 function SportName({ id }: { id: string }) {
@@ -31,42 +38,134 @@ function SportName({ id }: { id: string }) {
 function MatchCard({
   match,
   selected,
+  selectedTeam,
   onSelect,
+  onSelectTeam,
 }: {
   match: HighlightlyMatchCard;
   selected: boolean;
+  selectedTeam: SelectedTeam | null;
   onSelect: () => void;
+  onSelectTeam: (team: SelectedTeam) => void;
 }) {
+  const renderTeam = (side: "home" | "away") => {
+    const name = side === "home" ? match.homeName : match.awayName;
+    const id = side === "home" ? match.homeTeamId : match.awayTeamId;
+    const logo = side === "home" ? match.homeLogo : match.awayLogo;
+    const score = side === "home" ? match.homeScore : match.awayScore;
+    const isSelected = selectedTeam?.sport === match.sport && selectedTeam.id === id;
+    const contents = (
+      <>
+        <span className={styles.teamName}>
+          {logo && <Image src={logo} alt="" width={24} height={24} unoptimized />}
+          <span>{name}</span>
+        </span>
+        {score && <strong>{score}</strong>}
+      </>
+    );
+
+    return id ? (
+      <button
+        type="button"
+        key={side}
+        className={`${styles.matchTeam} ${styles.teamSelect} ${isSelected ? styles.teamSelected : ""}`}
+        aria-pressed={isSelected}
+        aria-label={`Show ${name} players`}
+        onClick={() => onSelectTeam({ sport: match.sport, id, name })}
+      >
+        {contents}
+      </button>
+    ) : (
+      <div className={styles.matchTeam} key={side}>{contents}</div>
+    );
+  };
+
   return (
-    <button
-      type="button"
+    <article
+      id={matchCardId(match)}
       className={`${styles.matchCard} ${selected ? styles.matchSelected : ""}`}
-      aria-expanded={selected}
-      onClick={onSelect}
     >
-      <span className={styles.matchMeta}>
-        <span className={styles.league}>{match.competition}</span>
-        <span className={`${styles.status} ${styles[`status_${match.state}`]}`}>
-          {match.status === "LIVE" && <i aria-hidden="true" />}
-          {match.status}
+      <button type="button" className={styles.matchDetailsButton} aria-expanded={selected} onClick={onSelect}>
+        <span className={styles.matchMeta}>
+          <span className={styles.league}>{match.competition}</span>
+          <span className={`${styles.status} ${styles[`status_${match.state}`]}`}>
+            {match.status === "LIVE" && <i aria-hidden="true" />}
+            {match.status}
+          </span>
         </span>
-      </span>
-      <span className={styles.matchTime}>{formatMatchTimeIST(match.scheduledAt)}</span>
-      <span className={styles.matchTeam}>
-        <span className={styles.teamName}>
-          {match.homeLogo && <Image src={match.homeLogo} alt="" width={24} height={24} unoptimized />}
-          <span>{match.homeName}</span>
-        </span>
-        <strong>{match.homeScore}</strong>
-      </span>
-      <span className={styles.matchTeam}>
-        <span className={styles.teamName}>
-          {match.awayLogo && <Image src={match.awayLogo} alt="" width={24} height={24} unoptimized />}
-          <span>{match.awayName}</span>
-        </span>
-        <strong>{match.awayScore}</strong>
-      </span>
-    </button>
+        <span className={styles.matchTime}>{formatMatchTimeIST(match.scheduledAt)}</span>
+      </button>
+      {renderTeam("home")}
+      {renderTeam("away")}
+    </article>
+  );
+}
+
+function TeamPlayers({ team, onClose }: { team: SelectedTeam; onClose: () => void }) {
+  const [players, setPlayers] = useState<HighlightlyPlayer[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    fetchSportData(team.sport, "players", { limit: 1000, offset: 0, teamId: team.id }, { signal: controller.signal })
+      .then((response) => {
+        if (!current) return;
+        if (!response.ok) {
+          const payload = response.data as ErrorPayload | null;
+          throw new Error(payload?.error || `Players request failed (${response.status}).`);
+        }
+        setPlayers(normalizeHighlightlyPlayers(response.data));
+        setLoaded(true);
+      })
+      .catch((reason: unknown) => {
+        if (current && !controller.signal.aborted) {
+          setError(message(reason));
+        }
+      })
+      .finally(() => {
+        if (current) setLoading(false);
+      });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [team.id, team.sport]);
+
+  return (
+    <section className={styles.playersPanel} aria-labelledby="team-players-title" aria-busy={loading}>
+      <header className={styles.playersHeading}>
+        <div>
+          <p className={styles.eyebrow}>Team squad</p>
+          <h2 id="team-players-title">{team.name}</h2>
+        </div>
+        <button type="button" className={styles.closeButton} onClick={onClose} aria-label="Close team players">×</button>
+      </header>
+      {loading && <p className={styles.inlineLoading} role="status">Loading players…</p>}
+      {error && <p className={styles.error} role="alert">{error}</p>}
+      {!loading && !error && loaded && players.length === 0 && (
+        <p className={styles.inlineLoading}>No player roster is available for this team.</p>
+      )}
+      {!loading && !error && players.length > 0 && (
+        <ul className={styles.playerGrid}>
+          {players.map((player) => (
+            <li key={player.id}>
+              {player.image
+                ? <Image src={player.image} alt="" width={36} height={36} unoptimized />
+                : <span className={styles.playerInitial} aria-hidden="true">{player.name.slice(0, 1).toUpperCase()}</span>}
+              <span className={styles.playerInfo}>
+                <strong>{player.name}</strong>
+                {(player.position || player.number) && (
+                  <small>{[player.position, player.number && `#${player.number}`].filter(Boolean).join(" · ")}</small>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -139,6 +238,7 @@ function DetailPanel({
 
 export default function MatchCentreDashboard() {
   const initialMatch = useRef<{ sport: HighlightlySport; id: string } | null>(null);
+  const scrollToInitialMatch = useRef(false);
   const [sports, setSports] = useState<SportsConfigItem[]>([]);
   const [globallyEnabled, setGloballyEnabled] = useState<boolean | null>(null);
   const [configLoading, setConfigLoading] = useState(true);
@@ -149,6 +249,7 @@ export default function MatchCentreDashboard() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [selectedMatch, setSelectedMatch] = useState<HighlightlyMatchCard | null>(null);
+  const [selectedTeam, setSelectedTeam] = useState<SelectedTeam | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -217,6 +318,7 @@ export default function MatchCentreDashboard() {
       setMatches([]);
       setError("");
       setSelectedMatch(null);
+      setSelectedTeam(null);
       try {
         const feeds = await Promise.all(requested.map(async (sport) => {
           try {
@@ -241,7 +343,10 @@ export default function MatchCentreDashboard() {
         const target = initialMatch.current;
         if (target) {
           const match = received.find((item) => item.sport === target.sport && item.id === target.id);
-          if (match) setSelectedMatch(match);
+          if (match) {
+            scrollToInitialMatch.current = true;
+            setSelectedMatch(match);
+          }
           initialMatch.current = null;
         }
       } catch (reason) {
@@ -258,6 +363,15 @@ export default function MatchCentreDashboard() {
     };
   }, [configLoading, date, enabledSports, globallyEnabled, selectedSport]);
 
+  useEffect(() => {
+    if (!selectedMatch || !scrollToInitialMatch.current) return;
+    scrollToInitialMatch.current = false;
+    document.getElementById(matchCardId(selectedMatch))?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "center",
+    });
+  }, [selectedMatch]);
+
   const groups = useMemo(() => {
     const byLeague = new Map<string, { sport: HighlightlySport; competition: string; matches: HighlightlyMatchCard[] }>();
     for (const match of matches) {
@@ -269,6 +383,10 @@ export default function MatchCentreDashboard() {
     return Array.from(byLeague.values());
   }, [matches]);
 
+  const selectedTeamGroup = selectedTeam
+    ? groups.find((group) => group.sport === selectedTeam.sport &&
+      group.matches.some((match) => match.homeTeamId === selectedTeam.id || match.awayTeamId === selectedTeam.id))
+    : undefined;
   const noMatches = !configLoading && !loading && !matches.length;
 
   return (
@@ -332,12 +450,21 @@ export default function MatchCentreDashboard() {
                 key={`${match.sport}:${match.id}`}
                 match={match}
                 selected={selectedMatch?.sport === match.sport && selectedMatch.id === match.id}
+                selectedTeam={selectedTeam}
+                onSelectTeam={setSelectedTeam}
                 onSelect={() => setSelectedMatch((current) =>
                   current?.sport === match.sport && current.id === match.id ? null : match,
                 )}
               />
             ))}
           </div>
+          {selectedTeam && selectedTeamGroup === group && (
+            <TeamPlayers
+              key={`${selectedTeam.sport}:${selectedTeam.id}`}
+              team={selectedTeam}
+              onClose={() => setSelectedTeam(null)}
+            />
+          )}
         </section>
       ))}
       {selectedMatch && <DetailPanel match={selectedMatch} onClose={() => setSelectedMatch(null)} />}

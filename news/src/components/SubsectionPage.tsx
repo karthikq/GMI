@@ -9,6 +9,7 @@ import { canonical } from "@/lib/seo";
 import { fetchLayoutConfig } from "@/lib/queries";
 import { listWebStories } from "@/lib/webStories";
 import SportsNav from "@/components/sports/SportsNav";
+import LiveScoresStrip from "@/components/sports/LiveScoresStrip";
 
 // Kept for the markets/[slug] fallback that sizes its feed the same way.
 export const CATEGORY_PAGE_SIZE = 25;
@@ -93,6 +94,7 @@ export default async function SubsectionPage({
             </div>
           </header>
           <SportsNav subsections={section.children ?? []} active={subsection.slug} />
+          <LiveScoresStrip activeSport={subsection.slug} />
         </>
       )}
       <SectionListing
