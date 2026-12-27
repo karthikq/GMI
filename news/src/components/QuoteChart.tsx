@@ -241,6 +241,7 @@ export default function QuoteChart({
       <svg
         className={styles.chart}
         viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="none"
         width="100%"
         role="img"
         aria-label={`${range} price chart, ${formatPrice(values[0])} to ${formatPrice(values.at(-1)!)}`}

@@ -1,7 +1,13 @@
 import { ObjectId } from "mongodb";
 import amphtmlValidator from "amphtml-validator";
 import { collections, connect } from "./db";
-import { formatAmpValidationErrors, renderAmpStory, safeStoryUrl, storySlugForInput } from "./webStoryAmp";
+import {
+  formatAmpValidationErrors,
+  prepareStoryPreviewInput,
+  renderAmpStory,
+  safeStoryUrl,
+  storySlugForInput,
+} from "./webStoryAmp";
 import { canPublishWebStory, type StoryStatus } from "./webStoryPermissions";
 import { validateStoryTemplateSnapshot } from "./webStoryTemplates";
 export { renderAmpStory, safeStoryUrl, storySlug, STORY_TEMPLATES, templateSlideHeadings } from "./webStoryAmp";
@@ -359,6 +365,13 @@ export function validateStoryInput(input: unknown): { story?: StoryInput; error?
       ...(typeof raw.authorName === "string" ? { authorName: raw.authorName.slice(0, 100) } : {}),
     },
   };
+}
+
+export function validateStoryPreviewInput(input: unknown): { story?: StoryInput; error?: string } {
+  const normalized = prepareStoryPreviewInput(input);
+  return normalized
+    ? validateStoryInput(normalized)
+    : { error: "Story data must be an object." };
 }
 
 export async function createWebStory(input: StoryInput, user: { id: string; name: string }): Promise<WebStory> {

@@ -12,6 +12,8 @@ import { registerAiRoutes } from "./ai.js";
 import { registerDiscoveryRoutes } from "./discovery.js";
 import { registerPushRoutes } from "./push.js";
 import { registerCommentRoutes } from "./comments.js";
+import sportsRouter from "./routes/sports.js";
+import { closeSportsConfig } from "./models/SportsConfig.js";
 import { seed, seedCategories } from "./seed.js";
 import { isArticleType } from "./taxonomy.js";
 import { validateArticleForPublish } from "./articleQuality.js";
@@ -185,6 +187,7 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: "cross-origin" },
 }));
 app.use(cors({
+  exposedHeaders: ["X-Cache"],
   origin(origin, callback) {
     callback(null, !origin || allowedOrigins.has(origin));
   },
@@ -815,6 +818,7 @@ registerPushRoutes(app);
 registerDiscoveryRoutes(app);
 registerCommentRoutes(app, { collections, db });
 registerAiRoutes(app);
+app.use("/api/sports", sportsRouter);
 
 app.use((req, res) => res.status(404).json({ error: "Not found" }));
 app.use((error, req, res, _next) => {
@@ -882,7 +886,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     force.unref();
     const finish = () => {
       clearTimeout(force);
-      void closeMongo().finally(() => process.exit(0));
+      void Promise.all([closeMongo(), closeSportsConfig()]).finally(() => process.exit(0));
     };
     if (server) server.close(finish);
     else finish();

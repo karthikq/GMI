@@ -43,6 +43,7 @@ async function Checkout({ searchParams }: { searchParams: Promise<{ plan?: strin
       <SubscriptionCheckout
         plan={planObj}
         returnPath={next}
+        subscriptionId={user.subscription?.id ?? user.subscription?.cfId}
         name={user.name}
         email={user.email}
       />

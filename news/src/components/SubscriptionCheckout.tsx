@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { startSubscription } from "@/app/actions";
@@ -10,11 +11,13 @@ import { safeInternalPath } from "@/lib/paymentStatus";
 export default function SubscriptionCheckout({
   plan,
   returnPath,
+  subscriptionId,
   name,
   email,
 }: {
   plan: Plan;
   returnPath?: string;
+  subscriptionId?: string;
   name: string;
   email: string;
 }) {
@@ -79,6 +82,14 @@ export default function SubscriptionCheckout({
       >
         {busy ? "Connecting…" : `Enable Cashfree Autopay · ${plan.price}/month`}
       </button>
+      {subscriptionId && (
+        <Link
+          className="button outline"
+          href={`/payment/status?subscription_id=${encodeURIComponent(subscriptionId)}&next=${encodeURIComponent(safeInternalPath(returnPath))}`}
+        >
+          Check payment status
+        </Link>
+      )}
       <p className="form-note">
         You’ll be sent to Cashfree’s secure checkout to set up a monthly mandate. Cashfree status is verified by our server before Premium access is activated; cancel the mandate through the provider or your bank.
       </p>

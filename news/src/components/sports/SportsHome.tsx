@@ -6,6 +6,7 @@ import type { WebStory } from "@/lib/webStories";
 import type { SportsMatch } from "@/lib/sports/types";
 import SectionRenderer from "@/components/editorial/SectionRenderer";
 import ExploreSports from "./ExploreSports";
+import LiveScoresStrip from "./LiveScoresStrip";
 import SportsNav from "./SportsNav";
 import styles from "./SportsHome.module.css";
 
@@ -20,6 +21,7 @@ export default function SportsHome({
   liveCounts = {},
   articleCounts = {},
   storyCounts = {},
+  activeSport = "overview",
   role,
 }: {
   bundle?: SectionBundle | null;
@@ -32,6 +34,7 @@ export default function SportsHome({
   liveCounts?: Readonly<Record<string, number>>;
   articleCounts?: Readonly<Record<string, number>>;
   storyCounts?: Readonly<Record<string, number>>;
+  activeSport?: string;
   role?: string;
 }) {
   const hasPublishedArticles = Boolean(
@@ -51,7 +54,7 @@ export default function SportsHome({
           <p>Reporting, analysis and stories from across Indian and global sport.</p>
         </div>
         <div className={`${styles.actions} sports-page-actions`} aria-label="Sports actions">
-          <Link className={`${styles.action} sports-header-action`} href="/sports/match">
+          <Link className={`${styles.action} sports-header-action`} href="/sports/match-centre">
             <svg viewBox="0 0 20 20" aria-hidden="true">
               <path d="M3 5.5h14M3 10h14M3 14.5h14M6 3v5M14 8v5M9 12v5" />
             </svg>
@@ -68,11 +71,19 @@ export default function SportsHome({
       </header>
       <SportsNav subsections={subsections} liveCounts={liveCounts} />
 
+      <LiveScoresStrip activeSport={activeSport} />
+      <ExploreSports
+        config={sportsExplore}
+        subsections={subsections}
+        articleCounts={articleCounts}
+        storyCounts={storyCounts}
+      />
+
       {matches.length > 0 && (
         <section className={`${styles.railSection} sports-live-section`} aria-labelledby="sports-live-title">
           <div className={`${styles.sectionHeading} sports-section-heading`}>
             <h2 id="sports-live-title">Live &amp; Upcoming</h2>
-            <Link href="/sports/match">View All Matches</Link>
+            <Link href="/sports/match-centre">View All Matches</Link>
           </div>
           <div className={`${styles.matchRail} sports-match-rail`}>
             {matches.slice(0, 8).map((match) => (
@@ -132,13 +143,6 @@ export default function SportsHome({
           </div>
         </section>
       )}
-
-      <ExploreSports
-        config={sportsExplore}
-        subsections={subsections}
-        articleCounts={articleCounts}
-        storyCounts={storyCounts}
-      />
 
       {hasPublishedArticles && bundle ? (
         <SectionRenderer

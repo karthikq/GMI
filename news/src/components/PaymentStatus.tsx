@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import Modal from "@/components/Modal";
 import { BUSINESS_DETAILS } from "@/lib/business";
 import { safeInternalPath, type PaymentStatus } from "@/lib/paymentStatus";
 
@@ -61,6 +62,8 @@ export default function PaymentStatus({
   const [error, setError] = useState("");
   const [pollCount, setPollCount] = useState(0);
   const [checking, setChecking] = useState(false);
+  const [showCancelConfirmation, setShowCancelConfirmation] = useState(false);
+  const [cancelConfirmationError, setCancelConfirmationError] = useState("");
   const requestRef = useRef<AbortController | null>(null);
   const safeReturnPath = safeInternalPath(returnPath);
 
@@ -101,6 +104,27 @@ export default function PaymentStatus({
       setChecking(false);
     }
   }, [subscriptionId]);
+
+  const markCheckoutCancelled = async () => {
+    setChecking(true);
+    setCancelConfirmationError("");
+    try {
+      const response = await fetch("/api/payments/status", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ subscription_id: subscriptionId }),
+      });
+      const result = await response.json() as StatusResponse;
+      if (!response.ok) throw new Error(result.error ?? "The checkout could not be marked as cancelled.");
+      setStatus(result.status);
+      setPollCount(MAX_POLLS);
+      setShowCancelConfirmation(false);
+    } catch (cause) {
+      setCancelConfirmationError(cause instanceof Error ? cause.message : "The checkout could not be marked as cancelled.");
+    } finally {
+      setChecking(false);
+    }
+  };
 
   useEffect(() => {
     const timeout = window.setTimeout(() => void refreshStatus(), 0);
@@ -154,8 +178,8 @@ export default function PaymentStatus({
           {status === "pending" && (
             <div className="payment-pending-note">
               {pollCount >= MAX_POLLS
-                ? "We haven’t received a final update yet. Refresh to check again."
-                : "We’re checking securely with Cashfree. Please don’t start another checkout while this is pending."}
+                ? "We haven’t received a final update yet. Refresh to check again, or confirm below if you cancelled the checkout."
+                : "We’re checking securely with Cashfree. If you cancelled checkout, confirm below before trying again."}
             </div>
           )}
           {error && <p className="payment-status-error" role="alert">{error}</p>}
@@ -207,10 +231,23 @@ export default function PaymentStatus({
                 {checking ? "Checking…" : "Refresh status"}
               </button>
             )}
+            {status === "pending" && subscription?.providerStatus?.toUpperCase() === "INITIALIZED" && (
+              <button
+                type="button"
+                className="button outline payment-primary-action"
+                onClick={() => {
+                  setCancelConfirmationError("");
+                  setShowCancelConfirmation(true);
+                }}
+                disabled={checking}
+              >
+                {checking ? "Checking…" : "I cancelled checkout — allow retry"}
+              </button>
+            )}
             {(status === "failed" || status === "cancelled") && subscription?.planId && (
               <Link
                 className="button primary payment-primary-action"
-                href={`/subscribe/checkout?plan=${encodeURIComponent(subscription.planId)}`}
+                href={`/subscribe/checkout?plan=${encodeURIComponent(subscription.planId)}&next=${encodeURIComponent(safeReturnPath)}`}
               >
                 Retry setup
               </Link>
@@ -234,6 +271,41 @@ export default function PaymentStatus({
           </div>
         </div>
       </section>
+      {showCancelConfirmation && (
+        <Modal
+          label="Confirm Cashfree checkout cancellation"
+          onClose={() => setShowCancelConfirmation(false)}
+        >
+          <div className="modal-confirm">
+            <h2>Confirm checkout cancellation?</h2>
+            <p>
+              Only continue if you cancelled or left the Cashfree checkout. We’ll check the
+              mandate status with Cashfree before allowing another setup attempt.
+            </p>
+            {cancelConfirmationError && (
+              <p className="payment-status-error" role="alert">{cancelConfirmationError}</p>
+            )}
+            <div className="modal-confirm-actions">
+              <button
+                type="button"
+                className="button outline"
+                onClick={() => setShowCancelConfirmation(false)}
+                disabled={checking}
+              >
+                Keep waiting
+              </button>
+              <button
+                type="button"
+                className="button"
+                onClick={() => void markCheckoutCancelled()}
+                disabled={checking}
+              >
+                {checking ? "Checking with Cashfree…" : "Confirm cancellation"}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

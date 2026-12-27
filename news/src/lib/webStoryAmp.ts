@@ -69,6 +69,39 @@ export function storySlugForInput(value: unknown, title: string): string {
   return provided || storySlug(title);
 }
 
+export function prepareStoryPreviewInput(input: unknown): Record<string, unknown> | null {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const raw = input as Record<string, unknown>;
+  const title = typeof raw.title === "string" && raw.title.trim()
+    ? raw.title.trim().slice(0, 110)
+    : "Untitled Web Story";
+  const deskSlug = typeof raw.deskSlug === "string" && /^[a-z0-9][a-z0-9-]{0,119}$/.test(raw.deskSlug)
+    ? raw.deskSlug
+    : "preview";
+  const posters = raw.posters && typeof raw.posters === "object"
+    ? raw.posters as Record<string, unknown>
+    : {};
+
+  return {
+    ...raw,
+    title,
+    slug: storySlug(title),
+    description: typeof raw.description === "string" && raw.description.trim()
+      ? raw.description.trim().slice(0, 300)
+      : "Web Story preview",
+    deskId: typeof raw.deskId === "string" && raw.deskId.trim() && raw.deskId.length <= 100
+      ? raw.deskId
+      : "preview",
+    deskSlug,
+    posters: {
+      portrait: safeStoryUrl(posters.portrait) ?? "/logo.png",
+      square: safeStoryUrl(posters.square) ?? "/logo.png",
+      landscape: safeStoryUrl(posters.landscape) ?? "/logo.png",
+    },
+    publisherLogo: safeStoryUrl(raw.publisherLogo) ?? "/logo.png",
+  };
+}
+
 function esc(value: unknown): string {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",

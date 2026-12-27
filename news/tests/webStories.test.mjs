@@ -4,6 +4,7 @@ import amphtmlValidator from "amphtml-validator";
 import {
   STORY_TEMPLATES,
   formatAmpValidationErrors,
+  prepareStoryPreviewInput,
   renderAmpStory,
   safeStoryUrl,
   storySlugForInput,
@@ -216,6 +217,33 @@ test("story media URL policy rejects script and external HTTP schemes", () => {
   assert.equal(safeStoryUrl("//evil.example/image.jpg"), undefined);
   assert.equal(safeStoryUrl("https://example.com/image.jpg"), "https://example.com/image.jpg");
   assert.equal(safeStoryUrl("/media/image.jpg"), "/media/image.jpg");
+});
+
+test("story preview normalization supplies placeholders for incomplete draft metadata", () => {
+  const draft = storyFor("Preview");
+  const result = prepareStoryPreviewInput({
+    title: "",
+    slug: "",
+    description: "",
+    deskId: "",
+    deskSlug: "",
+    slides: draft.slides,
+    posters: { portrait: "", square: "", landscape: "" },
+    publisherLogo: "",
+  });
+
+  assert.ok(result);
+  assert.equal(result.title, "Untitled Web Story");
+  assert.equal(result.description, "Web Story preview");
+  assert.equal(result.deskId, "preview");
+  assert.equal(result.deskSlug, "preview");
+  assert.deepEqual(result.posters, {
+    portrait: "/logo.png",
+    square: "/logo.png",
+    landscape: "/logo.png",
+  });
+  assert.equal(result.publisherLogo, "/logo.png");
+  assert.equal((result.slides).length, draft.slides.length);
 });
 
 test("only administrators can directly publish drafts or rejected Web Stories", () => {

@@ -65,6 +65,14 @@ function orderSlides(slides: StorySlide[]): StorySlide[] {
   return slides.map((slide, index) => slide.order === index ? slide : { ...slide, order: index });
 }
 
+function StudioCloseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 const freshDraft = (deskSlug = ""): StoryDraft => ({
   title: "",
   slug: "",
@@ -593,16 +601,17 @@ export default function WebStoryEditor({
 
   const updateStory = useCallback((mutate: (current: StoryDraft) => StoryDraft, remember = true) => {
     editRevisionRef.current += 1;
-    setStory((current) => {
-      if (remember) {
-        history.current.push(current);
-        if (history.current.length > 40) history.current.shift();
-        future.current = [];
-        setHistoryDepth(history.current.length);
-        setFutureDepth(0);
-      }
-      return mutate(current);
-    });
+    const current = storyRef.current;
+    if (remember) {
+      history.current.push(current);
+      if (history.current.length > 40) history.current.shift();
+      future.current = [];
+      setHistoryDepth(history.current.length);
+      setFutureDepth(0);
+    }
+    const next = mutate(current);
+    storyRef.current = next;
+    setStory(next);
     setDirty(true);
   }, []);
   const updateTitle = (title: string) => updateStory((current) => ({
@@ -709,14 +718,14 @@ export default function WebStoryEditor({
       setShowMetadataErrors(true);
       setActiveTool("settings");
       setSettingsTab("general");
-      reportMessage("Add a story title in Story settings before saving or previewing.", "error");
+      reportMessage("Add a story title in Story settings before saving.", "error");
       return false;
     }
     if (!snapshot.deskSlug || !snapshotDeskId) {
       setShowMetadataErrors(true);
       setActiveTool("settings");
       setSettingsTab("editorial");
-      reportMessage("Choose the editorial desk in Story settings > Editorial before saving or previewing.", "error");
+      reportMessage("Choose the editorial desk in Story settings > Editorial before saving.", "error");
       return false;
     }
     const saveSnapshot = snapshotDeskId === snapshot.deskId
@@ -793,28 +802,23 @@ export default function WebStoryEditor({
       return;
     }
     previewWindow.opener = null;
-    let revisionMatched = false;
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const currentEditRevision = editRevisionRef.current;
-      if (!(await save())) {
-        previewWindow.close();
-        return;
+    try {
+      const response = await fetch("/api/web-stories/preview", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(story),
+      });
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error || "The story preview could not be prepared.");
       }
-      if (currentEditRevision === editRevisionRef.current) {
-        revisionMatched = true;
-        break;
-      }
-    }
-    const savedId = recordIdRef.current;
-    const savedAt = savedRevisionRef.current;
-    if (!revisionMatched || !savedId || savedAt === null) {
+      previewWindow.document.open();
+      previewWindow.document.write(await response.text());
+      previewWindow.document.close();
+    } catch (error) {
       previewWindow.close();
-      reportMessage("The story kept changing while saving. Save again before previewing.", "error");
-      return;
+      reportMessage(error instanceof Error ? error.message : "The story preview could not be prepared.", "error");
     }
-    const query = new URLSearchParams({ revision: String(savedAt) });
-    if (debugMode && process.env.NODE_ENV !== "production") query.set("debug", "1");
-    previewWindow.location.replace(`/api/web-stories/${savedId}/preview?${query.toString()}`);
   };
 
   const duplicateStory = async () => {
@@ -955,6 +959,7 @@ export default function WebStoryEditor({
     setHistoryDepth(history.current.length);
     setFutureDepth(future.current.length);
     editRevisionRef.current += 1;
+    storyRef.current = previous;
     setStory(previous);
     setDirty(true);
   };
@@ -965,6 +970,7 @@ export default function WebStoryEditor({
     setHistoryDepth(history.current.length);
     setFutureDepth(future.current.length);
     editRevisionRef.current += 1;
+    storyRef.current = next;
     setStory(next);
     setDirty(true);
   };
@@ -1100,6 +1106,12 @@ export default function WebStoryEditor({
     setSlideIndex(index);
     setSelectedElementId("");
   }, []);
+  const navigateSlide = (direction: -1 | 1) => {
+    const nextIndex = Math.max(0, Math.min(story.slides.length - 1, slideIndex + direction));
+    if (nextIndex === slideIndex) return;
+    setSlideIndex(nextIndex);
+    setSelectedElementId("");
+  };
   const openSlideSettings = useCallback((slideId: string) => {
     setActiveTool(null);
     selectStoryboardSlide(slideId);
@@ -1522,7 +1534,7 @@ export default function WebStoryEditor({
         {activeTool && <aside className="studio-tool-panel" aria-label={`${activeTool} panel`}>
           <div className="studio-panel-heading">
             <h2>{activeTool === "settings" ? "Story settings" : activeTool[0].toUpperCase() + activeTool.slice(1)}</h2>
-            <button type="button" className="studio-close" onClick={() => setActiveTool(null)} aria-label="Close panel">×</button>
+            <button type="button" className="studio-close" onClick={() => setActiveTool(null)} aria-label="Close panel"><StudioCloseIcon /></button>
           </div>
           {activeTool === "templates" && <div className="studio-panel-content story-template-library custom-scrollbar">
             <label>Search templates<input type="search" value={templateSearch} placeholder="Search name or category"
@@ -1669,7 +1681,7 @@ export default function WebStoryEditor({
                 <label>Story title<input value={story.title} maxLength={110}
                   aria-invalid={showMetadataErrors && !story.title.trim()}
                   onChange={(event) => updateTitle(event.target.value)} />
-                  {showMetadataErrors && !story.title.trim() && <small className="studio-field-error">Enter a title to save or preview.</small>}
+                  {showMetadataErrors && !story.title.trim() && <small className="studio-field-error">Enter a title to save.</small>}
                 </label>
                 <label>Description<textarea value={story.description} maxLength={300} onChange={(event) => updateStory((current) => ({ ...current, description: event.target.value }))} /></label>
                 <label>Story URL<input value={story.slug} onChange={(event) => updateSlug(event.target.value)} /></label>
@@ -1683,7 +1695,7 @@ export default function WebStoryEditor({
                     const desk = desks.find((item) => item.slug === event.target.value);
                     updateStory((current) => ({ ...current, deskSlug: desk?.slug ?? "", deskId: desk?.id ?? "", subsectionId: "" }));
                   }}><option value="">Choose desk</option>{desks.map((desk) => <option value={desk.slug} key={desk.slug}>{desk.name}</option>)}</select>
-                  {showMetadataErrors && !resolvedDeskId && <small className="studio-field-error">Choose a desk to save or preview.</small>}
+                  {showMetadataErrors && !resolvedDeskId && <small className="studio-field-error">Choose a desk to save.</small>}
                 </label>
                 {desks.find((desk) => desk.slug === story.deskSlug)?.children?.length ? <label>Subsection<select value={story.subsectionId ?? ""} onChange={(event) => updateStory((current) => ({ ...current, subsectionId: event.target.value }))}>
                   <option value="">Entire desk</option>
@@ -1711,7 +1723,7 @@ export default function WebStoryEditor({
                 <label>SEO description<textarea value={story.seo.description} maxLength={300} onChange={(event) => updateStory((current) => ({ ...current, seo: { ...current.seo, description: event.target.value } }))} placeholder={story.description} /></label>
               </>}
               {settingsTab === "publishing" && <>
-                <p className="studio-help">Story is <strong>{storyStatus}</strong>. Save your work before previewing or submitting it.</p>
+                <p className="studio-help">Story is <strong>{storyStatus}</strong>. Preview the current draft any time; save it before submitting.</p>
                 <button type="button" className="studio-wide-button secondary" onClick={() => void validate()} disabled={busy || !recordId}>Run AMP validation</button>
                 {validationErrors.length > 0 && <ul className="story-validation-errors">{validationErrors.map((error, index) => <li key={`${error}-${index}`}>{error}</li>)}</ul>}
                 {validationErrors.length === 0 && <p className="studio-check-ok">No AMP validation errors recorded.</p>}
@@ -1722,7 +1734,29 @@ export default function WebStoryEditor({
         <section className="story-editor-stage studio-stage" aria-label="Editable Web Story canvas">
           <div className="studio-canvas-controls">
             <div className="studio-canvas-metadata">
-              <span>Slide {slideIndex + 1} of {story.slides.length} · {currentSlide.duration}s · 9:16</span>
+              <div className="studio-slide-navigation" aria-label="Slide navigation">
+                <button
+                  type="button"
+                  className="studio-slide-navigation-button"
+                  aria-label="Previous slide"
+                  title="Previous slide"
+                  onClick={() => navigateSlide(-1)}
+                  disabled={slideIndex === 0}
+                >
+                  ‹
+                </button>
+                <span>Slide {slideIndex + 1} of {story.slides.length} · {currentSlide.duration}s · 9:16</span>
+                <button
+                  type="button"
+                  className="studio-slide-navigation-button"
+                  aria-label="Next slide"
+                  title="Next slide"
+                  onClick={() => navigateSlide(1)}
+                  disabled={slideIndex >= story.slides.length - 1}
+                >
+                  ›
+                </button>
+              </div>
               <span className="studio-canvas-resolution">1080×1920</span>
             </div>
             <div className="studio-canvas-control-actions">
@@ -1736,9 +1770,9 @@ export default function WebStoryEditor({
                 </label>
                 <button type="button" className="studio-icon-button" aria-label="Zoom in" title="Zoom in" onClick={() => setZoom((value) => value === "fit" ? 50 : Math.min(100, value + 25))} disabled={zoom === 100}>+</button>
               </div>
-              <button type="button" className="studio-action studio-reset-zoom" onClick={() => setZoom("fit")}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="m16 16 5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-                Reset zoom
+              <button type="button" className="studio-action studio-reset-zoom" aria-label="Reset zoom to fit" title="Reset zoom to fit" onClick={() => setZoom("fit")}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                <span>Reset zoom</span>
               </button>
               <button type="button" className="studio-icon-button studio-fullscreen-action" title="Toggle full screen" aria-label="Toggle full screen" onClick={() => void toggleFullscreen()}>{fullscreen ? "⊡" : "⛶"}</button>
             </div>
@@ -2018,7 +2052,7 @@ export default function WebStoryEditor({
               aria-expanded={timelineExpanded} aria-controls="studio-timeline-list"
               title={timelineExpanded ? "Collapse storyboard" : "Expand storyboard"}
               onClick={() => setTimelineExpanded((expanded) => !expanded)}>
-              {timelineExpanded ? "⌃" : "⌄"}
+              {timelineExpanded ? "←" : "→"}
             </button>
             <button type="button" title="Duplicate selected slide" onClick={duplicateSlide}>Duplicate</button>
             <button type="button" title="Delete selected slide" onClick={deleteSlide} disabled={story.slides.length <= 1}>Delete</button>
@@ -2051,7 +2085,7 @@ export default function WebStoryEditor({
       </footer>
       {showPublishing && <div className="studio-dialog-backdrop" role="presentation" onClick={() => setShowPublishing(false)}>
         <section className="studio-publish-dialog custom-scrollbar" role="dialog" aria-modal="true" aria-labelledby="studio-publish-title" onClick={(event) => event.stopPropagation()}>
-          <div className="studio-panel-heading"><h2 id="studio-publish-title">Publishing readiness</h2><button type="button" className="studio-close" onClick={() => setShowPublishing(false)} aria-label="Close">×</button></div>
+          <div className="studio-panel-heading"><h2 id="studio-publish-title">Publishing readiness</h2><button type="button" className="studio-close" onClick={() => setShowPublishing(false)} aria-label="Close"><StudioCloseIcon /></button></div>
           <p>Review the checks below before publishing this Web Story.</p>
           <ul className="studio-readiness-list">
             <li className={metadataReady ? "ready" : "needs-attention"}>
@@ -2088,7 +2122,7 @@ export default function WebStoryEditor({
           aria-labelledby="studio-template-preview-title" onClick={(event) => event.stopPropagation()}>
           <div className="studio-panel-heading">
             <div><h2 id="studio-template-preview-title">{templatePreview.name}</h2><p>{templatePreview.description}</p></div>
-            <button type="button" className="studio-close" onClick={() => setTemplatePreview(null)} aria-label="Close template preview">×</button>
+            <button type="button" className="studio-close" onClick={() => setTemplatePreview(null)} aria-label="Close template preview"><StudioCloseIcon /></button>
           </div>
           <div className="studio-template-preview-canvas"><SlideThumbnail slide={templatePreviewSlide} /></div>
           <dl className="studio-template-details">
@@ -2124,7 +2158,7 @@ export default function WebStoryEditor({
           aria-labelledby="studio-export-title" onClick={(event) => event.stopPropagation()}>
           <div className="studio-panel-heading">
             <h2 id="studio-export-title">Export story JSON</h2>
-            <button type="button" className="studio-close" onClick={() => setShowExportDialog(false)} aria-label="Close export">×</button>
+            <button type="button" className="studio-close" onClick={() => setShowExportDialog(false)} aria-label="Close export"><StudioCloseIcon /></button>
           </div>
           <textarea className="studio-json-preview" readOnly value={exportStoryJson()} aria-label="Story JSON preview" />
           <div className="studio-dialog-actions">

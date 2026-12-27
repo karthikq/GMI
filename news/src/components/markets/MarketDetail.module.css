@@ -685,6 +685,10 @@
     align-self: flex-end;
   }
 
+  .chart {
+    height: clamp(220px, 60vw, 280px);
+  }
+
   .performanceGrid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }

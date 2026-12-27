@@ -48,6 +48,7 @@ export type SessionUser = {
     provider?: "cashfree";
     planId?: string;
     status?: string;
+    checkoutAbandonedAt?: Date | string;
     currentPeriodEnd?: Date | string;
     expiresAt?: Date | string;
   };

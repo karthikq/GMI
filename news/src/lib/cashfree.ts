@@ -206,6 +206,7 @@ export async function createCashfreeSubscription(args: {
         updatedAt?: Date | string;
         initiationAttempts?: number;
         initiationWindowStart?: Date | string;
+        checkoutAbandonedAt?: Date | string;
         currentPeriodEnd?: Date | string;
         expiresAt?: Date | string;
       }
@@ -221,7 +222,34 @@ export async function createCashfreeSubscription(args: {
   ];
   const now = new Date();
   const previousStatus = String(previous?.status ?? "").toUpperCase();
-  if (previous?.id && !terminalStatuses.includes(previousStatus)) {
+  const abandonedInitializedCheckout =
+    previousStatus === "INITIALIZED" && Boolean(previous?.checkoutAbandonedAt);
+  if (abandonedInitializedCheckout && previous?.id) {
+    let existingStatus: string | null;
+    try {
+      const existing = await cfFetch<{ subscription_status?: string }>(
+        `/subscriptions/${encodeURIComponent(previous.id)}`,
+        { method: "GET" },
+      );
+      existingStatus = String(existing.subscription_status ?? "")
+        .toUpperCase()
+        .replace(/[\s-]+/g, "_");
+    } catch (error) {
+      if (!isCashfreeNotFound(error, "subscription_not_found")) throw error;
+      existingStatus = null;
+    }
+    if (existingStatus === "ACTIVE") {
+      throw new Error("An active Cashfree mandate already exists on your account.");
+    }
+    if (
+      existingStatus !== null &&
+      existingStatus !== "INITIALIZED" &&
+      !terminalStatuses.includes(existingStatus)
+    ) {
+      throw new Error("Cashfree still reports a payment setup in progress. Refresh the status before retrying.");
+    }
+  }
+  if (previous?.id && !terminalStatuses.includes(previousStatus) && !abandonedInitializedCheckout) {
     if (previousStatus === "INITIATING") {
       const previousUpdateTime = previous.updatedAt
         ? new Date(previous.updatedAt).getTime()
@@ -300,7 +328,7 @@ export async function createCashfreeSubscription(args: {
         "subscription.initiationWindowStart": recentAttempts ? attemptWindowStart : now,
       },
       $inc: { "subscription.initiationAttempts": 1 },
-      $unset: { "subscription.cfId": "" },
+      $unset: { "subscription.cfId": "", "subscription.checkoutAbandonedAt": "" },
     },
   );
   if (locked.modifiedCount !== 1) {
@@ -631,7 +659,10 @@ export async function reconcileSubscription(subscriptionId: string): Promise<Rec
       update.planSince = now;
     }
     if (!isEditorial(user.role)) update.role = "subscriber";
-    await collections.users.updateOne({ _id: user._id }, { $set: update });
+    await collections.users.updateOne(
+      { _id: user._id },
+      { $set: update, $unset: { "subscription.checkoutAbandonedAt": "" } },
+    );
     const plan = PLANS.find((item) => item.id === planId);
     if (plan && user.plan !== planId) {
       try {
@@ -716,7 +747,10 @@ export async function reconcileSubscription(subscriptionId: string): Promise<Rec
       update.plan = "free";
       if (!isEditorial(user.role)) update.role = "reader";
     }
-    await collections.users.updateOne({ _id: user._id }, { $set: update });
+    await collections.users.updateOne(
+      { _id: user._id },
+      { $set: update, $unset: { "subscription.checkoutAbandonedAt": "" } },
+    );
     return "cancelled";
   }
   const update: Record<string, unknown> = {
@@ -730,7 +764,10 @@ export async function reconcileSubscription(subscriptionId: string): Promise<Rec
   }
   await collections.users.updateOne(
     { _id: user._id },
-    { $set: update },
+    {
+      $set: update,
+      ...(status === "INITIALIZED" ? {} : { $unset: { "subscription.checkoutAbandonedAt": "" } }),
+    },
   );
   return [
     "INITIALIZED",
@@ -773,6 +810,56 @@ export async function confirmSubscription(
     return "failed";
   }
   return awaitReconcile(subscription.id ?? subscriptionId, tries);
+}
+
+export async function abandonCashfreeCheckout(
+  userId: string,
+  subscriptionId: string,
+): Promise<ReconcileStatus> {
+  if (!ObjectId.isValid(userId)) return "failed";
+  await connect();
+  const user = await collections.users.findOne({ _id: new ObjectId(userId) });
+  const subscription = user?.subscription;
+  if (
+    !user ||
+    !subscription?.id ||
+    (subscription.id !== subscriptionId && subscription.cfId !== subscriptionId)
+  ) {
+    return "failed";
+  }
+
+  const providerSubscription = await cfFetch<{ subscription_status?: string }>(
+    `/subscriptions/${encodeURIComponent(subscription.id)}`,
+    { method: "GET" },
+  );
+  const providerStatus = String(providerSubscription.subscription_status ?? "")
+    .toUpperCase()
+    .replace(/[\s-]+/g, "_");
+
+  if (providerStatus !== "INITIALIZED") {
+    return reconcileSubscription(subscription.id);
+  }
+
+  const abandonedAt = new Date();
+  const updated = await collections.users.updateOne(
+    {
+      _id: user._id,
+      "subscription.id": subscription.id,
+      "subscription.status": { $ne: "ACTIVE" },
+    },
+    {
+      $set: {
+        "subscription.status": "INITIALIZED",
+        "subscription.checkoutAbandonedAt": abandonedAt,
+        "subscription.autoPayEnabled": false,
+        "subscription.updatedAt": abandonedAt,
+      },
+    },
+  );
+  if (updated.modifiedCount === 1) return "cancelled";
+
+  const latest = await collections.users.findOne({ _id: user._id });
+  return latest?.subscription?.status === "ACTIVE" ? "success" : "pending";
 }
 
 export function verifyWebhookSignature(

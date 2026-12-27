@@ -15,6 +15,7 @@ type Props = {
   email: string;
   emailVerified: boolean;
   currentPlan: string;
+  paymentStatusSubscriptionId?: string;
 };
 
 const STATUSES = ["all", "paid", "failed", "refunded"] as const;
@@ -215,7 +216,13 @@ function SupportForm({
   );
 }
 
-export default function BillingDashboard({ name, email, emailVerified, currentPlan }: Props) {
+export default function BillingDashboard({
+  name,
+  email,
+  emailVerified,
+  currentPlan,
+  paymentStatusSubscriptionId,
+}: Props) {
   const [summary, setSummary] = useState<BillingSummary | null>(null);
   const [summaryError, setSummaryError] = useState("");
   const [chartYear, setChartYear] = useState(String(new Date().getFullYear()));
@@ -429,6 +436,14 @@ export default function BillingDashboard({ name, email, emailVerified, currentPl
               <p className="billing-no-autopay">Auto-Pay is not enabled for this plan.</p>
             )}
             <div className="billing-hero-actions">
+              {paymentStatusSubscriptionId && (
+                <Link
+                  className="billing-button secondary"
+                  href={`/payment/status?subscription_id=${encodeURIComponent(paymentStatusSubscriptionId)}`}
+                >
+                  Payment status
+                </Link>
+              )}
               <button type="button" className="billing-button primary" onClick={() => setPlansOpen(true)}>Manage Plan</button>
               <button type="button" className="billing-button secondary" onClick={exportAll}>Export CSV</button>
               <button type="button" className="billing-button secondary" onClick={() => {

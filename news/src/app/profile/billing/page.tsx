@@ -18,6 +18,7 @@ export default async function BillingHistoryPage() {
       email={user.email ?? ""}
       emailVerified={Boolean(user.emailVerifiedAt)}
       currentPlan={user.plan ?? "free"}
+      paymentStatusSubscriptionId={user.subscription?.id ?? user.subscription?.cfId}
     />
   );
 }

@@ -167,6 +167,7 @@ export async function getBillingSummary(userId: string, selectedYear: string): P
         provider?: string;
         planId?: string;
         status?: string;
+        checkoutAbandonedAt?: Date | string;
         autoPayEnabled?: boolean;
         currentPeriodEnd?: Date | string;
         nextScheduleDate?: Date | string;
@@ -199,7 +200,11 @@ export async function getBillingSummary(userId: string, selectedYear: string): P
     subscription: userSubscription,
   });
   const plan = PLANS.find((item) => item.id === planId) ?? PLANS[0];
-  const subscriptionStatus = String(userSubscription?.status ?? "INACTIVE").toUpperCase();
+  const providerStatus = String(userSubscription?.status ?? "INACTIVE").toUpperCase();
+  const subscriptionStatus =
+    providerStatus === "INITIALIZED" && userSubscription?.checkoutAbandonedAt
+      ? "CANCELLED"
+      : providerStatus;
   const autoPayEnabled =
     subscriptionStatus === "ACTIVE" && userSubscription?.autoPayEnabled !== false;
   const nextRenewalDate = asIso(

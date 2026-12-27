@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { confirmSubscription } from "@/lib/cashfree";
+import { abandonCashfreeCheckout, confirmSubscription } from "@/lib/cashfree";
 import { PLANS } from "@/lib/plans";
 import { normalizePaymentStatus } from "@/lib/paymentStatus";
 
@@ -44,9 +44,11 @@ export async function GET(request: Request) {
       plan &&
       refreshedUser.plan === subscription.planId
         ? "success"
-        : reconciledStatus === "success"
-          ? "pending"
-          : reconciledStatus;
+        : subscription.status === "INITIALIZED" && subscription.checkoutAbandonedAt
+          ? "cancelled"
+          : reconciledStatus === "success"
+            ? "pending"
+            : reconciledStatus;
     return NextResponse.json(
       {
         status: confirmedStatus,
@@ -68,6 +70,43 @@ export async function GET(request: Request) {
     console.error("[payment-status] Cashfree subscription verification failed.", error);
     return NextResponse.json(
       { error: "We couldn't verify the subscription right now. Please try again." },
+      { status: 502, headers: { "cache-control": "no-store" } },
+    );
+  }
+}
+
+export async function POST(request: Request) {
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json({ error: "Sign in to update this subscription." }, { status: 401 });
+  }
+
+  const body = await request.json().catch(() => null) as { subscription_id?: unknown } | null;
+  const subscriptionId = typeof body?.subscription_id === "string" ? body.subscription_id.trim() : "";
+  if (
+    !subscriptionId ||
+    subscriptionId.length > 160 ||
+    (user.subscription?.id !== subscriptionId && user.subscription?.cfId !== subscriptionId)
+  ) {
+    return NextResponse.json({ error: "Subscription not found." }, { status: 404 });
+  }
+
+  try {
+    const status = await abandonCashfreeCheckout(user.id, subscriptionId);
+    if (status === "cancelled" || status === "failed") {
+      return NextResponse.json({ status }, { headers: { "cache-control": "no-store, private" } });
+    }
+    if (status === "success") {
+      return NextResponse.json({ error: "Cashfree has activated this mandate. Refresh the status." }, { status: 409 });
+    }
+    return NextResponse.json(
+      { error: "Cashfree still reports this setup as pending. Refresh the status before retrying." },
+      { status: 409 },
+    );
+  } catch (error) {
+    console.error("[payment-status] Cashfree checkout cancellation could not be confirmed.", error);
+    return NextResponse.json(
+      { error: "We couldn't confirm the checkout cancellation. Please refresh the status and try again." },
       { status: 502, headers: { "cache-control": "no-store" } },
     );
   }
