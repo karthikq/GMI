@@ -13,6 +13,7 @@ import { registerDiscoveryRoutes } from "./discovery.js";
 import { registerPushRoutes } from "./push.js";
 import { registerCommentRoutes } from "./comments.js";
 import sportsRouter from "./routes/sports.js";
+import footballVideosRouter from "./routes/footballVideos.js";
 import { closeSportsConfig } from "./models/SportsConfig.js";
 import { seed, seedCategories } from "./seed.js";
 import { isArticleType } from "./taxonomy.js";
@@ -828,6 +829,7 @@ registerPushRoutes(app);
 registerDiscoveryRoutes(app);
 registerCommentRoutes(app, { collections, db });
 registerAiRoutes(app);
+app.use("/api/sports/football-videos", footballVideosRouter);
 app.use("/api/sports", sportsRouter);
 
 app.use((req, res) => res.status(404).json({ error: "Not found" }));

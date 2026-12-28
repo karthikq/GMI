@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { Router } from "express";
 import { getOrCreateSportsConfig, SPORTS, SportsConfig } from "../models/SportsConfig.js";
+import { getLiveScoresWithFallback } from "../services/livescoreAdapter.js";
 
 const DIRECT_BASE_URL = "https://sports.highlightly.net";
 const DEFAULT_RAPIDAPI_HOST = "sport-highlights-api.p.rapidapi.com";
@@ -282,10 +283,60 @@ router.get("/:sport/*endpoint", async (req, res) => {
   const path = [sport, ...endpointSegments].map(encodeURIComponent).join("/");
   const url = new URL(`/${path}`, baseUrl);
   url.search = query.toString();
+  const liveStatus = String(req.query.status ?? req.query.state ?? "").toLowerCase();
+  const isLiveScoreRequest =
+    endpointSegments.some((segment) => segment.toLowerCase() === "matches") &&
+    (liveStatus === "live" || req.query.live === "true");
 
   const cacheKey = `${sport}|${provider}|${path}|${query.toString()}`;
   const ttlMilliseconds = cacheTTLForPath(config, endpointSegments) * 1000;
   const cached = sportsCache.get(cacheKey);
+  if (isLiveScoreRequest) {
+    try {
+      const liveScores = await getLiveScoresWithFallback(
+        sport,
+        async () => {
+          const apiKey = provider === "rapidapi"
+            ? process.env.RAPIDAPI_SPORTS_KEY?.trim()
+            : process.env.HIGHLIGHTLY_API_KEY?.trim();
+          if (!apiKey) throw new Error("The selected sports provider API key is not configured.");
+          recordStat("apiCalls");
+          const response = await fetch(url, {
+            method: "GET",
+            headers: {
+              accept: "application/json",
+              "x-rapidapi-key": apiKey,
+              ...(provider === "rapidapi" ? { "x-rapidapi-host": rapidApiHost } : {}),
+            },
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          });
+          persistQuota(response);
+          return response;
+        },
+        { bypassCache },
+      );
+      if (liveScores.cached) recordStat("cacheHits");
+      res.set("X-Cache", liveScores.cached ? "HIT" : "MISS");
+      return res.json(liveScores);
+    } catch (error) {
+      const upstreamStatus = Number(error?.status ?? error?.statusCode);
+      const status = Number.isInteger(upstreamStatus) && upstreamStatus >= 400 && upstreamStatus < 500
+        ? upstreamStatus
+        : 502;
+      const message = status === 401
+        ? "Sports provider rejected the API key."
+        : status === 403
+          ? "Sports provider denied this request."
+          : status === 429
+            ? "Sports provider rate limit reached."
+            : "Sports provider rejected the request.";
+      return res.status(status).json({
+        error: message,
+        ...(upstreamStatus ? { upstreamStatus } : {}),
+      });
+    }
+  }
+
   if (!bypassCache && cached && ttlMilliseconds > 0 && Date.now() - cached.timestamp < ttlMilliseconds) {
     recordStat("cacheHits");
     res.set("X-Cache", "HIT");

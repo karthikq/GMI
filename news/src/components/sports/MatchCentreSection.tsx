@@ -25,11 +25,13 @@ type PopularArticle = { slug: string; title: string; image?: string };
 type BreakingItem = { slug: string; title: string; live?: boolean };
 type SelectedTeam = { sport: HighlightlySport; id: string; name: string };
 type ErrorPayload = { error?: string };
-const ARTICLE_API_BASE = process.env.NEXT_PUBLIC_API_URL ||
-  (process.env.NODE_ENV === "development" ? "http://localhost:4000" : "");
-
 function isSport(value: string): value is HighlightlySport {
   return HIGHLIGHTLY_SPORTS.some((sport) => sport.id === value);
+}
+
+function matchCentreHref(match: Pick<HighlightlyMatchCard, "sport" | "id">) {
+  const search = new URLSearchParams({ sport: match.sport, matchId: match.id });
+  return `/sports/match-centre?${search.toString()}`;
 }
 
 function object(value: unknown): Record<string, unknown> | null {
@@ -167,17 +169,15 @@ function TeamIdentity({
 function MatchCard({
   match,
   selectedTeam,
-  onSelect,
   onSelectTeam,
 }: {
   match: HighlightlyMatchCard;
   selectedTeam: SelectedTeam | null;
-  onSelect: () => void;
   onSelectTeam: (team: SelectedTeam) => void;
 }) {
   return (
     <article className={styles.matchCard}>
-      <button type="button" className={styles.matchOpen} onClick={onSelect} aria-label={`View ${match.homeName} versus ${match.awayName} details`}>
+      <Link href={matchCentreHref(match)} className={styles.matchOpen} aria-label={`View ${match.homeName} versus ${match.awayName} details`}>
         <span className={styles.cardMeta}>
           <span className={styles.cardLeague}>
             {match.competitionLogo
@@ -191,7 +191,7 @@ function MatchCard({
           </span>
         </span>
         <span className={styles.matchTime}>{kickoff(match.scheduledAt)}</span>
-      </button>
+      </Link>
       <TeamIdentity match={match} side="home" selectedTeam={selectedTeam} onSelect={onSelectTeam} />
       <TeamIdentity match={match} side="away" selectedTeam={selectedTeam} onSelect={onSelectTeam} />
     </article>
@@ -256,44 +256,6 @@ function TeamPlayers({ team, onClose }: { team: SelectedTeam; onClose: () => voi
   );
 }
 
-function MatchDetails({ match, onClose }: { match: HighlightlyMatchCard; onClose: () => void }) {
-  const [result, setResult] = useState<{ key: string; data: unknown; error: string } | null>(null);
-  const requestKey = `${match.sport}:${match.id}`;
-  const current = result?.key === requestKey ? result : null;
-  useEffect(() => {
-    const controller = new AbortController();
-    let active = true;
-    fetchSportData(match.sport, `matches/${match.id}`, undefined, { signal: controller.signal })
-      .then((response) => {
-        if (!active) return;
-        setResult({
-          key: requestKey,
-          data: response.data,
-          error: response.ok ? "" : (response.data as ErrorPayload | null)?.error || `Match details failed (${response.status}).`,
-        });
-      })
-      .catch((reason: unknown) => {
-        if (active && !controller.signal.aborted) {
-          setResult({ key: requestKey, data: null, error: reason instanceof Error ? reason.message : "Match details could not be loaded." });
-        }
-      });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [match.id, match.sport, requestKey]);
-  return (
-    <aside className={styles.detailPanel} aria-labelledby="match-detail-heading">
-      <header><div><p>{match.competition}</p><h3 id="match-detail-heading">Match details</h3></div><button type="button" onClick={onClose} aria-label="Close match details">×</button></header>
-      <p className={styles.detailScore}>{match.homeName} <strong>{match.homeScore || "—"} – {match.awayScore || "—"}</strong> {match.awayName}</p>
-      <p className={styles.detailStatus}>{statusName(match)} · {kickoff(match.scheduledAt)}</p>
-      {!current && <p className={styles.inlineState} role="status">Loading score and match statistics…</p>}
-      {current?.error && <p className={styles.error} role="alert">{current.error}</p>}
-      {current && !current.error && <pre className={styles.matchJson}>{JSON.stringify(current.data, null, 2)}</pre>}
-    </aside>
-  );
-}
-
 export default function MatchCentreSection({ activeSport = "overview" }: { activeSport?: string }) {
   const initialSport = isSport(activeSport) ? activeSport : null;
   const [sports, setSports] = useState<SportsConfigItem[]>([]);
@@ -307,7 +269,6 @@ export default function MatchCentreSection({ activeSport = "overview" }: { activ
   const [leagues, setLeagues] = useState<{ key: string; items: League[] } | null>(null);
   const [showMoreLeagues, setShowMoreLeagues] = useState(false);
   const [leagueFilter, setLeagueFilter] = useState("all");
-  const [selectedMatch, setSelectedMatch] = useState<HighlightlyMatchCard | null>(null);
   const [selectedTeam, setSelectedTeam] = useState<SelectedTeam | null>(null);
   const [popular, setPopular] = useState<{ articles: PopularArticle[]; error: string } | null>(null);
   const [breaking, setBreaking] = useState<BreakingItem | null>(null);
@@ -371,7 +332,6 @@ export default function MatchCentreSection({ activeSport = "overview" }: { activ
       setMatchResult({ key: requestKey, matches: foundMatches, error: matchError, leagueError });
       setLeagues({ key: sport, items: leagueResponse?.ok ? normalizeLeagues(leagueResponse.data) : [] });
       setLeagueFilter("all");
-      setSelectedMatch(null);
       setSelectedTeam(null);
     }).catch((reason: unknown) => {
       if (active && !controller.signal.aborted) {
@@ -391,28 +351,34 @@ export default function MatchCentreSection({ activeSport = "overview" }: { activ
 
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([
-      fetch(`${ARTICLE_API_BASE}/api/articles?category=sports&sort=popular&limit=5`, { cache: "no-store", signal: controller.signal }),
-      fetch(`${ARTICLE_API_BASE}/api/ticker?section=sports&breaking=true`, { cache: "no-store", signal: controller.signal }),
-    ]).then(async ([popularResponse, breakingResponse]) => {
-      if (controller.signal.aborted) return;
-      const [popularPayload, breakingPayload] = await Promise.all([
-        popularResponse.json() as Promise<{ articles?: PopularArticle[]; error?: string }>,
-        breakingResponse.json() as Promise<BreakingItem[] | { error?: string }>,
-      ]);
-      if (!popularResponse.ok) {
-        setArticleError(popularPayload.error || `Popular articles request failed (${popularResponse.status}).`);
-      } else {
-        setPopular({ articles: Array.isArray(popularPayload.articles) ? popularPayload.articles.slice(0, 5) : [], error: "" });
-      }
-      if (!breakingResponse.ok) {
-        setArticleError((current) => [current, (breakingPayload as { error?: string }).error || `Breaking news request failed (${breakingResponse.status}).`].filter(Boolean).join(" "));
-      } else if (Array.isArray(breakingPayload)) {
-        setBreaking(breakingPayload[0] ?? null);
-      }
-    }).catch((reason: unknown) => {
-      if (!controller.signal.aborted) setArticleError(reason instanceof Error ? reason.message : "Sports articles could not be loaded.");
-    });
+    fetch("/api/sports/editorial", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.headers.get("content-type")?.toLowerCase().includes("application/json")) {
+          throw new Error("Sports stories service returned an unexpected response.");
+        }
+        let payload: {
+          articles?: PopularArticle[];
+          breaking?: BreakingItem[];
+          errors?: string[];
+          error?: string;
+        };
+        try {
+          payload = await response.json() as typeof payload;
+        } catch {
+          throw new Error("Sports stories service returned an invalid response.");
+        }
+        if (!response.ok) throw new Error(payload.error || `Sports stories request failed (${response.status}).`);
+        return payload;
+      })
+      .then((payload) => {
+        if (controller.signal.aborted) return;
+        setPopular({ articles: Array.isArray(payload.articles) ? payload.articles.slice(0, 5) : [], error: "" });
+        setBreaking(Array.isArray(payload.breaking) ? payload.breaking[0] ?? null : null);
+        setArticleError(Array.isArray(payload.errors) ? payload.errors.join(" ") : "");
+      })
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted) setArticleError(reason instanceof Error ? reason.message : "Sports articles could not be loaded.");
+      });
     return () => controller.abort();
   }, []);
 
@@ -533,7 +499,7 @@ export default function MatchCentreSection({ activeSport = "overview" }: { activ
                   <strong>{heroMatch.competition}</strong>
                 </div>
                 {heroMatch.venue && <p>{heroMatch.venue}</p>}
-                <button type="button" onClick={() => setSelectedMatch(heroMatch)}>View Details <span aria-hidden="true">→</span></button>
+                <Link href={matchCentreHref(heroMatch)}>View Details <span aria-hidden="true">→</span></Link>
               </div>
             </article>
           )}
@@ -583,14 +549,12 @@ export default function MatchCentreSection({ activeSport = "overview" }: { activ
                       key={`${match.sport}:${match.id}`}
                       match={match}
                       selectedTeam={selectedTeam}
-                      onSelect={() => setSelectedMatch(match)}
                       onSelectTeam={setSelectedTeam}
                     />
                   ))}
                 </div>
               )}
               {selectedTeam && <TeamPlayers key={`${selectedTeam.sport}:${selectedTeam.id}`} team={selectedTeam} onClose={() => setSelectedTeam(null)} />}
-              {selectedMatch && <MatchDetails match={selectedMatch} onClose={() => setSelectedMatch(null)} />}
             </div>
 
             <aside className={styles.sidebar} aria-labelledby="popular-heading">

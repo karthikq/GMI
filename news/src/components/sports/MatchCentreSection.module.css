@@ -191,8 +191,8 @@
 .heroLeagueName { display: flex; align-items: center; gap: 9px; font-family: var(--font-newsreader, Georgia, serif); font-size: 16px; }
 .heroLeagueName img { width: 28px; height: 28px; object-fit: contain; }
 .heroLeague p { margin: 0; color: rgb(255 255 255 / 72%); font-size: 10px; }
-.heroLeague button { min-height: 30px; padding: 5px 10px; border: 1px solid rgb(255 255 255 / 48%); border-radius: 999px; background: transparent; color: #fff; font: 700 9px var(--font-archivo, Arial, sans-serif); cursor: pointer; }
-.heroLeague button:hover { background: rgb(255 255 255 / 12%); }
+.heroLeague a { display: inline-flex; min-height: 30px; align-items: center; padding: 5px 10px; border: 1px solid rgb(255 255 255 / 48%); border-radius: 999px; background: transparent; color: #fff; font: 700 9px var(--font-archivo, Arial, sans-serif); text-decoration: none; }
+.heroLeague a:hover { background: rgb(255 255 255 / 12%); }
 
 .tabsRow { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); }
 .tabs { display: flex; align-items: flex-end; gap: 5px; }
@@ -213,6 +213,7 @@
 }
 .tabs button:hover { color: var(--crimson); }
 .tabs .tabActive { border-color: var(--crimson); background: var(--crimson); color: #fff; }
+.tabs .tabActive:hover { border-color: var(--crimson); background: var(--crimson); color: #fff; }
 .tabActive > i { width: 6px; height: 6px; background: #fff; box-shadow: 0 0 0 3px rgb(255 255 255 / 15%); }
 .tabIcon { width: 13px; height: 13px; flex: 0 0 13px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.4; }
 .datePicker { position: relative; margin-bottom: 5px; }
@@ -235,7 +236,7 @@
   transition: border-color .16s ease, box-shadow .16s ease;
 }
 .matchCard:hover { border-color: color-mix(in srgb, var(--crimson) 48%, var(--line)); box-shadow: 0 4px 14px rgb(92 5 24 / 6%); }
-.matchOpen { display: grid; width: 100%; gap: 9px; padding: 0 0 2px; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.matchOpen { display: grid; width: 100%; gap: 9px; padding: 0 0 2px; border: 0; background: transparent; color: inherit; text-align: left; text-decoration: none; }
 .cardMeta { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 7px; }
 .cardLeague { display: flex; min-width: 0; align-items: center; gap: 6px; color: var(--muted); font-size: 9px; font-weight: 800; text-transform: uppercase; }
 .cardLeague > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -274,11 +275,11 @@
 .breaking a { overflow: hidden; color: var(--ink); font-weight: 650; text-overflow: ellipsis; text-decoration: none; white-space: nowrap; }
 .breaking a:hover { color: var(--crimson); }
 
-.roster, .detailPanel { display: grid; gap: 11px; padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
-.rosterHeader, .detailPanel > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding-bottom: 9px; border-bottom: 1px solid var(--line); }
-.rosterHeader p, .detailPanel > header p { margin: 0; color: var(--crimson); font-size: 8px; font-weight: 850; letter-spacing: .12em; text-transform: uppercase; }
-.rosterHeader h3, .detailPanel > header h3 { margin: 3px 0 0; font: 650 20px/1.1 var(--font-newsreader, Georgia, serif); }
-.rosterHeader button, .detailPanel > header button { width: 29px; height: 29px; border: 1px solid var(--line); border-radius: 50%; background: transparent; color: var(--ink); font-size: 19px; cursor: pointer; }
+.roster { display: grid; gap: 11px; padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.rosterHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding-bottom: 9px; border-bottom: 1px solid var(--line); }
+.rosterHeader p { margin: 0; color: var(--crimson); font-size: 8px; font-weight: 850; letter-spacing: .12em; text-transform: uppercase; }
+.rosterHeader h3 { margin: 3px 0 0; font: 650 20px/1.1 var(--font-newsreader, Georgia, serif); }
+.rosterHeader button { width: 29px; height: 29px; border: 1px solid var(--line); border-radius: 50%; background: transparent; color: var(--ink); font-size: 19px; cursor: pointer; }
 .playerGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 7px; margin: 0; padding: 0; list-style: none; }
 .playerGrid li { display: flex; min-width: 0; align-items: center; gap: 8px; padding: 7px; border: 1px solid var(--line); border-radius: 5px; }
 .playerGrid img, .playerInitial { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 50%; object-fit: cover; }
@@ -286,12 +287,8 @@
 .playerGrid li > span:last-child { display: grid; min-width: 0; gap: 3px; }
 .playerGrid strong { overflow: hidden; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .playerGrid small { color: var(--muted); font-size: 8px; }
-.detailScore { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 12px; background: var(--paper); font-size: 11px; }
-.detailScore strong { white-space: nowrap; }
-.detailStatus, .inlineState { margin: 0; color: var(--muted); font-size: 10px; }
-.inlineState { padding: 10px; }
+.inlineState { margin: 0; padding: 10px; color: var(--muted); font-size: 10px; }
 .error { margin: 0; padding: 10px 12px; border-left: 3px solid var(--crimson); background: color-mix(in srgb, var(--crimson) 6%, var(--surface)); color: var(--crimson); font-size: 10px; }
-.matchJson { max-height: 320px; overflow: auto; margin: 0; padding: 12px; background: var(--paper); color: var(--ink); font: 9px/1.5 var(--font-mono, Consolas, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
 .emptyState { display: grid; min-height: 150px; align-content: center; justify-items: center; gap: 5px; padding: 20px; border: 1px dashed var(--line); border-radius: 9px; background: var(--surface); text-align: center; }
 .emptyState h3 { margin: 0; font: 650 20px var(--font-newsreader, Georgia, serif); }
 .emptyState p { margin: 0; color: var(--muted); font-size: 10px; }

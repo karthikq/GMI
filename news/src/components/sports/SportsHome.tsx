@@ -5,6 +5,7 @@ import type { Section } from "@/lib/api";
 import type { WebStory } from "@/lib/webStories";
 import SectionRenderer from "@/components/editorial/SectionRenderer";
 import ExploreSports from "./ExploreSports";
+import FootballVideos from "@/components/FootballVideos";
 import MatchCentreSection from "./MatchCentreSection";
 import SportsNav from "./SportsNav";
 import styles from "./SportsHome.module.css";
@@ -66,6 +67,7 @@ export default function SportsHome({
             </Link>}
         </div>
       </header>
+      <FootballVideos />
       <SportsNav subsections={subsections} liveCounts={liveCounts} />
 
       <MatchCentreSection activeSport={activeSport} />

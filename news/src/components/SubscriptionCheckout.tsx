@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { startSubscription } from "@/app/actions";
 import { loadCashfreeSdk } from "@/lib/cashfree-client";
@@ -21,7 +20,6 @@ export default function SubscriptionCheckout({
   name: string;
   email: string;
 }) {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [showPaymentStatus, setShowPaymentStatus] = useState(false);
@@ -42,9 +40,6 @@ export default function SubscriptionCheckout({
         redirectTarget: "_self",
       });
       if (checkout.error?.message) throw new Error(checkout.error.message);
-      router.push(
-        `/payment/status?subscription_id=${encodeURIComponent(result.subscriptionId)}&next=${encodeURIComponent(next)}`,
-      );
     } catch (err) {
       const message = err instanceof Error ? err.message : "Couldn't open the payment page.";
       setError(message);

@@ -35,6 +35,143 @@ function SportName({ id }: { id: string }) {
   return <>{HIGHLIGHTLY_SPORTS.find((sport) => sport.id === id)?.label ?? id}</>;
 }
 
+type MatchDataRecord = Record<string, unknown>;
+
+function isMatchDataRecord(value: unknown): value is MatchDataRecord {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isHiddenMatchDataKey(key: string) {
+  const normalizedKey = key.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
+  return /(^id$|_id$|uuid|^provider$|^raw$)/i.test(normalizedKey) ||
+    /^(logo|image|photo|thumbnail|url)$/i.test(key);
+}
+
+function matchDataEntries(value: MatchDataRecord) {
+  return Object.entries(value).filter(([key, item]) =>
+    !isHiddenMatchDataKey(key) &&
+    item !== null &&
+    item !== undefined &&
+    item !== "" &&
+    !(Array.isArray(item) && item.length === 0),
+  );
+}
+
+function matchDataLabel(key: string) {
+  const knownLabels: Record<string, string> = {
+    dismissalBatsman: "Dismissal batsman",
+    homeTeam: "Home team",
+    awayTeam: "Away team",
+    startTime: "Start time",
+    dateTime: "Date and time",
+    notOut: "Not out",
+    shortName: "Short name",
+  };
+  return knownLabels[key] ?? key
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function hasMatchData(value: unknown, depth = 0): boolean {
+  if (depth > 6 || value === null || value === undefined || value === "") return false;
+  if (Array.isArray(value)) return value.some((item) => hasMatchData(item, depth + 1));
+  if (isMatchDataRecord(value)) {
+    return matchDataEntries(value).some(([, item]) => hasMatchData(item, depth + 1));
+  }
+  return ["string", "number", "boolean"].includes(typeof value);
+}
+
+function matchDataItemTitle(value: MatchDataRecord, label: string, index: number) {
+  const title = [value.name, value.title, value.playerName, value.teamName, value.label]
+    .find((item) => typeof item === "string" && item.trim());
+  if (typeof title === "string") return title;
+  if (value.innings !== undefined) return `Innings ${String(value.innings)}`;
+  if (value.over !== undefined) return `Over ${String(value.over)}`;
+  return `${label} ${index + 1}`;
+}
+
+function MatchDataValue({
+  label,
+  value,
+  depth = 0,
+}: {
+  label: string;
+  value: unknown;
+  depth?: number;
+}) {
+  if (depth > 6 || !hasMatchData(value, depth)) return null;
+
+  if (Array.isArray(value)) {
+    const records = value.filter(isMatchDataRecord);
+    const primitives = value.filter((item) => !isMatchDataRecord(item) && hasMatchData(item));
+    return (
+      <section className={styles.detailDataSection}>
+        <h3>{matchDataLabel(label)}</h3>
+        {records.length > 0 && (
+          <div className={styles.detailDataGrid}>
+            {records.map((item, index) => (
+              <MatchDataValue
+                key={`${label}-${index}`}
+                label={matchDataItemTitle(item, matchDataLabel(label), index)}
+                value={item}
+                depth={depth + 1}
+              />
+            ))}
+          </div>
+        )}
+        {primitives.length > 0 && (
+          <div className={styles.detailDataChips}>
+            {primitives.map((item, index) => <span key={`${label}-${index}`}>{String(item)}</span>)}
+          </div>
+        )}
+        {value.length > records.length + primitives.length && (
+          <p className={styles.detailDataNote}>Some entries contain no displayable details.</p>
+        )}
+      </section>
+    );
+  }
+
+  if (isMatchDataRecord(value)) {
+    const entries = matchDataEntries(value);
+    const fields = entries.filter(([, item]) => !Array.isArray(item) && !isMatchDataRecord(item));
+    const nested = entries.filter(([, item]) => Array.isArray(item) || isMatchDataRecord(item));
+    if (!fields.length && !nested.length) return null;
+    return (
+      <section className={depth === 0 ? styles.detailDataRoot : styles.detailDataCard}>
+        {depth > 0 && <h4>{label}</h4>}
+        {fields.length > 0 && (
+          <dl className={styles.detailDataFields}>
+            {fields.map(([key, item]) => (
+              <div key={key}>
+                <dt>{matchDataLabel(key)}</dt>
+                <dd>{String(item)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {nested.map(([key, item]) => (
+          <MatchDataValue key={key} label={key} value={item} depth={depth + 1} />
+        ))}
+      </section>
+    );
+  }
+
+  return (
+    <section className={styles.detailDataSection}>
+      <h3>{matchDataLabel(label)}</h3>
+      <p className={styles.detailDataNote}>{String(value)}</p>
+    </section>
+  );
+}
+
+function MatchDataView({ data }: { data: unknown }) {
+  if (!hasMatchData(data)) {
+    return <p className={styles.detailDataEmpty}>No scorecard or statistics are available for this match yet.</p>;
+  }
+  return <MatchDataValue label="Match details" value={data} />;
+}
+
 function MatchCard({
   match,
   selected,
@@ -229,7 +366,7 @@ function DetailPanel({
       {currentDetail?.result?.ok && (
         <details className={styles.rawDetails} open>
           <summary>Full score &amp; statistics</summary>
-          <pre>{JSON.stringify(currentDetail.result.data, null, 2)}</pre>
+          <MatchDataView data={currentDetail.result.data} />
         </details>
       )}
     </aside>

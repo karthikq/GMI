@@ -113,9 +113,22 @@
 .playerInfo strong { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .playerInfo small { color: var(--match-muted); font-size: 9px; }
 .error { margin: 0; padding: 10px 12px; border-left: 3px solid var(--match-red); background: color-mix(in srgb, var(--match-red) 6%, var(--match-surface)); color: var(--match-red); font-size: 11px; }
-.rawDetails { min-width: 0; }
+.rawDetails { display: grid; min-width: 0; gap: 12px; }
 .rawDetails summary { color: var(--match-red); font-size: 11px; font-weight: 750; cursor: pointer; }
-.rawDetails pre { max-height: 430px; overflow: auto; margin: 10px 0 0; padding: 14px; background: var(--match-paper); color: var(--match-ink); font: 11px/1.55 var(--font-mono, Consolas, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
+.detailDataRoot { display: grid; min-width: 0; gap: 10px; }
+.detailDataSection { display: grid; min-width: 0; gap: 10px; padding: 12px; border: 1px solid var(--match-line); border-radius: 4px; background: var(--match-paper); }
+.detailDataSection > h3 { margin: 0; color: var(--match-ink); font: 750 11px var(--font-archivo, "Archivo", Arial, sans-serif); }
+.detailDataGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 8px; }
+.detailDataCard { display: grid; min-width: 0; align-content: start; gap: 9px; padding: 10px; border: 1px solid var(--match-line); border-radius: 3px; background: var(--match-surface); }
+.detailDataCard > h4 { margin: 0; color: var(--match-ink); font: 750 10px var(--font-archivo, "Archivo", Arial, sans-serif); }
+.detailDataFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr)); gap: 7px; margin: 0; }
+.detailDataFields > div { min-width: 0; padding: 8px; border-radius: 3px; background: color-mix(in srgb, var(--match-red) 5%, var(--match-surface)); }
+.detailDataFields dt { color: var(--match-muted); font-size: 8px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; }
+.detailDataFields dd { margin: 4px 0 0; color: var(--match-ink); font-size: 11px; font-weight: 700; overflow-wrap: anywhere; }
+.detailDataChips { display: flex; flex-wrap: wrap; gap: 6px; }
+.detailDataChips span { padding: 5px 8px; border-radius: 999px; background: color-mix(in srgb, var(--match-red) 7%, var(--match-surface)); color: var(--match-ink); font-size: 10px; }
+.detailDataNote, .detailDataEmpty { margin: 0; color: var(--match-soft); font-size: 11px; line-height: 1.5; }
+.detailDataEmpty { padding: 12px; border: 1px dashed var(--match-line); border-radius: 4px; text-align: center; }
 
 .emptyState, .state { padding: clamp(24px, 5vw, 44px); border: 1px solid var(--match-line); background: var(--match-surface); text-align: center; }
 .emptyState h2 { font-size: 28px; }
