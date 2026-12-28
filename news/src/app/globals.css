@@ -7994,10 +7994,12 @@ div[data-youtube-video][data-align="right"] {
   letter-spacing: .06em;
 }
 .au-desks a {
+  flex: 0 0 auto;
   padding: 3px 7px;
   border: 1px solid var(--au-line);
   border-radius: 2px;
   color: var(--au-link);
+  white-space: nowrap;
 }
 .au-email {
   margin-top: 12px;
@@ -20522,10 +20524,8 @@ a.srch-f-reset {
 }
 .review-preview { min-width: 0; }
 .story-lead {
-  font-size: 19px;
-  line-height: 1.55;
-  color: var(--ink-soft);
-  font-style: italic;
+  color: #22262e;
+  font: 400 22px/1.7 var(--font-interface), Arial, sans-serif;
 }
 .review-preview > .story-lead::first-letter {
   float: left;
@@ -20535,6 +20535,11 @@ a.srch-f-reset {
   font-weight: 800;
   line-height: 0.8;
   color: var(--accent);
+}
+@media (max-width: 600px) {
+  .review-preview > .story-lead {
+    font-size: 18px;
+  }
 }
 .sub-detail-title { max-width: 26ch; }
 .sub-detail-meta {

@@ -119,11 +119,11 @@ export default function SportsApiDashboard() {
 
   const clearCache = async (sport?: HighlightlySport) => {
     if (clearing) return;
-    const previousCount = snapshot?.cacheEntries ?? 0;
+    const previousCount = snapshot?.cacheSize ?? 0;
     setClearing(true);
     setNotice({ kind: "info", text: sport ? `Clearing ${sport} cache…` : "Clearing all cached sports data…" });
     if (!sport) {
-      setSnapshot((current) => current ? { ...current, cacheEntries: 0 } : current);
+      setSnapshot((current) => current ? { ...current, cacheSize: 0 } : current);
     }
     try {
       const response = await fetch("/api/admin/sports/highlightly/cache/clear", {
@@ -131,17 +131,17 @@ export default function SportsApiDashboard() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(sport ? { sport } : {}),
       });
-      const payload = await readPayload<{ ok?: boolean; cleared?: number; cacheEntries?: number }>(response);
+      const payload = await readPayload<{ ok?: boolean; cleared?: number; cacheSize?: number }>(response);
       if (!response.ok) throw new Error(payload.error || "Sports cache could not be cleared.");
       setSnapshot((current) => current
-        ? { ...current, cacheEntries: payload.cacheEntries ?? Math.max(0, previousCount - (payload.cleared ?? 0)) }
+        ? { ...current, cacheSize: payload.cacheSize ?? Math.max(0, previousCount - (payload.cleared ?? 0)) }
         : current);
       setNotice({
         kind: "success",
         text: `${payload.cleared ?? 0} cached ${payload.cleared === 1 ? "entry" : "entries"} cleared.`,
       });
     } catch (error) {
-      setSnapshot((current) => current ? { ...current, cacheEntries: previousCount } : current);
+      setSnapshot((current) => current ? { ...current, cacheSize: previousCount } : current);
       setNotice({ kind: "error", text: errorText(error, "Sports cache could not be cleared.") });
     } finally {
       setClearing(false);
@@ -185,9 +185,13 @@ export default function SportsApiDashboard() {
           <p>Configure Highlightly All Sports, monitor usage and test live endpoints.</p>
         </div>
         <div className={styles.headerControls}>
-          <span className={`${styles.keyStatus} ${!snapshot && loading ? styles.keyChecking : snapshot?.apiKeyConfigured ? styles.keyReady : styles.keyMissing}`}>
+          <span className={`${styles.keyStatus} ${!snapshot && loading ? styles.keyChecking : snapshot?.hasKey ? styles.keyReady : styles.keyMissing}`}>
             <span aria-hidden="true" />
-            {!snapshot && loading ? "Checking API key…" : snapshot?.apiKeyConfigured ? "Key Configured" : "Missing HIGHLIGHTLY_API_KEY"}
+            {!snapshot && loading
+              ? "Checking API key…"
+              : snapshot?.hasKey
+                ? `${snapshot.config.provider === "direct" ? "Direct" : "RapidAPI"} Key Configured`
+                : `Missing ${snapshot?.config.provider === "direct" ? "HIGHLIGHTLY_API_KEY" : "RAPIDAPI_SPORTS_KEY"}`}
           </span>
           <label className={styles.masterToggle}>
             <span>Live API</span>
@@ -248,7 +252,7 @@ export default function SportsApiDashboard() {
             </article>
             <article className={styles.kpiCard}>
               <p>Active cached keys</p>
-              <strong>{count(snapshot.cacheEntries)}</strong>
+              <strong>{count(snapshot.cacheSize)}</strong>
               <small>In-memory entries on this server</small>
             </article>
           </section>
@@ -256,7 +260,6 @@ export default function SportsApiDashboard() {
           <section className={styles.panel} aria-labelledby="settings-heading">
             <header className={styles.sectionHeading}>
               <div><p className={styles.eyebrow}>Configuration</p><h2 id="settings-heading">Global settings</h2></div>
-              <span className={styles.providerBadge}>{config.provider === "direct" ? "Direct API" : "RapidAPI"}</span>
             </header>
             <div className={styles.settingsGrid}>
               <label className={styles.field}>
@@ -265,9 +268,10 @@ export default function SportsApiDashboard() {
                   value={config.provider}
                   onChange={(event) => setConfig((current) => current ? { ...current, provider: event.target.value as SportsProvider } : current)}
                 >
-                  <option value="direct">Direct · sports.highlightly.net</option>
                   <option value="rapidapi">RapidAPI · sport-highlights-api.p.rapidapi.com</option>
+                  <option value="direct">Direct · sports.highlightly.net</option>
                 </select>
+                <small className={styles.activeHost}>Active upstream host: {snapshot.activeHost}</small>
               </label>
               <div className={styles.ttlFields}>
                 {([

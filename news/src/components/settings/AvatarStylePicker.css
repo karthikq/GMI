@@ -1,0 +1,46 @@
+.avatar-style-picker {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.avatar-style-picker__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.avatar-style-picker__row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 1px 6px;
+  scrollbar-width: none;
+}
+
+.avatar-style-picker__row::-webkit-scrollbar {
+  display: none;
+}
+
+.avatar-style-picker__option {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  gap: 6px;
+  min-width: 82px;
+  padding: 8px 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink, #1a1a1a);
+  cursor: pointer;
+  font-size: 10px;
+  text-transform: capitalize;
+}
+
+.avatar-style-picker__option:hover,
+.avatar-style-picker__option.is-selected {
+  border-color: color-mix(in srgb, var(--accent, #b51032) 55%, transparent);
+  background: color-mix(in srgb, var(--accent, #b51032) 7%, transparent);
+}

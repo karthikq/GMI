@@ -321,12 +321,17 @@ app.get("/api/edition", async (req, res) => {
 });
 
 app.get("/api/ticker", async (req, res) => {
+  const tickerFilter = req.query.breaking === "true"
+    ? { breaking: true, ...visible() }
+    : { tickerOrder: { $exists: true }, ...visible() };
+  if (req.query.section) tickerFilter.section = String(req.query.section);
   const items = await collections.articles
     .find(
-      { tickerOrder: { $exists: true }, ...visible() },
-      { projection: { slug: 1, title: 1, publishedAt: 1 } },
+      tickerFilter,
+      { projection: { slug: 1, title: 1, publishedAt: 1, tickerOrder: 1 } },
     )
-    .sort({ tickerOrder: 1 })
+    .sort(req.query.breaking === "true" ? { publishedAt: -1 } : { tickerOrder: 1 })
+    .limit(req.query.breaking === "true" ? 1 : 100)
     .toArray();
   res.json(items.map((a) => ({ slug: a.slug, title: a.title, time: timeFormat.format(a.publishedAt) })));
 });
@@ -377,7 +382,8 @@ app.get("/api/home", async (req, res) => {
 });
 
 app.get("/api/articles", async (req, res) => {
-  const { section, subsection, q } = req.query;
+  const section = req.query.section ?? req.query.category;
+  const { subsection, q } = req.query;
   const limit = Math.min(Number(req.query.limit) || 20, 50);
   const offset = Math.max(Number(req.query.offset) || 0, 0);
 
@@ -405,7 +411,11 @@ app.get("/api/articles", async (req, res) => {
   const [names, total, found] = await Promise.all([
     sectionNames(),
     collections.articles.countDocuments(filter),
-    collections.articles.find(filter, LIST).sort({ publishedAt: -1 }).skip(offset).limit(limit).toArray(),
+    collections.articles.find(filter, LIST)
+      .sort(req.query.sort === "popular" ? { reads: -1, publishedAt: -1 } : { publishedAt: -1 })
+      .skip(offset)
+      .limit(limit)
+      .toArray(),
   ]);
   res.json({ total, articles: found.map((a) => present(a, names)) });
 });

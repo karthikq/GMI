@@ -74,6 +74,8 @@ async function AccountLink() {
       name={user.name}
       email={user.email}
       image={profileImage(user)}
+      avatarSeed={user.avatarSeed}
+      avatarStyle={user.avatarStyle}
       variant="topbar"
     />
   );
@@ -102,6 +104,8 @@ async function NavAccount() {
       name={user?.name}
       email={user?.email}
       image={user ? profileImage(user) : undefined}
+      avatarSeed={user?.avatarSeed}
+      avatarStyle={user?.avatarStyle}
       variant="nav"
       role={user?.role}
       isEditorial={editorial}

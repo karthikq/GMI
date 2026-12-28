@@ -10,6 +10,7 @@ import { hashPassword, verifyPassword } from "@/lib/password";
 import { passwordProblem } from "@/lib/passwordRules";
 import { issueAuthToken } from "@/lib/authTokens";
 import { NO_PHOTO } from "@/lib/avatar";
+import { createAvatarSeed, getAvatarStyle } from "@/lib/avatarSeed";
 import { COUNTRIES, INDIAN_STATES } from "@/lib/regions";
 import { isHostedImage, signUpload, uploadImage } from "@/lib/cloudinary";
 import { collections, connect } from "@/lib/db";
@@ -20,7 +21,6 @@ import {
   sendNewsletterConfirmEmail,
   sendPasswordChangedEmail,
   sendVerificationEmail,
-  sendWelcomeEmail,
 } from "@/lib/email";
 import { EMAIL_FORMATS, NEWSLETTERS } from "@/lib/newsletters";
 import { getFormat, normalizeFormatId, normalizeFormatList } from "@/lib/newsletterFormats";
@@ -480,11 +480,16 @@ export async function signUp(_previous: FormState, formData: FormData): Promise<
   let insertedId: ObjectId;
   try {
     await connect();
+    const avatarSeed = createAvatarSeed(email);
     const result = await collections.users.insertOne({
       email,
       username,
       name: username,
       passwordHash: await hashPassword(password),
+      avatarUrl: null,
+      avatarSeed,
+      avatarStyle: getAvatarStyle(avatarSeed),
+      avatarType: "generated",
       createdAt: new Date(),
       updatedAt: new Date(),
       role: "reader",
@@ -1457,10 +1462,16 @@ export async function updateProfile(input: {
   if (typeof input.avatar === "string") {
     if (!input.avatar) {
       unset.avatar = "";
+      update.avatarUrl = null;
+      update.avatarType = "generated";
     } else if (input.avatar === NO_PHOTO) {
       update.avatar = NO_PHOTO;
+      update.avatarUrl = null;
+      update.avatarType = "generated";
     } else if (isHostedImage(input.avatar, AVATAR_FOLDER)) {
       update.avatar = input.avatar;
+      update.avatarUrl = input.avatar;
+      update.avatarType = "uploaded";
     } else {
       if (!/^data:image\//.test(input.avatar) || input.avatar.length > 6_000_000) {
         return { message: "Choose an image under ~4 MB." };
@@ -1468,6 +1479,8 @@ export async function updateProfile(input: {
       const uploaded = await uploadImage(input.avatar, AVATAR_FOLDER);
       if (!uploaded) return { message: "The photo couldn't be uploaded. Try again." };
       update.avatar = uploaded;
+      update.avatarUrl = uploaded;
+      update.avatarType = "uploaded";
     }
   }
 

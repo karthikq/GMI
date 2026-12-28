@@ -18,6 +18,7 @@ export type HighlightlyMatchCard = {
   awayScore: string;
   status: string;
   statusDetail?: string;
+  venue?: string;
   state: "live" | "upcoming" | "completed";
   scheduledAt: string | null;
 };
@@ -304,6 +305,13 @@ export function normalizeHighlightlyMatches(payload: unknown, sport: Highlightly
       awayScore: sideScore(match, away, 1),
       status,
       ...(statusDetail ? { statusDetail } : {}),
+      ...(text(
+        match.venue,
+        record(match.venue)?.name,
+        match.venueName,
+        match.stadium,
+        match.location,
+      ) ? { venue: text(match.venue, record(match.venue)?.name, match.venueName, match.stadium, match.location) } : {}),
       state,
       scheduledAt,
     }];

@@ -10,6 +10,7 @@ import { phoneAuthEnabled, type PhoneAuthPurpose } from "@/lib/phoneAuthConfig";
 import { verifyPassword } from "@/lib/password";
 import { isEditorial } from "@/lib/roles";
 import { DEFAULT_BEAT_CONFIG, DEFAULT_BEAT_DATA } from "@/lib/authorBeats";
+import { createAvatarSeed, getAvatarStyle } from "@/lib/avatarSeed";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
@@ -79,6 +80,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             if (mode === "register") {
               const now = new Date();
               const identityKey = phoneIdentityKey(phone);
+              const avatarSeed = createAvatarSeed(identityKey);
               const existingIdentity = await collections.phoneAuthIdentities.findOne(
                 { _id: identityKey },
                 { session: mongoSession },
@@ -95,6 +97,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                   phoneVerifiedAt: now,
                   username,
                   name: username,
+                  avatarUrl: null,
+                  avatarSeed,
+                  avatarStyle: getAvatarStyle(avatarSeed),
+                  avatarType: "generated",
                   role: "reader",
                   beat: "general",
                   secondaryBeats: [],
@@ -198,6 +204,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             },
             $setOnInsert: {
               email,
+              avatarUrl: null,
+              avatarSeed: createAvatarSeed(email),
+              avatarStyle: getAvatarStyle(createAvatarSeed(email)),
+              avatarType: "generated",
               createdAt: new Date(),
               role: "reader",
               beat: "general",

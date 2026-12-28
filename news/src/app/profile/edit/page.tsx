@@ -23,6 +23,9 @@ async function EditProfileContent() {
       bio={user.bio}
       avatar={user.avatar}
       picture={user.picture}
+      avatarUrl={user.avatarUrl}
+      avatarSeed={user.avatarSeed}
+      avatarStyle={user.avatarStyle}
     />
   );
 }

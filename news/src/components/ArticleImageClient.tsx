@@ -32,12 +32,6 @@ export default function ArticleImageClient({
     if (image?.complete && image.naturalWidth === 0) setFailedSrc(src);
   }, [src]);
 
-  const checkResolution = (image: HTMLImageElement) => {
-    if (image.naturalWidth * 2 < image.clientWidth || image.naturalHeight * 2 < image.clientHeight) {
-      markFailed();
-    }
-  };
-
   if (failed) {
     return (
       <span
@@ -69,7 +63,6 @@ export default function ArticleImageClient({
       unoptimized={unoptimized}
       decoding="async"
       ref={imageRef}
-      onLoad={(event) => checkResolution(event.currentTarget)}
       onError={markFailed}
     />
   );

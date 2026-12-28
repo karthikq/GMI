@@ -7,6 +7,7 @@ import sportsRouter from "../src/routes/sports.js";
 import {
   buildQuery,
   cacheTTLForPath,
+  configResponse,
   normalizeSports,
   publicConfig,
 } from "../src/routes/sports.js";
@@ -16,7 +17,7 @@ test("sports config model supplies the singleton and all provider defaults", () 
 
   assert.equal(config.key, "default");
   assert.equal(config.enabled, true);
-  assert.equal(config.provider, "direct");
+  assert.equal(config.provider, "rapidapi");
   assert.deepEqual({ ...config.cacheTTL }, {
     matchesSeconds: 300,
     highlightsSeconds: 900,
@@ -34,6 +35,42 @@ test("sports config model supplies the singleton and all provider defaults", () 
   );
   assert.equal(config.quota.limit, 0);
   assert.equal(config.stats.apiCalls, 0);
+});
+
+test("admin config reports selected provider key presence and active host without credentials", () => {
+  const previous = {
+    rapidKey: process.env.RAPIDAPI_SPORTS_KEY,
+    rapidHost: process.env.RAPIDAPI_SPORTS_HOST,
+    directKey: process.env.HIGHLIGHTLY_API_KEY,
+  };
+  try {
+    process.env.RAPIDAPI_SPORTS_KEY = "rapid-secret";
+    process.env.RAPIDAPI_SPORTS_HOST = "api.example.test";
+    process.env.HIGHLIGHTLY_API_KEY = "direct-secret";
+    const rapid = configResponse({ provider: "rapidapi", toObject: () => ({ provider: "rapidapi" }) });
+    assert.deepEqual(rapid, {
+      config: { provider: "rapidapi" },
+      hasKey: true,
+      activeHost: "api.example.test",
+      cacheSize: 0,
+    });
+    delete process.env.HIGHLIGHTLY_API_KEY;
+    const direct = configResponse({ provider: "direct", toObject: () => ({ provider: "direct" }) });
+    assert.equal(direct.hasKey, false);
+    assert.equal(direct.activeHost, "sports.highlightly.net");
+    delete process.env.RAPIDAPI_SPORTS_KEY;
+    process.env.HIGHLIGHTLY_API_KEY = "direct-secret";
+    assert.equal(configResponse({ provider: "direct" }).hasKey, true);
+    assert.equal(configResponse({ provider: "rapidapi" }).hasKey, false);
+    assert.equal(JSON.stringify({ rapid, direct }).includes("secret"), false);
+  } finally {
+    if (previous.rapidKey === undefined) delete process.env.RAPIDAPI_SPORTS_KEY;
+    else process.env.RAPIDAPI_SPORTS_KEY = previous.rapidKey;
+    if (previous.rapidHost === undefined) delete process.env.RAPIDAPI_SPORTS_HOST;
+    else process.env.RAPIDAPI_SPORTS_HOST = previous.rapidHost;
+    if (previous.directKey === undefined) delete process.env.HIGHLIGHTLY_API_KEY;
+    else process.env.HIGHLIGHTLY_API_KEY = previous.directKey;
+  }
 });
 
 test("public sports config exposes only enabled sports in configured order", () => {

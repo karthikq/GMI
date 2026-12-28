@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import AvatarImg from "@/components/AvatarImg";
+import type { AvatarStyle } from "@/lib/generateAvatarSvg";
 
 const RING_RADIUS = 60;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
@@ -47,6 +48,9 @@ const clampOffset = (offset: { x: number; y: number }, scale: number, w: number,
 // `onFile`. Upload progress is rendered by the caller's ring.
 export default function ProfilePhotoEditor({
   photo,
+  name,
+  avatarSeed,
+  avatarStyle,
   uploading,
   progress,
   error,
@@ -59,6 +63,9 @@ export default function ProfilePhotoEditor({
   onRemove,
 }: {
   photo?: string;
+  name: string;
+  avatarSeed: string;
+  avatarStyle: AvatarStyle;
   uploading: boolean;
   progress: number | null;
   error: string | null;
@@ -280,7 +287,13 @@ export default function ProfilePhotoEditor({
   return (
     <div className="settings-photo">
       <div className={`avatar-upload${uploading ? " is-uploading" : ""}`}>
-        <AvatarImg src={photo} className="avatar profile-avatar" />
+        <AvatarImg
+          src={photo}
+          name={name}
+          avatarSeed={avatarSeed}
+          avatarStyle={avatarStyle}
+          className="avatar profile-avatar user-avatar--square"
+        />
         {uploading && (
           <>
             <svg className="avatar-ring" viewBox="0 0 128 128" aria-hidden="true">

@@ -5,6 +5,8 @@ import { auth } from "@/auth";
 import { collections, connect } from "./db";
 import { normalizeRole, type Role } from "./roles";
 import { effectivePlan } from "./entitlements";
+import { createAvatarSeed, getAvatarStyle } from "./avatarSeed";
+import type { AvatarStyle } from "./generateAvatarSvg";
 import {
   DEFAULT_BEAT_CONFIG,
   DEFAULT_BEAT_DATA,
@@ -27,6 +29,10 @@ export type SessionUser = {
   state?: string;
   picture?: string;
   avatar?: string;
+  avatarUrl?: string | null;
+  avatarSeed?: string;
+  avatarStyle?: AvatarStyle;
+  avatarType?: "uploaded" | "generated";
   // Optional public biography, stored under `profile.bio` and surfaced on the
   // reader profile and public author pages.
   bio?: string;
@@ -74,6 +80,27 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     await io();
     const user = await collections.users.findOne({ _id: new ObjectId(id) });
     if (!user) return null;
+    const avatarSeed =
+      typeof user.avatarSeed === "string" && /^[a-f0-9]{64}$/i.test(user.avatarSeed)
+        ? user.avatarSeed
+        : createAvatarSeed(typeof user.email === "string" ? user.email : String(user._id));
+    const avatarStyle =
+      typeof user.avatarStyle === "string" && ["aurora", "identicon", "bauhaus", "spirograph", "waveform"].includes(user.avatarStyle)
+        ? user.avatarStyle as AvatarStyle
+        : getAvatarStyle(avatarSeed);
+    if (!user.avatarSeed || !user.avatarStyle) {
+      await collections.users.updateOne(
+        { _id: user._id },
+        {
+          $set: {
+            avatarSeed,
+            avatarStyle,
+            avatarUrl: typeof user.avatarUrl === "string" ? user.avatarUrl : null,
+            avatarType: user.avatarType === "uploaded" ? "uploaded" : "generated",
+          },
+        },
+      );
+    }
     return {
       id: String(user._id),
       email: typeof user.email === "string" ? user.email : undefined,
@@ -87,6 +114,10 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       state: user.state,
       picture: user.picture,
       avatar: user.avatar,
+      avatarUrl: typeof user.avatarUrl === "string" ? user.avatarUrl : null,
+      avatarSeed,
+      avatarStyle,
+      avatarType: user.avatarType === "uploaded" ? "uploaded" : "generated",
       bio: typeof user.profile?.bio === "string" ? user.profile.bio : undefined,
       googleId: user.googleId,
       emailVerifiedAt: user.emailVerifiedAt,

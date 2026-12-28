@@ -3,8 +3,7 @@ import { Router } from "express";
 import { getOrCreateSportsConfig, SPORTS, SportsConfig } from "../models/SportsConfig.js";
 
 const DIRECT_BASE_URL = "https://sports.highlightly.net";
-const RAPIDAPI_BASE_URL = "https://sport-highlights-api.p.rapidapi.com";
-const RAPIDAPI_HOST = "sport-highlights-api.p.rapidapi.com";
+const DEFAULT_RAPIDAPI_HOST = "sport-highlights-api.p.rapidapi.com";
 const MAX_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60;
 const SPORT_BY_ID = new Map(SPORTS.map((sport) => [sport.id, sport]));
 const SPORTS_IDS = new Set(SPORT_BY_ID.keys());
@@ -66,11 +65,18 @@ export function publicConfig(config) {
   };
 }
 
-function configResponse(config) {
+export function configResponse(config) {
+  const provider = config.provider === "direct" ? "direct" : "rapidapi";
+  const activeHost = provider === "rapidapi"
+    ? (process.env.RAPIDAPI_SPORTS_HOST?.trim() || DEFAULT_RAPIDAPI_HOST)
+    : new URL(DIRECT_BASE_URL).host;
   return {
     config: typeof config.toObject === "function" ? config.toObject() : config,
-    cacheEntries: sportsCache.size,
-    apiKeyConfigured: Boolean(process.env.HIGHLIGHTLY_API_KEY?.trim()),
+    hasKey: provider === "rapidapi"
+      ? Boolean(process.env.RAPIDAPI_SPORTS_KEY?.trim())
+      : Boolean(process.env.HIGHLIGHTLY_API_KEY?.trim()),
+    activeHost,
+    cacheSize: sportsCache.size,
   };
 }
 
@@ -245,7 +251,7 @@ router.post("/admin/cache/clear", (req, res) => {
       cleared += 1;
     }
   }
-  res.json({ ok: true, cleared, cacheEntries: sportsCache.size });
+  res.json({ ok: true, cleared, cacheSize: sportsCache.size });
 });
 
 router.get("/:sport/*endpoint", async (req, res) => {
@@ -266,9 +272,13 @@ router.get("/:sport/*endpoint", async (req, res) => {
     return res.status(400).json({ error: "Invalid sports endpoint." });
   }
 
-  const provider = config.provider === "rapidapi" ? "rapidapi" : "direct";
-  const baseUrl = provider === "rapidapi" ? RAPIDAPI_BASE_URL : DIRECT_BASE_URL;
-  const query = buildQuery(req.query);
+  const provider = config.provider === "direct" ? "direct" : "rapidapi";
+  const rapidApiHost = process.env.RAPIDAPI_SPORTS_HOST?.trim() || DEFAULT_RAPIDAPI_HOST;
+  const baseUrl = provider === "rapidapi" ? `https://${rapidApiHost}` : DIRECT_BASE_URL;
+  const bypassCache = req.query.refresh === "1";
+  const upstreamQuery = { ...req.query };
+  delete upstreamQuery.refresh;
+  const query = buildQuery(upstreamQuery);
   const path = [sport, ...endpointSegments].map(encodeURIComponent).join("/");
   const url = new URL(`/${path}`, baseUrl);
   url.search = query.toString();
@@ -276,20 +286,22 @@ router.get("/:sport/*endpoint", async (req, res) => {
   const cacheKey = `${sport}|${provider}|${path}|${query.toString()}`;
   const ttlMilliseconds = cacheTTLForPath(config, endpointSegments) * 1000;
   const cached = sportsCache.get(cacheKey);
-  if (cached && ttlMilliseconds > 0 && Date.now() - cached.timestamp < ttlMilliseconds) {
+  if (!bypassCache && cached && ttlMilliseconds > 0 && Date.now() - cached.timestamp < ttlMilliseconds) {
     recordStat("cacheHits");
     res.set("X-Cache", "HIT");
     return res.json(cached.data);
   }
 
-  const apiKey = process.env.HIGHLIGHTLY_API_KEY?.trim();
-  if (!apiKey) return res.status(503).json({ error: "Highlightly API key is not configured." });
+  const apiKey = provider === "rapidapi"
+    ? process.env.RAPIDAPI_SPORTS_KEY?.trim()
+    : process.env.HIGHLIGHTLY_API_KEY?.trim();
+  if (!apiKey) return res.status(503).json({ error: "The selected sports provider API key is not configured." });
 
   const headers = {
     accept: "application/json",
     "x-rapidapi-key": apiKey,
   };
-  if (provider === "rapidapi") headers["x-rapidapi-host"] = RAPIDAPI_HOST;
+  if (provider === "rapidapi") headers["x-rapidapi-host"] = rapidApiHost;
   recordStat("apiCalls");
 
   let response;

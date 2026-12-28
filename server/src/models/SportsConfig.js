@@ -28,7 +28,7 @@ const sportsSchema = new mongoose.Schema({
 const SportsConfigSchema = new mongoose.Schema({
   key: { type: String, default: "default", unique: true, immutable: true },
   enabled: { type: Boolean, default: true },
-  provider: { type: String, enum: ["direct", "rapidapi"], default: "direct" },
+  provider: { type: String, enum: ["rapidapi", "direct"], default: "rapidapi" },
   cacheTTL: {
     matchesSeconds: { type: Number, default: 300, min: 0 },
     highlightsSeconds: { type: Number, default: 900, min: 0 },

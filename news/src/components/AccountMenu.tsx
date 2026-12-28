@@ -24,11 +24,14 @@ import {
 import ProfileMenuAccordion from "./account/ProfileMenuAccordion";
 import ProfileMenuItem from "./account/ProfileMenuItem";
 import ProfileSummary from "./account/ProfileSummary";
+import type { AvatarStyle } from "@/lib/generateAvatarSvg";
 
 type AccountMenuProps = {
   name?: string;
   email?: string;
   image?: string;
+  avatarSeed?: string;
+  avatarStyle?: AvatarStyle;
   variant: "topbar" | "nav";
   role?: string;
   plan?: PlanSummary;
@@ -108,6 +111,8 @@ export default function AccountMenu({
   name,
   email,
   image,
+  avatarSeed,
+  avatarStyle,
   variant,
   role,
   plan,
@@ -228,8 +233,14 @@ export default function AccountMenu({
           strokeLinecap="round"
         />
       </svg>
-    ) : image ? (
-      <AvatarImg src={image} className={avatarClass} />
+    ) : (image || avatarSeed) ? (
+      <AvatarImg
+        src={image}
+        name={name}
+        avatarSeed={avatarSeed}
+        avatarStyle={avatarStyle}
+        className={avatarClass}
+      />
     ) : (
       <span className={`${avatarClass} topbar-initials`} aria-hidden="true">
         {(name ?? "")

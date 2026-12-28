@@ -59,10 +59,6 @@ export default async function SportsPage() {
       getSportsMatches({ sport, state: "all", page: 1 }).catch(() => null),
     ),
   );
-  const matches = liveFeeds.flatMap((feed) => feed?.matches ?? [])
-    .filter((match) => ["live", "upcoming"].includes(match.state))
-    .sort((a, b) => (a.state === "live" ? -1 : b.state === "live" ? 1 : 0))
-    .slice(0, 8);
   const liveCounts: Record<string, number> = {};
   for (const feed of liveFeeds) {
     for (const match of feed?.matches ?? []) {
@@ -80,7 +76,6 @@ export default async function SportsPage() {
       savedSlugs={new Set(saved)}
       subsections={subsections}
       stories={sportsStories.stories}
-      matches={matches}
       liveCounts={liveCounts}
       articleCounts={articleCounts}
       storyCounts={storyCounts}

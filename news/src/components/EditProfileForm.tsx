@@ -9,7 +9,9 @@ import PersonalInformationForm, {
 import ProfileFormActions from "@/components/settings/ProfileFormActions";
 import ProfilePhotoEditor from "@/components/settings/ProfilePhotoEditor";
 import PublicProfileForm, { BIO_MAX } from "@/components/settings/PublicProfileForm";
-import { NO_PHOTO, defaultAvatar } from "@/lib/avatar";
+import AvatarStylePicker from "@/components/settings/AvatarStylePicker";
+import { NO_PHOTO } from "@/lib/avatar";
+import type { AvatarStyle } from "@/lib/generateAvatarSvg";
 import { DEFAULT_COUNTRY } from "@/lib/regions";
 import { setUnsaved } from "@/lib/unsaved";
 
@@ -60,6 +62,9 @@ export default function EditProfileForm({
   bio,
   avatar,
   picture,
+  avatarUrl,
+  avatarSeed,
+  avatarStyle,
 }: {
   name: string;
   dob?: string;
@@ -69,6 +74,9 @@ export default function EditProfileForm({
   bio?: string;
   avatar?: string;
   picture?: string;
+  avatarUrl?: string | null;
+  avatarSeed?: string;
+  avatarStyle?: AvatarStyle;
 }) {
   const router = useRouter();
   // `saved` is the baseline Cancel resets to and `dirty` compares against;
@@ -83,6 +91,8 @@ export default function EditProfileForm({
   });
   const [fields, setFields] = useState<Fields>(saved);
   const [savedAvatar, setSavedAvatar] = useState(avatar);
+  const [generatedSeed, setGeneratedSeed] = useState(avatarSeed || "");
+  const [generatedStyle, setGeneratedStyle] = useState<AvatarStyle>(avatarStyle || "aurora");
   const [preview, setPreview] = useState<string | null>(null);
   const [nextFile, setNextFile] = useState<File | null>(null);
   const [nextPhoto, setNextPhoto] = useState<string | null>(null);
@@ -102,8 +112,7 @@ export default function EditProfileForm({
       (savedAvatar === NO_PHOTO ? "none" : savedAvatar ? "custom" : picture ? "google" : "none"));
   const shownPhoto =
     preview ??
-    (photoSource === "custom" ? savedAvatar : photoSource === "google" ? picture : undefined) ??
-    defaultAvatar(fields.gender);
+    (photoSource === "custom" ? (avatarUrl || savedAvatar) : photoSource === "google" ? picture : undefined);
 
   const today = new Date().toISOString().slice(0, 10);
   const dobError =
@@ -296,25 +305,41 @@ export default function EditProfileForm({
         onName={(value) => update("name", value)}
         onBio={(value) => update("bio", value)}
         photoEditor={
-          <ProfilePhotoEditor
-            photo={shownPhoto}
-            uploading={uploading}
-            progress={progress}
-            error={photoError}
-            disabled={pending || uploading}
-            canUseGoogle={Boolean(picture) && photoSource !== "google"}
-            canRemove={photoSource !== "none"}
-            onFile={chooseFile}
-            onError={setPhotoError}
-            onUseGoogle={() => {
-              clearPendingPhoto();
-              setPhotoChoice("google");
-            }}
-            onRemove={() => {
-              clearPendingPhoto();
-              setPhotoChoice("none");
-            }}
-          />
+          <>
+            <ProfilePhotoEditor
+              photo={shownPhoto}
+              name={fields.name}
+              avatarSeed={generatedSeed}
+              avatarStyle={generatedStyle}
+              uploading={uploading}
+              progress={progress}
+              error={photoError}
+              disabled={pending || uploading}
+              canUseGoogle={Boolean(picture) && photoSource !== "google"}
+              canRemove={photoSource !== "none"}
+              onFile={chooseFile}
+              onError={setPhotoError}
+              onUseGoogle={() => {
+                clearPendingPhoto();
+                setPhotoChoice("google");
+              }}
+              onRemove={() => {
+                clearPendingPhoto();
+                setPhotoChoice("none");
+              }}
+            />
+            {!shownPhoto && generatedSeed && (
+              <AvatarStylePicker
+                name={fields.name}
+                seed={generatedSeed}
+                style={generatedStyle}
+                onChange={(seed, style) => {
+                  setGeneratedSeed(seed);
+                  setGeneratedStyle(style);
+                }}
+              />
+            )}
+          </>
         }
       />
       <PersonalInformationForm

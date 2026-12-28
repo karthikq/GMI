@@ -41,8 +41,9 @@ export type SportsApiConfig = {
 
 export type SportsAdminSnapshot = {
   config: SportsApiConfig;
-  cacheEntries: number;
-  apiKeyConfigured: boolean;
+  hasKey: boolean;
+  activeHost: string;
+  cacheSize: number;
 };
 
 export type SportsPublicConfig = {
