@@ -1,0 +1,538 @@
+.page {
+  --paper: var(--brand-off-white, #faf9f6);
+  --ink: var(--brand-near-black, #1a1a1a);
+  --crimson: var(--brand-crimson, #b51032);
+  --muted: #65615d;
+  --line: #dedad0;
+  width: min(100% - 32px, 1280px);
+  min-width: 0;
+  margin: 0 auto;
+  padding: 18px 0 52px;
+  color: var(--ink);
+  font-family: var(--font-archivo, Arial, sans-serif);
+}
+
+.page a:focus-visible,
+.page button:focus-visible {
+  outline: 2px solid var(--crimson);
+  outline-offset: 3px;
+}
+
+.masthead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 15px 0 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.mastheadCopy {
+  min-width: 0;
+}
+
+.kicker {
+  margin: 0 0 7px;
+  color: var(--crimson);
+  font: 800 10px/1.2 var(--font-archivo, Arial, sans-serif);
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+
+.masthead h1 {
+  margin: 0;
+  font: 650 clamp(38px, 5vw, 58px)/.98 var(--font-newsreader, Georgia, serif);
+  letter-spacing: -.03em;
+}
+
+.mastheadCopy > p:last-child {
+  max-width: 600px;
+  margin: 9px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.mastheadActions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mastheadActions a {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.mastheadActions a:hover {
+  border-color: var(--crimson);
+  color: var(--crimson);
+}
+
+.section {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  margin-top: 30px;
+}
+
+.sectionHeading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sectionHeading h2 {
+  margin: 0;
+  font: 620 clamp(25px, 3.2vw, 34px)/1.05 var(--font-newsreader, Georgia, serif);
+  letter-spacing: -.02em;
+}
+
+.sectionHeading > a {
+  flex: 0 0 auto;
+  color: var(--crimson);
+  font-size: 10px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.sectionHeading > a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.liveRail {
+  display: grid;
+  grid-auto-columns: minmax(245px, 1fr);
+  grid-auto-flow: column;
+  gap: 11px;
+  overflow-x: auto;
+  padding: 1px 1px 7px;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scroll-snap-type: x proximity;
+}
+
+.liveCard {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+  color: var(--ink);
+  scroll-snap-align: start;
+  text-decoration: none;
+  transition: border-color 150ms ease, transform 150ms ease;
+}
+
+.liveCard:hover {
+  transform: translateY(-2px);
+  border-color: var(--crimson);
+}
+
+.liveMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
+.liveMeta > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.liveBadge,
+.upcomingBadge {
+  flex: 0 0 auto;
+  padding: 4px 6px;
+  border-radius: 3px;
+  font: 850 8px var(--font-archivo, Arial, sans-serif);
+}
+
+.liveBadge {
+  background: var(--crimson);
+  color: #fff;
+}
+
+.upcomingBadge {
+  background: #f1eee8;
+  color: var(--muted);
+}
+
+.liveTeam {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+}
+
+.teamIdentity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.teamIdentity > img {
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
+.teamIdentity strong {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.teamInitials {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  place-items: center;
+  border-radius: 50%;
+  background: #f1eee8;
+  color: var(--crimson);
+  font-size: 8px;
+  font-weight: 850;
+}
+
+.liveScore {
+  max-width: 48%;
+  color: var(--ink);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.liveCard > small {
+  margin-top: 1px;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.upcomingEmpty {
+  display: flex;
+  min-height: 92px;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+}
+
+.emptyBall {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  border-radius: 50%;
+  background: #f9e9ed;
+  color: var(--crimson);
+}
+
+.upcomingEmpty > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.upcomingEmpty strong {
+  font: 650 18px var(--font-newsreader, Georgia, serif);
+}
+
+.upcomingEmpty p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.upcomingEmpty > a {
+  color: var(--crimson);
+  font-size: 10px;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.articleGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.articleCard {
+  display: grid;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+}
+
+.articleMedia {
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #e8e4de;
+}
+
+.articleMedia img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 180ms ease;
+}
+
+.articleCard:hover .articleMedia img {
+  transform: scale(1.025);
+}
+
+.articleCopy {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  padding: 13px;
+}
+
+.articleCopy > span {
+  color: var(--crimson);
+  font-size: 8px;
+  font-weight: 850;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.articleCopy h3 {
+  margin: 0;
+  font: 620 21px/1.12 var(--font-newsreader, Georgia, serif);
+}
+
+.articleCopy h3 a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.articleCopy h3 a:hover {
+  color: var(--crimson);
+}
+
+.articleCopy p {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.articleCopy small {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.emptyStories {
+  margin: 0;
+  padding: 22px;
+  border: 1px dashed var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+.sportGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sportCard {
+  position: relative;
+  display: grid;
+  min-height: 132px;
+  align-content: end;
+  gap: 4px;
+  overflow: hidden;
+  padding: 15px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 5px;
+  background: var(--ink);
+  color: #faf9f6;
+  text-decoration: none;
+  isolation: isolate;
+  transition: transform 150ms ease, background 150ms ease;
+}
+
+.sportCard::after {
+  position: absolute;
+  z-index: -1;
+  top: -30px;
+  right: -24px;
+  width: 130px;
+  height: 130px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 50%;
+  content: "";
+  box-shadow: 0 0 0 20px rgb(255 255 255 / 3%), 0 0 0 42px rgb(255 255 255 / 3%);
+}
+
+.sportCard:hover {
+  transform: translateY(-2px);
+  background: #292326;
+}
+
+.sportNumber {
+  color: #e891a2;
+  font: 750 8px var(--font-archivo, Arial, sans-serif);
+  letter-spacing: .12em;
+}
+
+.sportMark {
+  position: absolute;
+  top: 17px;
+  right: 18px;
+  color: rgb(255 255 255 / 22%);
+  font: 650 34px/.9 var(--font-newsreader, Georgia, serif);
+  letter-spacing: -.06em;
+}
+
+.sportCard strong {
+  font: 600 23px/1 var(--font-newsreader, Georgia, serif);
+}
+
+.sportArrow {
+  position: absolute;
+  right: 14px;
+  bottom: 13px;
+  color: #f17d94;
+  font-size: 14px;
+}
+
+@media (max-width: 900px) {
+  .liveRail {
+    grid-auto-columns: minmax(245px, 42%);
+  }
+
+  .articleGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  .page {
+    width: min(100% - 24px, 1280px);
+    padding-top: 8px;
+  }
+
+  .masthead {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 15px;
+  }
+
+  .mastheadActions {
+    width: 100%;
+  }
+
+  .mastheadActions a {
+    flex: 1;
+  }
+
+  .section {
+    gap: 11px;
+    margin-top: 24px;
+  }
+
+  .sectionHeading {
+    align-items: flex-start;
+  }
+
+  .sectionHeading > a {
+    padding-top: 5px;
+  }
+
+  .liveRail {
+    grid-auto-columns: minmax(240px, 82%);
+  }
+
+  .articleGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .articleCard {
+    grid-template-columns: minmax(110px, .75fr) minmax(0, 1.25fr);
+  }
+
+  .articleMedia {
+    height: 100%;
+    min-height: 130px;
+    aspect-ratio: auto;
+  }
+
+  .articleCopy {
+    padding: 10px;
+  }
+
+  .articleCopy h3 {
+    font-size: 18px;
+  }
+
+  .sportGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .sportCard {
+    min-height: 112px;
+    padding: 12px;
+  }
+
+  .sportCard strong {
+    font-size: 20px;
+  }
+
+  .upcomingEmpty {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .upcomingEmpty > a {
+    margin-left: 54px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liveCard,
+  .articleMedia img,
+  .sportCard {
+    transition: none;
+  }
+}

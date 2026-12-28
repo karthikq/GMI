@@ -60,6 +60,7 @@ export function normalizeFootballVideos(payload) {
         `${matchviewUrl || title}-${videoIndex}`;
       items.push({
         id: `${id}:${matchIndex}:${videoIndex}`,
+        ...(text(match.matchKey || match.match_key) ? { matchKey: text(match.matchKey || match.match_key) } : {}),
         title,
         competition: fieldText(match.competition),
         date: text(match.date),
@@ -77,7 +78,7 @@ export function clearFootballVideosCache() {
   cache = undefined;
 }
 
-router.get("/highlights", async (_req, res) => {
+async function getHighlights(_req, res) {
   if (cache && Date.now() - cache.fetchedAt < CACHE_TTL_MS) {
     return res.json({ source: "cache", items: cache.items });
   }
@@ -117,6 +118,8 @@ router.get("/highlights", async (_req, res) => {
   const items = normalizeFootballVideos(payload);
   cache = { fetchedAt: Date.now(), items };
   return res.json({ source: "live", items });
-});
+}
+
+router.get(["/highlights", "/videos"], getHighlights);
 
 export default router;

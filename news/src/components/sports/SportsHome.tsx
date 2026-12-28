@@ -1,137 +1,169 @@
-import type { SectionBundle } from "@/lib/queries";
-import type { SportsExploreConfig } from "@/lib/layouts";
+import Image from "next/image";
 import Link from "next/link";
-import type { Section } from "@/lib/api";
-import type { WebStory } from "@/lib/webStories";
-import SectionRenderer from "@/components/editorial/SectionRenderer";
-import ExploreSports from "./ExploreSports";
-import FootballVideos from "@/components/FootballVideos";
-import MatchCentreSection from "./MatchCentreSection";
-import SportsNav from "./SportsNav";
-import styles from "./SportsHome.module.css";
+import type { Article } from "@/lib/api";
+import { ArticleImage } from "@/components/ArticleCard";
+import { formatTeamScore } from "@/lib/sports/format";
+import type { SportsMatch } from "@/lib/sports/types";
+import type { FootballVideo } from "@/lib/footballVideos";
+import FootballVideosClient from "@/app/sports/football/videos/FootballVideosClient";
+import styles from "@/app/sports/sports.module.css";
+
+const EXPLORE_SPORTS = [
+  { name: "Cricket", slug: "cricket", mark: "CR" },
+  { name: "Football", slug: "football", mark: "FB" },
+  { name: "Tennis", slug: "tennis", mark: "TN" },
+  { name: "Badminton", slug: "badminton", mark: "BD" },
+  { name: "Kabaddi", slug: "kabaddi", mark: "KB" },
+  { name: "Athletics", slug: "athletics", mark: "AT" },
+  { name: "Motorsports", slug: "motorsports", mark: "MS" },
+  { name: "Basketball", slug: "basketball", mark: "BK" },
+  { name: "Boxing", slug: "boxing", mark: "BX" },
+] as const;
+
+function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+}
+
+function LiveMatchCard({ match }: { match: SportsMatch }) {
+  const isLive = match.state === "live";
+  return (
+    <Link
+      className={styles.liveCard}
+      href={`/sports/match/${encodeURIComponent(match.id)}?sport=${match.sport}`}
+    >
+      <div className={styles.liveMeta}>
+        <span>{match.competition.name}</span>
+        <b className={isLive ? styles.liveBadge : styles.upcomingBadge}>
+          {isLive ? match.minute ? `${match.minute}′` : match.statusText : "UPCOMING"}
+        </b>
+      </div>
+      {match.teams.map((team, index) => (
+        <div className={styles.liveTeam} key={team.id}>
+          <span className={styles.teamIdentity}>
+            {team.logo
+              ? <Image src={team.logo} alt="" width={24} height={24} unoptimized />
+              : <span className={styles.teamInitials} aria-hidden="true">{initials(team.shortName || team.name)}</span>}
+            <strong>{team.shortName || team.name}</strong>
+          </span>
+          <b className={styles.liveScore}>{isLive ? formatTeamScore(match, index) : "—"}</b>
+        </div>
+      ))}
+      <small>{isLive ? match.statusText : new Date(match.scheduledAt).toLocaleString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "numeric",
+        month: "short",
+        hour: "numeric",
+        minute: "2-digit",
+      }) + " IST"}</small>
+    </Link>
+  );
+}
+
+function LatestSportsStories({ articles }: { articles: Article[] }) {
+  return (
+    <section className={styles.section} aria-labelledby="latest-sports-stories-title">
+      <header className={styles.sectionHeading}>
+        <div>
+          <p className={styles.kicker}>Reporting · Analysis · Features</p>
+          <h2 id="latest-sports-stories-title">Latest Sports Stories</h2>
+        </div>
+      </header>
+      {articles.length ? (
+        <div className={styles.articleGrid}>
+          {articles.slice(0, 3).map((article) => (
+            <article className={styles.articleCard} key={article.slug}>
+              <Link className={styles.articleMedia} href={`/article/${article.slug}`} tabIndex={-1} aria-hidden="true">
+                {article.image && <ArticleImage article={article} alt="" sizes="(max-width: 700px) 100vw, 33vw" />}
+              </Link>
+              <div className={styles.articleCopy}>
+                <span>{article.subsectionName || article.sectionName}</span>
+                <h3><Link href={`/article/${article.slug}`}>{article.title}</Link></h3>
+                {article.dek && <p>{article.dek}</p>}
+                <small>{article.ago}</small>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : <p className={styles.emptyStories}>No recent sports stories are available right now.</p>}
+    </section>
+  );
+}
 
 export default function SportsHome({
-  bundle,
-  sportsExplore,
-  signedIn = false,
-  savedSlugs,
-  subsections = [],
-  stories = [],
-  liveCounts = {},
-  articleCounts = {},
-  storyCounts = {},
-  activeSport = "overview",
+  videos,
+  liveMatches,
+  articles,
   role,
 }: {
-  bundle?: SectionBundle | null;
-  sportsExplore?: SportsExploreConfig;
-  signedIn?: boolean;
-  savedSlugs?: ReadonlySet<string>;
-  subsections?: readonly Section[];
-  stories?: readonly WebStory[];
-  liveCounts?: Readonly<Record<string, number>>;
-  articleCounts?: Readonly<Record<string, number>>;
-  storyCounts?: Readonly<Record<string, number>>;
-  activeSport?: string;
+  videos: FootballVideo[];
+  liveMatches: SportsMatch[];
+  articles: Article[];
   role?: string;
 }) {
-  const hasPublishedArticles = Boolean(
-    bundle?.feed?.total ||
-    bundle?.blocks.some(({ articles, subsections: nested }) =>
-      articles.length > 0 ||
-      (nested ?? []).some((subsection) => subsection.articles.length > 0),
-    ),
-  );
+  const live = liveMatches.filter((match) => match.state === "live").slice(0, 6);
+  const upcoming = liveMatches.filter((match) => match.state === "upcoming").slice(0, 6);
+  const matchesToShow = live.length ? live : upcoming;
 
   return (
-    <div className={`${styles.page} sports-public-page`}>
-      <header className={`${styles.header} sports-page-head`}>
-        <div className={styles.headerCopy}>
-          <p className="kicker">Good Morning Indian · Sports</p>
+    <main className={styles.page}>
+      <header className={styles.masthead}>
+        <div className={styles.mastheadCopy}>
+          <p className={styles.kicker}>Good Morning Indian · Sports</p>
           <h1>Sports</h1>
           <p>Reporting, analysis and stories from across Indian and global sport.</p>
         </div>
-        <div className={`${styles.actions} sports-page-actions`} aria-label="Sports actions">
-          <Link className={`${styles.action} sports-header-action`} href="/sports/match-centre">
-            <svg viewBox="0 0 20 20" aria-hidden="true">
-              <path d="M3 5.5h14M3 10h14M3 14.5h14M6 3v5M14 8v5M9 12v5" />
-            </svg>
-            Match Centre
-          </Link>
-          {["admin", "editor", "journalist"].includes(role ?? "") &&
-            <Link
-              className={`${styles.action} ${styles.primaryAction} sports-header-action primary`}
-              href="/admin/web-stories/new?desk=sports&returnTo=%2Fsports"
-            >
-              Create Web Story
-            </Link>}
-        </div>
+        <nav className={styles.mastheadActions} aria-label="Sports actions">
+          <Link href="/sports/match-centre">Match Centre <span aria-hidden="true">→</span></Link>
+          {["admin", "editor", "journalist"].includes(role ?? "") && (
+            <Link href="/admin/web-stories/new?desk=sports&returnTo=%2Fsports">Create Web Story</Link>
+          )}
+        </nav>
       </header>
-      <FootballVideos />
-      <SportsNav subsections={subsections} liveCounts={liveCounts} />
-
-      <MatchCentreSection activeSport={activeSport} />
-      <ExploreSports
-        config={sportsExplore}
-        subsections={subsections}
-        articleCounts={articleCounts}
-        storyCounts={storyCounts}
-      />
-
-      {stories.length > 0 && (
-        <section className={`${styles.railSection} sports-stories-section`} aria-labelledby="sports-stories-title">
-          <div className={`${styles.sectionHeading} sports-section-heading`}>
-            <h2 id="sports-stories-title">Sports Web Stories</h2>
-            <Link href="/web-stories?desk=sports">See All Stories</Link>
+      <section className={styles.section} aria-labelledby="on-field-title">
+        <header className={styles.sectionHeading}>
+          <div>
+            <p className={styles.kicker}>Scores · Fixtures · Results</p>
+            <h2 id="on-field-title">On the Field Today</h2>
           </div>
-          <div className={`${styles.storyRail} sports-story-rail`}>
-            {stories.slice(0, 6).map((story) => (
-              <Link key={story.id} className={`${styles.storyCard} sports-story-card`} href={`/web-stories/${story.slug}/view`}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={story.posters.portrait}
-                  alt={story.title}
-                  width="1080"
-                  height="1920"
-                  loading="lazy"
-                />
-                <span className="sports-story-overlay" />
-                <span className="sports-story-copy">
-                  <small>{story.subsectionId ? "Sports" : "Sports"}</small>
-                  <strong>{story.title}</strong>
-                  <small>{story.slides.length} slides</small>
-                </span>
-              </Link>
-            ))}
+          <Link href="/sports/match-centre">Full Match Centre <span aria-hidden="true">→</span></Link>
+        </header>
+        {matchesToShow.length ? (
+          <div className={styles.liveRail}>
+            {matchesToShow.map((match) => <LiveMatchCard key={`${match.sport}:${match.id}`} match={match} />)}
           </div>
-        </section>
-      )}
-
-      {hasPublishedArticles && bundle ? (
-        <SectionRenderer
-          bundle={bundle}
-          page={1}
-          basePath="/sports"
-          signedIn={signedIn}
-          savedSlugs={savedSlugs}
-        />
-      ) : (
-        <>
-          <section className={`${styles.emptyState} sports-empty-state`} aria-labelledby="sports-empty-title">
-            <svg className={styles.emptyIcon} viewBox="0 0 48 48" aria-hidden="true">
-              <path d="M10 7.5h22a4 4 0 0 1 4 4v29H14a4 4 0 0 1-4-4v-29Z" />
-              <path d="M14 12h18M14 19h18M14 26h12M14 33h9M36 17h4v23h-4" />
-            </svg>
-            <h2 id="sports-empty-title">No stories yet</h2>
-            <p>Nothing has been published under Sports News so far. Be the first to publish or explore active disciplines.</p>
-            <div className={styles.emptyActions}>
-              <Link className={styles.outlineButton} href="#sports-explore">Explore all 32 sports</Link>
-              <Link className={styles.writeButton} href="/write">Write a Story</Link>
+        ) : (
+          <div className={styles.upcomingEmpty}>
+            <span className={styles.emptyBall} aria-hidden="true">●</span>
+            <div>
+              <strong>Upcoming Matches</strong>
+              <p>No live or upcoming fixtures are listed right now.</p>
             </div>
-          </section>
-          <a className={styles.backToTop} href="#top">Back to top ↑</a>
-        </>
-      )}
-    </div>
+            <Link href="/sports/fixtures">Browse fixtures <span aria-hidden="true">→</span></Link>
+          </div>
+        )}
+      </section>
+
+      <FootballVideosClient videos={videos.slice(0, 6)} mode="preview" />
+      <LatestSportsStories articles={articles} />
+
+      <section className={styles.section} aria-labelledby="explore-sports-title">
+        <header className={styles.sectionHeading}>
+          <div>
+            <p className={styles.kicker}>Find your game</p>
+            <h2 id="explore-sports-title">Explore by Sport</h2>
+          </div>
+        </header>
+        <nav className={styles.sportGrid} aria-label="Explore sports">
+          {EXPLORE_SPORTS.map((sport, index) => (
+            <Link className={styles.sportCard} href={`/sports/${sport.slug}`} key={sport.slug}>
+              <span className={styles.sportNumber}>{String(index + 1).padStart(2, "0")}</span>
+              <span className={styles.sportMark} aria-hidden="true">{sport.mark}</span>
+              <strong>{sport.name}</strong>
+              <span className={styles.sportArrow} aria-hidden="true">↗</span>
+            </Link>
+          ))}
+        </nav>
+      </section>
+    </main>
   );
 }

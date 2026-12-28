@@ -830,6 +830,7 @@ registerDiscoveryRoutes(app);
 registerCommentRoutes(app, { collections, db });
 registerAiRoutes(app);
 app.use("/api/sports/football-videos", footballVideosRouter);
+app.use("/api/sports/football", footballVideosRouter);
 app.use("/api/sports", sportsRouter);
 
 app.use((req, res) => res.status(404).json({ error: "Not found" }));

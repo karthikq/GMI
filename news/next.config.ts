@@ -22,7 +22,7 @@ const csp = [
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   "connect-src 'self' https://api.brevo.com https://*.cashfree.com https://www.google-analytics.com https://*.googlesyndication.com https://*.doubleclick.net wss:",
-  "frame-src https://accounts.google.com https://*.cashfree.com https://*.googlesyndication.com https://*.doubleclick.net https://www.youtube-nocookie.com https://www.youtube.com https://youtube.com https://player.vimeo.com https://platform.twitter.com https://www.instagram.com https://www.tiktok.com https://www.facebook.com https://open.spotify.com https://w.soundcloud.com",
+  "frame-src https://accounts.google.com https://*.cashfree.com https://*.googlesyndication.com https://*.doubleclick.net https://www.youtube-nocookie.com https://www.youtube.com https://youtube.com https://player.vimeo.com https://platform.twitter.com https://www.instagram.com https://www.tiktok.com https://www.facebook.com https://open.spotify.com https://w.soundcloud.com https://scorebat.com https://www.scorebat.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self' https://*.cashfree.com",
@@ -82,6 +82,9 @@ if (process.env.NEWS_API_URL) {
 const nextConfig: NextConfig = {
   /* config options here */
   images: { remotePatterns: imageRemotePatterns, qualities: [75, 90] },
+  async redirects() {
+    return [{ source: "/sports/footbal", destination: "/sports/football", permanent: true }];
+  },
   async rewrites() {
     return devPushProxy;
   },

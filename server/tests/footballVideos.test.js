@@ -40,6 +40,7 @@ test("football video feed sanitizes embeds, normalizes clips, and caches for rep
 
   const app = express();
   app.use("/api/sports/football-videos", footballVideosRouter);
+  app.use("/api/sports/football", footballVideosRouter);
   const server = app.listen(0);
   await once(server, "listening");
   const address = server.address();
@@ -69,6 +70,10 @@ test("football video feed sanitizes embeds, normalizes clips, and caches for rep
     const cached = await cachedResponse.json();
     assert.equal(cached.source, "cache");
     assert.equal(upstreamCalls, 1);
+
+    const sharedApiRoute = await originalFetch(`http://127.0.0.1:${address.port}/api/sports/football/videos`);
+    assert.equal(sharedApiRoute.status, 200);
+    assert.equal((await sharedApiRoute.json()).source, "cache");
   } finally {
     await new Promise((resolve) => server.close(resolve));
     globalThis.fetch = originalFetch;

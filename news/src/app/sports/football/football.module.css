@@ -1,0 +1,42 @@
+.page {
+  width: min(100% - 32px, 1280px);
+  min-width: 0;
+  margin: 0 auto;
+  padding: 28px 0 56px;
+  color: var(--brand-near-black, #1a1a1a);
+  font-family: var(--font-archivo, Arial, sans-serif);
+}
+
+.heading {
+  margin-bottom: 22px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #dedad0;
+}
+
+.kicker {
+  margin: 0 0 8px;
+  color: var(--brand-crimson, #b51032);
+  font: 800 10px var(--font-archivo, Arial, sans-serif);
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+
+.heading h1 {
+  margin: 0;
+  font: 650 clamp(38px, 5vw, 56px)/1 var(--font-newsreader, Georgia, serif);
+  letter-spacing: -.03em;
+}
+
+.heading > p:last-child {
+  margin: 10px 0 0;
+  color: #5e5e5e;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (max-width: 600px) {
+  .page {
+    width: min(100% - 24px, 1280px);
+    padding-top: 20px;
+  }
+}

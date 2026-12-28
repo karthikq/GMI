@@ -102,6 +102,8 @@ export default function NavLinks({ sections }: { sections: Section[] }) {
     const wrap = wrapRef.current;
     const sizer = sizerRef.current;
     if (!wrap || !sizer) return;
+    const row = wrap.parentElement;
+    const actions = row?.querySelector<HTMLElement>(".nav-actions");
 
     const update = () => {
       const items = [...sizer.children] as HTMLElement[];
@@ -112,7 +114,10 @@ export default function NavLinks({ sections }: { sections: Section[] }) {
       items.forEach((item, i) => {
         prefix.push(prefix[i] + item.offsetWidth + (i ? gap : 0));
       });
-      const available = wrap.clientWidth;
+      const rowGap = row ? parseFloat(getComputedStyle(row).columnGap) || 0 : 0;
+      const available = row
+        ? row.clientWidth - (actions?.offsetWidth ?? 0) - rowGap
+        : wrap.clientWidth;
       let count = items.length;
       while (count > 0) {
         const need = prefix[count] + (count < items.length ? gap + moreWidth : 0);
@@ -125,6 +130,8 @@ export default function NavLinks({ sections }: { sections: Section[] }) {
     update();
     const observer = new ResizeObserver(update);
     observer.observe(wrap);
+    if (row) observer.observe(row);
+    if (actions) observer.observe(actions);
     document.fonts?.ready.then(update).catch(() => {});
     return () => observer.disconnect();
   }, [sections]);

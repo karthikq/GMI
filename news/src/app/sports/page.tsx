@@ -1,13 +1,10 @@
 import SportsHome from "@/components/sports/SportsHome";
-import { fetchSectionBundle, fetchLayoutConfig } from "@/lib/queries";
+import type { Article } from "@/lib/api";
+import { fetchSectionBundle } from "@/lib/queries";
 import { getSessionUser } from "@/lib/auth";
-import { getSavedSlugs } from "@/lib/api";
+import { getFootballVideos } from "@/lib/footballVideos";
 import { pageMeta } from "@/lib/seo";
-import { getSectionTree } from "@/lib/api";
-import { listWebStories } from "@/lib/webStories";
-import { collections, connect } from "@/lib/db";
 import { getSportsConfig, getSportsMatches } from "@/lib/sports/service";
-import { PUBLISHED, RELEASED } from "@/lib/queries";
 
 export const metadata = pageMeta({
   title: "Sports",
@@ -16,69 +13,39 @@ export const metadata = pageMeta({
 });
 
 export default async function SportsPage() {
-  const [layout, bundle, user, tree] = await Promise.all([
-    fetchLayoutConfig("sports"),
+  const [bundle, user, sportsConfig, videos] = await Promise.all([
     fetchSectionBundle({ sectionSlug: "sports", page: 1 }),
     getSessionUser(),
-    getSectionTree(),
-  ]);
-  const slugs = bundle?.blocks.flatMap((block) => block.articles.map((article) => article.slug)) ?? [];
-  const saved = user ? await getSavedSlugs(user.id, slugs) : [];
-  const sports = tree?.find((item) => item.slug === "sports");
-  const subsections = (sports?.children ?? []).filter((item) => item.active !== false);
-
-  await connect();
-  const publicArticleFilter = { $and: [PUBLISHED(), RELEASED(), { $or: [{ section: "sports" }, { sectionSlug: "sports" }] }] };
-  const [articleCountsRows, storyCountsRows, sportsStories, sportsConfig] = await Promise.all([
-    collections.articles.aggregate<{ _id: string; count: number }>([
-      { $match: publicArticleFilter },
-      { $group: { _id: { $ifNull: ["$subsection", "$subsectionId"] }, count: { $sum: 1 } } },
-    ]).toArray(),
-    collections.webStories.aggregate<{ _id: string; count: number }>([
-      { $match: { status: "published", deskSlug: "sports" } },
-      { $group: { _id: { $ifNull: ["$subsectionId", "$subsection"] }, count: { $sum: 1 } } },
-    ]).toArray(),
-    listWebStories({ publicOnly: true, desk: "sports", limit: 6, sort: "featured" }),
     getSportsConfig(),
+    getFootballVideos().catch((error: unknown) => {
+      console.error("[sports] Football highlights could not be loaded.", error);
+      return [];
+    }),
   ]);
-
-  const subsectionById = new Map(subsections.filter((item) => item.id).map((item) => [item.id!, item.slug]));
-  const articleCounts: Record<string, number> = {};
-  for (const row of articleCountsRows) {
-    const slug = subsectionById.get(String(row._id)) ?? String(row._id);
-    if (subsections.some((item) => item.slug === slug)) articleCounts[slug] = (articleCounts[slug] ?? 0) + row.count;
-  }
-  const storyCounts: Record<string, number> = {};
-  for (const row of storyCountsRows) {
-    const slug = subsectionById.get(String(row._id)) ?? String(row._id);
-    if (subsections.some((item) => item.slug === slug)) storyCounts[slug] = (storyCounts[slug] ?? 0) + row.count;
-  }
 
   const liveFeeds = await Promise.all(
     sportsConfig.enabledSports.map(async (sport) =>
       getSportsMatches({ sport, state: "all", page: 1 }).catch(() => null),
     ),
   );
-  const liveCounts: Record<string, number> = {};
-  for (const feed of liveFeeds) {
-    for (const match of feed?.matches ?? []) {
-      if (match.state !== "live") continue;
-      const slug = match.sport === "formula-1" ? "motorsports" : match.sport;
-      liveCounts[slug] = (liveCounts[slug] ?? 0) + 1;
+  const liveMatches = liveFeeds.flatMap((feed) => feed?.matches ?? []);
+  const articleMap = new Map<string, Article>();
+  for (const block of bundle?.blocks ?? []) {
+    for (const article of block.articles) articleMap.set(article.slug, article);
+    for (const subsection of block.subsections ?? []) {
+      for (const article of subsection.articles) articleMap.set(article.slug, article);
     }
   }
+  for (const article of bundle?.feed?.articles ?? []) articleMap.set(article.slug, article);
+  const articles = [...articleMap.values()].sort((left, right) =>
+    Date.parse(right.publishedAt) - Date.parse(left.publishedAt),
+  );
 
   return (
     <SportsHome
-      bundle={bundle}
-      sportsExplore={layout?.sportsExplore}
-      signedIn={Boolean(user)}
-      savedSlugs={new Set(saved)}
-      subsections={subsections}
-      stories={sportsStories.stories}
-      liveCounts={liveCounts}
-      articleCounts={articleCounts}
-      storyCounts={storyCounts}
+      videos={videos}
+      liveMatches={liveMatches}
+      articles={articles}
       role={user?.role}
     />
   );
