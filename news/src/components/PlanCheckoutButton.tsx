@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
 import Modal from "@/components/Modal";
 import SubscriptionCheckout from "@/components/SubscriptionCheckout";
 import { safeInternalPath } from "@/lib/paymentStatus";
@@ -14,12 +15,15 @@ export default function PlanCheckoutButton({
   current,
   name,
   email,
+  subscriptionId,
 }: {
   plan: Plan;
   current: boolean;
   name: string;
   email: string;
+  subscriptionId?: string;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [returnPath, setReturnPath] = useState("/");
   return (
@@ -29,9 +33,16 @@ export default function PlanCheckoutButton({
         className="button"
         disabled={current}
         onClick={() => {
-          setReturnPath(
-            safeInternalPath(`${window.location.pathname}${window.location.search}${window.location.hash}`),
+          const next = safeInternalPath(
+            `${window.location.pathname}${window.location.search}${window.location.hash}`,
           );
+          if (window.matchMedia("(max-width: 600px)").matches) {
+            router.push(
+              `/subscribe/checkout?plan=${encodeURIComponent(plan.id)}&next=${encodeURIComponent(next)}`,
+            );
+            return;
+          }
+          setReturnPath(next);
           setOpen(true);
         }}
       >
@@ -46,6 +57,7 @@ export default function PlanCheckoutButton({
             <SubscriptionCheckout
               plan={plan}
               returnPath={returnPath}
+              subscriptionId={subscriptionId}
               name={name}
               email={email}
             />

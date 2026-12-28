@@ -157,6 +157,7 @@ async function Plans({
                   current={current}
                   name={user.name}
                   email={user.email}
+                  subscriptionId={user.subscription?.id ?? user.subscription?.cfId}
                 />
               ) : plan.amount > 0 && user ? (
                 <p className="side-note">

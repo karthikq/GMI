@@ -3248,6 +3248,48 @@ nav.drawer-links {
   margin-top: 16px;
 }
 
+@media (max-width: 600px) {
+  .checkout-card {
+    width: 100%;
+    padding: 18px;
+  }
+
+  .checkout-head {
+    gap: 12px;
+    padding-right: 0;
+  }
+
+  .checkout-head h2 {
+    font-size: 24px;
+  }
+
+  .checkout-price {
+    flex: none;
+    font-size: 21px;
+  }
+
+  .checkout-summary div {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .checkout-summary dd {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+
+  .checkout-card .button {
+    height: auto;
+    min-height: 48px;
+    padding: 12px 14px;
+    font-size: 12px;
+    line-height: 1.35;
+    white-space: normal;
+  }
+}
+
 @media (max-width: 900px) {
   .plans {
     grid-template-columns: 1fr;

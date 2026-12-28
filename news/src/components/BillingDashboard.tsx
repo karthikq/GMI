@@ -641,7 +641,13 @@ export default function BillingDashboard({
                     ))}</ul>
                     {item.amount > 0 ? (
                       emailVerified ? (
-                        <PlanCheckoutButton plan={item} current={active} name={name} email={email} />
+                        <PlanCheckoutButton
+                          plan={item}
+                          current={active}
+                          name={name}
+                          email={email}
+                          subscriptionId={paymentStatusSubscriptionId}
+                        />
                       ) : (
                         <Link className="billing-button secondary" href="/profile/security">Verify email to continue</Link>
                       )

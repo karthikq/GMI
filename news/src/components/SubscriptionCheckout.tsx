@@ -24,9 +24,11 @@ export default function SubscriptionCheckout({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [showPaymentStatus, setShowPaymentStatus] = useState(false);
 
   async function pay() {
     setError("");
+    setShowPaymentStatus(false);
     setBusy(true);
     try {
       const next = safeInternalPath(returnPath);
@@ -44,7 +46,11 @@ export default function SubscriptionCheckout({
         `/payment/status?subscription_id=${encodeURIComponent(result.subscriptionId)}&next=${encodeURIComponent(next)}`,
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't open the payment page.");
+      const message = err instanceof Error ? err.message : "Couldn't open the payment page.";
+      setError(message);
+      setShowPaymentStatus(
+        Boolean(subscriptionId && /payment setup is already in progress/i.test(message)),
+      );
       setBusy(false);
     }
   }
@@ -82,7 +88,7 @@ export default function SubscriptionCheckout({
       >
         {busy ? "Connecting…" : `Enable Cashfree Autopay · ${plan.price}/month`}
       </button>
-      {subscriptionId && (
+      {showPaymentStatus && subscriptionId && (
         <Link
           className="button outline"
           href={`/payment/status?subscription_id=${encodeURIComponent(subscriptionId)}&next=${encodeURIComponent(safeInternalPath(returnPath))}`}
