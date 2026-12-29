@@ -1,0 +1,13 @@
+.page { width: min(100% - 32px,1280px); margin: 0 auto; padding: 28px 0 56px; }
+.heading { width: 55%; height: 96px; margin-bottom: 24px; border-radius: 6px; background: #eae7e1; }
+.filters { display: flex; gap: 8px; margin-bottom: 16px; }
+.filters i { width: 120px; height: 36px; border-radius: 999px; background: #eae7e1; }
+.grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 24px; }
+.card { overflow: hidden; border: 1px solid rgba(26,26,26,.1); border-radius: 8px; background: #fff; }
+.media { aspect-ratio: 16/9; background: #e2ded7; }
+.copy { display: grid; gap: 10px; padding: 14px; }
+.copy i { display: block; height: 12px; border-radius: 999px; background: #eae7e1; }
+.copy i:nth-child(2) { width: 82%; height: 28px; }
+.copy i:nth-child(3) { width: 40%; }
+@media (max-width:899px) { .grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width:599px) { .grid { grid-template-columns: 1fr; } }

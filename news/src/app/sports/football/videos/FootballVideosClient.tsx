@@ -3,59 +3,11 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FootballVideo } from "@/lib/footballVideos";
+import CompetitionFilterBar from "./CompetitionFilterBar";
+import HighlightCard from "./HighlightCard";
 import styles from "./videos.module.css";
 
 type ViewMode = "preview" | "football" | "archive";
-
-function formatDate(value: string) {
-  const date = new Date(value);
-  if (!value || Number.isNaN(date.getTime())) return "Date unavailable";
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "Asia/Kolkata",
-  }).format(date);
-}
-
-function PlayIcon() {
-  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.8v12.4L18 12 8 5.8Z" /></svg>;
-}
-
-function VideoCard({
-  video,
-  featured = false,
-  onPlay,
-}: {
-  video: FootballVideo;
-  featured?: boolean;
-  onPlay: () => void;
-}) {
-  return (
-    <article className={`${styles.card} ${featured ? styles.featuredCard : ""}`}>
-      <button
-        type="button"
-        className={`${styles.thumbnail} ${featured ? styles.featuredThumbnail : ""}`}
-        onClick={onPlay}
-        aria-label={`Watch ${video.videoTitle || video.title}`}
-      >
-        {video.thumbnail
-          ? /* eslint-disable-next-line @next/next/no-img-element */
-            <img src={video.thumbnail} alt="" loading="lazy" />
-          : <span className={styles.noThumbnail}>Football highlights</span>}
-        <span className={styles.thumbnailShade} />
-        <span className={styles.playButton}><PlayIcon /></span>
-      </button>
-      <div className={styles.cardCopy}>
-        <span className={styles.competition}>{video.competition || "Football"}</span>
-        <button type="button" className={styles.title} onClick={onPlay}>
-          {video.title || video.videoTitle}
-        </button>
-        <time dateTime={video.date}>{formatDate(video.date)}</time>
-      </div>
-    </article>
-  );
-}
 
 function VideoTheater({ video, onClose }: { video: FootballVideo; onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -150,11 +102,11 @@ export default function FootballVideosClient({
         </header>
         {featured ? (
           <>
-            <VideoCard video={featured} featured onPlay={() => setSelectedVideo(featured)} />
+            <HighlightCard video={featured} featured onPlay={() => setSelectedVideo(featured)} />
             {clips.length > 0 && (
               <div className={styles.previewGrid}>
                 {clips.map((video) => (
-                  <VideoCard key={video.id} video={video} onPlay={() => setSelectedVideo(video)} />
+                    <HighlightCard key={video.id} video={video} onPlay={() => setSelectedVideo(video)} />
                 ))}
               </div>
             )}
@@ -170,29 +122,16 @@ export default function FootballVideosClient({
 
   return (
     <div className={styles.listing}>
-      <nav className={styles.competitionFilters} aria-label="Filter by competition">
-        <button
-          type="button"
-          className={competition === "all" ? styles.activeFilter : ""}
-          aria-pressed={competition === "all"}
-          onClick={() => {
-            setCompetition("all");
-            setVisibleCount(24);
-          }}
-        >All Competitions</button>
-        {competitions.map((item) => (
-          <button
-            type="button"
-            key={item}
-            className={competition === item ? styles.activeFilter : ""}
-            aria-pressed={competition === item}
-            onClick={() => {
-              setCompetition(item);
-              setVisibleCount(24);
-            }}
-          >{item}</button>
-        ))}
-      </nav>
+      <CompetitionFilterBar
+        competitions={competitions}
+        value={competition}
+        onChange={(value) => { setCompetition(value); setVisibleCount(24); }}
+      />
+      <div className={styles.utilityStrip}>
+        Showing {filteredVideos.length} highlights · Updated {new Intl.DateTimeFormat("en-IN", {
+          day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata",
+        }).format(new Date())}
+      </div>
       {mode === "archive" && (
         <label className={styles.search}>
           <span className={styles.visuallyHidden}>Search football videos</span>
@@ -210,11 +149,14 @@ export default function FootballVideosClient({
       {visibleVideos.length ? (
         <div className={styles.videoGrid}>
           {visibleVideos.map((video) => (
-            <VideoCard key={video.id} video={video} onPlay={() => setSelectedVideo(video)} />
+            <HighlightCard key={video.id} video={video} onPlay={() => setSelectedVideo(video)} />
           ))}
         </div>
       ) : (
-        <p className={styles.emptyState}>No football highlights match this filter.</p>
+        <div className={styles.emptyState}>
+          <p>No football highlights match this competition.</p>
+          <button type="button" onClick={() => setCompetition("all")}>Reset Filter</button>
+        </div>
       )}
       {mode === "archive" && filteredVideos.length > visibleCount && (
         <button className={styles.loadMore} type="button" onClick={() => setVisibleCount((count) => count + 24)}>

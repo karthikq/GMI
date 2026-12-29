@@ -8,6 +8,8 @@ export type FootballVideo = {
   matchviewUrl: string;
   videoTitle: string;
   embedSrc: string;
+  duration?: string;
+  summary?: string;
 };
 
 type FootballVideosResponse = {
@@ -19,7 +21,9 @@ function isFootballVideo(value: unknown): value is FootballVideo {
   const item = value as Record<string, unknown>;
   return ["id", "title", "competition", "date", "thumbnail", "matchviewUrl", "videoTitle", "embedSrc"]
     .every((key) => typeof item[key] === "string") &&
-    (item.matchKey === undefined || typeof item.matchKey === "string");
+    (item.matchKey === undefined || typeof item.matchKey === "string") &&
+    (item.duration === undefined || typeof item.duration === "string") &&
+    (item.summary === undefined || typeof item.summary === "string");
 }
 
 function apiBase() {

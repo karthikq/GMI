@@ -362,7 +362,7 @@ test("Fit uses the measured viewport and 25% zoom keeps the 270×480 canvas", ()
   assert.equal(STORY_CANVAS_HEIGHT * 0.25, 480);
 });
 
-test("AMP text wrapping, shadows, and attribution use story-relative units", async () => {
+test("AMP text wrapping and attribution use story-relative units", async () => {
   const story = storyFor("Breaking News");
   story.slides[0].background.attribution = "Photo credit";
   story.slides[0].elements[0].text = "First line\nSecond line";
@@ -375,7 +375,7 @@ test("AMP text wrapping, shadows, and attribution use story-relative units", asy
   const validator = await amphtmlValidator.getInstance();
   const result = validator.validateString(document, "AMP4STORY");
   assert.equal(result.status, "PASS", result.errors.map((error) => error.message).join("; "));
-  assert.match(document, /text-shadow:0 0\.0625em 0\.1875em rgba\(0,0,0,\.4\)/);
+  assert.match(document, /text-shadow:none/);
   assert.match(document, /white-space:pre-wrap;overflow-wrap:break-word/);
   assert.match(document, /font-size:0\.78125vh/);
   assert.equal((document.match(/class="story-credit"/g) ?? []).length, 2);

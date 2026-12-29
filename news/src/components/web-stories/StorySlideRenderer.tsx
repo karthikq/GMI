@@ -97,7 +97,7 @@ export default function StorySlideRenderer({
       )}
       {model.backdrop && (
         <div
-          className="story-slide-renderer-backdrop"
+          className={`story-slide-renderer-backdrop is-${model.backdrop}`}
           style={{
             background: model.backdrop === "bottom"
               ? "linear-gradient(to top, rgba(0,0,0,.68), transparent)"
@@ -116,6 +116,14 @@ export default function StorySlideRenderer({
           opacity: renderElement.opacity,
           transform: renderElement.rotation ? `rotate(${renderElement.rotation}deg)` : undefined,
         };
+        const animationStyle = source.animation
+          ? ({
+              "--story-animation-delay": `${source.animationDelay ?? 0}ms`,
+              "--story-animation-duration": `${source.animationDuration ?? 500}ms`,
+              "--story-element-rotation": `${renderElement.rotation ?? 0}deg`,
+              "--story-element-opacity": `${renderElement.opacity}`,
+            } as CSSProperties)
+          : {};
         let content: React.ReactNode = null;
         if (text) {
           Object.assign(style, {
@@ -175,9 +183,10 @@ export default function StorySlideRenderer({
             className={[
               "story-slide-renderer-element",
               `is-${source.type}`,
+              source.animation ? `story-animation-${source.animation}` : "",
               !readOnly && selectedElementId === source.id ? "is-selected" : "",
             ].filter(Boolean).join(" ")}
-            style={style}
+            style={{ ...style, ...animationStyle }}
             onPointerDown={readOnly || !onElementPointerDown
               ? undefined
               : (event) => {

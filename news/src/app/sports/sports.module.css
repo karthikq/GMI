@@ -12,6 +12,28 @@
   font-family: var(--font-archivo, Arial, sans-serif);
 }
 
+:global([data-theme="dark"]) .page {
+  --paper: #1A1A1A;
+  --ink: #FAF9F6;
+  --crimson: #FF526F;
+  --muted: #B8B5AF;
+  --line: rgba(250,249,246,.16);
+}
+
+:global([data-theme="dark"]) .liveCard,
+:global([data-theme="dark"]) .upcomingEmpty,
+:global([data-theme="dark"]) .articleCard,
+:global([data-theme="dark"]) .sportCard {
+  background: #242424;
+  color: #FAF9F6;
+}
+
+:global([data-theme="dark"]) .teamInitials,
+:global([data-theme="dark"]) .upcomingBadge {
+  background: #303030;
+  color: #FAF9F6;
+}
+
 .page a:focus-visible,
 .page button:focus-visible {
   outline: 2px solid var(--crimson);

@@ -194,8 +194,8 @@ export function resolveStoryRenderModel(slide: StorySlide): StoryRenderModel {
           color: source.color ?? "#ffffff",
           align: source.align ?? "left",
           backdropGradient: source.backdropGradient,
-          ampShadow: `0 ${2 / fontSize}em ${6 / fontSize}em rgba(0,0,0,.4)`,
-          canvasShadow: `0 ${2 * STORY_CANVAS_SCALE}px ${6 * STORY_CANVAS_SCALE}px rgba(0,0,0,.4)`,
+          ampShadow: "none",
+          canvasShadow: "none",
         };
       } else if (source.type === "image") {
         const borderRadius = source.borderRadius ?? 0;

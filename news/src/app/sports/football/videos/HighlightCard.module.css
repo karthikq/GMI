@@ -1,0 +1,24 @@
+.card { min-width: 0; overflow: hidden; border: 1px solid rgba(26,26,26,.1); border-radius: 8px; background: #fff; }
+.thumbnail { position: relative; display: block; width: 100%; aspect-ratio: 16/9; overflow: hidden; border: 0; background: #1A1A1A; padding: 0; cursor: pointer; }
+.thumbnail img { width: 100%; height: 100%; object-fit: cover; transition: transform .2s ease; }
+.card:hover img { transform: scale(1.025); }
+.scrim { position: absolute; inset: 35% 0 0; background: linear-gradient(transparent, rgba(0,0,0,.65)); pointer-events: none; }
+.playBadge,.duration { position: absolute; z-index: 2; bottom: 12px; border-radius: 999px; color: #fff; font: 800 10px "Archivo", system-ui, sans-serif; letter-spacing: .06em; }
+.playBadge { left: 12px; background: #B51032; padding: 7px 10px; }
+.duration { right: 12px; background: rgba(26,26,26,.85); padding: 6px 8px; }
+.placeholder { display: grid; height: 100%; place-items: center; color: rgba(255,255,255,.75); font: 650 16px "Newsreader", Georgia, serif; }
+.copy { display: grid; gap: 7px; min-width: 0; padding: 14px; }
+.competition { color: #B51032; font: 800 10px "Archivo", system-ui, sans-serif; letter-spacing: .09em; text-transform: uppercase; }
+.copy h3 { display: -webkit-box; overflow: hidden; margin: 0; color: #1A1A1A; font: 650 21px/1.12 "Newsreader", Georgia, serif; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.copy p { display: -webkit-box; overflow: hidden; margin: 0; color: #5C5C5C; font: 12px/1.45 "Archivo", system-ui, sans-serif; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
+.copy time { color: #5C5C5C; font: 11px "Archivo", system-ui, sans-serif; }
+.featured { grid-column: 1 / -1; }
+.featured .copy h3 { font-size: clamp(24px,3vw,34px); }
+:global([data-theme="dark"]) .card { border-color: rgba(250,249,246,.16); background: #242424; }
+:global([data-theme="dark"]) .copy h3 { color: #FAF9F6; }
+:global([data-theme="dark"]) .copy p,
+:global([data-theme="dark"]) .copy time { color: #B8B5AF; }
+@media (min-width: 900px) {
+  .featured { display: grid; grid-template-columns: 1.15fr .85fr; }
+  .featured .copy { align-content: center; padding: 24px; }
+}

@@ -28,7 +28,7 @@ function StoryContentSlide({ slide }: { slide: StorySlide }) {
   }, []);
   return (
     <div ref={containerRef} className="story-reader-content">
-      <StorySlideRenderer slide={slide} readOnly scale={scale} />
+      <StorySlideRenderer key={slide.id} slide={slide} readOnly scale={scale} />
       {slide.relatedArticle && (
         <Link
           className="story-reader-related"

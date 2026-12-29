@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { pageMeta } from "@/lib/seo";
 import { getFootballVideos } from "@/lib/footballVideos";
 import FootballVideosClient from "./FootballVideosClient";
@@ -19,9 +20,17 @@ export default async function AllFootballVideosPage() {
   return (
     <main className={styles.page}>
       <header className={styles.heading}>
-        <p className={styles.kicker}>The archive · All competitions</p>
-        <h1>Football Videos</h1>
-        <p>Search match highlights and replays from our football video feed.</p>
+        <div className={styles.headingCopy}>
+          <p className={styles.kicker}>GOOD MORNING INDIAN · FOOTBALL</p>
+          <h1>Football Highlights</h1>
+          <p>Matchday moments, goals and replays from competitions around the world.</p>
+        </div>
+        <nav className={styles.subnav} aria-label="Football sections">
+          <Link href="/latest">Latest News</Link>
+          <Link href="/sports/football/live">Live Scores</Link>
+          <Link href="/sports/football">Competitions</Link>
+          <Link href="/sports/football/videos" aria-current="page">Video Archive</Link>
+        </nav>
       </header>
       <FootballVideosClient videos={videos} mode="archive" />
     </main>

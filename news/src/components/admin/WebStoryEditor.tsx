@@ -337,6 +337,7 @@ export default function WebStoryEditor({
   const [templateFavorites, setTemplateFavorites] = useState<string[]>([]);
   const [recentTemplates, setRecentTemplates] = useState<string[]>([]);
   const [templatePreview, setTemplatePreview] = useState<StoryTemplate | null>(null);
+  const [templatePreviewIndex, setTemplatePreviewIndex] = useState(0);
   const [selectedLayout, setSelectedLayout] = useState<StoryLayoutId>("cover");
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"info" | "error">("info");
@@ -417,8 +418,13 @@ export default function WebStoryEditor({
         (templateShelf === "recent" ? recentTemplates.includes(template.id) : templateFavorites.includes(template.id)));
   }), [recentTemplates, templateCategory, templateFavorites, templateSearch, templateShelf]);
   const templatePreviewSlide = useMemo(() => templatePreview
-    ? createTemplateSlide(templatePreview, templatePreview.defaultSlideLayouts[0], 0, templatePreview.editorial ? "" : "A story headline")
-    : null, [templatePreview]);
+    ? createTemplateSlide(
+        templatePreview,
+        templatePreview.defaultSlideLayouts[templatePreviewIndex] ?? templatePreview.defaultSlideLayouts[0],
+        templatePreviewIndex,
+        templatePreview.editorial ? "" : "A story headline",
+      )
+    : null, [templatePreview, templatePreviewIndex]);
   const storyFonts = Array.from(new Set<StoryFontFamily>([
     ...story.slides.flatMap((slide) => slide.elements
       .filter((element) => element.type === "text")
@@ -1456,6 +1462,7 @@ export default function WebStoryEditor({
             <label>Category<select value={templateCategory} onChange={(event) => setTemplateCategory(event.target.value)}>
               {STORY_TEMPLATE_CATEGORIES.map((category) => (
                 <option key={category} value={category}>
+                  {category}
                   {category !== "All" && ` (${STORY_TEMPLATE_REGISTRY.filter((template) => template.category === category).length})`}
                   {category === "All" && ` (${STORY_TEMPLATE_REGISTRY.length})`}
                 </option>
@@ -1476,6 +1483,7 @@ export default function WebStoryEditor({
                 favourite={templateFavorites.includes(item.id)} onPreview={(selected) => {
                   setTemplateId(selected.id);
                   setSelectedLayout(selected.defaultSlideLayouts[0]);
+                  setTemplatePreviewIndex(0);
                   setTemplatePreview(selected);
                 }} onToggleFavourite={toggleTemplateFavourite} />)}
               {!visibleTemplates.length && <p className="studio-help">No templates match this search or collection.</p>}
@@ -1691,6 +1699,7 @@ export default function WebStoryEditor({
           }} onPointerMove={onPointerMove} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
             <div className="story-canvas-preview">
               <StorySlideRenderer
+                key={currentSlide.id}
                 slide={currentSlide}
                 selectedElementId={selectedElementId}
                 onTextOverflowChange={setOverflowingTextIds}
@@ -1955,7 +1964,31 @@ export default function WebStoryEditor({
             <div><h2 id="studio-template-preview-title">{templatePreview.name}</h2><p>{templatePreview.description}</p></div>
             <button type="button" className="studio-close" onClick={() => setTemplatePreview(null)} aria-label="Close template preview"><StudioCloseIcon /></button>
           </div>
-          <div className="studio-template-preview-canvas"><TemplateRenderer slide={templatePreviewSlide} /></div>
+          <div className="studio-template-preview-canvas">
+            <button
+              type="button"
+              className="studio-template-preview-arrow previous"
+              aria-label="Previous template slide"
+              disabled={templatePreviewIndex === 0}
+              onClick={() => setTemplatePreviewIndex((index) => Math.max(0, index - 1))}
+            >
+              ‹
+            </button>
+            <TemplateRenderer slide={templatePreviewSlide} />
+            <button
+              type="button"
+              className="studio-template-preview-arrow next"
+              aria-label="Next template slide"
+              disabled={templatePreviewIndex >= templatePreview.defaultSlideLayouts.length - 1}
+              onClick={() => setTemplatePreviewIndex((index) =>
+                Math.min(templatePreview.defaultSlideLayouts.length - 1, index + 1))}
+            >
+              ›
+            </button>
+            <span className="studio-template-preview-count">
+              {templatePreviewIndex + 1} / {templatePreview.defaultSlideLayouts.length}
+            </span>
+          </div>
           <dl className="studio-template-details">
             <div><dt>Category</dt><dd>{templatePreview.category}</dd></div>
             <div><dt>Slides</dt><dd>{templatePreview.defaultSlideLayouts.length}</dd></div>
