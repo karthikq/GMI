@@ -117,7 +117,11 @@ export default function GlobalLiveMatchWidget() {
             <span className={styles.compactScore}>
               {homeShort} {pinnedMatch.homeScore || "—"} <span>–</span> {awayShort} {pinnedMatch.awayScore || "—"}
             </span>
-            <span className={styles.chevron} aria-hidden="true">⌃</span>
+            <span className={styles.chevron} aria-hidden="true">
+              <svg viewBox="0 0 16 16">
+                <path d="m3.5 6 4.5 4.5L12.5 6" />
+              </svg>
+            </span>
           </button>
           <UnpinButton onClick={unpinMatch} />
         </div>
@@ -134,7 +138,11 @@ export default function GlobalLiveMatchWidget() {
           <p>{pinnedMatch.competition}</p>
         </div>
         <div className={styles.headerActions}>
-          <button type="button" className={styles.collapseButton} onClick={() => setExpanded(false)} aria-label="Collapse live match widget">⌄</button>
+          <button type="button" className={styles.collapseButton} onClick={() => setExpanded(false)} aria-label="Collapse live match widget" aria-expanded="true">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="m3.5 10 4.5-4.5 4.5 4.5" />
+            </svg>
+          </button>
           <UnpinButton onClick={unpinMatch} />
         </div>
       </header>

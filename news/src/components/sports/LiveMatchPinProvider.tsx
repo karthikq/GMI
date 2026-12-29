@@ -16,9 +16,9 @@ import {
   type HighlightlyMatchCard,
 } from "@/lib/highlightlyMatches";
 
-const PINNED_MATCH_ID_KEY = "gmi:pinnedMatchId";
-const PINNED_MATCH_SPORT_KEY = "gmi:pinnedMatchSport";
-const DISMISSED_MATCH_IDS_KEY = "gmi:dismissedMatchIds";
+const PINNED_MATCH_ID_KEY = "pinnedMatchId";
+const PINNED_MATCH_SPORT_KEY = "pinnedMatchSport";
+const DISMISSED_MATCH_IDS_KEY = "dismissedMatchIds";
 const SERVER_SNAPSHOT = "__server__";
 const STORAGE_ERROR_SNAPSHOT = "__storage_error__";
 
