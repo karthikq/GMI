@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import WebStoryEditor from "@/components/admin/WebStoryEditor";
+import StoryEditor from "@/components/admin/web-stories/StoryEditor";
 import { getSectionTree } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { getWebStoryById } from "@/lib/webStories";
@@ -28,7 +28,7 @@ export default async function EditWebStoryPage({ params, searchParams }: Props) 
     modifiedAt: story.modifiedAt,
   };
   return <div className="story-editor-page">
-    <WebStoryEditor initial={initial} storyId={String(story._id)} desks={desks ?? []} role={user.role}
+    <StoryEditor initial={initial} storyId={String(story._id)} desks={desks ?? []} role={user.role}
       returnTo={safeDiscoveryReturnHref(query.returnTo)} />
   </div>;
 }

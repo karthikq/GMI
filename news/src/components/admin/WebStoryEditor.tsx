@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import FeatureImagePicker, { type PickedImage } from "@/components/FeatureImagePicker";
+import TemplateRenderer from "@/components/admin/web-stories/TemplateRenderer";
+import StorySlideRenderer from "@/components/web-stories/StorySlideRenderer";
+import WebStoryPlayer from "@/components/web-stories/WebStoryPlayer";
 import type { Section } from "@/lib/api";
 import {
   storySlug,
@@ -92,81 +95,6 @@ const freshDraft = (deskSlug = ""): StoryDraft => ({
 
 const STORY_FONT_OPTIONS = Object.keys(STORY_FONT_REGISTRY) as StoryFontFamily[];
 
-const SlideThumbnail = memo(function SlideThumbnail({ slide }: { slide: StorySlide }) {
-  const model = resolveStoryRenderModel(slide);
-  const background = model.background;
-  return (
-    <div
-      className="story-slide-thumbnail"
-      style={{
-        background: background.type === "gradient"
-          ? `linear-gradient(145deg,${background.gradientStart},${background.gradientEnd})`
-          : background.type === "color" ? background.color : "#171717",
-        ...((background.type === "image" && background.src) ||
-        (background.type === "video" && background.poster)
-          ? {
-              backgroundImage: `url("${(background.type === "image" ? background.src : background.poster)!.replace(/["\\]/g, "")}")`,
-              backgroundSize: background.fit ?? "cover",
-              backgroundPosition: `${background.positionX ?? 50}% ${background.positionY ?? 50}%`,
-            }
-          : {}),
-      }}
-      aria-hidden="true"
-    >
-      {model.elements.map((renderElement) => {
-        const { source: element, bounds, text, image, shape } = renderElement;
-        return (
-          <div
-            key={element.id}
-            className={`story-slide-thumbnail-element ${element.type}`}
-            style={{
-              left: `${bounds.x}%`,
-              top: `${bounds.y}%`,
-              width: `${bounds.width}%`,
-              height: `${bounds.height}%`,
-              zIndex: renderElement.zIndex,
-              opacity: renderElement.opacity,
-              transform: renderElement.rotation ? `rotate(${renderElement.rotation}deg)` : undefined,
-              ...(text ? {
-                color: text.color,
-                fontFamily: text.fontStack,
-                fontSize: `${text.canvasFontSize / 10.8}cqw`,
-                fontWeight: text.fontWeight,
-                textAlign: text.align,
-                lineHeight: text.lineHeight,
-                letterSpacing: `${text.ampLetterSpacingEm}em`,
-                padding: `${text.ampPaddingEm}em`,
-                textShadow: text.canvasShadow,
-                ...(text.backdropGradient ? {
-                  background: text.backdropGradient === "bottom"
-                    ? "linear-gradient(to top,rgba(0,0,0,.78),transparent)"
-                    : "linear-gradient(to bottom,rgba(0,0,0,.78),transparent)",
-                } : {}),
-              } : {}),
-              ...(shape ? {
-                background: shape.fill,
-                borderRadius: shape.type === "circle" ? "50%" : shape.type === "line" ? 0 : `${shape.canvasBorderRadius / 10.8}cqw`,
-              } : {}),
-              ...(image && (image.src || image.placeholder)
-                ? {
-                    ...(image.src ? { backgroundImage: `url("${image.src.replace(/["\\]/g, "")}")` } : {}),
-                    backgroundColor: image.placeholder ? "#585858" : undefined,
-                    backgroundSize: image.fit,
-                    backgroundPosition: `${image.positionX}% ${image.positionY}%`,
-                    borderRadius: `${image.canvasBorderRadius / 10.8}cqw`,
-                    ...(image.placeholder ? { border: "1px dashed rgba(255,255,255,.8)" } : {}),
-                  }
-                : {}),
-            }}
-          >
-            {text?.value ?? (image?.placeholder ? "Add image" : null)}
-          </div>
-        );
-      })}
-    </div>
-  );
-});
-
 const TemplateCard = memo(function TemplateCard({
   template,
   favourite,
@@ -191,7 +119,7 @@ const TemplateCard = memo(function TemplateCard({
     <article className="story-template-card" style={{ borderTopColor: template.editorial?.accent ?? template.palette.accent }}>
       <button type="button" className="story-template-preview" onClick={() => onPreview(template)}
         aria-label={`Preview ${template.name}`}>
-        <SlideThumbnail slide={previewSlide} />
+        <TemplateRenderer slide={previewSlide} />
       </button>
       <div className="story-template-card-copy">
         <strong>{template.name}</strong>
@@ -265,7 +193,7 @@ const StoryboardSlideCard = memo(function StoryboardSlideCard({
           if (draggedSlideId) onReorder(draggedSlideId, slide.id);
         }}
       >
-        <SlideThumbnail slide={slide} />
+        <TemplateRenderer slide={slide} />
         <span className="studio-slide-number">{index + 1}</span>
         <span className="studio-slide-duration">{slide.duration}s</span>
         <small title={title}>{title}</small>
@@ -434,8 +362,10 @@ export default function WebStoryEditor({
   const [zoom, setZoom] = useState<number | "fit">("fit");
   const [canvasViewportSize, setCanvasViewportSize] = useState({ width: 0, height: 0 });
   const [showPublishing, setShowPublishing] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [assetChecksPending, setAssetChecksPending] = useState(false);
   const [assetCheckErrors, setAssetCheckErrors] = useState<string[]>([]);
+  const [overflowingTextIds, setOverflowingTextIds] = useState<string[]>([]);
   const [fullscreen, setFullscreen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<"background" | "portrait" | "square" | "landscape" | "publisher-logo" | "element" | "replace-element">("background");
@@ -795,31 +725,7 @@ export default function WebStoryEditor({
     }
   }, [desks, reportMessage, router, returnTo]);
 
-  const previewStory = async () => {
-    const previewWindow = window.open("about:blank", "_blank");
-    if (!previewWindow) {
-      reportMessage("Allow pop-ups to open the story preview.", "error");
-      return;
-    }
-    previewWindow.opener = null;
-    try {
-      const response = await fetch("/api/web-stories/preview", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(story),
-      });
-      if (!response.ok) {
-        const result = await response.json();
-        throw new Error(result.error || "The story preview could not be prepared.");
-      }
-      previewWindow.document.open();
-      previewWindow.document.write(await response.text());
-      previewWindow.document.close();
-    } catch (error) {
-      previewWindow.close();
-      reportMessage(error instanceof Error ? error.message : "The story preview could not be prepared.", "error");
-    }
-  };
+  const previewStory = () => setPreviewOpen(true);
 
   const duplicateStory = async () => {
     if (!recordId) return;
@@ -1458,7 +1364,7 @@ export default function WebStoryEditor({
             <button type="button" className="studio-icon-button" title="Redo (Ctrl+Y)" aria-label="Redo" onClick={redo} disabled={!futureDepth}>↷</button>
           </div>
           <button type="button" className="studio-action studio-preview-action" aria-label="Preview"
-            onClick={() => void previewStory()} disabled={busy || !storyFontsReady}
+            onClick={previewStory} disabled={busy || !storyFontsReady}
             title={!storyFontsReady ? "Waiting for the story fonts to load" : "Preview"}>
             <svg className="studio-mobile-action-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" fill="none" stroke="currentColor" strokeWidth="1.8" />
@@ -1550,7 +1456,6 @@ export default function WebStoryEditor({
             <label>Category<select value={templateCategory} onChange={(event) => setTemplateCategory(event.target.value)}>
               {STORY_TEMPLATE_CATEGORIES.map((category) => (
                 <option key={category} value={category}>
-                  {category === "Health" ? "Healthy Items" : category}
                   {category !== "All" && ` (${STORY_TEMPLATE_REGISTRY.filter((template) => template.category === category).length})`}
                   {category === "All" && ` (${STORY_TEMPLATE_REGISTRY.length})`}
                 </option>
@@ -1784,146 +1689,72 @@ export default function WebStoryEditor({
           height: STORY_CANVAS_HEIGHT,
             transform: `scale(${canvasScale})`,
           }} onPointerMove={onPointerMove} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
-            <div className="story-canvas-preview" style={{
-            background: renderModel.background.type === "gradient"
-              ? `linear-gradient(145deg,${renderModel.background.gradientStart},${renderModel.background.gradientEnd})`
-              : renderModel.background.color || "#171717",
-            ...((renderModel.background.type === "image" || renderModel.background.type === "video") && renderModel.background.src
-                ? {
-                  backgroundImage: renderModel.background.type === "image"
-                    ? `url("${renderModel.background.src.replace(/["\\]/g, "")}")`
-                    : renderModel.background.poster
-                      ? `url("${renderModel.background.poster.replace(/["\\]/g, "")}")`
-                      : undefined,
-                  backgroundSize: renderModel.background.fit ?? "cover",
-                  backgroundPosition: `${renderModel.background.positionX ?? 50}% ${renderModel.background.positionY ?? 50}%`,
-                  } : {}),
-            }}>
-            {renderModel.background.type === "video" && renderModel.background.src && <video
-              className="story-background-video"
-              src={renderModel.background.src}
-              poster={renderModel.background.poster}
-              autoPlay
-              loop
-              muted
-              playsInline
-              aria-hidden="true"
-              style={{
-                objectFit: renderModel.background.fit ?? "cover",
-                objectPosition: `${renderModel.background.positionX ?? 50}% ${renderModel.background.positionY ?? 50}%`,
-              }}
-            />}
-              {currentSlide.backdrop && <div className="story-page-backdrop" aria-hidden="true" style={{
-                background: currentSlide.backdrop === "bottom"
-                  ? "linear-gradient(to top,rgba(0,0,0,.68),transparent)"
-                  : "linear-gradient(to bottom,rgba(0,0,0,.68),transparent)",
-              }} />}
+            <div className="story-canvas-preview">
+              <StorySlideRenderer
+                slide={currentSlide}
+                selectedElementId={selectedElementId}
+                onTextOverflowChange={setOverflowingTextIds}
+                onElementClick={setSelectedElementId}
+                onElementPointerDown={(event, elementId) => {
+                  const element = currentSlide.elements.find((item) => item.id === elementId);
+                  if (!element) return;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  history.current.push(story);
+                  setHistoryDepth(history.current.length);
+                  setFutureDepth(0);
+                  const image = event.currentTarget.querySelector("img");
+                  const bounds = event.currentTarget.getBoundingClientRect();
+                  const scale = image?.naturalWidth && image.naturalHeight
+                    ? (element.fit === "contain"
+                      ? Math.min(bounds.width / image.naturalWidth, bounds.height / image.naturalHeight)
+                      : Math.max(bounds.width / image.naturalWidth, bounds.height / image.naturalHeight))
+                    : 0;
+                  drag.current = {
+                    id: element.id,
+                    pointer: event.pointerId,
+                    x: event.clientX,
+                    y: event.clientY,
+                    originX: element.type === "image" && event.altKey ? element.imagePositionX ?? 50 : element.x,
+                    originY: element.type === "image" && event.altKey ? element.imagePositionY ?? 50 : element.y,
+                    width: element.width,
+                    height: element.height,
+                    overflowX: image ? Math.max(0, image.naturalWidth * scale - bounds.width) : 0,
+                    overflowY: image ? Math.max(0, image.naturalHeight * scale - bounds.height) : 0,
+                    mode: element.type === "image" && event.altKey ? "pan-image" : "move",
+                  };
+                  setSelectedElementId(element.id);
+                }}
+                onResizePointerDown={(event, elementId) => {
+                  const element = currentSlide.elements.find((item) => item.id === elementId);
+                  if (!element) return;
+                  event.stopPropagation();
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  history.current.push(story);
+                  setHistoryDepth(history.current.length);
+                  setFutureDepth(0);
+                  drag.current = {
+                    id: element.id,
+                    pointer: event.pointerId,
+                    x: event.clientX,
+                    y: event.clientY,
+                    originX: element.x,
+                    originY: element.y,
+                    width: element.width,
+                    height: element.height,
+                    overflowX: 0,
+                    overflowY: 0,
+                    mode: "resize",
+                  };
+                }}
+              />
+              {overflowingTextIds.length > 0 && (
+                <p className="story-canvas-overflow-warning" role="alert">
+                  Text overflow detected. Expand the text box or reduce the font size.
+                </p>
+              )}
               <div className="studio-safe-area" aria-hidden="true" style={{
                 inset: `${selectedTemplate.safeArea.vertical / 1280 * 100}% ${selectedTemplate.safeArea.horizontal / 720 * 100}%`,
               }}><span /><i /><b /></div>
-              {renderModel.elements.map((renderElement) => {
-                const { source: element, bounds, text, image, shape } = renderElement;
-                return (
-                <div key={element.id} className={`story-canvas-element${element.type === "image" ? " story-canvas-element-image" : ""}${selectedElementId === element.id ? " selected" : ""}`}
-                  style={{
-                    left: `${bounds.x}%`, top: `${bounds.y}%`, width: `${bounds.width}%`, height: `${bounds.height}%`,
-                    zIndex: renderElement.zIndex,
-                    opacity: renderElement.opacity,
-                    transform: renderElement.rotation ? `rotate(${renderElement.rotation}deg)` : undefined,
-                    ...(text ? {
-                      fontFamily: text.fontStack,
-                      fontSize: `${text.canvasFontSize}px`,
-                      fontWeight: text.fontWeight,
-                      color: text.color,
-                      textAlign: text.align,
-                      lineHeight: text.lineHeight,
-                      letterSpacing: `${text.canvasLetterSpacing}px`,
-                      padding: `${text.canvasPadding}px`,
-                      textShadow: text.canvasShadow,
-                      ...(text.backdropGradient ? {
-                        background: text.backdropGradient === "bottom"
-                          ? "linear-gradient(to top,rgba(0,0,0,.78),transparent)"
-                          : "linear-gradient(to bottom,rgba(0,0,0,.78),transparent)",
-                      } : {}),
-                    } : {}),
-                    ...(image ? { borderRadius: `${image.canvasBorderRadius}px` } : {}),
-                    ...(shape ? {
-                      background: shape.fill,
-                      borderRadius: shape.type === "circle" ? "50%" : shape.type === "line" ? "0" : `${shape.canvasBorderRadius}px`,
-                    } : {}),
-                  }}
-                  onPointerDown={(event) => {
-                    if (event.target !== event.currentTarget) return;
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                    history.current.push(story);
-                    setHistoryDepth(history.current.length);
-                    setFutureDepth(0);
-                    const image = element.type === "image" ? event.currentTarget.querySelector("img") : null;
-                    const bounds = event.currentTarget.getBoundingClientRect();
-                    const scale = image?.naturalWidth && image.naturalHeight
-                      ? (element.fit === "contain"
-                        ? Math.min(bounds.width / image.naturalWidth, bounds.height / image.naturalHeight)
-                        : Math.max(bounds.width / image.naturalWidth, bounds.height / image.naturalHeight))
-                      : 0;
-                    drag.current = {
-                      id: element.id,
-                      pointer: event.pointerId,
-                      x: event.clientX,
-                      y: event.clientY,
-                      originX: element.type === "image" && event.altKey ? element.imagePositionX ?? 50 : element.x,
-                      originY: element.type === "image" && event.altKey ? element.imagePositionY ?? 50 : element.y,
-                      width: element.width,
-                      height: element.height,
-                      overflowX: image ? Math.max(0, image.naturalWidth * scale - bounds.width) : 0,
-                      overflowY: image ? Math.max(0, image.naturalHeight * scale - bounds.height) : 0,
-                      mode: element.type === "image" && event.altKey ? "pan-image" : "move",
-                    };
-                    setSelectedElementId(element.id);
-                  }}
-                  onClick={() => setSelectedElementId(element.id)}
-                >
-                  {text ? text.value : image && image.src
-                    // This image is displayed inside the editor canvas, so next/image layout wrappers are unsuitable.
-                    // eslint-disable-next-line @next/next/no-img-element
-                    ? <img className="story-element-image" src={image.src} alt={image.alt} draggable={false}
-                        style={{
-                          objectFit: image.fit,
-                          objectPosition: `${image.positionX}% ${image.positionY}%`,
-                        }} />
-                    : image?.placeholder ? <span className="story-image-edit-placeholder">Choose image in Media</span>
-                      : null}
-                  {image?.attribution && <span className="story-credit" style={{
-                    fontSize: `${STORY_CREDIT_FONT_SIZE * STORY_CANVAS_SCALE}px`,
-                    textShadow: `0 ${STORY_CANVAS_SCALE}px ${3 * STORY_CANVAS_SCALE}px #000`,
-                  }}>{image.attribution}</span>}
-                  {selectedElementId === element.id && <button type="button" className="story-resize-handle" aria-label="Resize element"
-                    onPointerDown={(event) => {
-                      event.stopPropagation();
-                      event.currentTarget.setPointerCapture(event.pointerId);
-                      history.current.push(story);
-                      setHistoryDepth(history.current.length);
-                      setFutureDepth(0);
-                      drag.current = {
-                        id: element.id,
-                        pointer: event.pointerId,
-                        x: event.clientX,
-                        y: event.clientY,
-                        originX: element.x,
-                        originY: element.y,
-                        width: element.width,
-                        height: element.height,
-                        overflowX: 0,
-                        overflowY: 0,
-                        mode: "resize",
-                      };
-                    }} />}
-                </div>
-                );
-              })}
-              {renderModel.background.attribution && <span className="story-credit" style={{
-                fontSize: `${STORY_CREDIT_FONT_SIZE * STORY_CANVAS_SCALE}px`,
-                textShadow: `0 ${STORY_CANVAS_SCALE}px ${3 * STORY_CANVAS_SCALE}px #000`,
-              }}>{renderModel.background.attribution}</span>}
               {debugMode && <>
                 {renderModel.elements.map(({ source, bounds }) => <div key={`debug-${source.id}`} className="story-debug-bounds"
                   style={{ left: `${bounds.x}%`, top: `${bounds.y}%`, width: `${bounds.width}%`, height: `${bounds.height}%` }}>
@@ -2124,7 +1955,7 @@ export default function WebStoryEditor({
             <div><h2 id="studio-template-preview-title">{templatePreview.name}</h2><p>{templatePreview.description}</p></div>
             <button type="button" className="studio-close" onClick={() => setTemplatePreview(null)} aria-label="Close template preview"><StudioCloseIcon /></button>
           </div>
-          <div className="studio-template-preview-canvas"><SlideThumbnail slide={templatePreviewSlide} /></div>
+          <div className="studio-template-preview-canvas"><TemplateRenderer slide={templatePreviewSlide} /></div>
           <dl className="studio-template-details">
             <div><dt>Category</dt><dd>{templatePreview.category}</dd></div>
             <div><dt>Slides</dt><dd>{templatePreview.defaultSlideLayouts.length}</dd></div>
@@ -2173,6 +2004,18 @@ export default function WebStoryEditor({
         onSelect={chooseImage}
         onClose={() => setPickerOpen(false)}
       />}
+      {previewOpen && (
+        <div className="story-editor-live-preview" role="dialog" aria-modal="true" aria-label="Web Story preview">
+          <WebStoryPlayer
+            title={story.title || "Untitled Web Story"}
+            slug={story.slug || "preview"}
+            deck={story.slides}
+            adConfig={null}
+            adMode="mock"
+            onClose={() => setPreviewOpen(false)}
+          />
+        </div>
+      )}
     </div>
   );
 }

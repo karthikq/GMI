@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import WebStoryEditor from "@/components/admin/WebStoryEditor";
+import StoryEditor from "@/components/admin/web-stories/StoryEditor";
 import { getSectionTree } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
 import { safeDiscoveryReturnHref } from "@/lib/discoveryNavigation";
@@ -16,7 +16,7 @@ export default async function NewWebStoryPage({
   if (!user) redirect("/signin");
   if (!["admin", "editor", "journalist"].includes(user.role)) redirect("/admin");
   const params = await searchParams;
-  return <div className="story-editor-page"><WebStoryEditor
+  return <div className="story-editor-page"><StoryEditor
     desks={await getSectionTree() ?? []}
     role={user.role}
     articleSlug={params.article}

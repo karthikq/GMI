@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdsConfig } from "@/lib/adConfig";
 import type { StorySlide } from "@/lib/webStories";
 import type { StorySlideDeckItem, StoryInterstitialAdItem } from "@/lib/webStoryAds";
-import { resolveStoryRenderModel } from "@/lib/webStoryRendering";
+import StorySlideRenderer from "./StorySlideRenderer";
 import StoryInterstitialAdSlide from "./StoryInterstitialAdSlide";
 
 function isInterstitial(
@@ -14,131 +14,21 @@ function isInterstitial(
   return "kind" in item && item.kind === "ad";
 }
 
-function storyBackgroundStyle(slide: StorySlide): CSSProperties {
-  const background = slide.background;
-  if (background.type === "gradient") {
-    return {
-      backgroundImage: `linear-gradient(145deg, ${background.gradientStart ?? "#171717"}, ${background.gradientEnd ?? "#303030"})`,
-    };
-  }
-  if (background.type === "color") {
-    return { backgroundColor: background.color ?? "#171717" };
-  }
-  if (background.type === "image" && background.src) {
-    return {
-      backgroundColor: background.color ?? "#171717",
-      backgroundImage: `url("${background.src.replace(/["\\]/g, "")}")`,
-      backgroundPosition: `${background.positionX ?? 50}% ${background.positionY ?? 50}%`,
-      backgroundSize: background.fit ?? "cover",
-    };
-  }
-  return { backgroundColor: "#171717" };
-}
-
 function StoryContentSlide({ slide }: { slide: StorySlide }) {
-  const model = resolveStoryRenderModel(slide);
-
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const measure = () => setScale(Math.min(container.clientWidth / 1080, container.clientHeight / 1920));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
   return (
-    <div className="story-reader-content" style={storyBackgroundStyle(slide)}>
-      {model.background.type === "video" && model.background.src && (
-        <video
-          className="story-reader-background-video"
-          src={model.background.src}
-          poster={model.background.poster}
-          autoPlay
-          loop
-          muted
-          playsInline
-          aria-hidden="true"
-        />
-      )}
-      {model.background.type === "image" && model.background.alt && (
-        <span className="sr-only">{model.background.alt}</span>
-      )}
-      {model.backdrop && <div className={`story-reader-backdrop is-${model.backdrop}`} />}
-      {model.elements.map(({ source, bounds, opacity, rotation, text, image, shape }) => {
-        const style: CSSProperties = {
-          left: `${bounds.x}%`,
-          top: `${bounds.y}%`,
-          width: `${bounds.width}%`,
-          height: `${bounds.height}%`,
-          zIndex: 1 + source.zIndex,
-          opacity,
-          transform: rotation ? `rotate(${rotation}deg)` : undefined,
-        };
-        if (text) {
-          return (
-            <div
-              key={source.id}
-              className="story-reader-element story-reader-text"
-              style={{
-                ...style,
-                fontFamily: text.fontStack,
-                fontSize: `${text.fontSize / 1280 * 100}cqh`,
-                fontWeight: text.fontWeight,
-                lineHeight: text.lineHeight,
-                letterSpacing: `${text.letterSpacing / 1280 * 100}cqh`,
-                padding: `${text.padding / 1280 * 100}cqh`,
-                color: text.color,
-                textAlign: text.align,
-                textShadow: text.canvasShadow,
-                background:
-                  text.backdropGradient === "bottom"
-                    ? "linear-gradient(to top, rgba(0,0,0,.78), transparent)"
-                    : text.backdropGradient === "top"
-                      ? "linear-gradient(to bottom, rgba(0,0,0,.78), transparent)"
-                      : undefined,
-              }}
-            >
-              {text.value}
-            </div>
-          );
-        }
-        if (image) {
-          return (
-            <div
-              key={source.id}
-              className="story-reader-element story-reader-image"
-              style={{ ...style, borderRadius: `${image.borderRadius / 1280 * 100}cqh` }}
-            >
-              {image.src ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={image.src}
-                  alt={image.alt}
-                  draggable={false}
-                  style={{
-                    objectFit: image.fit,
-                    objectPosition: `${image.positionX}% ${image.positionY}%`,
-                  }}
-                />
-              ) : (
-                <span>{image.placeholder ? "Image unavailable" : ""}</span>
-              )}
-              {image.attribution && <small>{image.attribution}</small>}
-            </div>
-          );
-        }
-        if (shape) {
-          return (
-            <div
-              key={source.id}
-              className={`story-reader-element story-reader-shape is-${shape.type}`}
-              style={{
-                ...style,
-                background: shape.fill,
-                borderRadius:
-                  shape.type === "circle"
-                    ? "50%"
-                    : shape.type === "line"
-                      ? 0
-                      : `${shape.borderRadius / 1280 * 100}cqh`,
-              }}
-            />
-          );
-        }
-        return null;
-      })}
+    <div ref={containerRef} className="story-reader-content">
+      <StorySlideRenderer slide={slide} readOnly scale={scale} />
       {slide.relatedArticle && (
         <Link
           className="story-reader-related"
@@ -146,9 +36,6 @@ function StoryContentSlide({ slide }: { slide: StorySlide }) {
         >
           Read the related article <span aria-hidden="true">›</span>
         </Link>
-      )}
-      {model.background.attribution && (
-        <span className="story-reader-attribution">{model.background.attribution}</span>
       )}
     </div>
   );
@@ -160,12 +47,14 @@ export default function WebStoryPlayer({
   deck: incomingDeck,
   adConfig,
   adMode,
+  onClose,
 }: {
   title: string;
   slug: string;
   deck: StorySlideDeckItem<StorySlide>[];
   adConfig: AdsConfig | null;
   adMode: "mock" | "live";
+  onClose?: () => void;
 }) {
   const deck = incomingDeck;
   const [activeIndex, setActiveIndex] = useState(0);
@@ -242,9 +131,15 @@ export default function WebStoryPlayer({
             );
           })}
         </div>
-        <Link className="story-reader-close" href="/web-stories" aria-label="Close Web Story">
-          ×
-        </Link>
+        {onClose ? (
+          <button type="button" className="story-reader-close" onClick={onClose} aria-label="Close Web Story">
+            ×
+          </button>
+        ) : (
+          <Link className="story-reader-close" href="/web-stories" aria-label="Close Web Story">
+            ×
+          </Link>
+        )}
         <div className={`story-reader-canvas${activeIsAd ? " has-ad" : ""}`}>
           {isInterstitial(activeItem) ? (
             adConfig ? (

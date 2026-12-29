@@ -1,0 +1,40 @@
+@value ground from "../../styles/webStories.module.css";
+@value surface from "../../styles/webStories.module.css";
+@value ink from "../../styles/webStories.module.css";
+@value mutedText from "../../styles/webStories.module.css";
+@value border from "../../styles/webStories.module.css";
+@value accent from "../../styles/webStories.module.css";
+@value displayFont from "../../styles/webStories.module.css";
+@value uiFont from "../../styles/webStories.module.css";
+
+.shelf { padding: 28px 24px 34px; background: ground; color: ink; font-family: uiFont; }
+.headingRow { display: flex; align-items: end; justify-content: space-between; gap: 20px; max-width: 1240px; margin: 0 auto 20px; }
+.kicker { margin: 0 0 3px; color: accent; font: 700 11px uiFont; letter-spacing: .12em; text-transform: uppercase; }
+.headingRow h2 { margin: 0; font: 700 34px/1.05 displayFont; }
+.edition { color: mutedText; font-size: 12px; }
+.deskRail { display: flex; gap: 20px; max-width: 1240px; margin: 0 auto 22px; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: none; }
+.deskRail::-webkit-scrollbar { display: none; }
+.desk { display: grid; flex: 0 0 68px; justify-items: center; gap: 7px; border: 0; background: transparent; color: mutedText; cursor: pointer; font: 700 12px uiFont; text-transform: uppercase; }
+.deskCircle { display: grid; width: 58px; height: 58px; place-items: center; border: 2px solid transparent; border-radius: 50%; background: surface; box-shadow: 0 0 0 1px border; color: ink; font: 700 18px displayFont; }
+.activeDesk { color: accent; }
+.activeDesk .deskCircle { border-color: accent; color: accent; box-shadow: 0 0 0 3px ground; }
+.storyRail { display: grid; grid-auto-flow: column; grid-auto-columns: min(78vw, 260px); gap: 14px; max-width: 1240px; margin: 0 auto; overflow-x: auto; padding: 2px 2px 12px; scroll-snap-type: x mandatory; scrollbar-width: thin; }
+.storyCard { position: relative; display: block; aspect-ratio: 9 / 16; overflow: hidden; border: 0; border-radius: 12px; background: ink; padding: 0; cursor: pointer; scroll-snap-align: start; text-align: left; }
+.storyCard img { width: 100%; height: 100%; object-fit: cover; transition: transform .35s ease; }
+.storyCard:hover img { transform: scale(1.035); }
+.scrim { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgba(26,26,26,.88) 100%); }
+.badge { position: absolute; top: 12px; left: 12px; padding: 5px 9px; border-radius: 999px; background: rgba(26,26,26,.72); color: white; font: 700 10px uiFont; letter-spacing: .08em; text-transform: uppercase; }
+.liveBadge { background: accent; }
+.cardCopy { position: absolute; right: 14px; bottom: 14px; left: 14px; display: grid; gap: 8px; color: white; }
+.cardCopy strong { display: -webkit-box; overflow: hidden; font: 700 24px/1.05 displayFont; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.cardCopy small { font: 600 11px uiFont; text-transform: uppercase; }
+.empty { grid-column: 1 / -1; color: mutedText; }
+@media (min-width: 1024px) {
+  .storyRail { grid-auto-flow: initial; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; }
+  .storyCard { width: 100%; }
+}
+@media (max-width: 599px) {
+  .shelf { padding: 22px 14px 28px; }
+  .headingRow h2 { font-size: 28px; }
+  .edition { display: none; }
+}

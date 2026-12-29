@@ -1,0 +1,35 @@
+@value ink from "../../styles/webStories.module.css";
+@value mutedText from "../../styles/webStories.module.css";
+@value accent from "../../styles/webStories.module.css";
+@value displayFont from "../../styles/webStories.module.css";
+@value uiFont from "../../styles/webStories.module.css";
+
+.reader { position: fixed; z-index: 2000; inset: 0; display: grid; place-items: center; height: 100dvh; background: ink; touch-action: none; }
+.frame { position: relative; width: min(100vw, 440px); height: 100dvh; overflow: hidden; border-radius: 18px; background: ink; color: white; user-select: none; container-type: inline-size; }
+.previousZone,.nextZone { position: absolute; z-index: 2; top: 0; bottom: 0; }
+.previousZone { left: 0; width: 30%; }
+.nextZone { right: 0; width: 70%; }
+.media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(26,26,26,.48) 0%, transparent 35%, transparent 52%, rgba(26,26,26,.9) 100%); }
+.progress { position: absolute; z-index: 5; top: calc(env(safe-area-inset-top, 0px) + 8px); right: 10px; left: 10px; display: flex; gap: 3px; }
+.progressTrack { flex: 1; height: 2.5px; overflow: hidden; border-radius: 999px; background: rgba(255,255,255,.35); }
+.progressTrack i { display: block; width: var(--progress); height: 100%; background: white; transition: width 60ms linear; }
+.header { position: absolute; z-index: 4; top: calc(env(safe-area-inset-top, 0px) + 18px); right: 14px; left: 14px; display: flex; align-items: center; justify-content: space-between; }
+.brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.brand > span { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 50%; background: accent; font: 700 11px uiFont; }
+.brand small { overflow: hidden; font: 600 12px uiFont; text-overflow: ellipsis; white-space: nowrap; }
+.headerActions { display: flex; gap: 5px; }
+.headerActions button, .actions button { display: grid; min-width: 36px; height: 36px; place-items: center; border: 0; border-radius: 50%; background: rgba(26,26,26,.55); color: white; cursor: pointer; }
+.copy { position: absolute; z-index: 3; right: 9%; bottom: 96px; left: 9%; }
+.copy h1 { margin: 0 0 2.2cqw; font: 700 8cqw/.98 displayFont; text-wrap: balance; }
+.copy p { margin: 0; max-width: 92%; font: 500 3.4cqw/1.45 uiFont; }
+.actions { position: absolute; z-index: 4; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); left: 14px; display: flex; align-items: center; gap: 8px; }
+.actions a { flex: 1; min-height: 42px; padding: 11px 14px; border-radius: 999px; background: rgba(255,255,255,.92); color: ink; font: 700 12px uiFont; text-align: center; text-decoration: none; }
+.toast { position: absolute; z-index: 7; right: 16px; bottom: 72px; padding: 7px 10px; border-radius: 6px; background: white; color: ink; font: 700 11px uiFont; }
+.adSlide { display: grid; height: 100%; place-items: center; align-content: center; gap: 16px; padding: 24px; background: white; color: ink; }
+.adLabel { color: mutedText; font: 700 11px uiFont; letter-spacing: .12em; text-transform: uppercase; }
+.adPlaceholder { display: grid; width: 100%; min-height: 300px; place-items: center; border: 1px dashed #aaa; background: #f2f2f2; font: 700 13px uiFont; }
+.adSlide button { border: 0; border-radius: 999px; background: accent; padding: 10px 18px; color: white; font: 700 12px uiFont; cursor: pointer; }
+@media (min-width: 600px) {
+  .frame { height: min(94dvh, 780px); border: 1px solid rgba(255,255,255,.12); }
+}

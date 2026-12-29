@@ -91,12 +91,13 @@ test("all documented templates provide editable slide structures", () => {
   }
 });
 
-test("the built-in template library has 24 unique editable designs and all layout presets", () => {
-  assert.equal(STORY_TEMPLATE_REGISTRY.length, 24);
-  assert.equal(new Set(STORY_TEMPLATE_REGISTRY.map(({ id }) => id)).size, 24);
+test("the built-in template library has 26 unique editable designs and all layout presets", () => {
+  assert.equal(STORY_TEMPLATE_REGISTRY.length, 26);
+  assert.equal(new Set(STORY_TEMPLATE_REGISTRY.map(({ id }) => id)).size, 26);
   for (const id of [
     "the-editorial", "wanderlust", "breaking-now", "market-pulse", "future-forward", "lifestyle-journal",
     "cinema-noir", "game-day", "the-explainer", "the-archive", "earth-nature", "photo-essay",
+    "campaign-tracker", "top-ten-countdown",
   ]) {
     assert.ok(STORY_TEMPLATE_REGISTRY.some((template) => template.id === id), `${id} should remain registered`);
   }
@@ -125,11 +126,11 @@ test("the 12 additive editorial templates contain four editable, sample-marked s
   assert.equal(editorialTemplates.length, 12);
   assert.deepEqual(editorialTemplates.map(({ id }) => id), expectedIds);
   assert.deepEqual(
-    Object.fromEntries(["Cinema", "Health", "Space", "Travel"].map((category) => [
+    Object.fromEntries(["Entertainment", "Did You Know", "Top 10 Lists", "Explainers", "Travel"].map((category) => [
       category,
       editorialTemplates.filter((template) => template.category === category).length,
     ])),
-    { Cinema: 3, Health: 3, Space: 3, Travel: 3 },
+    { Entertainment: 3, "Did You Know": 4, "Top 10 Lists": 1, Explainers: 1, Travel: 3 },
   );
 
   for (const template of editorialTemplates) {

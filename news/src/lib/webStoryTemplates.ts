@@ -2,17 +2,16 @@ import type { StoryAnimation, StoryElement, StoryFontFamily, StorySlide } from "
 import { STORY_FONT_REGISTRY } from "./webStoryRendering.ts";
 
 export type StoryTemplateCategory =
-  | "News"
-  | "Business"
-  | "Travel"
-  | "Culture"
+  | "Breaking News"
+  | "Daily News"
+  | "Politics"
+  | "Business & Markets"
   | "Sports"
-  | "Lifestyle"
-  | "Education"
-  | "Photography"
-  | "Cinema"
-  | "Health"
-  | "Space";
+  | "Entertainment"
+  | "Travel"
+  | "Explainers"
+  | "Did You Know"
+  | "Top 10 Lists";
 export type StoryLayoutId =
   | "cover"
   | "image-bottom-gradient"
@@ -176,7 +175,7 @@ function config(input: Omit<StoryTemplate, "previewThumbnail" | "version" | "hea
 }
 
 export const STORY_TEMPLATE_REGISTRY: readonly StoryTemplate[] = [
-  config({ id: "the-editorial", name: "The Editorial", description: "A confident newsroom cover with an ivory headline panel and crimson rule.", category: "News",
+  config({ id: "the-editorial", name: "The Editorial", description: "A confident newsroom cover with an ivory headline panel and crimson rule.", category: "Breaking News",
     headingFont: "Newsreader", bodyFont: "Inter", palette: { primary: "#C81035", secondary: "#F7F1E8", accent: "#8D1730", text: "#281F1B", muted: "#73665E" },
     background: { color: "#F7F1E8", gradientStart: "#FFFDF8", gradientEnd: "#EADFD2" }, imageTreatment: "editorial", overlay: { position: "bottom", opacity: 0.62 },
     textAlignment: "left", logoPosition: "top-left", defaultSlideLayouts: ["cover", "image-top-text-below", "quote", "closing-cta"] }),
@@ -184,23 +183,23 @@ export const STORY_TEMPLATE_REGISTRY: readonly StoryTemplate[] = [
     headingFont: "Playfair Display", bodyFont: "DM Sans", palette: { primary: "#214B3A", secondary: "#F3EBDD", accent: "#C18C5D", text: "#17372C", muted: "#63766A" },
     background: { color: "#F3EBDD", gradientStart: "#E5E8D5", gradientEnd: "#F5EBDD" }, imageTreatment: "documentary", overlay: { position: "bottom", opacity: 0.55 },
     textAlignment: "left", logoPosition: "bottom-right", defaultSlideLayouts: ["text-top-image-below", "split-image-text", "photo-collage", "closing-cta"] }),
-  config({ id: "breaking-now", name: "Breaking Now", description: "A high-impact bulletin with a vertical crimson masthead and condensed headline.", category: "News",
+  config({ id: "breaking-now", name: "Breaking Now", description: "A high-impact bulletin with a vertical crimson masthead and condensed headline.", category: "Breaking News",
     headingFont: "Barlow Condensed", bodyFont: "Inter", palette: { primary: "#C81035", secondary: "#FFFFFF", accent: "#C81035", text: "#FFFFFF", muted: "#D5D5D5" },
     background: { color: "#111111", gradientStart: "#111111", gradientEnd: "#3A111B" }, imageTreatment: "cinematic", overlay: { position: "bottom", opacity: 0.72 },
     textAlignment: "left", logoPosition: "top-left", defaultSlideLayouts: ["section-divider", "image-bottom-gradient", "timeline", "closing-cta"] }),
-  config({ id: "market-pulse", name: "Market Pulse", description: "A structured market card with monospaced figures and chart-first layouts.", category: "Business",
+  config({ id: "market-pulse", name: "Market Pulse", description: "A structured market card with monospaced figures and chart-first layouts.", category: "Business & Markets",
     headingFont: "Space Grotesk", bodyFont: "IBM Plex Mono", palette: { primary: "#102A43", secondary: "#E8F4F0", accent: "#16A879", text: "#F5FAFC", muted: "#AFC5D1" },
     background: { color: "#102A43", gradientStart: "#0B2137", gradientEnd: "#163D4C" }, imageTreatment: "graphic", overlay: { position: "none", opacity: 0 },
     textAlignment: "left", logoPosition: "top-right", defaultSlideLayouts: ["large-statistic", "data-visualisation", "comparison", "closing-cta"] }),
-  config({ id: "future-forward", name: "Future Forward", description: "A modular technology story using strong negative space and geometric panels.", category: "Business",
+  config({ id: "future-forward", name: "Future Forward", description: "A modular technology story using strong negative space and geometric panels.", category: "Business & Markets",
     headingFont: "Space Grotesk", bodyFont: "Inter", palette: { primary: "#8B72F8", secondary: "#12152B", accent: "#B29CFF", text: "#F7F6FF", muted: "#B7B8D4" },
     background: { color: "#12152B", gradientStart: "#10152F", gradientEnd: "#292044" }, imageTreatment: "graphic", overlay: { position: "top", opacity: 0.45 },
     textAlignment: "left", logoPosition: "top-right", defaultSlideLayouts: ["split-image-text", "numbered-list", "data-visualisation", "closing-cta"] }),
-  config({ id: "lifestyle-journal", name: "Lifestyle Journal", description: "A warm magazine spread with an image-led opener and fine typographic details.", category: "Lifestyle",
+  config({ id: "lifestyle-journal", name: "Lifestyle Journal", description: "A warm magazine spread with an image-led opener and fine typographic details.", category: "Did You Know",
     headingFont: "Cormorant Garamond", bodyFont: "DM Sans", palette: { primary: "#A7553D", secondary: "#F2E6D8", accent: "#D08A6B", text: "#3D2B26", muted: "#80685E" },
     background: { color: "#F2E6D8", gradientStart: "#EEDCCB", gradientEnd: "#F9F1E7" }, imageTreatment: "editorial", overlay: { position: "bottom", opacity: 0.48 },
     textAlignment: "center", logoPosition: "bottom-left", defaultSlideLayouts: ["image-centered-text", "photo-collage", "quote", "closing-cta"] }),
-  config({ id: "cinema-noir", name: "Cinema Noir", description: "A dramatic poster-like frame with gold accents and towering condensed type.", category: "Culture",
+  config({ id: "cinema-noir", name: "Cinema Noir", description: "A dramatic poster-like frame with gold accents and towering condensed type.", category: "Entertainment",
     headingFont: "Bebas Neue", bodyFont: "Montserrat", palette: { primary: "#D4AF62", secondary: "#080808", accent: "#F0D38B", text: "#F6F0E4", muted: "#C3B99F" },
     background: { color: "#080808", gradientStart: "#050505", gradientEnd: "#242018" }, imageTreatment: "cinematic", overlay: { position: "bottom", opacity: 0.78 },
     textAlignment: "center", logoPosition: "bottom-right", defaultSlideLayouts: ["image-centered-text", "quote", "section-divider", "closing-cta"] }),
@@ -208,25 +207,33 @@ export const STORY_TEMPLATE_REGISTRY: readonly StoryTemplate[] = [
     headingFont: "Oswald", bodyFont: "Barlow", palette: { primary: "#A7E22E", secondary: "#123B2C", accent: "#D1FF55", text: "#F7FFF0", muted: "#C4D7B7" },
     background: { color: "#123B2C", gradientStart: "#102F25", gradientEnd: "#1B5537" }, imageTreatment: "graphic", overlay: { position: "bottom", opacity: 0.6 },
     textAlignment: "left", logoPosition: "top-right", defaultSlideLayouts: ["large-statistic", "image-bottom-gradient", "timeline", "closing-cta"] }),
-  config({ id: "the-explainer", name: "The Explainer", description: "A clean, high-contrast visual explainer with clear steps and ample space.", category: "Education",
+  config({ id: "the-explainer", name: "The Explainer", description: "A clean, high-contrast visual explainer with clear steps and ample space.", category: "Explainers",
     headingFont: "Manrope", bodyFont: "Inter", palette: { primary: "#C81035", secondary: "#FFFFFF", accent: "#C81035", text: "#171717", muted: "#5B5B5B" },
     background: { color: "#FFFFFF", gradientStart: "#FFFFFF", gradientEnd: "#F4F0EE" }, imageTreatment: "graphic", overlay: { position: "none", opacity: 0 },
     textAlignment: "left", logoPosition: "top-left", defaultSlideLayouts: ["cover", "numbered-list", "comparison", "closing-cta"] }),
-  config({ id: "the-archive", name: "The Archive", description: "An archival document treatment with a measured timeline and source-forward details.", category: "News",
+  config({ id: "the-archive", name: "The Archive", description: "An archival document treatment with a measured timeline and source-forward details.", category: "Daily News",
     headingFont: "Libre Baskerville", bodyFont: "IBM Plex Mono", palette: { primary: "#795A3A", secondary: "#EEE2CC", accent: "#A27A4D", text: "#392E23", muted: "#756653" },
     background: { color: "#EEE2CC", gradientStart: "#F5EBD7", gradientEnd: "#DCC8A7" }, imageTreatment: "documentary", overlay: { position: "top", opacity: 0.38 },
     textAlignment: "left", logoPosition: "bottom-left", defaultSlideLayouts: ["timeline", "quote", "image-top-text-below", "closing-cta"] }),
-  config({ id: "earth-nature", name: "Earth & Nature", description: "A calm, photo-led nature story with botanical greens and spacious captions.", category: "Lifestyle",
+  config({ id: "earth-nature", name: "Earth & Nature", description: "A calm, photo-led nature story with botanical greens and spacious captions.", category: "Did You Know",
     headingFont: "Lora", bodyFont: "DM Sans", palette: { primary: "#315B43", secondary: "#E7EBDD", accent: "#9EBD8C", text: "#183528", muted: "#637864" },
     background: { color: "#E7EBDD", gradientStart: "#D6E0CF", gradientEnd: "#F1F1E6" }, imageTreatment: "documentary", overlay: { position: "bottom", opacity: 0.52 },
     textAlignment: "left", logoPosition: "top-left", defaultSlideLayouts: ["image-bottom-gradient", "photo-collage", "large-statistic", "closing-cta"] }),
-  config({ id: "photo-essay", name: "Photo Essay", description: "A monochrome visual sequence with generous image space and restrained captions.", category: "Photography",
+  config({ id: "photo-essay", name: "Photo Essay", description: "A monochrome visual sequence with generous image space and restrained captions.", category: "Did You Know",
     headingFont: "Bodoni Moda", bodyFont: "Inter", palette: { primary: "#FFFFFF", secondary: "#171717", accent: "#BDBDBD", text: "#FFFFFF", muted: "#D0D0D0" },
     background: { color: "#171717", gradientStart: "#101010", gradientEnd: "#3B3B3B" }, imageTreatment: "documentary", overlay: { position: "bottom", opacity: 0.6 },
     textAlignment: "left", logoPosition: "bottom-right", defaultSlideLayouts: ["photo-collage", "image-centered-text", "image-top-text-below", "closing-cta"] }),
+  config({ id: "campaign-tracker", name: "Campaign Tracker", description: "A clear election and policy story with a restrained crimson civic palette.", category: "Politics",
+    headingFont: "Newsreader", bodyFont: "Inter", palette: { primary: "#C81035", secondary: "#F7F1E8", accent: "#C81035", text: "#281F1B", muted: "#73665E" },
+    background: { color: "#F7F1E8", gradientStart: "#FFFDF8", gradientEnd: "#EADFD2" }, imageTreatment: "editorial", overlay: { position: "bottom", opacity: 0.62 },
+    textAlignment: "left", logoPosition: "top-left", defaultSlideLayouts: ["cover", "timeline", "comparison", "closing-cta"] }),
+  config({ id: "top-ten-countdown", name: "Top 10 Countdown", description: "A bold numbered countdown built for lists, rankings and rapid recaps.", category: "Top 10 Lists",
+    headingFont: "Barlow Condensed", bodyFont: "Inter", palette: { primary: "#C81035", secondary: "#FFFFFF", accent: "#C81035", text: "#FFFFFF", muted: "#D5D5D5" },
+    background: { color: "#111111", gradientStart: "#111111", gradientEnd: "#3A111B" }, imageTreatment: "graphic", overlay: { position: "bottom", opacity: 0.72 },
+    textAlignment: "left", logoPosition: "top-left", defaultSlideLayouts: ["section-divider", "numbered-list", "large-statistic", "closing-cta"] }),
   ...([
     {
-      id: "box-office-card", name: "Box Office & Cast Card", category: "Cinema",
+      id: "box-office-card", name: "Box Office & Cast Card", category: "Entertainment",
       accent: "#F43F5E", badge: "BOX OFFICE", bestFor: "Bollywood, Hollywood and regional cinema",
       headline: "Opening Weekend Blockbuster",
       body: "Poster still, weekend collection, cameo highlights, and critic pulse.",
@@ -240,7 +247,7 @@ export const STORY_TEMPLATE_REGISTRY: readonly StoryTemplate[] = [
       ],
     },
     {
-      id: "cast-dossier", name: "Cast & Character Dossier", category: "Cinema",
+      id: "cast-dossier", name: "Cast & Character Dossier", category: "Entertainment",
       accent: "#E11D48", badge: "CAST FILE", bestFor: "Cast announcements, character introductions and interviews",
       headline: "Inside the Lead Role & Arc",
       body: "Character brief, director note, prior credits, and teaser hook.",
@@ -254,7 +261,7 @@ export const STORY_TEMPLATE_REGISTRY: readonly StoryTemplate[] = [
       ],
     },
     {
-      id: "awards-tracker", name: "Awards & Festival Tracker", category: "Cinema",
+      id: "awards-tracker", name: "Awards & Festival Tracker", category: "Entertainment",
       accent: "#FB7185", badge: "AWARDS", bestFor: "Oscars, film festivals and national film awards",
       headline: "Shortlist & Nomination Watch",
       body: "Key categories, score/cinematography nods, and ceremony date.",
@@ -268,7 +275,7 @@ export const STORY_TEMPLATE_REGISTRY: readonly StoryTemplate[] = [
       ],
     },
     {
-      id: "healthy-swap", name: "Healthy Swap & Nutrition", category: "Health",
+      id: "healthy-swap", name: "Healthy Swap & Nutrition", category: "Did You Know",
       accent: "#10B981", badge: "SMART SWAP", bestFor: "Nutrition, healthy food and lifestyle",
       headline: "Swap This for Better Energy",
       body: "Side-by-side pantry alternative, fiber/protein lift, and portion guide.",
@@ -282,7 +289,7 @@ export const STORY_TEMPLATE_REGISTRY: readonly StoryTemplate[] = [
       ],
     },
     {
-      id: "label-decoder", name: "Label Decoder", category: "Health",
+      id: "label-decoder", name: "Label Decoder", category: "Did You Know",
       accent: "#14B8A6", badge: "READ THE LABEL", bestFor: "Food labels, consumer awareness and nutrition",
       headline: "Serving Size vs. Packet Reality",
       body: "Spot hidden sodium, sweeteners, and oils in 3 quick label checks.",
@@ -296,7 +303,7 @@ export const STORY_TEMPLATE_REGISTRY: readonly StoryTemplate[] = [
       ],
     },
     {
-      id: "pantry-prep", name: "Pantry Prep 3-Step", category: "Health",
+      id: "pantry-prep", name: "Pantry Prep 3-Step", category: "Did You Know",
       accent: "#22C55E", badge: "PREP IN 5 MIN", bestFor: "Healthy recipes, meal preparation and food storage",
       headline: "Soak, Roast & Portion Right",
       body: "Storage window, container tips, and daily meal pairings.",
@@ -310,7 +317,7 @@ export const STORY_TEMPLATE_REGISTRY: readonly StoryTemplate[] = [
       ],
     },
     {
-      id: "mission-brief", name: "Mission & Cosmos Brief", category: "Space",
+      id: "mission-brief", name: "Mission & Cosmos Brief", category: "Top 10 Lists",
       accent: "#38BDF8", badge: "MISSION LOG", bestFor: "ISRO, NASA, ESA and space missions",
       headline: "Deep-Space Telemetry Update",
       body: "Orbit/payload figures, maneuver summary, and next milestone.",
@@ -324,7 +331,7 @@ export const STORY_TEMPLATE_REGISTRY: readonly StoryTemplate[] = [
       ],
     },
     {
-      id: "skywatching-window", name: "Skywatching Window", category: "Space",
+      id: "skywatching-window", name: "Skywatching Window", category: "Did You Know",
       accent: "#0EA5E9", badge: "TONIGHT'S SKY", bestFor: "Meteor showers, eclipses and planetary events",
       headline: "Peak Viewing & Direction Guide",
       body: "IST window, horizon bearing, binocular notes, and moon phase.",
@@ -338,7 +345,7 @@ export const STORY_TEMPLATE_REGISTRY: readonly StoryTemplate[] = [
       ],
     },
     {
-      id: "telescope-compare", name: "Discovery & Scale Card", category: "Space",
+      id: "telescope-compare", name: "Discovery & Scale Card", category: "Explainers",
       accent: "#818CF8", badge: "COSMOS", bestFor: "Astronomy discoveries, telescope images and scientific research",
       headline: "What the Latest Frame Reveals",
       body: "Spectral takeaway, scale comparison, and researcher note.",
@@ -420,7 +427,7 @@ export const STORY_TEMPLATE_REGISTRY: readonly StoryTemplate[] = [
       bodyFont: "Inter",
       palette: { primary: accent, secondary: "#131722", accent, text: "#F8FAFC", muted: "#CBD5E1" },
       background: { color: "#0B0D12", gradientStart: "#0B0D12", gradientEnd: "#131722" },
-      imageTreatment: template.category === "Cinema" || template.category === "Space" ? "cinematic" : "editorial",
+      imageTreatment: template.category === "Entertainment" || template.category === "Top 10 Lists" ? "cinematic" : "editorial",
       overlay: { position: "bottom", opacity: 0.72 },
       textAlignment: "left",
       logoPosition: "top-left",
