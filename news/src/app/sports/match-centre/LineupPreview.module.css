@@ -1,0 +1,310 @@
+.card {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid #e5e3dd;
+  border-radius: 10px;
+  background: #fff;
+  color: #1a1a1a;
+  font-family: var(--font-archivo, Archivo, Arial, sans-serif);
+}
+
+.header {
+  display: grid;
+  gap: 4px;
+}
+
+.header h3 {
+  margin: 0;
+  color: #1a1a1a;
+  font: 650 25px/1.05 var(--font-newsreader, Newsreader, Georgia, serif);
+}
+
+.header p {
+  margin: 0;
+  overflow: hidden;
+  color: #5a5a5a;
+  font: 500 10px/1.4 var(--font-archivo, Archivo, Arial, sans-serif);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.teamTabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #f4f2ed;
+}
+
+.teamTab {
+  display: flex;
+  min-width: 0;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #5a5a5a;
+  font: 700 11px/1.2 var(--font-archivo, Archivo, Arial, sans-serif);
+  cursor: pointer;
+  transition: background .15s ease, box-shadow .15s ease, color .15s ease;
+}
+
+.teamTab img {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border-radius: 50%;
+  object-fit: contain;
+}
+
+.teamTabActive {
+  background: #fff;
+  box-shadow: 0 1px 5px rgb(26 26 26 / 10%);
+  color: #b51032;
+}
+
+.teamTab:focus-visible,
+.substitutes summary:focus-visible {
+  outline: 2px solid #b51032;
+  outline-offset: 2px;
+}
+
+.teamName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.teamCode {
+  flex: 0 0 auto;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.teamMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 9px 12px;
+  border-radius: 6px;
+  background: #faf9f6;
+  color: #5a5a5a;
+  font: 600 10px/1.4 var(--font-archivo, Archivo, Arial, sans-serif);
+}
+
+.roster {
+  display: grid;
+  min-width: 0;
+}
+
+.playerGroup {
+  display: grid;
+  min-width: 0;
+}
+
+.playerGroup h4 {
+  margin: 0;
+  padding: 8px 0 6px;
+  color: #5a5a5a;
+  font: 800 9px/1.3 var(--font-archivo, Archivo, Arial, sans-serif);
+  letter-spacing: .08em;
+}
+
+.playerRow {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid #e5e3dd;
+}
+
+.playerNumber {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: #f4f2ed;
+  color: #1a1a1a;
+  font: 700 10px var(--font-archivo, Archivo, Arial, sans-serif);
+  font-variant-numeric: tabular-nums;
+}
+
+.playerDetails {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.playerNameLine {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.playerNameLine strong {
+  overflow: hidden;
+  color: #1a1a1a;
+  font: 750 11px/1.3 var(--font-archivo, Archivo, Arial, sans-serif);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playerNameLine > span {
+  padding: 2px 4px;
+  border-radius: 3px;
+  font: 800 8px/1.2 var(--font-archivo, Archivo, Arial, sans-serif);
+}
+
+.captainBadge {
+  background: #f7e7eb;
+  color: #b51032;
+}
+
+.wicketkeeperBadge {
+  background: #f7efd6;
+  color: #8a6500;
+}
+
+.playerDetails > p {
+  overflow: hidden;
+  margin: 0;
+  color: #5a5a5a;
+  font: 500 9px/1.35 var(--font-archivo, Archivo, Arial, sans-serif);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playerStats {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  color: #5a5a5a;
+  font: 500 8px/1.3 var(--font-archivo, Archivo, Arial, sans-serif);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.playerStats span {
+  white-space: nowrap;
+}
+
+.playerStats strong {
+  color: #1a1a1a;
+  font-weight: 750;
+}
+
+.emptyRoster {
+  margin: 8px 0 0;
+  padding: 10px 0;
+  color: #5a5a5a;
+  font: 500 10px/1.5 var(--font-archivo, Archivo, Arial, sans-serif);
+}
+
+.rosterState,
+.rosterError {
+  margin: 8px 0 0;
+  color: #5a5a5a;
+  font: 500 10px/1.5 var(--font-archivo, Archivo, Arial, sans-serif);
+}
+
+.rosterError {
+  color: #b51032;
+}
+
+.substitutes {
+  border-top: 1px solid #e5e3dd;
+}
+
+.substitutes summary {
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #5a5a5a;
+  font: 800 9px var(--font-archivo, Archivo, Arial, sans-serif);
+  letter-spacing: .06em;
+  cursor: pointer;
+  list-style: none;
+}
+
+.substitutes summary::-webkit-details-marker {
+  display: none;
+}
+
+.substitutes summary::after {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  content: "";
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform .15s ease;
+}
+
+.substitutes[open] summary::after {
+  transform: rotate(225deg) translateY(-2px);
+}
+
+.substituteChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 0 4px;
+}
+
+.substituteChips span {
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: #f4f2ed;
+  color: #1a1a1a;
+  font: 600 9px var(--font-archivo, Archivo, Arial, sans-serif);
+}
+
+@media (max-width: 640px) {
+  .card {
+    gap: 12px;
+    padding: 14px;
+  }
+  .header h3 {
+    font-size: 22px;
+  }
+  .teamTabs {
+    grid-template-columns: 1fr;
+    border-radius: 12px;
+  }
+  .teamTab {
+    justify-content: flex-start;
+    border-radius: 8px;
+  }
+  .playerRow {
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .playerStats {
+    grid-column: 2;
+    justify-content: flex-start;
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .teamTab,
+  .substitutes summary::after {
+    transition: none;
+  }
+}

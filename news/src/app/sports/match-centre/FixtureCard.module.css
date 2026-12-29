@@ -1,0 +1,168 @@
+.card {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid #e5e3dd;
+  border-radius: 7px;
+  background: #fff;
+  transition: background .15s ease, border-color .15s ease;
+}
+
+.card:hover {
+  border-color: #c9c4bb;
+}
+
+.selected {
+  border: 1.5px solid #b51032;
+  background: #fff9f7;
+}
+
+.selectMatch {
+  display: grid;
+  width: 100%;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.selectMatch:focus-visible {
+  outline: 2px solid #b51032;
+  outline-offset: 2px;
+}
+
+.statusLine {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.status {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  color: #5a5a5a;
+  font: 800 9px var(--font-archivo, Archivo, Arial, sans-serif);
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+}
+
+.status_live {
+  color: #b51032;
+}
+
+.status_live i {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: #b51032;
+  animation: pulse 1.5s ease-out infinite;
+}
+
+.status_upcoming {
+  color: #5a5a5a;
+}
+
+.status_completed {
+  color: #1a1a1a;
+}
+
+.matchTime {
+  flex: 0 0 auto;
+  color: #5a5a5a;
+  font: 600 9px var(--font-archivo, Archivo, Arial, sans-serif);
+  font-variant-numeric: tabular-nums;
+}
+
+.competition {
+  overflow: hidden;
+  color: #5a5a5a;
+  font: 750 9px var(--font-archivo, Archivo, Arial, sans-serif);
+  letter-spacing: .04em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.teams {
+  display: grid;
+  gap: 3px;
+}
+
+.teamRow {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+}
+
+.teamIdentity {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.crest {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #f2f0eb;
+}
+
+.crest img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.teamName {
+  overflow: hidden;
+  color: #1a1a1a;
+  font: 650 12px var(--font-archivo, Archivo, Arial, sans-serif);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.score {
+  max-width: 42%;
+  color: #1a1a1a;
+  font: 750 12px var(--font-archivo, Archivo, Arial, sans-serif);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.summary {
+  margin: 0;
+  padding-top: 6px;
+  border-top: 1px solid #e5e3dd;
+  color: #5a5a5a;
+  font: 500 10px/1.4 var(--font-archivo, Archivo, Arial, sans-serif);
+}
+
+@keyframes pulse {
+  50% { box-shadow: 0 0 0 5px rgb(181 16 50 / 0%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status_live i,
+  .card {
+    animation: none;
+    transition: none;
+  }
+}

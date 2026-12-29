@@ -886,6 +886,10 @@ export default function WebStoryEditor({
     setStory(next);
     setDirty(true);
   };
+  const selectElement = (elementId: string) => {
+    setSelectedElementId(elementId);
+    setShowProperties(true);
+  };
   const addElement = (type: StoryElement["type"]) => {
     const element: StoryElement = {
       id: crypto.randomUUID(), type, x: 8, y: 30, width: 84, height: 18, zIndex: currentSlide.elements.length + 1,
@@ -895,7 +899,7 @@ export default function WebStoryEditor({
     };
     if (type !== "image") {
       replaceSlide((slide) => ({ ...slide, elements: [...slide.elements, element] }));
-      setSelectedElementId(element.id);
+      selectElement(element.id);
     } else {
       setPickerTarget("element");
       setPickerOpen(true);
@@ -1139,7 +1143,7 @@ export default function WebStoryEditor({
         imagePositionX: 50, imagePositionY: 50,
       };
       replaceSlide((slide) => ({ ...slide, elements: [...slide.elements, element] }));
-      setSelectedElementId(element.id);
+      selectElement(element.id);
     } else if (pickerTarget === "replace-element") {
       updateElement(selectedElementId, { src: image.url, placeholder: false, alt: image.alt, attribution: image.credit });
     } else if (pickerTarget === "publisher-logo") {
@@ -1153,7 +1157,7 @@ export default function WebStoryEditor({
   const duplicateElement = (element: StoryElement) => {
     const duplicate = { ...element, id: crypto.randomUUID(), x: Math.min(90, element.x + 3), y: Math.min(90, element.y + 3), zIndex: currentSlide.elements.length + 1 };
     replaceSlide((slide) => ({ ...slide, elements: [...slide.elements, duplicate] }));
-    setSelectedElementId(duplicate.id);
+    selectElement(duplicate.id);
   };
   const moveLayer = (element: StoryElement, direction: -1 | 1) => {
     const layers = currentSlide.elements.slice().sort((a, b) => a.zIndex - b.zIndex);
@@ -1539,7 +1543,7 @@ export default function WebStoryEditor({
             {!currentSlide.elements.length && <p className="studio-help">Elements you add to this slide will appear here.</p>}
             {currentSlide.elements.slice().sort((a, b) => b.zIndex - a.zIndex).map((element) => (
               <div className={`studio-layer${selectedElementId === element.id ? " selected" : ""}`} key={element.id}>
-                <button type="button" className="studio-layer-select" onClick={() => setSelectedElementId(element.id)}>
+                <button type="button" className="studio-layer-select" onClick={() => selectElement(element.id)}>
                   <span>{element.type === "text" ? "T" : element.type === "image" ? "▧" : "◇"}</span>
                   <small>{element.type === "text" ? element.text?.slice(0, 24) || "Text" : element.type}</small>
                 </button>
@@ -1731,7 +1735,7 @@ export default function WebStoryEditor({
                     overflowY: image ? Math.max(0, image.naturalHeight * scale - bounds.height) : 0,
                     mode: element.type === "image" && event.altKey ? "pan-image" : "move",
                   };
-                  setSelectedElementId(element.id);
+                  selectElement(element.id);
                 }}
                 onResizePointerDown={(event, elementId) => {
                   const element = currentSlide.elements.find((item) => item.id === elementId);
@@ -1872,7 +1876,7 @@ export default function WebStoryEditor({
               {inspectorTab === "layers" && <div className="studio-layer-list">
                 {!currentSlide.elements.length && <p className="studio-help">This slide has no elements.</p>}
                 {currentSlide.elements.slice().sort((a, b) => b.zIndex - a.zIndex).map((element) => (
-                  <button type="button" key={element.id} className={`studio-layer${selectedElementId === element.id ? " selected" : ""}`} onClick={() => setSelectedElementId(element.id)}>
+                  <button type="button" key={element.id} className={`studio-layer${selectedElementId === element.id ? " selected" : ""}`} onClick={() => selectElement(element.id)}>
                     <span>{element.type === "text" ? "T" : element.type === "image" ? "▧" : "◇"}</span>
                     <small>{element.type === "text" ? element.text?.slice(0, 24) || "Text" : element.type}</small>
                   </button>

@@ -126,6 +126,24 @@ export default function SportsAdminPanel() {
       {message && <p className="sports-admin-message" role="status">{message}</p>}
 
       <section className="sports-admin-section">
+        <div className="section-head"><h2>Sports homepage sections</h2></div>
+        <label className="sports-admin-toggle">
+          <input type="checkbox" checked={config.homepageSections.showOnFieldToday} onChange={(event) => updateConfig((draft) => ({
+            ...draft,
+            homepageSections: { ...draft.homepageSections, showOnFieldToday: event.target.checked },
+          }))} />
+          Show “On the Field Today”
+        </label>
+        <label className="sports-admin-toggle">
+          <input type="checkbox" checked={config.homepageSections.showFootballHighlights} onChange={(event) => updateConfig((draft) => ({
+            ...draft,
+            homepageSections: { ...draft.homepageSections, showFootballHighlights: event.target.checked },
+          }))} />
+          Show “Latest Football Match Highlights &amp; Clips”
+        </label>
+      </section>
+
+      <section className="sports-admin-section">
         <div className="section-head"><h2>Provider status</h2><button type="button" disabled={syncing} onClick={() => void sync()}>{syncing ? "Refreshing…" : "Synchronize now"}</button></div>
         <div className="sports-admin-provider-grid">
           {dashboard.providers.map((provider) => {

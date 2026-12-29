@@ -79,6 +79,71 @@ test("maps league IDs, score extras and live minute and period details", () => {
   assert.equal(match.statusDetail, "74' · Second Half");
 });
 
+test("maps scores nested in result and team-keyed score payloads", () => {
+  const [match] = normalizeHighlightlyMatches({
+    data: [{
+      id: "nested-football-score",
+      teams: [
+        { id: 10, name: "Home FC" },
+        { id: 11, name: "Away FC" },
+      ],
+      result: {
+        home: { currentScore: { goals: 2 } },
+        away: { score: 1 },
+      },
+    }],
+  }, "football");
+
+  assert.equal(match.homeScore, "2");
+  assert.equal(match.awayScore, "1");
+
+  const [cricketMatch] = normalizeHighlightlyMatches({
+    data: [{
+      id: "team-keyed-cricket-score",
+      teams: [{ id: 10, name: "Home XI" }, { id: 11, name: "Away XI" }],
+      scores: [
+        { teamId: 11, score: { runs: 87, wickets: 2, overs: 19 } },
+        { teamId: 10, score: { runs: 145, wickets: 4, overs: 28.2 } },
+      ],
+    }],
+  }, "cricket");
+
+  assert.equal(cricketMatch.homeScore, "145/4 (28.2 ov)");
+  assert.equal(cricketMatch.awayScore, "87/2 (19 ov)");
+
+  const [nestedScoreMatch] = normalizeHighlightlyMatches({
+    data: [{
+      id: "nested-score-object",
+      teams: ["Australia", "New Zealand"],
+      score: {
+        homeScore: { runs: 208, wickets: 10, overs: 63.4 },
+        awayScore: { runs: 35, wickets: 2, overs: 12.1 },
+      },
+    }],
+  }, "cricket");
+
+  assert.equal(nestedScoreMatch.homeScore, "208/10 (63.4 ov)");
+  assert.equal(nestedScoreMatch.awayScore, "35/2 (12.1 ov)");
+
+  const [stateScoreMatch] = normalizeHighlightlyMatches({
+    data: [{
+      id: "state-team-scores",
+      homeTeam: { name: "Australia" },
+      awayTeam: { name: "New Zealand" },
+      state: {
+        description: "Stumps",
+        teams: {
+          home: { info: "78 ov", score: "228 & 233/4" },
+          away: { info: null, score: "374" },
+        },
+      },
+    }],
+  }, "cricket");
+
+  assert.equal(stateScoreMatch.homeScore, "228 & 233/4");
+  assert.equal(stateScoreMatch.awayScore, "374");
+});
+
 test("normalizes team roster data with optional position, number and image", () => {
   const players = normalizeHighlightlyPlayers({
     data: {

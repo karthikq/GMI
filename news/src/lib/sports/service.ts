@@ -82,6 +82,10 @@ function sanitizeSportsConfig(value: unknown): SportsConfig {
     return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.floor(value))) : fallback;
   };
   return {
+    homepageSections: {
+      showOnFieldToday: raw.homepageSections?.showOnFieldToday !== false,
+      showFootballHighlights: raw.homepageSections?.showFootballHighlights !== false,
+    },
     enabledSports: [...new Set(enabledSports)],
     providers,
     competitions,

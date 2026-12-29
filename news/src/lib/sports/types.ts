@@ -72,7 +72,13 @@ export type SportsFeed = {
 export type ProviderName = "openfootball" | "cricsheet" | "manual" | "cricketdata" | "api-football";
 export type ExternalSportsProvider = Exclude<ProviderName, "manual">;
 
+export type SportsHomepageSections = {
+  showOnFieldToday: boolean;
+  showFootballHighlights: boolean;
+};
+
 export type SportsConfig = {
+  homepageSections: SportsHomepageSections;
   enabledSports: Sport[];
   providers: Record<ProviderName, { enabled: boolean }>;
   competitions: Array<{
@@ -86,6 +92,10 @@ export type SportsConfig = {
 };
 
 export const DEFAULT_SPORTS_CONFIG: SportsConfig = {
+  homepageSections: {
+    showOnFieldToday: true,
+    showFootballHighlights: true,
+  },
   enabledSports: ["cricket", "football"],
   providers: {
     openfootball: { enabled: true },

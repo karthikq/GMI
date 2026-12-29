@@ -13,21 +13,27 @@ export const metadata = pageMeta({
 });
 
 export default async function SportsPage() {
-  const [bundle, user, sportsConfig, videos] = await Promise.all([
+  const [bundle, user, sportsConfig] = await Promise.all([
     fetchSectionBundle({ sectionSlug: "sports", page: 1 }),
     getSessionUser(),
     getSportsConfig(),
-    getFootballVideos().catch((error: unknown) => {
-      console.error("[sports] Football highlights could not be loaded.", error);
-      return [];
-    }),
   ]);
 
-  const liveFeeds = await Promise.all(
-    sportsConfig.enabledSports.map(async (sport) =>
-      getSportsMatches({ sport, state: "all", page: 1 }).catch(() => null),
-    ),
-  );
+  const [videos, liveFeeds] = await Promise.all([
+    sportsConfig.homepageSections.showFootballHighlights
+      ? getFootballVideos().catch((error: unknown) => {
+          console.error("[sports] Football highlights could not be loaded.", error);
+          return [];
+        })
+      : Promise.resolve([]),
+    sportsConfig.homepageSections.showOnFieldToday
+      ? Promise.all(
+          sportsConfig.enabledSports.map(async (sport) =>
+            getSportsMatches({ sport, state: "all", page: 1 }).catch(() => null),
+          ),
+        )
+      : Promise.resolve([]),
+  ]);
   const liveMatches = liveFeeds.flatMap((feed) => feed?.matches ?? []);
   const articleMap = new Map<string, Article>();
   for (const block of bundle?.blocks ?? []) {
@@ -47,6 +53,7 @@ export default async function SportsPage() {
       liveMatches={liveMatches}
       articles={articles}
       role={user?.role}
+      homepageSections={sportsConfig.homepageSections}
     />
   );
 }

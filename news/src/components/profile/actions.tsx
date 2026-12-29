@@ -20,8 +20,8 @@ export function ProfileAvatar({
   initials: string;
   className?: string;
 }) {
-  const [failed, setFailed] = useState(false);
-  if (!src || failed) {
+  const [failedSrc, setFailedSrc] = useState<string>();
+  if (!src || failedSrc === src) {
     return (
       <span className={className} aria-hidden="true">
         {initials}
@@ -30,7 +30,7 @@ export function ProfileAvatar({
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt="" className={className} onError={() => setFailed(true)} />
+    <img src={src} alt="" className={className} onError={() => setFailedSrc(src)} />
   );
 }
 

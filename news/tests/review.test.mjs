@@ -252,6 +252,15 @@ test("public article fetch filters out unscheduled/unpublished stories", () => {
   assert.match(head, /publishedAt/);
 });
 
+test("direct edit publishing is limited to stories with an existing publication date", () => {
+  const editPage = src("src/app/article/[slug]/edit/page.tsx");
+  assert.match(editPage, /canPublish=\{user\.role === "admin" && Boolean\(article\.publishedAt\)\}/);
+
+  const queries = src("src/lib/queries.ts");
+  const update = queries.slice(queries.indexOf("export async function updateArticle"));
+  assert.match(update.slice(0, 700), /if \(!existing\?\.publishedAt\)/);
+});
+
 test("immutable approval events + revisions collections exist with indexes", () => {
   const db = src("src/lib/db.ts");
   assert.match(db, /articleRevisions/);

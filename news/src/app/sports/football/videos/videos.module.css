@@ -197,6 +197,43 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
 }
+.carouselControls {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.carouselControls button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid var(--video-line);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--video-ink);
+  font-size: 18px;
+  cursor: pointer;
+}
+.carouselControls button:hover {
+  border-color: var(--video-crimson);
+  color: var(--video-crimson);
+}
+.videoCarousel {
+  display: flex;
+  gap: 20px;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 2px 2px 12px;
+  scroll-snap-type: x mandatory;
+  scrollbar-color: var(--video-line) transparent;
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
+}
+.videoCarousel > * {
+  flex: 0 0 calc((100% - 40px) / 3);
+  min-width: 0;
+  scroll-snap-align: start;
+}
 .utilityStrip { justify-self: end; color: #5C5C5C; font: 700 11px "Archivo", system-ui, sans-serif; }
 :global([data-theme="dark"]) .listing { color: #FAF9F6; }
 :global([data-theme="dark"]) .utilityStrip { color: #B8B5AF; }
@@ -321,6 +358,9 @@
   --video-ink: var(--brand-near-black, #1a1a1a);
   --video-crimson: var(--brand-crimson, #b51032);
   --video-line: var(--color-border, #dedad0);
+  position: fixed;
+  inset: 0;
+  margin: auto;
   width: min(100% - 28px, 1080px);
   max-width: 1080px;
   max-height: calc(100dvh - 28px);
@@ -413,6 +453,7 @@
   .videoGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .videoCarousel > * { flex-basis: calc((100% - 20px) / 2); }
 }
 
 @media (max-width: 650px) {
@@ -434,6 +475,10 @@
   .previewGrid,
   .videoGrid {
     grid-template-columns: 1fr;
+  }
+
+  .videoCarousel > * {
+    flex-basis: min(86vw, 360px);
   }
 
   .cardCopy {

@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { Article } from "@/lib/api";
 import { ArticleImage } from "@/components/ArticleCard";
 import { formatTeamScore } from "@/lib/sports/format";
-import type { SportsMatch } from "@/lib/sports/types";
+import type { SportsHomepageSections, SportsMatch } from "@/lib/sports/types";
 import type { FootballVideo } from "@/lib/footballVideos";
 import FootballVideosClient from "@/app/sports/football/videos/FootballVideosClient";
 import styles from "@/app/sports/sports.module.css";
@@ -94,11 +94,13 @@ export default function SportsHome({
   liveMatches,
   articles,
   role,
+  homepageSections,
 }: {
   videos: FootballVideo[];
   liveMatches: SportsMatch[];
   articles: Article[];
   role?: string;
+  homepageSections: SportsHomepageSections;
 }) {
   const live = liveMatches.filter((match) => match.state === "live").slice(0, 6);
   const upcoming = liveMatches.filter((match) => match.state === "upcoming").slice(0, 6);
@@ -119,7 +121,7 @@ export default function SportsHome({
           )}
         </nav>
       </header>
-      <section className={styles.section} aria-labelledby="on-field-title">
+      {homepageSections.showOnFieldToday && <section className={styles.section} aria-labelledby="on-field-title">
         <header className={styles.sectionHeading}>
           <div>
             <p className={styles.kicker}>Scores · Fixtures · Results</p>
@@ -141,9 +143,9 @@ export default function SportsHome({
             <Link href="/sports/fixtures">Browse fixtures <span aria-hidden="true">→</span></Link>
           </div>
         )}
-      </section>
+      </section>}
 
-      <FootballVideosClient videos={videos.slice(0, 6)} mode="preview" />
+      {homepageSections.showFootballHighlights && <FootballVideosClient videos={videos.slice(0, 6)} mode="preview" />}
       <LatestSportsStories articles={articles} />
 
       <section className={styles.section} aria-labelledby="explore-sports-title">

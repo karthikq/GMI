@@ -6,12 +6,19 @@ import { formatTeamScore } from "../src/lib/sports/format.ts";
 import { normalizeOpenFootballDataset } from "../src/lib/sports/providers/openfootball.ts";
 import { extractCricsheetJson, normalizeCricsheetMatch } from "../src/lib/sports/providers/cricsheet.ts";
 import { createManualMatch, updateManualMatch } from "../src/lib/sports/manual.ts";
+import { parseCricketOvers } from "../src/app/sports/match-centre/MatchStatistics.helpers.ts";
 import { defaultSectionConfig, sanitizeBlock } from "../src/lib/layouts.ts";
 import {
   SPORTS_SUBSECTIONS,
   sportsSubsections,
 } from "../src/lib/sports/sections.ts";
 import { subsections } from "../../server/src/categories.js";
+
+test("parses cricket over notation as legal balls", () => {
+  assert.deepEqual(parseCricketOvers("19.4"), { label: "19.4", legalBalls: 118 });
+  assert.deepEqual(parseCricketOvers("19 overs"), { label: "19", legalBalls: 114 });
+  assert.equal(parseCricketOvers("19.6"), null);
+});
 
 test("keeps the canonical 32 sports subsections in order across the generated category tree", () => {
   const expected = [

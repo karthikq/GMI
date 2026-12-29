@@ -169,16 +169,16 @@ function CommandHero({
   initials: string;
   image?: string;
 }) {
-  const [imageFailed, setImageFailed] = useState(false);
+  const [failedImage, setFailedImage] = useState<string>();
   const roleLabel = role === "admin"
     ? "Administrator"
     : NEWSROOM_ROLE_DESCRIPTIONS[role as "editor" | "journalist"]?.title ?? "Editor";
   return (
     <header className="profile-command-hero">
       <div className="profile-command-avatar">
-        {image && !imageFailed ? (
+        {image && failedImage !== image ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={image} alt="" onError={() => setImageFailed(true)} />
+          <img src={image} alt="" onError={() => setFailedImage(image)} />
         ) : <span aria-hidden="true">{initials}</span>}
       </div>
       <div className="profile-command-identity">

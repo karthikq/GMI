@@ -5,6 +5,8 @@ import AdsenseVerificationMeta from "@/components/AdsenseVerificationMeta";
 import Analytics from "@/components/Analytics";
 import CookieConsent from "@/components/CookieConsent";
 import Footer from "@/components/Footer";
+import GlobalLiveMatchWidget from "@/components/sports/GlobalLiveMatchWidget";
+import { LiveMatchPinProvider } from "@/components/sports/LiveMatchPinProvider";
 import Header from "@/components/Header";
 import JsonLd from "@/components/JsonLd";
 import PushOptIn from "@/components/PushOptIn";
@@ -154,11 +156,14 @@ export default function RootLayout({
           <ScrollToArticleStart />
         </Suspense>
         <QueryProvider>
-          <LanguageProvider>
-            <RouteAwareLayout header={<Header />}>
-              {children}
-            </RouteAwareLayout>
-          </LanguageProvider>
+          <LiveMatchPinProvider>
+            <LanguageProvider>
+              <RouteAwareLayout header={<Header />}>
+                {children}
+              </RouteAwareLayout>
+            </LanguageProvider>
+            <GlobalLiveMatchWidget />
+          </LiveMatchPinProvider>
         </QueryProvider>
         <RouteAwareFooter>
           <Footer />

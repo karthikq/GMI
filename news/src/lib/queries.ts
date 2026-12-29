@@ -2891,10 +2891,13 @@ export async function updateArticle(
   await connect();
   const existing = await collections.articles.findOne(
     { slug },
-    { projection: { authorId: 1, createdBy: 1 } },
+    { projection: { authorId: 1, createdBy: 1, publishedAt: 1 } },
   );
   if (storyOwnerId(existing ?? {}) !== userId) {
     return { error: "You can only edit your own stories." };
+  }
+  if (!existing?.publishedAt) {
+    return { error: "Only published stories can be published directly. Submit this story for review instead." };
   }
   // The direct publish-edit path is admin-only (saveStoryEdits).
   const prepared = await prepareArticle(input, { id: userId, role: "admin" });
@@ -3212,6 +3215,7 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
     const classification = await classifyFrom(source);
     return {
       slug: doc.slug,
+      publishedAt: doc.publishedAt?.toISOString(),
       title: source.title,
       dek: source.dek,
       lead: source.lead,
@@ -3250,6 +3254,7 @@ export async function fetchEditableArticle(slug: string, userId: string): Promis
   const classification = await classifyFrom(doc);
   return {
     slug: doc.slug,
+    publishedAt: doc.publishedAt?.toISOString(),
     title: doc.title,
     dek: doc.dek,
     lead: doc.lead ?? "",

@@ -77,6 +77,7 @@ export default function FootballVideosClient({
   const [search, setSearch] = useState("");
   const [visibleCount, setVisibleCount] = useState(24);
   const [selectedVideo, setSelectedVideo] = useState<FootballVideo | null>(null);
+  const carouselRef = useRef<HTMLDivElement>(null);
   const competitions = useMemo(
     () => [...new Set(videos.map((video) => video.competition).filter(Boolean))]
       .sort((left, right) => left.localeCompare(right)),
@@ -89,6 +90,11 @@ export default function FootballVideosClient({
       (!query || `${video.title} ${video.videoTitle} ${video.competition}`.toLowerCase().includes(query));
   });
   const visibleVideos = mode === "archive" ? filteredVideos.slice(0, visibleCount) : filteredVideos;
+  const scrollCarousel = (direction: -1 | 1) => {
+    const carousel = carouselRef.current;
+    if (!carousel) return;
+    carousel.scrollBy({ left: direction * carousel.clientWidth * 0.8, behavior: "smooth" });
+  };
 
   if (mode === "preview") {
     const [featured, ...clips] = videos.slice(0, 6);
@@ -147,11 +153,25 @@ export default function FootballVideosClient({
         </label>
       )}
       {visibleVideos.length ? (
-        <div className={styles.videoGrid}>
-          {visibleVideos.map((video) => (
-            <HighlightCard key={video.id} video={video} onPlay={() => setSelectedVideo(video)} />
-          ))}
-        </div>
+        mode === "football" ? (
+          <>
+            <div className={styles.carouselControls} aria-label="Football highlights carousel controls">
+              <button type="button" aria-label="Previous football highlights" onClick={() => scrollCarousel(-1)}>←</button>
+              <button type="button" aria-label="Next football highlights" onClick={() => scrollCarousel(1)}>→</button>
+            </div>
+            <div ref={carouselRef} className={styles.videoCarousel} role="region" aria-label="All football highlights" tabIndex={0}>
+              {visibleVideos.map((video) => (
+                <HighlightCard key={video.id} video={video} onPlay={() => setSelectedVideo(video)} />
+              ))}
+            </div>
+          </>
+        ) : (
+          <div className={styles.videoGrid}>
+            {visibleVideos.map((video) => (
+              <HighlightCard key={video.id} video={video} onPlay={() => setSelectedVideo(video)} />
+            ))}
+          </div>
+        )
       ) : (
         <div className={styles.emptyState}>
           <p>No football highlights match this competition.</p>

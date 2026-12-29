@@ -38,7 +38,7 @@ async function EditContent({ params }: Props) {
         global: canNotify(user.role, "sendGlobal"),
         breaking: canNotify(user.role, "sendBreaking"),
       }}
-      canPublish={user.role === "admin"}
+      canPublish={user.role === "admin" && Boolean(article.publishedAt)}
       me={{ id: user.id, name: user.name || user.email || "Newsroom user", role: user.role }}
       registeredAuthors={await listRegisteredAuthors().catch(() => [])}
     />

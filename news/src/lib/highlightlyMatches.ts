@@ -98,8 +98,22 @@ function scoreText(value: unknown): string {
     return isPlaceholderScore(raw) ? "" : raw;
   }
 
-  const runs = text(score.runs, score.r, score.points, score.goals, score.total, score.current, score.value, score.score);
-  if (!runs || isPlaceholderScore(runs)) return "";
+  const runs = text(
+    score.runs,
+    score.totalRuns,
+    score.r,
+    score.points,
+    score.goals,
+    score.total,
+    score.current,
+    score.value,
+    score.scoreText,
+    score.score_text,
+  );
+  if (!runs || isPlaceholderScore(runs)) {
+    const nested = first(score.score, score.currentScore, score.current_score, score.result, score.value);
+    return nested === undefined ? "" : scoreText(nested);
+  }
   const wickets = text(score.wickets, score.w, score.outs);
   const overs = text(score.overs, score.over, score.o);
   const penalties = text(score.penalties, score.penalty, score.penaltyScore, score.penalty_score);
@@ -115,16 +129,71 @@ function scoreText(value: unknown): string {
 
 function sideScore(match: JsonRecord, team: JsonRecord, index: number): string {
   const scoreGroup = record(match.score);
+  const scoresGroup = record(match.scores);
+  const resultGroup = record(match.result);
+  const stateTeams = record(record(match.state)?.teams);
+  const stateTeam = record(stateTeams?.[index === 0 ? "home" : "away"]);
+  const liveScoreGroup = record(first(match.currentScore, match.current_score, match.liveScore, match.live_score));
+  const scoreboard = record(match.scoreboard);
   const scores = Array.isArray(match.scores)
     ? match.scores
     : Array.isArray(match.score)
       ? match.score
       : [];
   const key = index === 0 ? "home" : "away";
+  const teamId = text(team.id, team.teamId, team.team_id);
+  const teamName = nestedText(team, "name", "fullName", "title").toLowerCase();
+  const keyedScore = scores.find((value) => {
+    const entry = record(value);
+    if (!entry) return false;
+    const scoreTeam = record(first(entry.team, entry.participant));
+    const entryTeamId = text(
+      entry.teamId,
+      entry.team_id,
+      entry.participantId,
+      entry.participant_id,
+      scoreTeam?.id,
+    );
+    const entryTeamName = nestedText(scoreTeam, "name", "shortName", "code") ||
+      text(entry.teamName, entry.team_name, entry.participantName);
+    const entrySide = text(entry.side, entry.location, entry.participant).toLowerCase();
+    return Boolean(
+      (teamId && entryTeamId === teamId) ||
+      (teamName && entryTeamName.toLowerCase() === teamName) ||
+      entrySide === key,
+    );
+  });
+  const keyedScoreRecord = record(keyedScore);
+  const positionalScoreRecord = record(scores[index]);
+  const sideRecord = record(match[key]);
   const candidate = first(
     match[`${key}Score`],
     match[`${key}_score`],
+    match[`${key}TeamScore`],
+    match[`${key}_team_score`],
     scoreGroup?.[key],
+    scoreGroup?.[`${key}Score`],
+    scoreGroup?.[`${key}_score`],
+    scoreGroup?.[`${key}Team`],
+    scoreGroup?.[`${key}TeamScore`],
+    scoresGroup?.[key],
+    scoresGroup?.[`${key}Score`],
+    scoresGroup?.[`${key}_score`],
+    resultGroup?.[key],
+    resultGroup?.[`${key}Score`],
+    stateTeam?.score,
+    liveScoreGroup?.[key],
+    scoreboard?.[key],
+    scoreboard?.[`${key}Team`],
+    positionalScoreRecord?.[key],
+    positionalScoreRecord?.[`${key}Score`],
+    sideRecord?.score,
+    sideRecord?.currentScore,
+    sideRecord?.current_score,
+    sideRecord?.goals,
+    keyedScoreRecord?.score,
+    keyedScoreRecord?.value,
+    keyedScore,
     team.score,
     team.currentScore,
     scores[index],

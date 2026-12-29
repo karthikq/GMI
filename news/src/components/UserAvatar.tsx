@@ -154,12 +154,12 @@ export default function UserAvatar({
   size?: number;
   className?: string;
 }) {
-  const [uploadFailed, setUploadFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string>();
   const classes = `user-avatar${className ? ` ${className}` : ""}`;
   const seed = avatarSeed || "no-seed";
   const style = avatarStyle || avatarStyleFromSeed(seed);
 
-  if (avatarUrl && !uploadFailed) {
+  if (avatarUrl && failedUrl !== avatarUrl) {
     return (
       <span className={classes} style={{ width: size, height: size }}>
         <Image
@@ -168,7 +168,7 @@ export default function UserAvatar({
           width={size}
           height={size}
           unoptimized
-          onError={() => setUploadFailed(true)}
+          onError={() => setFailedUrl(avatarUrl)}
         />
       </span>
     );

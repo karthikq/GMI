@@ -217,6 +217,28 @@ function FeatureImagePickerContent({
   };
 
   const disabledProviders = providers.filter((provider) => !provider.enabled);
+  const resultGroups =
+    results?.reduce<Array<{ id: string; name: string; candidates: DiscoveryImageCandidate[] }>>(
+      (groups, candidate) => {
+        const id = candidate.provider || "other";
+        let group = groups.find((item) => item.id === id);
+        if (!group) {
+          group = {
+            id,
+            name:
+              providers.find((provider) => provider.id === id)?.name ||
+              candidate.providerLabel?.split(" / ")[0] ||
+              candidate.provider ||
+              "Other sources",
+            candidates: [],
+          };
+          groups.push(group);
+        }
+        group.candidates.push(candidate);
+        return groups;
+      },
+      [],
+    ) ?? [];
 
   return (
     <Modal label="Choose feature image" onClose={onClose} size="wide" panelClassName="studio-image-picker-modal">
@@ -310,16 +332,28 @@ function FeatureImagePickerContent({
                 .
               </p>
             )}
-            {results?.length ? (
-              <div className="image-pick-grid">
-                {results.map((candidate) => (
-                  <CandidateCard
-                    key={`${candidate.provider}:${candidate.url}`}
-                    candidate={candidate}
-                    headline={headline}
-                    busy={busy}
-                    onSelect={choose}
-                  />
+            {resultGroups.length ? (
+              <div className="image-pick-provider-groups">
+                {resultGroups.map((group) => (
+                  <details className="image-pick-provider-group" key={group.id} open>
+                    <summary>
+                      <span>{group.name}</span>
+                      <span className="image-pick-provider-count">
+                        {group.candidates.length} {group.candidates.length === 1 ? "image" : "images"}
+                      </span>
+                    </summary>
+                    <div className="image-pick-grid">
+                      {group.candidates.map((candidate) => (
+                        <CandidateCard
+                          key={`${candidate.provider}:${candidate.url}`}
+                          candidate={candidate}
+                          headline={headline}
+                          busy={busy}
+                          onSelect={choose}
+                        />
+                      ))}
+                    </div>
+                  </details>
                 ))}
               </div>
             ) : searched && !busy && !error ? (

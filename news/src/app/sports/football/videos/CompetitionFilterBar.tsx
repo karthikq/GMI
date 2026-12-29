@@ -41,7 +41,6 @@ export default function CompetitionFilterBar({
 
   return (
     <div className={styles.filterWrap}>
-      <div className={styles.fade} aria-hidden="true" />
       <div className={styles.row} role="group" aria-label="Filter by competition">
         {primary.map((option) => (
           <button
@@ -54,26 +53,26 @@ export default function CompetitionFilterBar({
             {option.label}
           </button>
         ))}
-        {remaining.length > 0 && (
-          <div className={styles.more}>
-            <button type="button" className={selectedOutsidePrimary ? styles.active : ""}
-              aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)}>
-              + More ▾
-            </button>
-            {moreOpen && (
-              <div className={styles.popover} role="menu">
-                {remaining.map((option) => (
-                  <button type="button" key={option.value} role="menuitem"
-                    aria-pressed={value === option.value}
-                    onClick={() => { onChange(option.value); setMoreOpen(false); }}>
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
       </div>
+      {remaining.length > 0 && (
+        <div className={styles.more}>
+          <button type="button" className={selectedOutsidePrimary ? styles.active : ""}
+            aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)}>
+            More ▾
+          </button>
+          {moreOpen && (
+            <div className={styles.popover} role="group" aria-label="More competitions">
+              {remaining.map((option) => (
+                <button type="button" key={option.value}
+                  aria-pressed={value === option.value}
+                  onClick={() => { onChange(option.value); setMoreOpen(false); }}>
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

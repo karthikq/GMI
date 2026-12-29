@@ -23510,6 +23510,50 @@ a.srch-f-reset {
   overflow-y: auto;
   padding: 2px;
 }
+.image-pick-provider-groups {
+  display: grid;
+  gap: 10px;
+}
+.image-pick-provider-group {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.image-pick-provider-group > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+.image-pick-provider-group > summary::-webkit-details-marker {
+  display: none;
+}
+.image-pick-provider-group > summary::after {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  content: "";
+  transform: rotate(45deg) translateY(-2px);
+}
+.image-pick-provider-group[open] > summary::after {
+  transform: rotate(225deg) translateY(-2px);
+}
+.image-pick-provider-count {
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 500;
+}
+.image-pick-provider-group > .image-pick-grid {
+  border-top: 1px solid var(--line);
+}
 .image-pick-card {
   margin: 0;
   border: 1px solid var(--line);

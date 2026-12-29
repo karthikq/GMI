@@ -180,6 +180,7 @@ export type TickerItem = { slug: string; title: string; time: string; live?: boo
 
 export type EditableArticle = {
   slug: string;
+  publishedAt?: string;
   title: string;
   dek: string;
   lead: string;

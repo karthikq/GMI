@@ -1,11 +1,11 @@
-.filterWrap { position: relative; min-width: 0; }
-.row { display: flex; gap: 8px; overflow-x: auto; padding: 2px 24px 8px 1px; scrollbar-width: none; white-space: nowrap; }
+.filterWrap { position: relative; display: flex; min-width: 0; align-items: flex-start; gap: 8px; }
+.row { display: flex; min-width: 0; flex: 1 1 auto; gap: 8px; overflow-x: auto; padding: 2px 1px 8px; scrollbar-width: none; white-space: nowrap; }
 .row::-webkit-scrollbar { display: none; }
 .row > button,.more > button { min-height: 36px; flex: 0 0 auto; padding: 8px 14px; border: 1px solid rgba(26,26,26,.1); border-radius: 999px; background: #fff; color: #5c5c5c; font: 700 11px "Archivo", system-ui, sans-serif; cursor: pointer; }
-.row button.active { border-color: #B51032; background: #B51032; color: #fff; }
-:global([data-theme="dark"]) .row button { border-color: rgba(250,249,246,.16); background: #242424; color: #FAF9F6; }
-:global([data-theme="dark"]) .row button.active { border-color: #B51032; background: #B51032; color: #fff; }
-.fade { position: absolute; z-index: 2; top: 0; right: 0; bottom: 8px; width: 34px; background: linear-gradient(to right, transparent, #FAF9F6); pointer-events: none; }
+.row button.active,.more > button.active { border-color: #B51032; background: #B51032; color: #fff; }
+:global([data-theme="dark"]) .row button,
+:global([data-theme="dark"]) .more > button { border-color: rgba(250,249,246,.16); background: #242424; color: #FAF9F6; }
+:global([data-theme="dark"]) .row button.active,:global([data-theme="dark"]) .more > button.active { border-color: #B51032; background: #B51032; color: #fff; }
 .more { position: relative; flex: 0 0 auto; }
 .popover { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; display: grid; min-width: 190px; overflow: hidden; border: 1px solid rgba(26,26,26,.1); border-radius: 8px; background: #fff; box-shadow: 0 10px 30px rgba(26,26,26,.16); }
 .popover button { min-height: 38px; border: 0; background: #fff; padding: 8px 12px; color: #1A1A1A; font: 650 11px "Archivo", system-ui, sans-serif; text-align: left; cursor: pointer; }

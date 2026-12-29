@@ -24,7 +24,7 @@ export default async function FootballHighlightsPage() {
         <p>Matchday moments, goals and replays from competitions around the world.</p>
       </header>
       <FootballVideosClient
-        videos={allVideos.slice(6, 24)}
+        videos={allVideos}
         mode="football"
         totalVideos={allVideos.length}
       />
