@@ -31788,6 +31788,10 @@ body:has(.profile-head) #main {
   display: none;
 }
 
+.story-studio .studio-mobile-edit-text-tool {
+  display: none;
+}
+
 @media (max-width: 767px) {
   html:has(.story-studio),
   body:has(.story-studio) {
@@ -32071,6 +32075,10 @@ body:has(.profile-head) #main {
 
   .story-studio .studio-tool-mobile-label {
     display: inline;
+  }
+
+  .story-studio .studio-mobile-edit-text-tool {
+    display: grid;
   }
 
   .story-studio .studio-stage {

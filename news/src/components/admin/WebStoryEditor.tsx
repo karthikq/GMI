@@ -890,6 +890,20 @@ export default function WebStoryEditor({
     setSelectedElementId(elementId);
     setShowProperties(true);
   };
+  const selectCanvasElement = (elementId: string) => {
+    setSelectedElementId(elementId);
+    if (!window.matchMedia("(max-width: 767px)").matches) setShowProperties(true);
+  };
+  const openTextEditor = () => {
+    const textElement = selectedElement?.type === "text"
+      ? selectedElement
+      : currentSlide.elements.find((element) => element.type === "text");
+    setActiveTool(null);
+    setInspectorTab("content");
+    if (textElement) selectElement(textElement.id);
+    else addElement("text");
+    setShowProperties(true);
+  };
   const addElement = (type: StoryElement["type"]) => {
     const element: StoryElement = {
       id: crypto.randomUUID(), type, x: 8, y: 30, width: 84, height: 18, zIndex: currentSlide.elements.length + 1,
@@ -1443,6 +1457,16 @@ export default function WebStoryEditor({
               <small>{tool === "animations" ? <><span className="studio-tool-desktop-label">Animations</span><span className="studio-tool-mobile-label">Animate</span></> : label}</small>
             </button>
           ))}
+          <button
+            type="button"
+            className="studio-tool studio-mobile-edit-text-tool"
+            title="Edit text"
+            aria-label="Edit text"
+            onClick={openTextEditor}
+          >
+            <span aria-hidden="true">✎</span>
+            <small>Edit text</small>
+          </button>
         </nav>
           {activeTool && (
             <button type="button" className="studio-tool-sheet-backdrop" aria-label="Close tool panel" onClick={() => setActiveTool(null)} />
@@ -1735,7 +1759,7 @@ export default function WebStoryEditor({
                     overflowY: image ? Math.max(0, image.naturalHeight * scale - bounds.height) : 0,
                     mode: element.type === "image" && event.altKey ? "pan-image" : "move",
                   };
-                  selectElement(element.id);
+                  selectCanvasElement(element.id);
                 }}
                 onResizePointerDown={(event, elementId) => {
                   const element = currentSlide.elements.find((item) => item.id === elementId);
