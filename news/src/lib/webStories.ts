@@ -87,8 +87,11 @@ export type StoryElement = {
   lineHeight?: number;
   letterSpacing?: number;
   padding?: number;
-  shape?: "rectangle" | "circle" | "line";
+  shape?: "rectangle" | "circle" | "ellipse" | "line" | "triangle" | "diamond" | "arrow" | "star";
   fill?: string;
+  fillOpacity?: number;
+  borderColor?: string;
+  borderWidth?: number;
   fontFamily?: StoryFontFamily;
   fontSize?: number;
   fontWeight?: "400" | "500" | "600" | "700" | "800";
@@ -233,9 +236,12 @@ function cleanElement(value: unknown): StoryElement | null {
     base.imagePositionY = bounded(raw.imagePositionY, 0, 100, 50);
     base.fit = raw.fit === "contain" ? "contain" : "cover";
   } else {
-    base.shape = ["rectangle", "circle", "line"].includes(String(raw.shape))
+    base.shape = ["rectangle", "circle", "ellipse", "line", "triangle", "diamond", "arrow", "star"].includes(String(raw.shape))
       ? raw.shape as StoryElement["shape"] : "rectangle";
     base.fill = typeof raw.fill === "string" && COLOR.test(raw.fill) ? raw.fill : "#b5122b";
+    base.fillOpacity = bounded(raw.fillOpacity, 0, 1, 1);
+    base.borderColor = typeof raw.borderColor === "string" && COLOR.test(raw.borderColor) ? raw.borderColor : "#000000";
+    base.borderWidth = bounded(raw.borderWidth, 0, 20, 0);
     base.borderRadius = bounded(raw.borderRadius, 0, 100, 8);
   }
   if (typeof raw.animation === "string" && ANIMATIONS.has(raw.animation as StoryAnimation)) {

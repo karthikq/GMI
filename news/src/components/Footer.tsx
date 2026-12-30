@@ -5,6 +5,7 @@ import NewsletterBanner from "./NewsletterBanner";
 import CookiePrefsLink from "./CookiePrefsLink";
 import { BUSINESS_DETAILS } from "@/lib/business";
 import { getSessionUser } from "@/lib/auth";
+import InstallAppButton from "./InstallApp";
 
 async function FooterSections() {
   const sections = await getNavSections();
@@ -123,6 +124,7 @@ export default async function Footer() {
         </div>
         <div className="container footer-bottom">
           <span>© Good Morning Indian</span>
+          <InstallAppButton />
           <CookiePrefsLink />
           <span>Photos: picsum.photos · Market figures are samples · Weather by WeatherAPI.com</span>
         </div>

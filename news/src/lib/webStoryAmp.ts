@@ -191,8 +191,12 @@ export function renderAmpStory(story: WebStory, options: {
         return located(`<div class="story-image-layer" style="${style};opacity:${renderElement.opacity};transform:rotate(${renderElement.rotation}deg);border-radius:${image.ampBorderRadiusVh}vh" ${animation}><amp-img src="${esc(ampUrl(image.src))}" alt="${esc(image.alt)}" width="720" height="720" layout="fill" style="object-fit:${image.fit};object-position:${image.positionX}% ${image.positionY}%"></amp-img>${image.attribution ? `<span class="story-credit">${esc(image.attribution)}</span>` : ""}</div>`);
       }
       const shape = renderElement.shape!;
-      const borderRadius = shape.type === "circle" ? "50%" : shape.type === "line" ? "0" : `${shape.ampBorderRadiusVh}vh`;
-      return located(`<div class="story-shape ${shape.type}" style="${style};background:${esc(shape.fill)};opacity:${renderElement.opacity};transform:rotate(${renderElement.rotation}deg);border-radius:${borderRadius}"${animation} aria-hidden="true"></div>`);
+      const borderRadius = shape.type === "circle" || shape.type === "ellipse" ? "50%" : shape.type === "line" ? "0" : `${shape.ampBorderRadiusVh}vh`;
+      const innerRadius = shape.type === "circle" || shape.type === "ellipse"
+        ? "50%"
+        : shape.type === "line" ? "0" : `${Math.max(0, shape.ampBorderRadiusVh - shape.ampBorderWidthVh)}vh`;
+      const clipPath = shape.clipPath ? `;clip-path:${shape.clipPath}` : "";
+      return located(`<div class="story-shape ${shape.type}" style="${style};background:${shape.borderWidth > 0 ? esc(shape.borderColor) : "transparent"};opacity:${renderElement.opacity};transform:rotate(${renderElement.rotation}deg);border-radius:${borderRadius}${clipPath}"${animation} aria-hidden="true"><div style="position:absolute;top:${shape.ampBorderWidthVh}vh;right:${shape.ampBorderWidthVh}vh;bottom:${shape.ampBorderWidthVh}vh;left:${shape.ampBorderWidthVh}vh;background:${esc(shape.fill)};opacity:${shape.fillOpacity};border-radius:${innerRadius}${clipPath}"></div></div>`);
     }).join("");
     const debugBounds = debug ? model.elements.map(({ source, bounds }) =>
       `<div class="story-debug-bounds" style="left:${bounds.x}%;top:${bounds.y}%;width:${bounds.width}%;height:${bounds.height}%"><span>${esc(source.id)} · ${bounds.x},${bounds.y} · ${bounds.width}×${bounds.height}%</span></div>`,

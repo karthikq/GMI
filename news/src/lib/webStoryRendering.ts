@@ -146,9 +146,15 @@ export type StoryRenderElement = {
   shape?: {
     type: NonNullable<StoryElement["shape"]>;
     fill: string;
+    fillOpacity: number;
+    borderColor: string;
+    borderWidth: number;
+    canvasBorderWidth: number;
+    ampBorderWidthVh: number;
     borderRadius: number;
     canvasBorderRadius: number;
     ampBorderRadiusVh: number;
+    clipPath?: string;
   };
 };
 
@@ -213,12 +219,26 @@ export function resolveStoryRenderModel(slide: StorySlide): StoryRenderModel {
         };
       } else {
         const borderRadius = source.borderRadius ?? 8;
+        const borderWidth = source.borderWidth ?? 0;
+        const shapeType = source.shape ?? "rectangle";
+        const clipPaths: Partial<Record<NonNullable<StoryElement["shape"]>, string>> = {
+          triangle: "polygon(50% 0, 0 100%, 100% 100%)",
+          diamond: "polygon(50% 0, 100% 50%, 50% 100%, 0 50%)",
+          arrow: "polygon(0 25%, 65% 25%, 65% 0, 100% 50%, 65% 100%, 65% 75%, 0 75%)",
+          star: "polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 94%, 50% 72%, 21% 94%, 32% 57%, 2% 35%, 39% 35%)",
+        };
         renderElement.shape = {
-          type: source.shape ?? "rectangle",
+          type: shapeType,
           fill: source.fill ?? "#000000",
+          fillOpacity: source.fillOpacity ?? 1,
+          borderColor: source.borderColor ?? "#000000",
+          borderWidth,
+          canvasBorderWidth: borderWidth * STORY_CANVAS_SCALE,
+          ampBorderWidthVh: storyDesignUnitsToVh(borderWidth),
           borderRadius,
           canvasBorderRadius: borderRadius * STORY_CANVAS_SCALE,
           ampBorderRadiusVh: storyDesignUnitsToVh(borderRadius),
+          clipPath: clipPaths[shapeType],
         };
       }
 

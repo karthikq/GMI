@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { signOutUser } from "@/app/actions";
 import { unclaimSubscription } from "@/lib/pushClient";
+import InstallAppButton from "@/components/InstallApp";
 import AvatarImg from "./AvatarImg";
 import {
   CloseIcon,
@@ -98,6 +99,10 @@ function SignedInBody({
           </div>
         </>
       )}
+      <hr className="account-sep" />
+      <div className="account-section" role="group" aria-label="App">
+        <InstallAppButton variant="menu" />
+      </div>
     </>
   );
 }
@@ -348,6 +353,10 @@ export default function AccountMenu({
                   {GUEST_ITEMS.map((item) => (
                     <ProfileMenuItem key={item.id} item={item} onNavigate={close} />
                   ))}
+                </div>
+                <hr className="account-sep" />
+                <div className="account-section" role="group" aria-label="App">
+                  <InstallAppButton variant="menu" />
                 </div>
               </div>
             )}

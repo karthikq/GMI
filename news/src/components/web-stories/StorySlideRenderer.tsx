@@ -164,13 +164,32 @@ export default function StorySlideRenderer({
               : null;
         } else if (shape) {
           Object.assign(style, {
-            background: shape.fill,
-            borderRadius: shape.type === "circle"
+            background: shape.borderWidth > 0 ? shape.borderColor : "transparent",
+            borderRadius: shape.type === "circle" || shape.type === "ellipse"
               ? "50%"
               : shape.type === "line"
                 ? 0
                 : `${shape.canvasBorderRadius}px`,
+            clipPath: shape.clipPath,
           });
+          content = (
+            <div
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                inset: `${shape.canvasBorderWidth}px`,
+                background: shape.fill,
+                opacity: shape.fillOpacity,
+                borderRadius: shape.type === "circle" || shape.type === "ellipse"
+                  ? "50%"
+                  : shape.type === "line"
+                    ? 0
+                    : `${Math.max(0, shape.canvasBorderRadius - shape.canvasBorderWidth)}px`,
+                clipPath: shape.clipPath,
+                pointerEvents: "none",
+              }}
+            />
+          );
         }
 
         return (

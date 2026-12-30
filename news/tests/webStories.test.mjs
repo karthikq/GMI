@@ -355,6 +355,37 @@ test("shared story render model scales saved geometry and typography consistentl
   assert.equal(image.image.ampBorderRadiusVh, 8 / 1280 * 100);
 });
 
+test("shape presets preserve transparent fills and borders across normalized and AMP rendering", async () => {
+  const story = storyFor("Shape rendering");
+  story.slides[0].elements.push({
+    id: "outlined-star",
+    type: "shape",
+    shape: "star",
+    fill: "#b5122b",
+    fillOpacity: 0.35,
+    borderColor: "#ffffff",
+    borderWidth: 4,
+    x: 20,
+    y: 60,
+    width: 30,
+    height: 25,
+    zIndex: 2,
+  });
+
+  const renderedShape = resolveStoryRenderModel(story.slides[0]).elements[1].shape;
+  assert.equal(renderedShape.fillOpacity, 0.35);
+  assert.equal(renderedShape.canvasBorderWidth, 6);
+  assert.equal(renderedShape.clipPath, "polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 94%, 50% 72%, 21% 94%, 32% 57%, 2% 35%, 39% 35%)");
+
+  const amp = renderAmpStory(story);
+  assert.match(amp, /class="story-shape star"/);
+  assert.match(amp, /clip-path:polygon\(50% 0, 61% 35%/);
+  assert.match(amp, /opacity:0\.35/);
+  const validator = await amphtmlValidator.getInstance();
+  const result = validator.validateString(amp, "AMP4STORY");
+  assert.equal(result.status, "PASS", result.errors.map((error) => error.message).join("; "));
+});
+
 test("Fit uses the measured viewport and 25% zoom keeps the 270×480 canvas", () => {
   assert.equal(fitStoryCanvasScale(0, 0), 0);
   assert.equal(fitStoryCanvasScale(216, 384), 0.2);

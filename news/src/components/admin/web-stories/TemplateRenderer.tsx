@@ -56,8 +56,11 @@ export const TemplateRenderer = memo(function TemplateRenderer({ slide }: { slid
                 } : {}),
               } : {}),
               ...(shape ? {
-                background: shape.fill,
-                borderRadius: shape.type === "circle" ? "50%" : shape.type === "line" ? 0 : `${shape.canvasBorderRadius / 10.8}cqw`,
+                background: shape.borderWidth > 0 ? shape.borderColor : "transparent",
+                borderRadius: shape.type === "circle" || shape.type === "ellipse"
+                  ? "50%"
+                  : shape.type === "line" ? 0 : `${shape.canvasBorderRadius / 10.8}cqw`,
+                clipPath: shape.clipPath,
               } : {}),
               ...(image && (image.src || image.placeholder)
                 ? {
@@ -71,7 +74,21 @@ export const TemplateRenderer = memo(function TemplateRenderer({ slide }: { slid
                 : {}),
             }}
           >
-            {text?.value ?? (image?.placeholder ? "Add image" : null)}
+            {shape ? (
+              <div
+                aria-hidden="true"
+                style={{
+                  position: "absolute",
+                  inset: `${shape.canvasBorderWidth / 10.8}cqw`,
+                  background: shape.fill,
+                  opacity: shape.fillOpacity,
+                  borderRadius: shape.type === "circle" || shape.type === "ellipse"
+                    ? "50%"
+                    : shape.type === "line" ? 0 : `${Math.max(0, shape.canvasBorderRadius - shape.canvasBorderWidth) / 10.8}cqw`,
+                  clipPath: shape.clipPath,
+                }}
+              />
+            ) : text?.value ?? (image?.placeholder ? "Add image" : null)}
           </div>
         );
       })}

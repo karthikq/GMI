@@ -909,7 +909,13 @@ export default function WebStoryEditor({
       id: crypto.randomUUID(), type, x: 8, y: 30, width: 84, height: 18, zIndex: currentSlide.elements.length + 1,
       ...(type === "text" ? { text: "Add your text", fontFamily: "Geist" as const, fontSize: 44, fontWeight: "400" as const, color: "#ffffff", align: "left" as const } : {}),
       ...(type === "image" ? { src: "", alt: "", attribution: "" } : {}),
-      ...(type === "shape" ? { shape: "rectangle" as const, fill: "#b5122b" } : {}),
+      ...(type === "shape" ? {
+        shape: "rectangle" as const,
+        fill: "#b5122b",
+        fillOpacity: 1,
+        borderColor: "#000000",
+        borderWidth: 0,
+      } : {}),
     };
     if (type !== "image") {
       replaceSlide((slide) => ({ ...slide, elements: [...slide.elements, element] }));
@@ -1850,8 +1856,15 @@ export default function WebStoryEditor({
                 <label>Text color<input type="color" value={selectedElement.color ?? "#ffffff"} onChange={(event) => updateElement(selectedElement.id, { color: event.target.value })} /></label>
               </>}
               {inspectorTab === "style" && selectedElement.type === "shape" && <>
-                <label>Shape<select value={selectedElement.shape ?? "rectangle"} onChange={(event) => updateElement(selectedElement.id, { shape: event.target.value as StoryElement["shape"] })}><option>rectangle</option><option>circle</option><option>line</option></select></label>
+                <label>Shape<select value={selectedElement.shape ?? "rectangle"} onChange={(event) => updateElement(selectedElement.id, { shape: event.target.value as StoryElement["shape"] })}>
+                  <option value="rectangle">Rectangle</option><option value="circle">Circle</option><option value="ellipse">Ellipse</option>
+                  <option value="line">Line</option><option value="triangle">Triangle</option><option value="diamond">Diamond</option>
+                  <option value="arrow">Arrow</option><option value="star">Star</option>
+                </select></label>
                 <label>Fill<input type="color" value={selectedElement.fill ?? "#b5122b"} onChange={(event) => updateElement(selectedElement.id, { fill: event.target.value })} /></label>
+                <label>Fill transparency<input type="range" min="0" max="1" step="0.05" value={selectedElement.fillOpacity ?? 1} onChange={(event) => updateElement(selectedElement.id, { fillOpacity: Number(event.target.value) })} /></label>
+                <label>Border color<input type="color" value={selectedElement.borderColor ?? "#000000"} onChange={(event) => updateElement(selectedElement.id, { borderColor: event.target.value })} /></label>
+                <label>Border width (px)<input type="number" min="0" max="20" value={selectedElement.borderWidth ?? 0} onChange={(event) => updateElement(selectedElement.id, { borderWidth: Number(event.target.value) })} /></label>
                 {selectedElement.shape === "rectangle" && <label>Border radius (px)<input type="number" min="0" max="100" value={selectedElement.borderRadius ?? 8} onChange={(event) => updateElement(selectedElement.id, { borderRadius: Number(event.target.value) })} /></label>}
               </>}
               {inspectorTab === "style" && <>

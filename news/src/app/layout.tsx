@@ -8,6 +8,7 @@ import Footer from "@/components/Footer";
 import GlobalLiveMatchWidget from "@/components/sports/GlobalLiveMatchWidget";
 import { LiveMatchPinProvider } from "@/components/sports/LiveMatchPinProvider";
 import Header from "@/components/Header";
+import { InstallAppProvider } from "@/components/InstallApp";
 import JsonLd from "@/components/JsonLd";
 import PushOptIn from "@/components/PushOptIn";
 import PushRegistrar from "@/components/PushRegistrar";
@@ -126,6 +127,7 @@ export default function RootLayout({
         </Suspense>
       </head>
       <body id="top" suppressHydrationWarning>
+        <InstallAppProvider>
         <JsonLd
           data={{
             "@context": "https://schema.org",
@@ -174,6 +176,7 @@ export default function RootLayout({
         </Suspense>
         <CookieConsent />
         <Analytics />
+        </InstallAppProvider>
       </body>
     </html>
   );
