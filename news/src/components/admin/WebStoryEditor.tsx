@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import FeatureImagePicker, { type PickedImage } from "@/components/FeatureImagePicker";
 import TemplateRenderer from "@/components/admin/web-stories/TemplateRenderer";
 import StorySlideRenderer from "@/components/web-stories/StorySlideRenderer";
@@ -54,6 +54,88 @@ type StoryDraft = {
   seo: { title: string; description: string };
   featured: boolean;
 };
+
+const STORY_SHAPE_TYPES = ["rectangle", "circle", "ellipse", "line", "triangle", "diamond", "arrow", "star"] as const;
+const SAVED_SHAPES_STORAGE_KEY = "gmi:web-story-saved-shapes:v1";
+const SAVED_SHAPES_CHANGE_EVENT = "gmi-web-story-saved-shapes-change";
+const SAVED_SHAPES_STORAGE_ERROR = "\u0000storage-error";
+type SavedShapePreset = {
+  id: string;
+  name: string;
+  shape: NonNullable<StoryElement["shape"]>;
+  fill: string;
+  fillOpacity: number;
+  borderColor: string;
+  borderWidth: number;
+  borderRadius: number;
+  opacity: number;
+  rotation: number;
+  width: number;
+  height: number;
+};
+
+function cleanSavedShapePreset(value: unknown): SavedShapePreset | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.id !== "string" || typeof raw.name !== "string" ||
+      typeof raw.shape !== "string" || !STORY_SHAPE_TYPES.includes(raw.shape as SavedShapePreset["shape"]) ||
+      typeof raw.fill !== "string" || !/^#[\da-f]{6}$/i.test(raw.fill) ||
+      typeof raw.borderColor !== "string" || !/^#[\da-f]{6}$/i.test(raw.borderColor)) return null;
+  const numberInRange = (input: unknown, min: number, max: number): input is number =>
+    typeof input === "number" && Number.isFinite(input) && input >= min && input <= max;
+  if (!numberInRange(raw.fillOpacity, 0, 1) || !numberInRange(raw.borderWidth, 0, 20) ||
+      !numberInRange(raw.borderRadius, 0, 100) || !numberInRange(raw.opacity, 0, 1) ||
+      !numberInRange(raw.rotation, -180, 180) || !numberInRange(raw.width, 2, 100) ||
+      !numberInRange(raw.height, 2, 100)) return null;
+  return {
+    id: raw.id,
+    name: raw.name.slice(0, 50),
+    shape: raw.shape as SavedShapePreset["shape"],
+    fill: raw.fill,
+    fillOpacity: raw.fillOpacity,
+    borderColor: raw.borderColor,
+    borderWidth: raw.borderWidth,
+    borderRadius: raw.borderRadius,
+    opacity: raw.opacity,
+    rotation: raw.rotation,
+    width: raw.width,
+    height: raw.height,
+  };
+}
+
+function subscribeSavedShapePresets(callback: () => void) {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === SAVED_SHAPES_STORAGE_KEY || event.key === null) callback();
+  };
+  window.addEventListener("storage", onStorage);
+  window.addEventListener(SAVED_SHAPES_CHANGE_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener(SAVED_SHAPES_CHANGE_EVENT, callback);
+  };
+}
+
+function getSavedShapePresetsSnapshot() {
+  try {
+    return window.localStorage.getItem(SAVED_SHAPES_STORAGE_KEY) ?? "[]";
+  } catch {
+    return SAVED_SHAPES_STORAGE_ERROR;
+  }
+}
+
+function getServerSavedShapePresetsSnapshot() {
+  return "[]";
+}
+
+function writeSavedShapePresets(presets: SavedShapePreset[]) {
+  try {
+    window.localStorage.setItem(SAVED_SHAPES_STORAGE_KEY, JSON.stringify(presets));
+    window.dispatchEvent(new Event(SAVED_SHAPES_CHANGE_EVENT));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const defaultSlide = (id = crypto.randomUUID()): StorySlide => ({
   id,
@@ -336,6 +418,30 @@ export default function WebStoryEditor({
   const [templateShelf, setTemplateShelf] = useState<"all" | "recent" | "favourites">("all");
   const [templateFavorites, setTemplateFavorites] = useState<string[]>([]);
   const [recentTemplates, setRecentTemplates] = useState<string[]>([]);
+  const savedShapeSnapshot = useSyncExternalStore(
+    subscribeSavedShapePresets,
+    getSavedShapePresetsSnapshot,
+    getServerSavedShapePresetsSnapshot,
+  );
+  const savedShapeState = useMemo(() => {
+    if (savedShapeSnapshot === SAVED_SHAPES_STORAGE_ERROR) {
+      return { presets: [] as SavedShapePreset[], error: "Saved shapes could not be read from browser storage." };
+    }
+    try {
+      const parsed: unknown = JSON.parse(savedShapeSnapshot);
+      if (!Array.isArray(parsed)) {
+        return { presets: [] as SavedShapePreset[], error: "Saved shapes have an invalid storage format." };
+      }
+      const presets = parsed.map(cleanSavedShapePreset).filter((preset): preset is SavedShapePreset => preset !== null);
+      return {
+        presets,
+        error: presets.length === parsed.length ? "" : "Some saved shapes were invalid and have been ignored.",
+      };
+    } catch {
+      return { presets: [] as SavedShapePreset[], error: "Saved shapes have invalid stored data." };
+    }
+  }, [savedShapeSnapshot]);
+  const savedShapePresets = savedShapeState.presets;
   const [templatePreview, setTemplatePreview] = useState<StoryTemplate | null>(null);
   const [templatePreviewIndex, setTemplatePreviewIndex] = useState(0);
   const [selectedLayout, setSelectedLayout] = useState<StoryLayoutId>("cover");
@@ -924,6 +1030,57 @@ export default function WebStoryEditor({
       setPickerTarget("element");
       setPickerOpen(true);
     }
+  };
+  const saveShapePreset = (element: StoryElement) => {
+    if (element.type !== "shape") return;
+    const shape = element.shape ?? "rectangle";
+    const count = savedShapePresets.filter((preset) => preset.shape === shape).length;
+    const preset: SavedShapePreset = {
+      id: crypto.randomUUID(),
+      name: `${shape.charAt(0).toUpperCase()}${shape.slice(1)} ${count + 1}`,
+      shape,
+      fill: element.fill ?? "#b5122b",
+      fillOpacity: element.fillOpacity ?? 1,
+      borderColor: element.borderColor ?? "#000000",
+      borderWidth: element.borderWidth ?? 0,
+      borderRadius: element.borderRadius ?? 8,
+      opacity: element.opacity ?? 1,
+      rotation: element.rotation ?? 0,
+      width: element.width,
+      height: element.height,
+    };
+    if (!writeSavedShapePresets([...savedShapePresets, preset])) {
+      reportMessage("This shape could not be saved to browser storage.", "error");
+      return;
+    }
+    reportMessage(`${preset.name} saved for reuse.`);
+  };
+  const removeSavedShapePreset = (presetId: string) => {
+    if (!writeSavedShapePresets(savedShapePresets.filter((preset) => preset.id !== presetId))) {
+      reportMessage("This saved shape could not be removed from browser storage.", "error");
+    }
+  };
+  const addSavedShapePreset = (preset: SavedShapePreset) => {
+    const element: StoryElement = {
+      id: crypto.randomUUID(),
+      type: "shape",
+      shape: preset.shape,
+      fill: preset.fill,
+      fillOpacity: preset.fillOpacity,
+      borderColor: preset.borderColor,
+      borderWidth: preset.borderWidth,
+      borderRadius: preset.borderRadius,
+      opacity: preset.opacity,
+      rotation: preset.rotation,
+      x: (100 - preset.width) / 2,
+      y: (100 - preset.height) / 2,
+      width: preset.width,
+      height: preset.height,
+      zIndex: currentSlide.elements.length + 1,
+    };
+    replaceSlide((slide) => ({ ...slide, elements: [...slide.elements, element] }));
+    setInspectorTab("style");
+    selectElement(element.id);
   };
   const addSlide = useCallback(() => {
     const newSlide = defaultSlide();
@@ -1533,8 +1690,26 @@ export default function WebStoryEditor({
             <button type="button" className="studio-wide-button secondary" onClick={() => { setPickerTarget("background"); setPickerOpen(true); }}>Set as background</button>
           </div>}
           {activeTool === "shapes" && <div className="studio-panel-content custom-scrollbar">
-            <p className="studio-help">Add a shape, then choose its shape and color in the inspector.</p>
+            <p className="studio-help">Add a shape or reuse one of your saved designs.</p>
+            {savedShapeState.error && <p className="studio-shape-storage-error" role="alert">{savedShapeState.error}</p>}
             <button type="button" className="studio-add-card" onClick={() => addElement("shape")}><strong>◇</strong><span>Add shape</span></button>
+            {savedShapePresets.length > 0 && <div className="studio-saved-shape-list" aria-label="Saved shapes">
+              <h3>Saved shapes</h3>
+              {savedShapePresets.map((preset) => (
+                <div className="studio-saved-shape-row" key={preset.id}>
+                  <button type="button" className="studio-add-card" onClick={() => addSavedShapePreset(preset)}>
+                    <strong aria-hidden="true">◇</strong><span>{preset.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="studio-saved-shape-remove"
+                    aria-label={`Remove ${preset.name}`}
+                    title={`Remove ${preset.name}`}
+                    onClick={() => removeSavedShapePreset(preset.id)}
+                  >×</button>
+                </div>
+              ))}
+            </div>}
           </div>}
           {activeTool === "backgrounds" && <div className="studio-panel-content custom-scrollbar">
             <label>Background type<select value={currentSlide.background.type} onChange={(event) => replaceSlide((slide) => ({
@@ -1866,6 +2041,7 @@ export default function WebStoryEditor({
                 <label>Border color<input type="color" value={selectedElement.borderColor ?? "#000000"} onChange={(event) => updateElement(selectedElement.id, { borderColor: event.target.value })} /></label>
                 <label>Border width (px)<input type="number" min="0" max="20" value={selectedElement.borderWidth ?? 0} onChange={(event) => updateElement(selectedElement.id, { borderWidth: Number(event.target.value) })} /></label>
                 {selectedElement.shape === "rectangle" && <label>Border radius (px)<input type="number" min="0" max="100" value={selectedElement.borderRadius ?? 8} onChange={(event) => updateElement(selectedElement.id, { borderRadius: Number(event.target.value) })} /></label>}
+                <button type="button" className="studio-wide-button secondary" onClick={() => saveShapePreset(selectedElement)}>Save shape for reuse</button>
               </>}
               {inspectorTab === "style" && <>
                 <label>Opacity<input type="range" min="0" max="1" step="0.05" value={selectedElement.opacity ?? 1} onChange={(event) => updateElement(selectedElement.id, { opacity: Number(event.target.value) })} /></label>
