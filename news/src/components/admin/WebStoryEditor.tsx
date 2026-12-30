@@ -59,6 +59,8 @@ const STORY_SHAPE_TYPES = ["rectangle", "circle", "ellipse", "line", "triangle",
 const SAVED_SHAPES_STORAGE_KEY = "gmi:web-story-saved-shapes:v1";
 const SAVED_SHAPES_CHANGE_EVENT = "gmi-web-story-saved-shapes-change";
 const SAVED_SHAPES_STORAGE_ERROR = "\u0000storage-error";
+const SAVED_TEXT_STYLES_STORAGE_KEY = "gmi:web-story-saved-text-styles:v1";
+const SAVED_TEXT_STYLES_CHANGE_EVENT = "gmi-web-story-saved-text-styles-change";
 type SavedShapePreset = {
   id: string;
   name: string;
@@ -72,6 +74,21 @@ type SavedShapePreset = {
   rotation: number;
   width: number;
   height: number;
+};
+type SavedTextStylePreset = {
+  id: string;
+  name: string;
+  fontFamily: StoryFontFamily;
+  fontSize: number;
+  fontWeight: NonNullable<StoryElement["fontWeight"]>;
+  lineHeight: number;
+  letterSpacing: number;
+  padding: number;
+  color: string;
+  align: NonNullable<StoryElement["align"]>;
+  backdropGradient?: NonNullable<StoryElement["backdropGradient"]>;
+  opacity: number;
+  rotation: number;
 };
 
 function cleanSavedShapePreset(value: unknown): SavedShapePreset | null {
@@ -131,6 +148,67 @@ function writeSavedShapePresets(presets: SavedShapePreset[]) {
   try {
     window.localStorage.setItem(SAVED_SHAPES_STORAGE_KEY, JSON.stringify(presets));
     window.dispatchEvent(new Event(SAVED_SHAPES_CHANGE_EVENT));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function cleanSavedTextStylePreset(value: unknown): SavedTextStylePreset | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.id !== "string" || typeof raw.name !== "string" ||
+      typeof raw.fontFamily !== "string" || !STORY_FONT_OPTIONS.includes(raw.fontFamily as StoryFontFamily) ||
+      typeof raw.fontWeight !== "string" || !["400", "500", "600", "700", "800"].includes(raw.fontWeight) ||
+      typeof raw.align !== "string" || !["left", "center", "right"].includes(raw.align) ||
+      typeof raw.color !== "string" || !/^#[\da-f]{6}$/i.test(raw.color) ||
+      (raw.backdropGradient !== undefined && raw.backdropGradient !== "top" && raw.backdropGradient !== "bottom")) return null;
+  const numberInRange = (input: unknown, min: number, max: number): input is number =>
+    typeof input === "number" && Number.isFinite(input) && input >= min && input <= max;
+  if (!numberInRange(raw.fontSize, 12, 72) || !numberInRange(raw.lineHeight, 0.8, 2.5) ||
+      !numberInRange(raw.letterSpacing, -5, 20) || !numberInRange(raw.padding, 0, 100) ||
+      !numberInRange(raw.opacity, 0, 1) || !numberInRange(raw.rotation, -180, 180)) return null;
+  return {
+    id: raw.id,
+    name: raw.name.slice(0, 50),
+    fontFamily: raw.fontFamily as StoryFontFamily,
+    fontSize: raw.fontSize,
+    fontWeight: raw.fontWeight as SavedTextStylePreset["fontWeight"],
+    lineHeight: raw.lineHeight,
+    letterSpacing: raw.letterSpacing,
+    padding: raw.padding,
+    color: raw.color,
+    align: raw.align as SavedTextStylePreset["align"],
+    ...(raw.backdropGradient ? { backdropGradient: raw.backdropGradient } : {}),
+    opacity: raw.opacity,
+    rotation: raw.rotation,
+  };
+}
+
+function subscribeSavedTextStyles(callback: () => void) {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === SAVED_TEXT_STYLES_STORAGE_KEY || event.key === null) callback();
+  };
+  window.addEventListener("storage", onStorage);
+  window.addEventListener(SAVED_TEXT_STYLES_CHANGE_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener(SAVED_TEXT_STYLES_CHANGE_EVENT, callback);
+  };
+}
+
+function getSavedTextStylesSnapshot() {
+  try {
+    return window.localStorage.getItem(SAVED_TEXT_STYLES_STORAGE_KEY) ?? "[]";
+  } catch {
+    return SAVED_SHAPES_STORAGE_ERROR;
+  }
+}
+
+function writeSavedTextStyles(presets: SavedTextStylePreset[]) {
+  try {
+    window.localStorage.setItem(SAVED_TEXT_STYLES_STORAGE_KEY, JSON.stringify(presets));
+    window.dispatchEvent(new Event(SAVED_TEXT_STYLES_CHANGE_EVENT));
     return true;
   } catch {
     return false;
@@ -442,6 +520,30 @@ export default function WebStoryEditor({
     }
   }, [savedShapeSnapshot]);
   const savedShapePresets = savedShapeState.presets;
+  const savedTextStylesSnapshot = useSyncExternalStore(
+    subscribeSavedTextStyles,
+    getSavedTextStylesSnapshot,
+    getServerSavedShapePresetsSnapshot,
+  );
+  const savedTextStylesState = useMemo(() => {
+    if (savedTextStylesSnapshot === SAVED_SHAPES_STORAGE_ERROR) {
+      return { presets: [] as SavedTextStylePreset[], error: "Saved text styles could not be read from browser storage." };
+    }
+    try {
+      const parsed: unknown = JSON.parse(savedTextStylesSnapshot);
+      if (!Array.isArray(parsed)) {
+        return { presets: [] as SavedTextStylePreset[], error: "Saved text styles have an invalid storage format." };
+      }
+      const presets = parsed.map(cleanSavedTextStylePreset).filter((preset): preset is SavedTextStylePreset => preset !== null);
+      return {
+        presets,
+        error: presets.length === parsed.length ? "" : "Some saved text styles were invalid and have been ignored.",
+      };
+    } catch {
+      return { presets: [] as SavedTextStylePreset[], error: "Saved text styles have invalid stored data." };
+    }
+  }, [savedTextStylesSnapshot]);
+  const savedTextStyles = savedTextStylesState.presets;
   const [templatePreview, setTemplatePreview] = useState<StoryTemplate | null>(null);
   const [templatePreviewIndex, setTemplatePreviewIndex] = useState(0);
   const [selectedLayout, setSelectedLayout] = useState<StoryLayoutId>("cover");
@@ -476,6 +578,7 @@ export default function WebStoryEditor({
   const [fullscreen, setFullscreen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<"background" | "portrait" | "square" | "landscape" | "publisher-logo" | "element" | "replace-element">("background");
+  const [lastFreeImageSearchQuery, setLastFreeImageSearchQuery] = useState("");
   const reportMessage = useCallback((text: string, type: "info" | "error" = "info") => {
     setMessage(text);
     setMessageType(type);
@@ -1010,10 +1113,23 @@ export default function WebStoryEditor({
     else addElement("text");
     setShowProperties(true);
   };
-  const addElement = (type: StoryElement["type"]) => {
+  const addElement = (type: StoryElement["type"], textStyle?: SavedTextStylePreset) => {
     const element: StoryElement = {
       id: crypto.randomUUID(), type, x: 8, y: 30, width: 84, height: 18, zIndex: currentSlide.elements.length + 1,
-      ...(type === "text" ? { text: "Add your text", fontFamily: "Geist" as const, fontSize: 44, fontWeight: "400" as const, color: "#ffffff", align: "left" as const } : {}),
+      ...(type === "text" ? {
+        text: "Add your text",
+        fontFamily: textStyle?.fontFamily ?? "Geist",
+        fontSize: textStyle?.fontSize ?? 44,
+        fontWeight: textStyle?.fontWeight ?? "400",
+        lineHeight: textStyle?.lineHeight ?? 1.15,
+        letterSpacing: textStyle?.letterSpacing ?? 0,
+        padding: textStyle?.padding ?? 3,
+        color: textStyle?.color ?? "#ffffff",
+        align: textStyle?.align ?? "left",
+        ...(textStyle?.backdropGradient ? { backdropGradient: textStyle.backdropGradient } : {}),
+        opacity: textStyle?.opacity ?? 1,
+        rotation: textStyle?.rotation ?? 0,
+      } : {}),
       ...(type === "image" ? { src: "", alt: "", attribution: "" } : {}),
       ...(type === "shape" ? {
         shape: "rectangle" as const,
@@ -1081,6 +1197,56 @@ export default function WebStoryEditor({
     replaceSlide((slide) => ({ ...slide, elements: [...slide.elements, element] }));
     setInspectorTab("style");
     selectElement(element.id);
+  };
+  const saveTextStylePreset = (element: StoryElement) => {
+    if (element.type !== "text") return;
+    const preset: SavedTextStylePreset = {
+      id: crypto.randomUUID(),
+      name: `Text style ${savedTextStyles.length + 1}`,
+      fontFamily: element.fontFamily ?? "Newsreader",
+      fontSize: element.fontSize ?? 28,
+      fontWeight: element.fontWeight ?? "600",
+      lineHeight: element.lineHeight ?? 1.15,
+      letterSpacing: element.letterSpacing ?? 0,
+      padding: element.padding ?? 3,
+      color: element.color ?? "#ffffff",
+      align: element.align ?? "left",
+      ...(element.backdropGradient ? { backdropGradient: element.backdropGradient } : {}),
+      opacity: element.opacity ?? 1,
+      rotation: element.rotation ?? 0,
+    };
+    if (!writeSavedTextStyles([...savedTextStyles, preset])) {
+      reportMessage("This text style could not be saved to browser storage.", "error");
+      return;
+    }
+    reportMessage(`${preset.name} saved for reuse.`);
+  };
+  const applySavedTextStylePreset = (preset: SavedTextStylePreset) => {
+    if (selectedElement?.type === "text") {
+      updateElement(selectedElement.id, {
+        fontFamily: preset.fontFamily,
+        fontSize: preset.fontSize,
+        fontWeight: preset.fontWeight,
+        lineHeight: preset.lineHeight,
+        letterSpacing: preset.letterSpacing,
+        padding: preset.padding,
+        color: preset.color,
+        align: preset.align,
+        backdropGradient: preset.backdropGradient,
+        opacity: preset.opacity,
+        rotation: preset.rotation,
+      });
+      setInspectorTab("style");
+      setShowProperties(true);
+      return;
+    }
+    addElement("text", preset);
+    setInspectorTab("style");
+  };
+  const removeSavedTextStylePreset = (presetId: string) => {
+    if (!writeSavedTextStyles(savedTextStyles.filter((preset) => preset.id !== presetId))) {
+      reportMessage("This saved text style could not be removed from browser storage.", "error");
+    }
   };
   const addSlide = useCallback(() => {
     const newSlide = defaultSlide();
@@ -1681,8 +1847,26 @@ export default function WebStoryEditor({
             </div>
           </div>}
           {activeTool === "text" && <div className="studio-panel-content custom-scrollbar">
-            <p className="studio-help">Add text to this slide, then edit its style in the inspector.</p>
+            <p className="studio-help">Add text or apply one of your saved text styles.</p>
+            {savedTextStylesState.error && <p className="studio-shape-storage-error" role="alert">{savedTextStylesState.error}</p>}
             <button type="button" className="studio-add-card" onClick={() => addElement("text")}><strong>T</strong><span>Add text box</span></button>
+            {savedTextStyles.length > 0 && <div className="studio-saved-shape-list" aria-label="Saved text styles">
+              <h3>Saved text styles</h3>
+              {savedTextStyles.map((preset) => (
+                <div className="studio-saved-shape-row" key={preset.id}>
+                  <button type="button" className="studio-add-card" onClick={() => applySavedTextStylePreset(preset)}>
+                    <strong aria-hidden="true">T</strong><span>{preset.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="studio-saved-shape-remove"
+                    aria-label={`Remove ${preset.name}`}
+                    title={`Remove ${preset.name}`}
+                    onClick={() => removeSavedTextStylePreset(preset.id)}
+                  >×</button>
+                </div>
+              ))}
+            </div>}
           </div>}
           {activeTool === "media" && <div className="studio-panel-content custom-scrollbar">
             <p className="studio-help">Search free image libraries, browse your media library, or upload an image.</p>
@@ -2029,6 +2213,7 @@ export default function WebStoryEditor({
                 <label>Letter spacing (px)<input type="number" min="-5" max="20" step="0.5" value={selectedElement.letterSpacing ?? 0} onChange={(event) => updateElement(selectedElement.id, { letterSpacing: Number(event.target.value) })} /></label>
                 <label>Alignment<select value={selectedElement.align ?? "left"} onChange={(event) => updateElement(selectedElement.id, { align: event.target.value as StoryElement["align"] })}><option>left</option><option>center</option><option>right</option></select></label>
                 <label>Text color<input type="color" value={selectedElement.color ?? "#ffffff"} onChange={(event) => updateElement(selectedElement.id, { color: event.target.value })} /></label>
+                <button type="button" className="studio-wide-button secondary" onClick={() => saveTextStylePreset(selectedElement)}>Save text style for reuse</button>
               </>}
               {inspectorTab === "style" && selectedElement.type === "shape" && <>
                 <label>Shape<select value={selectedElement.shape ?? "rectangle"} onChange={(event) => updateElement(selectedElement.id, { shape: event.target.value as StoryElement["shape"] })}>
@@ -2251,6 +2436,8 @@ export default function WebStoryEditor({
       {pickerOpen && <FeatureImagePicker
         discoveryId={discoveryId}
         headline={story.title || "Web Story image"}
+        initialSearchQuery={lastFreeImageSearchQuery}
+        onSearchQueryChange={setLastFreeImageSearchQuery}
         onSelect={chooseImage}
         onClose={() => setPickerOpen(false)}
       />}

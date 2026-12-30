@@ -45,6 +45,8 @@ type FeatureImagePickerProps = {
   // News Discovery story id — enables the Original source tab.
   discoveryId?: string;
   headline: string;
+  initialSearchQuery?: string;
+  onSearchQueryChange?: (query: string) => void;
   onSelect: (picked: PickedImage) => void;
   onClose: () => void;
 };
@@ -132,6 +134,8 @@ function CandidateCard({
 function FeatureImagePickerContent({
   discoveryId,
   headline,
+  initialSearchQuery,
+  onSearchQueryChange,
   onSelect,
   onClose,
 }: FeatureImagePickerProps) {
@@ -142,7 +146,7 @@ function FeatureImagePickerContent({
   const [sourceCandidates, setSourceCandidates] = useState<DiscoveryImageCandidate[] | null>(null);
   const [keywords, setKeywords] = useState<string[]>([]);
 
-  const [query, setQuery] = useState(headline.slice(0, 80));
+  const [query, setQuery] = useState((initialSearchQuery || headline).slice(0, 80));
   const [providers, setProviders] = useState<DiscoveryImageProvider[]>([]);
   const [results, setResults] = useState<DiscoveryImageCandidate[] | null>(null);
   const [searched, setSearched] = useState(false);
@@ -176,6 +180,7 @@ function FeatureImagePickerContent({
   const runSearch = () => {
     const q = query.trim();
     if (!q) return;
+    onSearchQueryChange?.(q);
     setError("");
     setSearched(true);
     startTransition(async () => {
