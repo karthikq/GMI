@@ -109,7 +109,14 @@ async function AuthorDirectory({ searchParams }: Props) {
           {result.authors.map((author) => (
             <li key={author.slug} className="author-card">
               <Link href={`/author/${author.slug}`} className="author-card-photo">
-                <AvatarImg src={author.photo} className="avatar" alt={author.name} />
+                <AvatarImg
+                  src={author.photo}
+                  name={author.name}
+                  avatarSeed={author.avatarSeed}
+                  avatarStyle={author.avatarStyle}
+                  className="avatar"
+                  alt={author.name}
+                />
               </Link>
               <div className="author-card-body">
                 <h2>

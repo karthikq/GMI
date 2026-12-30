@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { AvatarStyle } from "@/lib/generateAvatarSvg";
 import { ProfileAvatar } from "./actions";
 
 const STAT_ICONS = {
@@ -97,6 +98,8 @@ export default function ProfileHeader({
   name,
   initials,
   image,
+  avatarSeed,
+  avatarStyle,
   bio,
   location,
   memberSince,
@@ -106,6 +109,8 @@ export default function ProfileHeader({
   name: string;
   initials: string;
   image?: string;
+  avatarSeed?: string;
+  avatarStyle?: AvatarStyle;
   bio?: string;
   location?: string;
   memberSince: string;
@@ -114,7 +119,14 @@ export default function ProfileHeader({
 }) {
   return (
     <header className="profile-head">
-      <ProfileAvatar src={image} initials={initials} className="avatar profile-avatar" />
+      <ProfileAvatar
+        src={image}
+        name={name}
+        avatarSeed={avatarSeed}
+        avatarStyle={avatarStyle}
+        initials={initials}
+        className="avatar profile-avatar"
+      />
       <div className="profile-id">
         <p className="kicker">Reader profile</p>
         <h1>{name}</h1>

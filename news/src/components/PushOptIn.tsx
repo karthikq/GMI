@@ -13,6 +13,7 @@ import { readConsent } from "@/components/CookieConsent";
 import {
   claimSubscription,
   detectSupport,
+  hasActiveSubscription,
   isInstalledPwa,
   isIos,
   rememberPromptDismissed,
@@ -126,8 +127,18 @@ export default function PushOptIn({ signedIn }: { signedIn: boolean }) {
         return;
       }
       if (detectSupport() !== "supported") return;
-      if (Notification.permission !== "default") return;
-      show("prompt");
+      if (Notification.permission === "granted") {
+        void hasActiveSubscription().then((active) => {
+          if (!active && !sessionGet(SHOWN_KEY)) show("prompt");
+        }).catch(() => {
+          if (!sessionGet(SHOWN_KEY)) {
+            setMessage("Couldn't verify this device's subscription. You can try reconnecting it.");
+            show("prompt");
+          }
+        });
+        return;
+      }
+      if (Notification.permission === "default") show("prompt");
     },
     [show],
   );

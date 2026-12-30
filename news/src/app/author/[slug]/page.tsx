@@ -140,8 +140,15 @@ function AuthorHero({
   return (
     <header className="au-head">
       <div className="au-hero-main">
-        {profile.photo ? (
-          <AvatarImg src={profile.photo} className="au-photo" alt={profile.name} />
+        {profile.photo || profile.avatarSeed ? (
+          <AvatarImg
+            src={profile.photo}
+            name={profile.name}
+            avatarSeed={profile.avatarSeed}
+            avatarStyle={profile.avatarStyle}
+            className="au-photo"
+            alt={profile.name}
+          />
         ) : (
           <span className="au-photo au-initials" aria-hidden="true">
             {initials(profile.name)}

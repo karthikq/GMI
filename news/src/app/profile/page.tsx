@@ -112,6 +112,8 @@ async function ProfileContent({ searchParams }: Props) {
         bio={user.bio}
         initials={initialsOf(user.name)}
         image={profileImage(user)}
+        avatarSeed={user.avatarSeed}
+        avatarStyle={user.avatarStyle}
         initialTab={adminTab}
         personalReading={personalReading}
         editorPendingApprovals={editorPending}
@@ -207,6 +209,8 @@ async function ProfileContent({ searchParams }: Props) {
         name={user.name}
         initials={initialsOf(user.name)}
         image={profileImage(user)}
+        avatarSeed={user.avatarSeed}
+        avatarStyle={user.avatarStyle}
         bio={user.bio}
         location={location || undefined}
         memberSince={joinedFormat.format(user.createdAt)}

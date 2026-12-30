@@ -22,6 +22,7 @@ import {
 } from "./queries";
 import type { Role } from "./roles";
 import { getPreferences, prefKeyForUser } from "./notifications/preferences";
+import { resolveAvatarDetails } from "./avatarSeed";
 
 export type FollowTargetType = "desk" | "author";
 
@@ -291,6 +292,8 @@ export type FollowListItem = {
   name: string;
   href: string;
   image?: string;
+  avatarSeed?: string;
+  avatarStyle?: EditorialAuthor["avatarStyle"];
   detail?: string; // designation or desk blurb
   role?: "journalist" | "editor";
   notifications: { inApp: boolean; push: boolean };
@@ -359,6 +362,8 @@ export async function listFollows(
       name: author.name,
       href: `/author/${author.slug}`,
       ...(author.photo ? { image: author.photo } : {}),
+      avatarSeed: author.avatarSeed,
+      avatarStyle: author.avatarStyle,
       detail: author.designation ?? "Contributor",
       role: (author.role === "journalist" ? "journalist" : "editor") as "journalist" | "editor",
       notifications: doc.notifications,
@@ -657,9 +662,15 @@ export async function authorsDirectory(params: {
         if (!slug || !name) return null;
         const photo =
           (typeof block.photo === "string" && block.photo) ||
+          (doc.avatar !== "none" && typeof doc.avatarUrl === "string" && doc.avatarUrl) ||
           (doc.avatar !== "none" && typeof doc.avatar === "string" && doc.avatar) ||
           (typeof doc.picture === "string" && doc.picture) ||
           undefined;
+        const avatar = resolveAvatarDetails(
+          doc.avatarSeed,
+          doc.avatarStyle,
+          typeof doc.email === "string" ? doc.email : String(doc._id),
+        );
         const designation =
           (typeof block.designation === "string" && block.designation) ||
           (typeof block.title === "string" && block.title) ||
@@ -672,6 +683,7 @@ export async function authorsDirectory(params: {
           role: role as EditorialAuthor["role"],
           ...(designation ? { designation } : {}),
           ...(photo ? { photo } : {}),
+          ...avatar,
           ...(bio ? { bio } : {}),
         };
       })();

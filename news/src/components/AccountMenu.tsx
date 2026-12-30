@@ -308,6 +308,8 @@ export default function AccountMenu({
                   name={name}
                   email={email}
                   image={image}
+                  avatarSeed={avatarSeed}
+                  avatarStyle={avatarStyle}
                   role={role}
                   plan={plan}
                 />

@@ -5,8 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { refreshDiscoverySources, signOutUser } from "@/app/actions";
 import AdsManagementForm from "@/components/admin/AdsManagementForm";
+import AvatarImg from "@/components/AvatarImg";
 import Modal from "@/components/Modal";
 import type { BeatConfig, AuthorBeat } from "@/lib/authorBeats";
+import type { AvatarStyle } from "@/lib/generateAvatarSvg";
 import { AUTHOR_BEATS } from "@/lib/authorBeats";
 import { NEWSROOM_ROLE_DESCRIPTIONS, type Role } from "@/lib/roles";
 
@@ -162,12 +164,16 @@ function CommandHero({
   bio,
   initials,
   image,
+  avatarSeed,
+  avatarStyle,
 }: {
   name: string;
   role: Role;
   bio?: string;
   initials: string;
   image?: string;
+  avatarSeed?: string;
+  avatarStyle?: AvatarStyle;
 }) {
   const [failedImage, setFailedImage] = useState<string>();
   const roleLabel = role === "admin"
@@ -176,7 +182,17 @@ function CommandHero({
   return (
     <header className="profile-command-hero">
       <div className="profile-command-avatar">
-        {image && failedImage !== image ? (
+        {avatarSeed ? (
+          <AvatarImg
+            src={image}
+            name={name}
+            avatarSeed={avatarSeed}
+            avatarStyle={avatarStyle}
+            size={84}
+            className="user-avatar--square"
+            alt=""
+          />
+        ) : image && failedImage !== image ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={image} alt="" onError={() => setFailedImage(image)} />
         ) : <span aria-hidden="true">{initials}</span>}
@@ -204,6 +220,8 @@ function EditorCommandCenter({
   bio,
   initials,
   image,
+  avatarSeed,
+  avatarStyle,
   initialTab,
   pendingApprovals,
   personalReading,
@@ -213,6 +231,8 @@ function EditorCommandCenter({
   bio?: string;
   initials: string;
   image?: string;
+  avatarSeed?: string;
+  avatarStyle?: AvatarStyle;
   initialTab: "command" | "approvals" | "personal";
   pendingApprovals: number;
   personalReading?: ReactNode;
@@ -220,7 +240,7 @@ function EditorCommandCenter({
   const [tab, setTab] = useState(initialTab);
   return (
     <div className="profile-command-center">
-      <CommandHero name={name} role={role} bio={bio} initials={initials} image={image} />
+      <CommandHero name={name} role={role} bio={bio} initials={initials} image={image} avatarSeed={avatarSeed} avatarStyle={avatarStyle} />
       <nav className="profile-command-tabs" aria-label="Newsroom sections">
         {[
           ["command", "Command Center"],
@@ -748,6 +768,8 @@ export default function AdminCommandCenter({
   bio,
   initials,
   image,
+  avatarSeed,
+  avatarStyle,
   initialTab,
   personalReading,
   editorPendingApprovals = 0,
@@ -757,15 +779,17 @@ export default function AdminCommandCenter({
   bio?: string;
   initials: string;
   image?: string;
+  avatarSeed?: string;
+  avatarStyle?: AvatarStyle;
   initialTab: AdminTab;
   personalReading?: ReactNode;
   editorPendingApprovals?: number;
 }) {
   if (role !== "admin") {
     const editorTab = initialTab === "personal" ? "personal" : initialTab === "approvals" ? "approvals" : "command";
-    return <EditorCommandCenter name={name} role={role} bio={bio} initials={initials} image={image} initialTab={editorTab} pendingApprovals={editorPendingApprovals} personalReading={personalReading} />;
+    return <EditorCommandCenter name={name} role={role} bio={bio} initials={initials} image={image} avatarSeed={avatarSeed} avatarStyle={avatarStyle} initialTab={editorTab} pendingApprovals={editorPendingApprovals} personalReading={personalReading} />;
   }
-  return <AdminCommandCenterView name={name} role={role} bio={bio} initials={initials} image={image} personalReading={personalReading} />;
+  return <AdminCommandCenterView name={name} role={role} bio={bio} initials={initials} image={image} avatarSeed={avatarSeed} avatarStyle={avatarStyle} personalReading={personalReading} />;
 }
 
 function AdminCommandCenterView({
@@ -774,6 +798,8 @@ function AdminCommandCenterView({
   bio,
   initials,
   image,
+  avatarSeed,
+  avatarStyle,
   personalReading,
 }: {
   name: string;
@@ -781,6 +807,8 @@ function AdminCommandCenterView({
   bio?: string;
   initials: string;
   image?: string;
+  avatarSeed?: string;
+  avatarStyle?: AvatarStyle;
   personalReading?: ReactNode;
 }) {
   const router = useRouter();
@@ -947,7 +975,7 @@ function AdminCommandCenterView({
   const selectedTab = tabList.find((item) => item.id === tab)?.label ?? "Command Center";
   return (
     <div className="profile-command-center">
-      <CommandHero name={name} role={role} bio={bio} initials={initials} image={image} />
+      <CommandHero name={name} role={role} bio={bio} initials={initials} image={image} avatarSeed={avatarSeed} avatarStyle={avatarStyle} />
       <div className="profile-kpi-row" aria-label="Newsroom key performance indicators">
         <Kpi label="Pending approvals" value={pending?.toLocaleString("en-IN") ?? "—"} detail="Open approvals" onClick={() => selectTab("approvals")} />
         <Kpi label="Published today" value={overview?.kpis.publishedToday.total.toLocaleString("en-IN") ?? "—"} detail={overview ? `Staff ${overview.kpis.publishedToday.staff} · RSS ${overview.kpis.publishedToday.rss} · Δ ${overview.kpis.publishedToday.delta.total >= 0 ? "+" : ""}${overview.kpis.publishedToday.delta.total} vs yesterday` : "Staff and RSS"} onClick={() => selectTab("approvals")} />

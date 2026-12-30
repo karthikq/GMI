@@ -36,6 +36,8 @@ type SuggestPerson = {
   name: string;
   role: string;
   photo?: string;
+  avatarSeed?: string;
+  avatarStyle?: import("@/lib/generateAvatarSvg").AvatarStyle;
   desk?: string;
 };
 
@@ -399,7 +401,16 @@ export default function SearchBar({
         aria-label={`${person.name}, ${person.role}${person.desk ? `, ${person.desk}` : ""}`}
         onClick={() => option && choose(option)}
       >
-        {person.photo ? (
+        {person.avatarSeed ? (
+          <AvatarImg
+            src={person.photo}
+            name={person.name}
+            avatarSeed={person.avatarSeed}
+            avatarStyle={person.avatarStyle}
+            className="srch-avatar"
+            alt=""
+          />
+        ) : person.photo ? (
           <AvatarImg src={person.photo} className="srch-avatar" alt="" />
         ) : (
           <span className="srch-avatar srch-avatar-fallback">{initials(person.name)}</span>

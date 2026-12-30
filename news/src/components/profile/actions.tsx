@@ -8,19 +8,40 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { clearReadingHistory, toggleSave } from "@/app/actions";
+import AvatarImg from "@/components/AvatarImg";
+import type { AvatarStyle } from "@/lib/generateAvatarSvg";
 import InviteForm from "@/components/InviteForm";
 import Modal from "@/components/Modal";
 
 export function ProfileAvatar({
   src,
+  name,
+  avatarSeed,
+  avatarStyle,
   initials,
   className,
 }: {
   src?: string;
+  name: string;
+  avatarSeed?: string;
+  avatarStyle?: AvatarStyle;
   initials: string;
   className?: string;
 }) {
   const [failedSrc, setFailedSrc] = useState<string>();
+  if (avatarSeed) {
+    return (
+      <AvatarImg
+        src={src}
+        name={name}
+        avatarSeed={avatarSeed}
+        avatarStyle={avatarStyle}
+        size={96}
+        className={`${className ?? ""} user-avatar--square`}
+        alt=""
+      />
+    );
+  }
   if (!src || failedSrc === src) {
     return (
       <span className={className} aria-hidden="true">

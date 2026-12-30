@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Section } from "@/lib/api";
 import { NAV_EXPLORE } from "@/lib/taxonomy";
 import AvatarImg from "./AvatarImg";
+import type { AvatarStyle } from "@/lib/generateAvatarSvg";
 import { SettingsIcon } from "./account/icons";
 
 type GroupId =
@@ -126,6 +127,8 @@ export default function MobileMenu({
   canWriteStory = false,
   name,
   image,
+  avatarSeed,
+  avatarStyle,
   showMatchCentre = false,
 }: {
   sections: Section[];
@@ -133,6 +136,8 @@ export default function MobileMenu({
   canWriteStory?: boolean;
   name?: string;
   image?: string;
+  avatarSeed?: string;
+  avatarStyle?: AvatarStyle;
   showMatchCentre?: boolean;
 }) {
   const pathname = usePathname();
@@ -525,7 +530,14 @@ export default function MobileMenu({
                   className="drawer-account-profile"
                   aria-current={pathname === "/profile" ? "page" : undefined}
                 >
-                  <AvatarImg src={image} className="drawer-avatar" />
+                  <AvatarImg
+                    src={image}
+                    name={name}
+                    avatarSeed={avatarSeed}
+                    avatarStyle={avatarStyle}
+                    size={40}
+                    className="drawer-avatar"
+                  />
                   <span className="drawer-account-copy">
                     <strong>{name?.trim() || "Your account"}</strong>
                     <span>Profile</span>

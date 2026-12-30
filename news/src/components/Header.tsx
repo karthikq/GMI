@@ -169,6 +169,8 @@ async function MobileNav() {
       canWriteStory={isEditorial(user?.role)}
       name={user?.name}
       image={user ? profileImage(user) : undefined}
+      avatarSeed={user?.avatarSeed}
+      avatarStyle={user?.avatarStyle}
       showMatchCentre={sportsDataEnabled()}
     />
   );

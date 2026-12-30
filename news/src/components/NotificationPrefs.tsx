@@ -5,13 +5,13 @@
 // browser push on/off switch. Loads/saves via /api/notification-preferences.
 import {
   clearPromptDismissed,
+  hasActiveSubscription,
   installId,
   isInstalledPwa,
   isIos,
   permissionState,
   subscribe,
   unsubscribe,
-  wasPromptDismissed,
 } from "@/lib/pushClient";
 import { useEffect, useState } from "react";
 
@@ -74,7 +74,20 @@ export default function NotificationPrefs({
           setPrefs(data.preferences);
         }
       } catch { /* preferences stay hidden if they can't load */ }
-      if (!cancelled) setPushOn(permissionState() === "granted" && !wasPromptDismissed());
+      if (!cancelled && permissionState() !== "granted") setPushOn(false);
+      if (!cancelled && permissionState() === "granted") {
+        try {
+          const active = await hasActiveSubscription();
+          if (!cancelled) setPushOn(active);
+        } catch {
+          if (!cancelled) {
+            setPushOn(false);
+            setStatus(
+              "Couldn't verify this device's notification subscription. Turn notifications on to reconnect it.",
+            );
+          }
+        }
+      }
     })();
     return () => {
       cancelled = true;

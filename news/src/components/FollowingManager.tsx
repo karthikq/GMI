@@ -17,6 +17,8 @@ type Item = {
   name: string;
   href: string;
   image?: string;
+  avatarSeed?: string;
+  avatarStyle?: import("@/lib/generateAvatarSvg").AvatarStyle;
   detail?: string;
   role?: "journalist" | "editor";
   notifications: { inApp: boolean; push: boolean };
@@ -364,7 +366,14 @@ export default function FollowingManager() {
                     {item.targetType === "desk" ? (
                       <DeskIcon />
                     ) : (
-                      <AvatarImg src={item.image} className="avatar" alt="" />
+                      <AvatarImg
+                        src={item.image}
+                        name={item.name}
+                        avatarSeed={item.avatarSeed}
+                        avatarStyle={item.avatarStyle}
+                        className="avatar"
+                        alt=""
+                      />
                     )}
                     <span className="follow-row-text">
                       <strong>{item.name}</strong>

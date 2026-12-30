@@ -600,6 +600,8 @@ export type SuggestPerson = {
   name: string;
   role: string;
   photo?: string;
+  avatarSeed?: string;
+  avatarStyle?: AuthorCard["avatarStyle"];
   desk?: string;
 };
 
@@ -622,6 +624,8 @@ const suggestPerson = (author: AuthorCard, assignedDesk?: string): SuggestPerson
   name: author.name,
   role: author.designation ?? (author.role === "journalist" ? "Journalist" : "Editor"),
   ...(author.photo ? { photo: author.photo } : {}),
+  avatarSeed: author.avatarSeed,
+  avatarStyle: author.avatarStyle,
   ...(assignedDesk || author.desks[0] ? { desk: assignedDesk ?? author.desks[0]!.name } : {}),
 });
 

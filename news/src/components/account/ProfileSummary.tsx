@@ -1,4 +1,5 @@
 import AvatarImg from "../AvatarImg";
+import type { AvatarStyle } from "@/lib/generateAvatarSvg";
 import { ROLE_LABELS, SUB_STATUS, type PlanSummary } from "./menu";
 
 // Compact identity block pinned to the top of the account menu: avatar,
@@ -7,12 +8,16 @@ export default function ProfileSummary({
   name,
   email,
   image,
+  avatarSeed,
+  avatarStyle,
   role,
   plan,
 }: {
   name: string;
   email?: string;
   image?: string;
+  avatarSeed?: string;
+  avatarStyle?: AvatarStyle;
   role?: string;
   plan?: PlanSummary;
 }) {
@@ -20,8 +25,15 @@ export default function ProfileSummary({
   const statusLabel = plan?.status ? (SUB_STATUS[plan.status] ?? plan.status) : undefined;
   return (
     <div className="account-head">
-      {image ? (
-        <AvatarImg src={image} className="account-head-avatar" />
+      {image || avatarSeed ? (
+        <AvatarImg
+          src={image}
+          name={name}
+          avatarSeed={avatarSeed}
+          avatarStyle={avatarStyle}
+          className="account-head-avatar"
+          size={48}
+        />
       ) : (
         <span className="account-head-avatar topbar-initials" aria-hidden="true">
           {name

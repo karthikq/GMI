@@ -15,6 +15,7 @@ import ReadingProgress from "@/components/ReadingProgress";
 import SaveButton from "@/components/SaveButton";
 import ShareButtons from "@/components/ShareButtons";
 import ArticleComments from "@/components/ArticleComments";
+import AvatarImg from "@/components/AvatarImg";
 import { PageSkeleton } from "@/components/States";
 import { getArticle } from "@/lib/api";
 import { getViewer } from "@/lib/access";
@@ -180,6 +181,12 @@ async function ArticleContent({ params, searchParams }: Props) {
     user?.id,
     [...followableAuthors.keys()].map((slug) => ({ targetType: "author" as const, targetId: slug })),
   );
+  const primaryRegisteredAuthor = credits
+    .map((credit) => (credit.slug ? followableAuthors.get(credit.slug) : undefined))
+    .find((author) => Boolean(author));
+  const firstCreditAuthor = credits[0]?.slug
+    ? followableAuthors.get(credits[0].slug)
+    : undefined;
   const body = article.body ?? [];
   const hasArticleContent = body.some((block) =>
     block.replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").trim(),
@@ -351,9 +358,21 @@ async function ArticleContent({ params, searchParams }: Props) {
           )}
           <div className={styles.strip}>
             <div className={styles.identity}>
-              <span className={styles.avatar} aria-hidden="true">
-                {initials(stripByPrefix(article.author))}
-              </span>
+              {primaryRegisteredAuthor ? (
+                <AvatarImg
+                  src={primaryRegisteredAuthor.photo}
+                  name={primaryRegisteredAuthor.name}
+                  avatarSeed={primaryRegisteredAuthor.avatarSeed}
+                  avatarStyle={primaryRegisteredAuthor.avatarStyle}
+                  size={44}
+                  className={styles.avatar}
+                  alt=""
+                />
+              ) : (
+                <span className={styles.avatar} aria-hidden="true">
+                  {initials(stripByPrefix(article.author))}
+                </span>
+              )}
               <div className={styles.metadata}>
                 <p
                   className={styles.byline}
@@ -579,9 +598,21 @@ async function ArticleContent({ params, searchParams }: Props) {
 
           {credits[0]?.slug && (
             <aside className="author-box" aria-label="About the author">
-              <span className="avatar large" aria-hidden="true">
-                {initials(stripByPrefix(article.author))}
-              </span>
+              {firstCreditAuthor ? (
+                <AvatarImg
+                  src={firstCreditAuthor.photo}
+                  name={credits[0].name}
+                  avatarSeed={firstCreditAuthor.avatarSeed}
+                  avatarStyle={firstCreditAuthor.avatarStyle}
+                  size={60}
+                  className="avatar large"
+                  alt=""
+                />
+              ) : (
+                <span className="avatar large" aria-hidden="true">
+                  {initials(stripByPrefix(article.author))}
+                </span>
+              )}
               <div>
                 <span className="kicker">About the author</span>
                 <h3>

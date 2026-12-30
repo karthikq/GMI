@@ -76,7 +76,16 @@ export function PersonResult({
   return (
     <li className="srch-person">
       <Link href={href} className="srch-person-photo" tabIndex={-1} aria-hidden="true">
-        {person.photo ? (
+        {person.avatarSeed ? (
+          <AvatarImg
+            src={person.photo}
+            name={person.name}
+            avatarSeed={person.avatarSeed}
+            avatarStyle={person.avatarStyle}
+            className="avatar"
+            alt=""
+          />
+        ) : person.photo ? (
           <AvatarImg src={person.photo} className="avatar" alt="" />
         ) : (
           <span className="avatar">{initials(person.name)}</span>

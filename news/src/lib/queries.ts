@@ -27,6 +27,7 @@ import { EMAIL_FORMATS, NEWSLETTERS } from "./newsletters";
 import { normalizeFormatId } from "./newsletterFormats";
 import { isEditorial, normalizeRole } from "./roles";
 import { cleanPublicBio } from "./byline";
+import { resolveAvatarDetails } from "./avatarSeed";
 import {
   accessLevelAt,
   cleanKeyTakeaways,
@@ -4234,6 +4235,8 @@ export type AuthorProfile = {
   expertise: string[];
   languages: string[];
   photo?: string;
+  avatarSeed?: string;
+  avatarStyle?: import("./generateAvatarSvg").AvatarStyle;
   articleCount: number;
   totalViews?: number;
   since?: number;
@@ -4375,7 +4378,12 @@ export async function fetchAuthorPage(
   // must never surface on a public profile.
   const location = str(block.location);
   const photo = str(block.photo) ??
-    (user && user.avatar !== "none" ? str(user.avatar) ?? str(user.picture) : undefined);
+    (user && user.avatar !== "none"
+      ? str(user.avatarUrl) ?? str(user.avatar) ?? str(user.picture)
+      : undefined);
+  const avatar = user
+    ? resolveAvatarDetails(user.avatarSeed, user.avatarStyle, String(user.email ?? user._id))
+    : undefined;
 
   return {
     profile: {
@@ -4393,6 +4401,7 @@ export async function fetchAuthorPage(
       expertise: strList(block.expertise),
       languages: strList(block.languages),
       ...(photo ? { photo } : {}),
+      ...(avatar ? avatar : {}),
       desks,
       articleCount: globalTotal ?? total,
       ...(views ? { totalViews: views } : {}),
@@ -4418,6 +4427,8 @@ export type EditorialAuthor = {
   role: "admin" | "editor" | "journalist";
   designation?: string;
   photo?: string;
+  avatarSeed: string;
+  avatarStyle: import("./generateAvatarSvg").AvatarStyle;
   bio?: string;
 };
 
@@ -4432,7 +4443,14 @@ function toEditorialAuthor(user: { [key: string]: unknown }): EditorialAuthor | 
   if (!slug || !name) return null;
   const photo =
     str(block.photo) ??
-    (user.avatar !== "none" ? str(user.avatar as string) ?? str(user.picture as string) : undefined);
+    (user.avatar !== "none"
+      ? str(user.avatarUrl as string) ?? str(user.avatar as string) ?? str(user.picture as string)
+      : undefined);
+  const avatar = resolveAvatarDetails(
+    user.avatarSeed,
+    user.avatarStyle,
+    typeof user.email === "string" ? user.email : String(user._id),
+  );
   return {
     slug,
     name,
@@ -4442,6 +4460,7 @@ function toEditorialAuthor(user: { [key: string]: unknown }): EditorialAuthor | 
       ? { designation: str(block.designation) ?? str(block.title) }
       : {}),
     ...(photo ? { photo } : {}),
+    ...avatar,
     ...(str(block.bio, 600) ? { bio: str(block.bio, 600) } : {}),
   };
 }

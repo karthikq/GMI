@@ -5,7 +5,7 @@ import { auth } from "@/auth";
 import { collections, connect } from "./db";
 import { normalizeRole, type Role } from "./roles";
 import { effectivePlan } from "./entitlements";
-import { createAvatarSeed, getAvatarStyle } from "./avatarSeed";
+import { resolveAvatarDetails } from "./avatarSeed";
 import type { AvatarStyle } from "./generateAvatarSvg";
 import {
   DEFAULT_BEAT_CONFIG,
@@ -80,14 +80,11 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     await io();
     const user = await collections.users.findOne({ _id: new ObjectId(id) });
     if (!user) return null;
-    const avatarSeed =
-      typeof user.avatarSeed === "string" && /^[a-f0-9]{64}$/i.test(user.avatarSeed)
-        ? user.avatarSeed
-        : createAvatarSeed(typeof user.email === "string" ? user.email : String(user._id));
-    const avatarStyle =
-      typeof user.avatarStyle === "string" && ["aurora", "identicon", "bauhaus", "spirograph", "waveform"].includes(user.avatarStyle)
-        ? user.avatarStyle as AvatarStyle
-        : getAvatarStyle(avatarSeed);
+    const { avatarSeed, avatarStyle } = resolveAvatarDetails(
+      user.avatarSeed,
+      user.avatarStyle,
+      typeof user.email === "string" ? user.email : String(user._id),
+    );
     if (!user.avatarSeed || !user.avatarStyle) {
       await collections.users.updateOne(
         { _id: user._id },

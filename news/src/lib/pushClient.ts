@@ -98,6 +98,21 @@ export function permissionState(): NotificationPermission | "unsupported" {
   return Notification.permission;
 }
 
+export async function hasActiveSubscription(): Promise<boolean> {
+  if (detectSupport() !== "supported") return false;
+  const registration = await registerServiceWorker();
+  const sub = await registration?.pushManager.getSubscription();
+  if (!sub) return false;
+  const params = new URLSearchParams({ endpoint: sub.endpoint, installId: installId() });
+  const response = await fetch(`/api/push/status?${params}`);
+  if (!response.ok) throw new Error("Couldn't check this device's notification subscription.");
+  const status = (await response.json()) as {
+    subscribed: boolean;
+    needsResubscribe?: boolean;
+  };
+  return status.subscribed && !status.needsResubscribe;
+}
+
 // Read through a function so TypeScript doesn't carry an earlier narrowing
 // into later checks — the permission can change mid-flow after a prompt.
 function currentPermission(): NotificationPermission {
