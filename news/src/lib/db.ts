@@ -44,6 +44,13 @@ export type SubscriberDoc = {
   sendTime?: string;
   // Last local date (YYYY-MM-DD) each letter was delivered — dedupes the cron run.
   letterLastSent?: Record<string, string>;
+  // Successful Morning Briefing sends counted toward the five-issue free limit.
+  briefingFreeIssueCount?: number;
+  briefingFreeIssueReservation?: {
+    deliveryId: string;
+    issueNumber: number;
+    reservedAt: Date;
+  };
   // IANA zone the reader's letterTimes are expressed in (captured at pick time).
   timeZone?: string;
 };

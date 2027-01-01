@@ -1,8 +1,10 @@
 "use client";
 
 import type { Newsletter } from "@/lib/newsletters";
+import Link from "next/link";
 import { DeskIcon } from "./icons";
 import { LetterAction, useLetterSubscription } from "./SubscribeControls";
+import NewsletterPreviewButton from "./NewsletterPreviewButton";
 
 // Small wireframe illustration of the edition — a decorative mock of the
 // Morning Briefing's masthead, a lead line and three story rows.
@@ -35,6 +37,8 @@ export default function LetterFeatured({
   subscribed,
   signedIn,
   premium,
+  premiumPlus,
+  briefingFreeCount,
   initialFormat,
   supportedFormats,
   recommendedFormat,
@@ -45,6 +49,8 @@ export default function LetterFeatured({
   subscribed: boolean;
   signedIn: boolean;
   premium: boolean;
+  premiumPlus: boolean;
+  briefingFreeCount?: number;
   initialFormat?: string;
   supportedFormats?: string[];
   recommendedFormat?: string;
@@ -67,6 +73,18 @@ export default function LetterFeatured({
         </div>
         <h3 className="nl-feature-name">{letter.name}</h3>
         <p className="nl-feature-blurb">{letter.blurb}</p>
+        {!premium && (
+          <p className="nl-free-limit">
+            {briefingFreeCount === undefined
+              ? "Get your first 5 Morning Briefing emails free. Subscribe to receive it every morning."
+              : briefingFreeCount >= 5
+                ? "You've used your 5 free Morning Briefing emails. Upgrade to Premium to continue receiving the daily edition."
+                : `The first 5 emails are free — you've received ${briefingFreeCount} of 5.`}
+            {briefingFreeCount !== undefined && briefingFreeCount >= 5 && (
+              <> <Link href="/subscribe">Upgrade to continue →</Link></>
+            )}
+          </p>
+        )}
         {sub.error && (
           <p className="form-note error" role="status">
             {sub.error}
@@ -84,10 +102,25 @@ export default function LetterFeatured({
             toggle={sub.toggle}
             signedIn={signedIn}
             premium={premium}
+            premiumPlus={premiumPlus}
+            freeBriefingExhausted={
+              letter.id === "briefing" &&
+              !premium &&
+              briefingFreeCount !== undefined &&
+              briefingFreeCount >= 5
+            }
             initialFormat={initialFormat}
             supportedFormats={supportedFormats}
             recommendedFormat={recommendedFormat}
             sendTime={sendTime}
+          />
+          <NewsletterPreviewButton
+            letter={letter}
+            label="Read latest issue →"
+            signedIn={signedIn}
+            premium={premium}
+            supportedFormats={supportedFormats}
+            recommendedFormat={recommendedFormat}
           />
         </div>
       </div>

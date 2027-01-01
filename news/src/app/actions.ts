@@ -23,6 +23,7 @@ import {
   sendVerificationEmail,
 } from "@/lib/email";
 import { EMAIL_FORMATS, NEWSLETTERS } from "@/lib/newsletters";
+import { effectivePlan } from "@/lib/entitlements";
 import { getFormat, normalizeFormatId, normalizeFormatList } from "@/lib/newsletterFormats";
 import { PLANS } from "@/lib/plans";
 import { canManageSources, isEditorial, type Role } from "@/lib/roles";
@@ -168,10 +169,17 @@ export async function subscribeLetter(_previous: FormState, formData: FormData):
   if (!found) {
     return { ok: false, message: "Pick a newsletter to subscribe to." };
   }
-  if (found.premium) {
+  const plan = effectivePlan({ plan: user.plan, subscription: user.subscription });
+  if (found.tier === "premium_plus" && plan !== "premium-plus") {
     return {
       ok: false,
-      message: `${found.name} is a Premium edition — sign in and pick a plan to subscribe.`,
+      message: `${found.name} is a Premium Plus exclusive — upgrade to unlock it.`,
+    };
+  }
+  if (found.tier === "premium" && plan === "free") {
+    return {
+      ok: false,
+      message: `${found.name} is a Premium edition — upgrade your plan to subscribe.`,
     };
   }
   const email = String(formData.get("email") ?? "")
@@ -207,9 +215,12 @@ export async function setNewsletter(
   if (!user) return { error: "Sign in to manage newsletters." };
   if (!user.email) return { error: "Add an email address before managing newsletters." };
   const found = NEWSLETTERS.find((item) => item.id === letter);
-  // Desk editions are a paid-plan perk; unsubscribing stays free for readers
-  // who subscribed before their plan lapsed.
-  if (on && found?.premium && user.plan !== "premium" && user.plan !== "premium-plus") {
+  // Unsubscribing remains available after a reader's plan changes.
+  const plan = effectivePlan({ plan: user.plan, subscription: user.subscription });
+  if (on && found?.tier === "premium_plus" && plan !== "premium-plus") {
+    return { error: `${found.name} is a Premium Plus exclusive — upgrade to unlock it.` };
+  }
+  if (on && found?.tier === "premium" && plan === "free") {
     return { error: `${found.name} is a Premium edition — upgrade your plan to subscribe.` };
   }
   try {

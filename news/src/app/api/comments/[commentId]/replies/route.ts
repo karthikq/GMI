@@ -105,9 +105,7 @@ export async function POST(
       user,
       content: plainText(body?.content),
       parentId,
-      replyToUserId: ObjectId.isValid(String(body?.replyToUserId ?? ""))
-        ? new ObjectId(String(body?.replyToUserId))
-        : parent.userId,
+      replyToUserId: parent.userId,
     });
     if (comment.status === "approved") {
       try {

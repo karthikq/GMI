@@ -47,7 +47,7 @@ export default function EditorialNewspaper({
       footerLinks={{ preferencesUrl, viewInBrowserUrl, unsubscribeUrl }}
       backgroundColor="#F3EFEA"
     >
-      <Section style={{ padding: "22px 28px 20px", backgroundColor: "#FAF6EE" }}>
+      <Section className="health-mobile-gutter" style={{ padding: "22px 28px 20px", backgroundColor: "#FAF6EE" }}>
         <Row>
           <Column>
             <Text style={{ margin: 0, color: "#776E63", fontSize: 10, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase" }}>
@@ -70,15 +70,15 @@ export default function EditorialNewspaper({
           {headline}
         </Heading>
       </Section>
-      <Section style={{ padding: "24px 28px 8px", backgroundColor: "#FFFFFF" }}>
+      <Section className="health-mobile-gutter" style={{ padding: "24px 28px 8px", backgroundColor: "#FFFFFF" }}>
         <Row>
-          <Column style={{ width: "58%", paddingRight: 20, verticalAlign: "top" }}>
+          <Column className="health-mobile-column" style={{ width: "58%", paddingRight: 20, verticalAlign: "top" }}>
             <Text style={{ margin: "0 0 15px", color: "#8B5D3A", fontSize: 10, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase" }}>
               Wellbeing, in practice
             </Text>
             {wellnessTips.map((story) => <Story key={story.id} story={story} />)}
           </Column>
-          <Column style={{ width: "42%", padding: "16px", verticalAlign: "top", backgroundColor: "#F5EFE3", border: "1px solid #E8DDCA" }}>
+          <Column className="health-mobile-column" style={{ width: "42%", padding: "16px", verticalAlign: "top", backgroundColor: "#F5EFE3", border: "1px solid #E8DDCA" }}>
             <Text style={{ margin: "0 0 10px", color: "#8B5D3A", fontSize: 10, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase" }}>
               From the kitchen
             </Text>
@@ -91,14 +91,14 @@ export default function EditorialNewspaper({
           </Column>
         </Row>
       </Section>
-      <Section style={{ padding: "20px 28px 24px", backgroundColor: "#FAF6EE" }}>
+      <Section className="health-mobile-gutter" style={{ padding: "20px 28px 24px", backgroundColor: "#FAF6EE" }}>
         <Hr style={{ margin: "0 0 17px", borderColor: "#D9D0C2" }} />
         <Heading as="h2" style={{ margin: "0 0 14px", color: "#28231D", fontFamily: serif, fontSize: 22 }}>
           From the recipe notebook
         </Heading>
         <Row>
           {recipes.map((recipe) => (
-            <Column key={recipe.id} style={{ width: `${100 / Math.max(recipes.length, 1)}%`, paddingRight: 14, verticalAlign: "top" }}>
+            <Column key={recipe.id} className="health-mobile-column" style={{ width: `${100 / Math.max(recipes.length, 1)}%`, paddingRight: 14, verticalAlign: "top" }}>
               {recipe.imageUrl && (
                 <Img src={recipe.imageUrl} alt={recipe.imageAlt ?? recipe.title} width="260" style={{ display: "block", width: "100%", height: 112, objectFit: "cover", marginBottom: 10 }} />
               )}

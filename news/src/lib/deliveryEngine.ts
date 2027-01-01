@@ -24,7 +24,17 @@ import {
   type LetterEditionDoc,
 } from "./db";
 import { sendEditionEmail } from "./email";
+import { effectivePlan, type PlanId } from "./entitlements";
 import { newsletterForTemplate, seedTemplates, type LetterTemplate } from "./letterTemplates";
+import { NEWSLETTERS } from "./newsletters";
+import {
+  FREE_BRIEFING_EMAIL_LIMIT,
+  finishBriefingFreeEmail,
+  getBriefingFreeEmailCount,
+  hasNewsletterTierAccess,
+  newsletterPlanForEmail,
+  reserveBriefingFreeEmail,
+} from "./newsletterAccess";
 import {
   DEFAULT_FORMAT_ID,
   getFormat,
@@ -187,19 +197,11 @@ type SubscriberRow = {
   timeZone?: string;
 };
 
-async function premiumEmails(emails: string[]): Promise<Set<string>> {
-  if (!emails.length) return new Set();
-  const users = await collections.users
-    .find({ email: { $in: emails } }, { projection: { email: 1, plan: 1, "subscription.status": 1 } })
-    .toArray();
-  const ok = new Set<string>();
-  for (const user of users) {
-    const plan = String(user.plan ?? "");
-    const subStatus = String(user.subscription?.status ?? "").toUpperCase();
-    const active = !subStatus || subStatus === "ACTIVE" || subStatus === "COMPLETED";
-    if ((plan === "premium" || plan === "premium-plus") && active) ok.add(String(user.email));
-  }
-  return ok;
+function requiredNewsletterTier(template: LetterTemplate): "free" | "premium" | "premium_plus" {
+  return (
+    NEWSLETTERS.find((letter) => letter.id === template.id)?.tier ??
+    (template.premium ? "premium" : "free")
+  );
 }
 
 // Upsert a delivery row per subscribed recipient for one edition. Idempotent
@@ -222,36 +224,43 @@ async function planEditionDeliveries(
         .toArray()
     ).map((doc) => doc.email),
   );
-  // Resolve each subscriber's format up front: premium layouts also require a
-  // plan, so a premium fetch is needed whenever the letter is premium OR any
-  // recipient picked a premium format.
+  // Resolve plans once so tier gating and premium-format fallbacks share the
+  // same current entitlement decision.
   const picks = new Map(
     subs.map((sub) => [
       sub.email,
       normalizeFormatId(sub.letterFormats?.[template.id] ?? template.defaultFormat),
     ]),
   );
-  const needsPremiumCheck =
-    template.premium || [...picks.values()].some((id) => getFormat(id).premium);
-  const premiumOk = needsPremiumCheck ? await premiumEmails(subs.map((sub) => sub.email)) : null;
-  const names = new Map(
-    (
-      await collections.users
-        .find({ email: { $in: subs.map((s) => s.email) } }, { projection: { email: 1, name: 1 } })
-        .toArray()
-    ).map((user) => [String(user.email), String(user.name ?? "")]),
+  const users = await collections.users
+    .find(
+      { email: { $in: subs.map((sub) => sub.email) } },
+      { projection: { email: 1, name: 1, plan: 1, subscription: 1 } },
+    )
+    .toArray();
+  const names = new Map(users.map((user) => [String(user.email).toLowerCase(), String(user.name ?? "")]));
+  const plans = new Map<string, PlanId>(
+    users.map((user) => [
+      String(user.email).trim().toLowerCase(),
+      effectivePlan({
+        plan: typeof user.plan === "string" ? user.plan : undefined,
+        subscription: user.subscription,
+      }),
+    ]),
   );
+  const tier = requiredNewsletterTier(template);
 
   let planned = 0;
   let missed = 0;
   const writes = subs.map((sub) => {
     const suppressedHit = suppressed.has(sub.email);
-    const premiumBlocked = template.premium && premiumOk !== null && !premiumOk.has(sub.email);
+    const plan = plans.get(sub.email.trim().toLowerCase()) ?? "free";
+    const premiumBlocked = !hasNewsletterTierAccess(plan, tier);
     // A premium format the reader can no longer access falls back to a free
     // one — their stored pick is untouched, so upgrading restores it.
     const picked = picks.get(sub.email) ?? DEFAULT_FORMAT_ID;
     const format =
-      getFormat(picked).premium && premiumOk !== null && !premiumOk.has(sub.email)
+      getFormat(picked).premium && plan === "free"
         ? freeFallbackFormat(template)
         : picked;
     // One global send time for every letter — the reader's own pick or the
@@ -275,7 +284,9 @@ async function planEditionDeliveries(
     const reason = suppressedHit
       ? "Address is on the suppression list."
       : premiumBlocked
-        ? "Premium plan no longer active."
+        ? tier === "premium_plus"
+          ? "Premium Plus subscription required."
+          : "Premium plan no longer active."
         : edition.status !== "ready"
           ? edition.skipReason ?? "Edition has no content."
           : status === "MISSED"
@@ -356,8 +367,25 @@ async function recipientEligible(
   if (!sub || !Array.isArray(sub.letters) || !sub.letters.includes(template.id)) {
     return { ok: false, status: "SKIPPED", reason: "Recipient unsubscribed since planning." };
   }
-  if (template.premium && !(await premiumEmails([delivery.email])).has(delivery.email)) {
-    return { ok: false, status: "SUPPRESSED", reason: "Premium plan no longer active." };
+  const plan = await newsletterPlanForEmail(delivery.email);
+  const tier = requiredNewsletterTier(template);
+  if (!hasNewsletterTierAccess(plan, tier)) {
+    return {
+      ok: false,
+      status: "SUPPRESSED",
+      reason: tier === "premium_plus" ? "Premium Plus subscription required." : "Premium plan no longer active.",
+    };
+  }
+  if (
+    template.id === "briefing" &&
+    plan === "free" &&
+    (await getBriefingFreeEmailCount(delivery.email)) >= FREE_BRIEFING_EMAIL_LIMIT
+  ) {
+    return {
+      ok: false,
+      status: "SUPPRESSED",
+      reason: "The five free Morning Briefing emails have been used; upgrade to Premium to continue.",
+    };
   }
   return { ok: true };
 }
@@ -430,10 +458,47 @@ async function sendDelivery(delivery: LetterDeliveryDoc, template: LetterTemplat
   // stored delivery format is a premium layout they can no longer access,
   // render the free fallback instead of blocking the edition outright.
   let format = normalizeFormatId(delivery.format);
-  if (getFormat(format).premium && !(await premiumEmails([delivery.email])).has(delivery.email)) {
+  if (getFormat(format).premium && (await newsletterPlanForEmail(delivery.email)) === "free") {
     format = freeFallbackFormat(template);
   }
   if (leaseError) throw new Error(leaseError);
+
+  const reservationId = String(delivery._id);
+  const reservation =
+    template.id === "briefing"
+      ? await reserveBriefingFreeEmail(delivery.email, reservationId)
+      : { kind: "unlimited" as const };
+  if (reservation.kind === "limit" || reservation.kind === "not-subscribed") {
+    const reason =
+      reservation.kind === "limit"
+        ? "The five free Morning Briefing emails have been used; upgrade to Premium to continue."
+        : "Recipient unsubscribed since planning.";
+    await updateClaimedDelivery(delivery, {
+      $set: {
+        status: reservation.kind === "limit" ? "SUPPRESSED" : "SKIPPED",
+        skipReason: reason,
+        updatedAt: new Date(),
+      },
+      $unset: { leaseOwner: "", leaseExpiresAt: "" },
+    });
+    await attempt(delivery._id, "skipped", { detail: reason, by: "scheduler" });
+    return "skipped";
+  }
+  if (reservation.kind === "busy") {
+    await updateClaimedDelivery(delivery, {
+      $set: {
+        status: "QUEUED",
+        nextRetryAt: new Date(Date.now() + MIN_MS),
+        updatedAt: new Date(),
+      },
+      $unset: { leaseOwner: "", leaseExpiresAt: "" },
+    });
+    await attempt(delivery._id, "skipped", {
+      detail: "Another Morning Briefing send is being finalized.",
+      by: "scheduler",
+    });
+    return "skipped";
+  }
 
   await updateClaimedDelivery(delivery, {
     $set: { sendStartedAt: new Date(), updatedAt: new Date() },
@@ -452,7 +517,16 @@ async function sendDelivery(delivery: LetterDeliveryDoc, template: LetterTemplat
     deliveryId: String(delivery._id),
     letterId: template.id,
     template,
+    briefingFreeFinalNotice:
+      reservation.kind === "reserved" && reservation.issueNumber === FREE_BRIEFING_EMAIL_LIMIT,
   });
+  if (reservation.kind === "reserved") {
+    await finishBriefingFreeEmail(
+      delivery.email,
+      reservationId,
+      result.outcome === "sent" || result.outcome === "ambiguous" ? "sent" : "failed",
+    );
+  }
 
   const base = { updatedAt: new Date(), lastAttemptAt: now };
   if (result.outcome === "sent") {

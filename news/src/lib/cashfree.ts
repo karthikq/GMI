@@ -501,7 +501,10 @@ export async function setCashfreeAutoPay(
         : {}),
     };
   }
-  if (enabled === (subscription.autoPayEnabled ?? (currentStatus === "ACTIVE"))) {
+  if (
+    (currentStatus !== "ACTIVE" || enabled) &&
+    enabled === (subscription.autoPayEnabled ?? (currentStatus === "ACTIVE"))
+  ) {
     return {
       status: currentStatus,
       ...(subscription.nextScheduleDate

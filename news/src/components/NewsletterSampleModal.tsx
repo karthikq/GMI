@@ -110,7 +110,9 @@ export default function NewsletterSampleModal({
   const [category, setCategory] = useState<Category>("all");
   const [filter, setFilter] = useState<Filter>("all");
   const [view, setView] = useState<"email" | "web">("email");
-  const [mobile, setMobile] = useState(false);
+  const [mobile, setMobile] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches,
+  );
   const [doc, setDoc] = useState<{ emailHtml: string; webHtml: string } | null>(null);
   const [note, setNote] = useState<{ kind: "ok" | "error"; text: React.ReactNode } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -459,7 +461,7 @@ export default function NewsletterSampleModal({
                 <iframe
                   title={`${previewName} ${healthPreview ? "email" : view} preview`}
                   className={`fmt-frame${view === "web" && !healthPreview ? " web" : ""}`}
-                  style={mobile ? { maxWidth: 400 } : undefined}
+                  style={mobile ? { width: "100%", maxWidth: 390, minWidth: 0, boxSizing: "border-box" } : undefined}
                   srcDoc={healthPreview || view === "email" ? doc.emailHtml : doc.webHtml}
                   sandbox=""
                 />

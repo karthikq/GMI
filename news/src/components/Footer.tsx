@@ -50,7 +50,7 @@ export default async function Footer() {
               <li>Owned and operated by {BUSINESS_DETAILS.proprietor}</li>
               <li>
                 Email:{" "}
-                <a href={`mailto:${BUSINESS_DETAILS.email}`}>{BUSINESS_DETAILS.email}</a>
+                <a href="mailto:desk@goodmorningindian.com">desk@goodmorningindian.com</a>
               </li>
             </ul>
           </div>

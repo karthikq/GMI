@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { choosePlan } from "@/app/actions";
 import ClearStatusParam from "@/components/ClearStatusParam";
+import CancelSubscriptionButton from "@/components/CancelSubscriptionButton";
 import Confetti from "@/components/Confetti";
 import PlanCheckoutButton from "@/components/PlanCheckoutButton";
 import SubscriptionSupport from "@/components/SubscriptionSupport";
@@ -9,6 +10,7 @@ import { PageSkeleton } from "@/components/States";
 import { getSessionUser } from "@/lib/auth";
 import { getAudioConfig } from "@/lib/audio/config";
 import { awaitReconcile } from "@/lib/cashfree";
+import { effectivePlan } from "@/lib/entitlements";
 import { getPremiumPlusFlags, type PremiumPlusFlags } from "@/lib/featureFlags";
 import { PLANS, type Plan } from "@/lib/plans";
 import { pageMeta } from "@/lib/seo";
@@ -110,7 +112,11 @@ async function Plans({
     }
   }
   const notice = status ? STATUS_MESSAGES[status] : undefined;
-  const onPaidPlan = PLANS.some((p) => p.id === user?.plan && p.amount > 0);
+  const currentPlan = effectivePlan({
+    plan: user?.plan,
+    subscription: user?.subscription,
+  });
+  const onPaidPlan = PLANS.some((p) => p.id === currentPlan && p.amount > 0);
   return (
     <>
       {status === "success" && <Confetti />}
@@ -130,7 +136,14 @@ async function Plans({
       </header>
       <div className="plans">
         {PLANS.map((plan) => {
-          const current = user?.plan === plan.id;
+          const current = currentPlan === plan.id;
+          const subscriptionId = user?.subscription?.id ?? user?.subscription?.cfId;
+          const canCancel =
+            current &&
+            plan.amount > 0 &&
+            user?.subscription?.provider === "cashfree" &&
+            user.subscription.status === "ACTIVE" &&
+            Boolean(subscriptionId);
           return (
             <section
               key={plan.id}
@@ -152,13 +165,16 @@ async function Plans({
                 ))}
               </ul>
               {plan.amount > 0 && user && user.email && user.emailVerifiedAt ? (
-                <PlanCheckoutButton
-                  plan={plan}
-                  current={current}
-                  name={user.name}
-                  email={user.email}
-                  subscriptionId={user.subscription?.id ?? user.subscription?.cfId}
-                />
+                <>
+                  <PlanCheckoutButton
+                    plan={plan}
+                    current={current}
+                    name={user.name}
+                    email={user.email}
+                    subscriptionId={subscriptionId}
+                  />
+                  {canCancel && <CancelSubscriptionButton />}
+                </>
               ) : plan.amount > 0 && user ? (
                 <p className="side-note">
                   <Link href="/profile/security">Verify an email address to continue to checkout →</Link>

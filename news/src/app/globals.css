@@ -349,8 +349,12 @@ a.kicker:hover {
 .topbar {
   background: var(--surface);
   border-bottom: 1px solid var(--line);
+  color: #494949;
+  font-size: 13px;
+}
+
+[data-theme="dark"] .topbar {
   color: var(--ink-soft);
-  font-size: 12px;
 }
 
 .topbar-inner {
@@ -3104,6 +3108,28 @@ nav.drawer-links {
 
 .plan-cta .button {
   width: 100%;
+}
+
+.plan-cancel-action {
+  margin-top: 8px;
+}
+
+.plan-cancel-button {
+  width: 100%;
+}
+
+.plan-cancel-message,
+.plan-cancel-error {
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+
+.plan-cancel-message {
+  color: var(--up);
+}
+
+.plan-cancel-error {
+  color: var(--accent);
 }
 
 .plans-note {
@@ -5898,6 +5924,12 @@ a.tag.solid:hover {
 
 .footer-links.two {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 2.5rem;
+}
+
+.footer-links.two li {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .footer-bottom {
@@ -14164,9 +14196,17 @@ div[data-youtube-video][data-align="right"] {
   color: var(--ink-mute);
 }
 
+.fmt-preview {
+  width: 100%;
+  min-width: 0;
+}
+
 .fmt-frame {
+  box-sizing: border-box;
   display: block;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   height: 62vh;
   min-height: 420px;
   margin: 0 auto;
@@ -14885,10 +14925,18 @@ div[data-youtube-video][data-align="right"] {
   color: var(--color-brand-crimson-hover);
 }
 
+.nl-desk-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
 .nl-desk-name {
   font-size: 14.5px;
   font-weight: 600;
-  flex: 1;
   min-width: 0;
 }
 

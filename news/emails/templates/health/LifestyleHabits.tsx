@@ -28,7 +28,7 @@ export default function LifestyleHabits({
       footerLinks={{ preferencesUrl, viewInBrowserUrl, unsubscribeUrl }}
       backgroundColor="#F5F3EE"
     >
-      <Section style={{ padding: "29px 30px 24px", backgroundColor: "#F5F3EE" }}>
+      <Section className="health-mobile-gutter" style={{ padding: "29px 30px 24px", backgroundColor: "#F5F3EE" }}>
         <Text style={{ margin: "0 0 10px", color: "#66766A", fontSize: 10, fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase" }}>
           Good Morning Indian · Health & Wellness
         </Text>
@@ -37,7 +37,7 @@ export default function LifestyleHabits({
         </Heading>
         <Text style={{ margin: 0, color: "#5E665F", fontSize: 14, lineHeight: 1.55 }}>{tagline}</Text>
       </Section>
-      <Section style={{ padding: "25px 30px 26px", backgroundColor: "#FFFFFF" }}>
+      <Section className="health-mobile-gutter" style={{ padding: "25px 30px 26px", backgroundColor: "#FFFFFF" }}>
         <Text style={{ margin: "0 0 15px", color: "#6A786B", fontSize: 10, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase" }}>
           A few things to try
         </Text>
@@ -56,14 +56,14 @@ export default function LifestyleHabits({
         ))}
       </Section>
       {quote && (
-        <Section style={{ padding: "0 30px 22px", backgroundColor: "#FFFFFF" }}>
+        <Section className="health-mobile-gutter" style={{ padding: "0 30px 22px", backgroundColor: "#FFFFFF" }}>
           <Section style={{ padding: "20px 22px", backgroundColor: "#DCE2DC", borderLeft: "4px solid #849887" }}>
             <Text style={{ margin: 0, color: "#35453A", fontFamily: serif, fontSize: 19, lineHeight: 1.45 }}>{quote}</Text>
           </Section>
         </Section>
       )}
       {noteToSelf && (
-        <Section style={{ padding: "0 30px 25px", backgroundColor: "#FFFFFF" }}>
+        <Section className="health-mobile-gutter" style={{ padding: "0 30px 25px", backgroundColor: "#FFFFFF" }}>
           <Section style={{ padding: "17px 20px", backgroundColor: "#F7F5EF", border: "1px solid #E6E2D8" }}>
             <Text style={{ margin: "0 0 7px", color: "#778477", fontSize: 10, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase" }}>
               Note to self
@@ -72,13 +72,13 @@ export default function LifestyleHabits({
           </Section>
         </Section>
       )}
-      <Section style={{ padding: "0 30px 30px", backgroundColor: "#FFFFFF" }}>
+      <Section className="health-mobile-gutter" style={{ padding: "0 30px 30px", backgroundColor: "#FFFFFF" }}>
         <Text style={{ margin: "0 0 12px", color: "#6A786B", fontSize: 10, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase" }}>
           Small scenes, worth keeping
         </Text>
         <Row>
           {galleryImages.map((photo) => (
-            <Column key={photo.url} style={{ width: `${100 / Math.max(galleryImages.length, 1)}%`, paddingRight: 8 }}>
+            <Column key={photo.url} className="health-mobile-column" style={{ width: `${100 / Math.max(galleryImages.length, 1)}%`, paddingRight: 8 }}>
               <Img src={photo.url} alt={photo.alt} width="180" style={{ display: "block", width: "100%", height: 108, objectFit: "cover", borderRadius: 6 }} />
             </Column>
           ))}

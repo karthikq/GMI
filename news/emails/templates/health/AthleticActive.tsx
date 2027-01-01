@@ -52,7 +52,7 @@ export default function AthleticActive({
       footerLinks={{ preferencesUrl, viewInBrowserUrl, unsubscribeUrl }}
       backgroundColor="#181818"
     >
-      <Section style={{ padding: "23px 28px 26px", backgroundColor: "#181818", borderBottom: "5px solid #F4B400" }}>
+      <Section className="health-mobile-gutter" style={{ padding: "23px 28px 26px", backgroundColor: "#181818", borderBottom: "5px solid #F4B400" }}>
         <Row>
           <Column width={58} style={{ verticalAlign: "middle" }}>
             <Img src={logoUrl} alt="Good Morning Indian" width="46" height="46" style={{ display: "block", width: 46, height: 46, borderRadius: "50%", objectFit: "cover" }} />
@@ -68,11 +68,11 @@ export default function AthleticActive({
           </Column>
         </Row>
       </Section>
-      <Section style={{ padding: "21px 28px 22px", backgroundColor: "#FFFFFF" }}>
+      <Section className="health-mobile-gutter" style={{ padding: "21px 28px 22px", backgroundColor: "#FFFFFF" }}>
         {sections.map((section, index) => {
           const story = blocks[section.key];
           const imageColumn = (
-            <Column key="image" style={{ width: "44%", verticalAlign: "middle" }}>
+            <Column key="image" className="health-mobile-column" style={{ width: "44%", verticalAlign: "middle" }}>
               {story.imageUrl ? (
                 <Img src={story.imageUrl} alt={story.imageAlt ?? story.title} width="240" style={{ display: "block", width: "100%", height: 150, objectFit: "cover", borderRadius: 5 }} />
               ) : (
@@ -81,7 +81,7 @@ export default function AthleticActive({
             </Column>
           );
           const copyColumn = (
-            <Column key="copy" style={{ width: "56%", padding: section.reverse ? "0 0 0 18px" : "0 18px 0 0", verticalAlign: "middle" }}>
+            <Column key="copy" className="health-mobile-column" style={{ width: "56%", padding: section.reverse ? "0 0 0 18px" : "0 18px 0 0", verticalAlign: "middle" }}>
               <Text style={{ margin: "0 0 7px", color: "#B48400", fontSize: 10, fontWeight: 800, letterSpacing: "0.15em" }}>
                 {section.number}
               </Text>

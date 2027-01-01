@@ -1,0 +1,308 @@
+.explorer :global(.nl-feature) {
+  grid-template-columns: minmax(0, 600px) minmax(220px, 1fr);
+  justify-content: space-between;
+}
+
+.explorer :global(.nl-feature-main) {
+  max-width: 600px;
+}
+
+.explorer :global(.nl-feature-actions) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.explorer :global(.nl-free-limit) {
+  margin: 12px 0 0;
+  max-width: 600px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink, #1a1a1a);
+}
+
+.explorer :global(.nl-free-limit a) {
+  color: #b51032;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.explorer :global(.nl-tab-premium-plus) {
+  color: #b8860b;
+}
+
+.explorer :global(.nl-tab-premium-plus.active) {
+  color: #b8860b;
+}
+
+.explorer :global(.nl-compact-grid) {
+  align-items: stretch;
+}
+
+.explorer :global(.nl-compact) {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+}
+
+.explorer :global(.nl-compact.premium-plus) {
+  border: 1px solid #e5d099;
+}
+
+.explorer :global(.nl-compact-meta) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 7px;
+  text-align: right;
+}
+
+.explorer :global(.nl-premium-plus-badge) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border: 1px solid #e5d099;
+  border-radius: 999px;
+  background: #fdf8e7;
+  color: #b8860b;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.045em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.explorer :global(.nl-compact-foot) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 14px;
+}
+
+.explorer :global(.nl-compact-action) {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.explorer :global(.nl-preview-link) {
+  flex: none;
+  white-space: nowrap;
+}
+
+.explorer :global(.nl-btn.outline) {
+  background: transparent;
+  border: 1px solid #b51032;
+  color: #b51032;
+}
+
+.explorer :global(.nl-btn.outline:hover:not(:disabled)) {
+  background: #faf9f6;
+  border-color: #b51032;
+  color: #b51032;
+}
+
+.explorer :global(.nl-tier-legend) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12px;
+  color: var(--ink, #1a1a1a);
+}
+
+.explorer :global(.nl-tier-legend-plus) {
+  padding: 3px 7px;
+  border: 1px solid #e5d099;
+  border-radius: 999px;
+  background: #fdf8e7;
+  color: #b8860b;
+  font-weight: 700;
+}
+
+.explorer :global(.nl-bulk-subscribe) {
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.explorer :global(.nl-bulk-message),
+.explorer :global(.nl-bulk-error) {
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+
+.explorer :global(.nl-bulk-message) {
+  color: var(--ink, #1a1a1a);
+}
+
+.explorer :global(.nl-bulk-error) {
+  color: #b51032;
+}
+
+.explorer :global(.nl-desk-row .nl-premium-plus-badge) {
+  flex: none;
+}
+
+.explorer :global(.nl-desk-detail p:first-child) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+@media (max-width: 960px) {
+  .explorer :global(.nl-feature) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .explorer :global(.nl-feature-actions) {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 720px) {
+  .explorer :global(.nl-section-tools) {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .explorer :global(.nl-tier-legend) {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 560px) {
+  .explorer :global(.nl-tabs) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .explorer :global(.nl-tab:last-child) {
+    grid-column: 1 / -1;
+  }
+
+  .explorer :global(.nl-section-tools) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .explorer :global(.nl-tier-legend) {
+    grid-column: 1 / -1;
+    flex-basis: auto;
+  }
+
+  .explorer :global(.nl-search) {
+    grid-column: 1;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .explorer :global(.nl-search input) {
+    flex: 1;
+    width: 0;
+    min-width: 0;
+  }
+
+  .explorer :global(.nl-bulk-subscribe) {
+    grid-column: 2;
+    max-width: 145px;
+    padding-right: 9px;
+    padding-left: 9px;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .explorer :global(.nl-desk-row) {
+    display: grid;
+    grid-template-columns: 26px 32px minmax(0, 1fr) minmax(0, 145px);
+    grid-template-areas: "toggle icon title action";
+    align-items: center;
+    gap: 8px;
+    min-height: 0;
+    padding: 12px 0;
+  }
+
+  .explorer :global(.nl-desk-toggle) {
+    grid-area: toggle;
+    justify-self: start;
+  }
+
+  .explorer :global(.nl-desk-row .nl-icon) {
+    grid-area: icon;
+  }
+
+  .explorer :global(.nl-desk-title) {
+    grid-area: title;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .explorer :global(.nl-desk-name) {
+    overflow-wrap: anywhere;
+  }
+
+  .explorer :global(.nl-desk-row .nl-premium-plus-badge) {
+    align-self: flex-start;
+  }
+
+  .explorer :global(.nl-desk-row > .nl-btn),
+  .explorer :global(.nl-desk-row > .nl-status) {
+    grid-area: action;
+    justify-self: end;
+    max-width: 145px;
+  }
+
+  .explorer :global(.nl-desk-row > .nl-btn) {
+    white-space: normal;
+    text-align: center;
+  }
+
+  .explorer :global(.nl-desk-row > .nl-status) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .explorer :global(.nl-desk-detail) {
+    padding-left: 74px;
+  }
+}
+
+@media (max-width: 360px) {
+  .explorer :global(.nl-desk-row) {
+    grid-template-columns: 26px 32px minmax(0, 1fr);
+    grid-template-areas:
+      "toggle icon title"
+      "toggle icon action";
+  }
+
+  .explorer :global(.nl-desk-row > .nl-btn),
+  .explorer :global(.nl-desk-row > .nl-status) {
+    grid-area: action;
+    justify-self: start;
+    max-width: 100%;
+  }
+
+  .explorer :global(.nl-desk-row > .nl-btn) {
+    width: fit-content;
+  }
+
+  .explorer :global(.nl-desk-row > .nl-status) {
+    justify-content: flex-start;
+  }
+}

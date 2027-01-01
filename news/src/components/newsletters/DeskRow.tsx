@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { Newsletter } from "@/lib/newsletters";
 import { DeskIcon } from "./icons";
 import { LetterAction, useLetterSubscription } from "./SubscribeControls";
+import { PremiumPlusBadge } from "./TierBadge";
 
 // One desk-edition row (~68px): icon, name, cadence, status and the shared
 // subscribe/manage action. Expands for the blurb + topics on demand so the
@@ -13,6 +14,7 @@ export default function DeskRow({
   subscribed,
   signedIn,
   premium,
+  premiumPlus,
   initialFormat,
   supportedFormats,
   recommendedFormat,
@@ -23,6 +25,7 @@ export default function DeskRow({
   subscribed: boolean;
   signedIn: boolean;
   premium: boolean;
+  premiumPlus: boolean;
   initialFormat?: string;
   supportedFormats?: string[];
   recommendedFormat?: string;
@@ -49,7 +52,10 @@ export default function DeskRow({
         <span className="nl-icon">
           <DeskIcon id={letter.id} />
         </span>
-        <span className="nl-desk-name">{letter.name}</span>
+        <div className="nl-desk-title">
+          <span className="nl-desk-name">{letter.name}</span>
+          {letter.tier === "premium_plus" && <PremiumPlusBadge />}
+        </div>
         <span className="nl-cadence">{letter.cadence}</span>
         <LetterAction
           letter={letter}
@@ -59,6 +65,8 @@ export default function DeskRow({
           toggle={sub.toggle}
           signedIn={signedIn}
           premium={premium}
+          premiumPlus={premiumPlus}
+          outline
           initialFormat={initialFormat}
           supportedFormats={supportedFormats}
           recommendedFormat={recommendedFormat}

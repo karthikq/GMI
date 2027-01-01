@@ -67,7 +67,7 @@ export default function IllustratedWellness({
       footerLinks={{ preferencesUrl, viewInBrowserUrl, unsubscribeUrl }}
       backgroundColor="#FDF6F4"
     >
-      <Section style={{ padding: "28px 28px 22px", backgroundColor: "#FDF6F4" }}>
+      <Section className="health-mobile-gutter" style={{ padding: "28px 28px 22px", backgroundColor: "#FDF6F4" }}>
         <Row>
           <Column>
             <Text style={{ margin: 0, color: "#8A5D6C", fontSize: 10, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase" }}>
@@ -87,15 +87,15 @@ export default function IllustratedWellness({
           {monthLabel} · {editionSubtitle}
         </Text>
       </Section>
-      <Section style={{ padding: "12px 20px 22px", backgroundColor: "#FFFFFF" }}>
+      <Section className="health-mobile-gutter" style={{ padding: "12px 20px 22px", backgroundColor: "#FFFFFF" }}>
         {tileRows.map((row, rowIndex) => (
           <Row key={`tile-row-${rowIndex}`}>
             {row.map((tile, columnIndex) => {
               const index = rowIndex * 2 + columnIndex;
               return (
-                <Column key={tile.label} style={{ width: "50%", padding: "8px", verticalAlign: "top" }}>
+                <Column key={tile.label} className="health-mobile-column" style={{ width: "50%", padding: "8px", verticalAlign: "top" }}>
                   {tile.stories[0] && (
-                    <Section style={{ minHeight: 200, padding: "16px", backgroundColor: tileColors[index], borderRadius: 10 }}>
+                    <Section className="health-mobile-tile" style={{ minHeight: 200, padding: "16px", backgroundColor: tileColors[index], borderRadius: 10 }}>
                       <Text style={{ margin: 0, color: "#655B60", fontSize: 10, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase" }}>
                         {tile.label}
                       </Text>
@@ -115,7 +115,7 @@ export default function IllustratedWellness({
           </Row>
         ))}
       </Section>
-      <Section style={{ padding: "0 28px 25px", backgroundColor: "#FFFFFF" }}>
+      <Section className="health-mobile-gutter" style={{ padding: "0 28px 25px", backgroundColor: "#FFFFFF" }}>
         {quoteOfMonth && (
           <Section style={{ padding: "21px 22px", backgroundColor: "#E4F0E7", borderRadius: 10, textAlign: "center" }}>
             <Text style={{ margin: "0 0 8px", color: "#52705C", fontSize: 10, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase" }}>

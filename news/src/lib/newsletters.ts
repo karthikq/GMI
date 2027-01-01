@@ -9,7 +9,7 @@
 export {
   NEWSLETTER_FORMATS as EMAIL_FORMATS,
   type NewsletterFormat as EmailFormat,
-} from "./newsletterFormats";
+} from "./newsletterFormats.ts";
 
 // The issue date shown in email previews, computed from the cadence so it
 // always reads as a real upcoming issue, e.g. "FRI, NOV 28, 2026".
@@ -64,6 +64,7 @@ export type Newsletter = {
   cadence: string;
   blurb: string;
   topics: string[];
+  tier: "free" | "premium" | "premium_plus";
   featured?: boolean;
   premium?: boolean;
   sample: SampleEmail;
@@ -72,6 +73,7 @@ export type Newsletter = {
 const FLAGSHIP_NEWSLETTERS: Newsletter[] = [
   {
     id: "briefing",
+    tier: "free",
     name: "The Morning Briefing",
     tagline: "The day, before it starts",
     cadence: "Weekdays before 7am",
@@ -137,6 +139,7 @@ const FLAGSHIP_NEWSLETTERS: Newsletter[] = [
   {
     id: "pulse",
     premium: true,
+    tier: "premium",
     name: "AI Weekly Pulse",
     tagline: "A smarter tomorrow",
     cadence: "Every Friday",
@@ -201,6 +204,7 @@ const FLAGSHIP_NEWSLETTERS: Newsletter[] = [
   {
     id: "markets",
     premium: true,
+    tier: "premium_plus",
     name: "Markets Close",
     tagline: "The day in numbers",
     cadence: "Weekdays at 6pm",
@@ -265,6 +269,7 @@ const FLAGSHIP_NEWSLETTERS: Newsletter[] = [
   {
     id: "world",
     premium: true,
+    tier: "premium",
     name: "The World Weekly",
     tagline: "Forty countries, one email",
     cadence: "Every Sunday",
@@ -329,6 +334,7 @@ const FLAGSHIP_NEWSLETTERS: Newsletter[] = [
   {
     id: "weekend",
     premium: true,
+    tier: "premium_plus",
     name: "Weekend Longform",
     tagline: "Stories that take their time",
     cadence: "Every Saturday",
@@ -393,6 +399,7 @@ const FLAGSHIP_NEWSLETTERS: Newsletter[] = [
   {
     id: "india",
     premium: true,
+    tier: "premium",
     name: "India This Week",
     tagline: "From every corner",
     cadence: "Every Saturday",
@@ -471,10 +478,12 @@ function deskNewsletter(cfg: {
   cadence: string;
   blurb: string;
   topics: string[];
+  tier?: Newsletter["tier"];
   headline: string;
   leadDek: string;
   stories: DeskStory[];
 }): Newsletter {
+  const tier = cfg.tier ?? "premium";
   return {
     id: cfg.id,
     name: cfg.name,
@@ -482,7 +491,8 @@ function deskNewsletter(cfg: {
     cadence: cfg.cadence,
     blurb: cfg.blurb,
     topics: cfg.topics,
-    premium: true,
+    tier,
+    premium: tier !== "free",
     sample: {
       volNumber: "VOL. 1 · WEEKLY",
       date: cfg.cadence.toUpperCase(),
@@ -527,6 +537,7 @@ const DESK_NEWSLETTERS: Newsletter[] = [
   }),
   deskNewsletter({
     id: "business",
+    tier: "premium_plus",
     name: "Business Weekly",
     tagline: "Companies & capital",
     cadence: "Every Wednesday",
@@ -545,6 +556,7 @@ const DESK_NEWSLETTERS: Newsletter[] = [
   }),
   deskNewsletter({
     id: "science",
+    tier: "premium_plus",
     name: "The Science Desk",
     tagline: "Evidence, first",
     cadence: "Every Thursday",
@@ -743,6 +755,7 @@ const DESK_NEWSLETTERS: Newsletter[] = [
   }),
   deskNewsletter({
     id: "opinion",
+    tier: "premium_plus",
     name: "The Opinion Desk",
     tagline: "Arguments & ideas",
     cadence: "Every Sunday",
@@ -779,6 +792,7 @@ const DESK_NEWSLETTERS: Newsletter[] = [
   }),
   deskNewsletter({
     id: "economy",
+    tier: "premium_plus",
     name: "Economy Weekly",
     tagline: "Growth, decoded",
     cadence: "Every Monday",

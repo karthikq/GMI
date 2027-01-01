@@ -73,7 +73,7 @@ export default function WellnessJournal({
       footerLinks={{ preferencesUrl, viewInBrowserUrl, unsubscribeUrl }}
       backgroundColor="#EEF3EC"
     >
-      <Section style={{ padding: "21px 28px", backgroundColor: "#2F5233" }}>
+      <Section className="health-mobile-gutter" style={{ padding: "21px 28px", backgroundColor: "#2F5233" }}>
         <Text style={{ margin: 0, color: "#DDE8D8", fontSize: 10, fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase" }}>
           Good Morning Indian
         </Text>
@@ -81,7 +81,7 @@ export default function WellnessJournal({
           {journalTitle}
         </Heading>
       </Section>
-      <Section style={{ padding: "24px 28px 26px", backgroundColor: "#EEF3EC" }}>
+      <Section className="health-mobile-gutter" style={{ padding: "24px 28px 26px", backgroundColor: "#EEF3EC" }}>
         <Section style={{ overflow: "hidden", backgroundColor: "#FFFFFF", border: "1px solid #D7E1D3" }}>
           <Img src={heroImageUrl} alt="Soft morning light over a green landscape" width="584" style={{ display: "block", width: "100%", height: 235, objectFit: "cover" }} />
           <Section style={{ padding: "18px 20px 20px" }}>
@@ -95,14 +95,14 @@ export default function WellnessJournal({
           </Section>
         </Section>
       </Section>
-      <Section style={{ padding: "0 28px 8px", backgroundColor: "#EEF3EC" }}>
+      <Section className="health-mobile-gutter" style={{ padding: "0 28px 8px", backgroundColor: "#EEF3EC" }}>
         <Heading as="h2" style={{ margin: "0 0 13px", color: "#2F5233", fontFamily: serif, fontSize: 21 }}>
           From the journal
         </Heading>
         {pairedCards.length > 0 && (
           <Row>
             {pairedCards.map((story) => (
-              <Column key={story.id} style={{ width: `${100 / pairedCards.length}%`, paddingRight: 10, verticalAlign: "top" }}>
+              <Column key={story.id} className="health-mobile-column" style={{ width: `${100 / pairedCards.length}%`, paddingRight: 10, verticalAlign: "top" }}>
                 <StoryCard story={story} />
               </Column>
             ))}
@@ -114,7 +114,7 @@ export default function WellnessJournal({
           </Section>
         )}
       </Section>
-      <Section style={{ padding: "20px 28px 24px", backgroundColor: "#EEF3EC" }}>
+      <Section className="health-mobile-gutter" style={{ padding: "20px 28px 24px", backgroundColor: "#EEF3EC" }}>
         <Row>
           <Column>
             <Text style={{ margin: "0 0 10px", color: "#667B63", fontSize: 10, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase" }}>

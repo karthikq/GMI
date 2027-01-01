@@ -1,6 +1,12 @@
 import { collections, connect } from "./db";
 import { sendNewsletterIssueEmail } from "./email";
 import { NEWSLETTERS } from "./newsletters";
+import {
+  finishBriefingFreeEmail,
+  hasNewsletterTierAccess,
+  newsletterPlanForEmail,
+  reserveBriefingFreeEmail,
+} from "./newsletterAccess";
 
 const DAY_LONG = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
 const MONTH_SHORT = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -91,12 +97,37 @@ export async function deliverDueNewsletters(now = new Date()): Promise<DeliveryR
     for (const id of Array.isArray(sub.letters) ? sub.letters : []) {
       const letter = NEWSLETTERS.find((item) => item.id === id);
       if (!letter) continue;
+      if (
+        letter.tier !== "free" &&
+        !hasNewsletterTierAccess(await newsletterPlanForEmail(sub.email), letter.tier)
+      ) {
+        await collections.subscribers.updateOne(
+          { _id: sub._id },
+          { $set: { [`letterLastSent.${id}`]: local.date } },
+        );
+        continue;
+      }
       const dueTime = sub.letterTimes?.[id] ?? defaultSendTime(letter.cadence);
       if (
         !letterSendsOn(letter.cadence, local.weekday) ||
         local.time < dueTime ||
         sub.letterLastSent?.[id] === local.date
       ) {
+        continue;
+      }
+      const reservationId = `${sub._id.toString()}:briefing:${local.date}`;
+      const reservation =
+        id === "briefing"
+          ? await reserveBriefingFreeEmail(sub.email, reservationId)
+          : { kind: "unlimited" as const };
+      if (reservation.kind === "limit") {
+        await collections.subscribers.updateOne(
+          { _id: sub._id },
+          { $set: { [`letterLastSent.${id}`]: local.date } },
+        );
+        continue;
+      }
+      if (reservation.kind === "busy" || reservation.kind === "not-subscribed") {
         continue;
       }
       run.due += 1;
@@ -106,7 +137,15 @@ export async function deliverDueNewsletters(now = new Date()): Promise<DeliveryR
           letter,
           issueDateLabel(local.date),
           sub.letterFormats?.[id],
+          reservation.kind === "reserved" && reservation.issueNumber === 5,
         );
+        if (reservation.kind === "reserved") {
+          await finishBriefingFreeEmail(
+            sub.email,
+            reservationId,
+            status === "sent" ? "sent" : "failed",
+          );
+        }
         if (status === "failed") {
           run.failed += 1;
           run.errors.push(`${sub.email}/${id}: provider rejected the send`);
@@ -148,6 +187,33 @@ export async function deliverLetterNow(
   if (!(Array.isArray(sub.letters) && sub.letters.includes(letterId))) {
     return { error: `${letter.name} isn't enabled for this reader.` };
   }
+  if (
+    letter.tier !== "free" &&
+    !hasNewsletterTierAccess(await newsletterPlanForEmail(sub.email), letter.tier)
+  ) {
+    return {
+      error:
+        letter.tier === "premium_plus"
+          ? `${letter.name} requires Premium Plus.`
+          : `${letter.name} requires Premium.`,
+    };
+  }
+  const reservationId = `${sub._id.toString()}:manual:${Date.now()}`;
+  const reservation =
+    letterId === "briefing"
+      ? await reserveBriefingFreeEmail(sub.email, reservationId)
+      : { kind: "unlimited" as const };
+  if (reservation.kind === "limit") {
+    return {
+      error: "The five free Morning Briefing emails have been used. Upgrade to Premium to continue.",
+    };
+  }
+  if (reservation.kind === "busy") {
+    return { error: "A Morning Briefing is already being sent to this reader. Try again shortly." };
+  }
+  if (reservation.kind === "not-subscribed") {
+    return { error: `${letter.name} isn't enabled for this reader.` };
+  }
   const timeZone = typeof sub.timeZone === "string" && sub.timeZone ? sub.timeZone : DEFAULT_TZ;
   let local;
   try {
@@ -160,7 +226,15 @@ export async function deliverLetterNow(
     letter,
     issueDateLabel(local.date),
     sub.letterFormats?.[letterId],
+    reservation.kind === "reserved" && reservation.issueNumber === 5,
   );
+  if (reservation.kind === "reserved") {
+    await finishBriefingFreeEmail(
+      sub.email,
+      reservationId,
+      status === "sent" ? "sent" : "failed",
+    );
+  }
   if (status !== "failed") {
     await collections.subscribers.updateOne(
       { _id: sub._id },

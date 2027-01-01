@@ -16,14 +16,10 @@ export function useLetterSubscription(
   subscribed: boolean,
   onChange?: (on: boolean) => void,
 ) {
-  const [on, setOnState] = useState(subscribed);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  const setOn = (v: boolean) => {
-    setOnState(v);
-    onChange?.(v);
-  };
+  const on = subscribed;
+  const setOn = (value: boolean) => onChange?.(value);
 
   const toggle = async () => {
     setBusy(true);
@@ -50,6 +46,9 @@ export function LetterAction({
   toggle,
   signedIn,
   premium,
+  premiumPlus,
+  freeBriefingExhausted = false,
+  outline = false,
   initialFormat,
   supportedFormats,
   recommendedFormat,
@@ -62,13 +61,20 @@ export function LetterAction({
   toggle: () => Promise<void>;
   signedIn: boolean;
   premium: boolean;
+  premiumPlus: boolean;
+  freeBriefingExhausted?: boolean;
+  outline?: boolean;
   initialFormat?: string;
   supportedFormats?: string[];
   recommendedFormat?: string;
   sendTime?: string | null;
 }) {
   const [managing, setManaging] = useState(false);
-  const locked = Boolean(letter.premium) && !premium && !on;
+  const locked =
+    freeBriefingExhausted ||
+    (letter.tier === "premium_plus" && !premiumPlus) ||
+    (letter.tier === "premium" && !premium);
+  const actionClass = `nl-btn${outline ? " outline" : ""}`;
 
   return (
     <>
@@ -83,16 +89,23 @@ export function LetterAction({
           </button>
         </div>
       ) : locked ? (
-        <Link href={signedIn ? "/subscribe" : "/signin"} className="nl-btn ghost">
-          <LockIcon size={11} /> {signedIn ? "Premium" : "Sign in to subscribe"}
-        </Link>
+        letter.tier === "premium_plus" || freeBriefingExhausted ? (
+          <Link href="/subscribe" className={actionClass}>
+            <span aria-hidden="true">{letter.tier === "premium_plus" ? "✦" : ""}</span>
+            {freeBriefingExhausted ? "Upgrade to continue" : "Upgrade to Unlock"}
+          </Link>
+        ) : (
+          <Link href={signedIn ? "/subscribe" : "/signin"} className={actionClass}>
+            <LockIcon size={11} /> {signedIn ? "Upgrade to Premium" : "Sign in to subscribe"}
+          </Link>
+        )
       ) : signedIn ? (
-        <button type="button" className="nl-btn" onClick={toggle} disabled={busy}>
-          {busy ? "Saving…" : "Subscribe"}
+        <button type="button" className={actionClass} onClick={toggle} disabled={busy}>
+          {busy ? "Saving…" : letter.id === "briefing" ? "Subscribe daily" : "Subscribe"}
         </button>
       ) : (
-        <Link href="/signin" className="nl-btn">
-          Sign in to subscribe
+        <Link href="/signin" className={actionClass}>
+          {letter.id === "briefing" ? "Sign in to subscribe daily" : "Sign in to subscribe"}
         </Link>
       )}
       {on && managing && (

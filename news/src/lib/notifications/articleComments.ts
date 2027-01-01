@@ -2,7 +2,7 @@ import { ObjectId } from "mongodb";
 import { client, collections, connect } from "../db";
 import { plainText } from "../comments";
 import { articleCommentNotificationTitle } from "./articleCommentText";
-import { articleCommentRecipientId } from "./articleCommentRecipient";
+import { commentNotificationRecipientId } from "./articleCommentRecipient";
 import { enqueueJob, queueArticleCommentPush } from "./engine";
 import { getPreferences, prefKeyForUser } from "./preferences";
 import type {
@@ -15,6 +15,7 @@ type ArticleComment = {
   _id: ObjectId;
   articleId: ObjectId;
   userId: ObjectId;
+  parentId?: ObjectId | null;
   content: string;
   status: string;
   moderatedAt?: Date | null;
@@ -60,10 +61,21 @@ export async function notifyArticleCommentAuthor(
   const article = (await collections.articles.findOne({ _id: comment.articleId })) as ArticleDoc | null;
   if (!article || article.status && article.status !== "published") return { ok: true };
   if (article.publishedAt && article.publishedAt.getTime() > Date.now()) return { ok: true };
-  const authorId = articleCommentRecipientId(article);
-  if (!authorId || !ObjectId.isValid(authorId)) return { ok: true };
+  const parentComment = comment.parentId
+    ? await collections.articleComments.findOne({
+        _id: comment.parentId,
+        articleId: comment.articleId,
+        deletedAt: null,
+      })
+    : null;
+  if (comment.parentId && !parentComment) return { ok: true };
+  const recipientUserId = commentNotificationRecipientId(
+    article,
+    parentComment ? String(parentComment.userId) : undefined,
+  );
+  if (!recipientUserId || !ObjectId.isValid(recipientUserId)) return { ok: true };
 
-  const recipientId = new ObjectId(authorId);
+  const recipientId = new ObjectId(recipientUserId);
   if (recipientId.equals(comment.userId)) return { ok: true };
   const preference = await getPreferences(prefKeyForUser(recipientId));
   if (!preference.articleComments) return { ok: true };
@@ -208,7 +220,12 @@ export async function notifyArticleCommentAuthor(
             displayName: row.displayName,
             avatar: row.avatar,
           }));
-          const title = articleCommentNotificationTitle(commentCount, uniqueActorCount, recentActors);
+          const title = articleCommentNotificationTitle(
+            commentCount,
+            uniqueActorCount,
+            recentActors,
+            Boolean(comment.parentId),
+          );
           const isLatest = !notification.lastActivityAt ||
             activityAt.getTime() >= notification.lastActivityAt.getTime();
           await collections.notifications.updateOne(
@@ -368,7 +385,12 @@ async function reconcileArticleCommentGroupInSession(
   );
   if (!notification || notification.type !== "ARTICLE_COMMENT") return;
   const title = count
-    ? articleCommentNotificationTitle(count, uniqueActorCount, recentActors)
+    ? articleCommentNotificationTitle(
+        count,
+        uniqueActorCount,
+        recentActors,
+        Boolean(latestComment?.parentId),
+      )
     : notification.articleTitle
       ? `Comments on ${notification.articleTitle}`
       : "Article comments";

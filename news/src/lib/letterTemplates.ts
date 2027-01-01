@@ -4,7 +4,7 @@
 // truth for scheduling/config so admin edits take effect without deploys.
 // The constants still provide marketing copy (sample issue, tagline, blurb).
 
-import { EMAIL_FORMATS, NEWSLETTERS, type Newsletter } from "./newsletters";
+import { EMAIL_FORMATS, NEWSLETTERS, type Newsletter } from "./newsletters.ts";
 import {
   DEFAULT_ARTICLE_COUNT,
   DEFAULT_FORMAT_ID,
@@ -14,7 +14,7 @@ import {
   normalizeFormatsForDesk,
   normalizeFormatId,
   type NewsletterFormatId,
-} from "./newsletterFormats";
+} from "./newsletterFormats.ts";
 import {
   SCHEDULE_KINDS,
   TIME_RE,
@@ -22,8 +22,8 @@ import {
   timeZoneOrDefault,
   type Schedule,
   type ScheduleKind,
-} from "./scheduler";
-import type { SelectionConfig } from "./articleSelection";
+} from "./scheduler.ts";
+import type { SelectionConfig } from "./articleSelection.ts";
 
 export type EmptyPolicy = "skip" | "send-with-fallback" | "hold";
 
@@ -175,6 +175,7 @@ export function newsletterForTemplate(template: LetterTemplate): Newsletter {
     cadence: template.cadence,
     blurb: template.description,
     topics: template.topics,
+    tier: template.premium ? "premium" : "free",
     premium: template.premium,
     sample: {
       volNumber: "GMI EDITION",

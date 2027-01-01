@@ -3,6 +3,8 @@ import NewspaperLoader from "@/components/loaders/NewspaperLoader";
 import NewsletterExplorer from "@/components/newsletters/NewsletterExplorer";
 import { getSessionUser } from "@/lib/auth";
 import { getTemplates } from "@/lib/deliveryEngine";
+import { effectivePlan } from "@/lib/entitlements";
+import { getBriefingFreeEmailCount } from "@/lib/newsletterAccess";
 import { DESK_NEWSLETTERS, FLAGSHIP_NEWSLETTERS } from "@/lib/newsletters";
 import { normalizeFormatList } from "@/lib/newsletterFormats";
 import {
@@ -50,12 +52,23 @@ async function Letters() {
     templatesUnavailable = true;
   }
 
-  const loadWarning = preferencesUnavailable
+  let loadWarning = preferencesUnavailable
     ? "Your newsletter list is available, but we couldn't load your saved preferences. Reload the page to try again."
     : templatesUnavailable
       ? "Your newsletter list is available, but some newsletter settings couldn't be loaded. Reload the page to try again."
       : undefined;
-  const premium = user?.plan === "premium" || user?.plan === "premium-plus";
+  const plan = effectivePlan({ plan: user?.plan, subscription: user?.subscription });
+  const premium = plan === "premium" || plan === "premium-plus";
+  const premiumPlus = plan === "premium-plus";
+  let briefingFreeCount: number | undefined;
+  if (user?.email && !premium) {
+    try {
+      briefingFreeCount = await getBriefingFreeEmailCount(user.email);
+    } catch (error) {
+      console.error("[newsletters] Morning Briefing free-send count failed to load", error);
+      loadWarning ??= "Your Morning Briefing free-email count couldn't be loaded. Reload the page to try again.";
+    }
+  }
   // Which formats each newsletter's template enables — the picker only
   // offers those; letters without a template offer the full catalogue.
   const supported = Object.fromEntries(
@@ -80,6 +93,8 @@ async function Letters() {
       sendTime={sendTime.time}
       signedIn={Boolean(user)}
       premium={premium}
+      premiumPlus={premiumPlus}
+      briefingFreeCount={briefingFreeCount}
       loadWarning={loadWarning}
     />
   );

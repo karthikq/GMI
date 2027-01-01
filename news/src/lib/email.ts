@@ -190,6 +190,7 @@ async function newsletterIssueHtml(
   logoUrl: string,
   siteUrl: string,
   recipientEmail: string,
+  briefingFreeFinalNotice = false,
   template?: LetterTemplate,
 ): Promise<{ html: string; text: string }> {
   const resolved = template ?? (await templateForLetter(letter.id));
@@ -202,14 +203,32 @@ async function newsletterIssueHtml(
     siteUrl,
     ...(resolved ? { template: resolved } : {}),
   });
-  return {
-    html: await renderNewsletter(format ?? "daily_digest", {
+  const html = await renderNewsletter(format ?? "daily_digest", {
       content,
       logoSrc: logoUrl,
       unsubscribeUrl: unsubscribeUrl(recipientEmail, letter.id),
       webUrl: `${siteUrl}/newsletters`,
-    }),
-    text: editionPlainText(content, unsubscribeUrl(recipientEmail, letter.id)),
+    });
+  const text = editionPlainText(content, unsubscribeUrl(recipientEmail, letter.id));
+  return briefingFreeFinalNotice
+    ? withBriefingUpgradeNotice(html, text, siteUrl)
+    : { html, text };
+}
+
+function withBriefingUpgradeNotice(
+  html: string,
+  text: string,
+  siteUrl: string,
+): { html: string; text: string } {
+  const subscribeUrl = `${siteUrl}/subscribe`.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  const notice = `<div style="max-width:600px;margin:28px auto 0;padding:18px 20px;background:#FAF9F6;border-top:3px solid #B51032;color:#1A1A1A;font:14px/1.55 Arial,sans-serif"><strong>Only five Morning Briefing emails are free.</strong> This is your fifth and final free issue. <a href="${subscribeUrl}" style="color:#B51032;font-weight:700">Subscribe to Premium to keep receiving it every morning →</a></div>`;
+  const bodyClose = /<\/body\s*>/i;
+  const htmlWithNotice = bodyClose.test(html)
+    ? html.replace(bodyClose, `${notice}</body>`)
+    : `${html}${notice}`;
+  return {
+    html: htmlWithNotice,
+    text: `${text}\n\nOnly five Morning Briefing emails are free. This is your fifth and final free issue. Subscribe to Premium to keep receiving it every morning: ${siteUrl}/subscribe`,
   };
 }
 
@@ -765,10 +784,19 @@ export async function sendNewsletterIssueEmail(
   letter: Newsletter,
   issueDate: string,
   format?: string,
+  briefingFreeFinalNotice = false,
 ): Promise<SendStatus> {
   const siteUrl = (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
   const logo = logoForEmail(siteUrl);
-  const { html } = await newsletterIssueHtml(letter, issueDate, format, logo.src, siteUrl, to);
+  const { html } = await newsletterIssueHtml(
+    letter,
+    issueDate,
+    format,
+    logo.src,
+    siteUrl,
+    to,
+    briefingFreeFinalNotice,
+  );
   const status = await sendViaBrevo(to, undefined, `${letter.name} — ${issueDate}`, html, logo.attachment);
   try {
     await recordDelivery(to, letter.id, status, "issue");
@@ -887,13 +915,14 @@ export async function sendEditionEmail(input: {
   deliveryId: string;
   letterId: string;
   template?: LetterTemplate;
+  briefingFreeFinalNotice?: boolean;
 }): Promise<BrevoResult> {
   const siteUrl = (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
   const logo = logoForEmail(siteUrl);
   const unsubscribe = unsubscribeUrl(input.to, input.letterId);
   const template = input.template ?? (await templateForLetter(input.letterId));
   const webUrl = editionWebUrl(input.to, input.letterId, input.edition.id);
-  const { html, text } = await renderEditionBundle({
+  let { html, text } = await renderEditionBundle({
     letter: input.letter,
     edition: input.edition,
     format: input.format,
@@ -904,6 +933,9 @@ export async function sendEditionEmail(input: {
     ...(input.name ? { name: input.name } : {}),
     ...(template ? { template } : {}),
   });
+  if (input.briefingFreeFinalNotice) {
+    ({ html, text } = withBriefingUpgradeNotice(html, text, siteUrl));
+  }
   return sendViaBrevoDetailed(
     input.to,
     input.name,
