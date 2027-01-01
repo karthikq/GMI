@@ -8031,6 +8031,9 @@ div[data-youtube-video][data-align="right"] {
   background: var(--au-red);
   color: #fff;
 }
+[data-theme="dark"] .au-page .au-mode-switch a[aria-current="page"] {
+  color: #fff;
+}
 .au-follow { margin-top: 14px; }
 .au-follow .follow-wrap { gap: 10px; }
 .au-page .follow-btn {
