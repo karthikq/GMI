@@ -77,7 +77,7 @@ export function registerCommentRoutes(app, { collections, db }) {
   app.patch("/api/admin/comments/:commentId/moderate", authorized, async (req, res) => {
     if (!ObjectId.isValid(req.params.commentId)) return res.status(404).json({ error: "Comment not found." });
     const status = req.body?.status;
-    if (!["pending", "approved", "rejected", "removed"].includes(status)) {
+    if (!["approved", "rejected", "removed"].includes(status)) {
       return res.status(400).json({ error: "Invalid moderation status." });
     }
     const id = new ObjectId(req.params.commentId);
@@ -108,13 +108,22 @@ export function registerCommentRoutes(app, { collections, db }) {
 
   app.get("/api/admin/comments/settings", authorized, async (_req, res) => {
     const settings = await collections.commentSettings.findOne({ _id: "global" });
-    res.json(settings?.value ?? { enabled: true, moderation: "pre", maxLength: 2000, maxReplyDepth: 2, blockedWords: [], allowLinks: true, requireVerifiedEmail: false });
+    res.json({
+      enabled: true,
+      maxLength: 2000,
+      maxReplyDepth: 2,
+      blockedWords: [],
+      allowLinks: true,
+      requireVerifiedEmail: false,
+      ...(settings?.value ?? {}),
+      moderation: "post",
+    });
   });
 
   app.patch("/api/admin/comments/settings", authorized, async (req, res) => {
     const value = {
       enabled: req.body?.enabled !== false,
-      moderation: req.body?.moderation === "post" ? "post" : "pre",
+      moderation: "post",
       maxLength: Math.min(Math.max(Number(req.body?.maxLength) || 2000, 1), 2000),
       maxReplyDepth: Math.min(Math.max(Number(req.body?.maxReplyDepth) || 2, 1), 2),
       blockedWords: Array.isArray(req.body?.blockedWords) ? req.body.blockedWords.filter((v) => typeof v === "string").slice(0, 500) : [],

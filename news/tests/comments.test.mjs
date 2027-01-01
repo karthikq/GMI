@@ -24,15 +24,13 @@ test("comment defaults preserve existing articles", () => {
     commentCount: Number(article.commentCount ?? 0),
   });
 
-  test("only free non-editorial users require pre-moderation", () => {
-    assert.equal(shouldRequireCommentApproval({ plan: "free", role: "reader" }, "pre"), true);
-    assert.equal(shouldRequireCommentApproval({ plan: "free", role: "reader" }, "post"), false);
-    assert.equal(shouldRequireCommentApproval({ plan: "premium", role: "reader" }, "pre"), false);
-    assert.equal(shouldRequireCommentApproval({ plan: "free", role: "journalist" }, "pre"), false);
-  });
   assert.deepEqual(normalize({}), {
     commentsEnabled: true,
     commentModeration: "inherit",
     commentCount: 0,
   });
+});
+
+test("comments are not held for approval", () => {
+  assert.equal(shouldRequireCommentApproval(), false);
 });

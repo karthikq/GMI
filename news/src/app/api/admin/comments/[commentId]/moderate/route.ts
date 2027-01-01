@@ -19,7 +19,7 @@ export async function PATCH(
   await connect();
   const body = await readJson(request) as Record<string, unknown> | null;
   const status = body?.status;
-  if (!["pending", "approved", "rejected", "removed"].includes(String(status))) {
+  if (!["approved", "rejected", "removed"].includes(String(status))) {
     return err("Invalid moderation status.", 400);
   }
   const id = new ObjectId(commentId);

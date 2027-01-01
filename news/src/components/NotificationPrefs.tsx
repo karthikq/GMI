@@ -228,10 +228,7 @@ export default function NotificationPrefs({
                 <span>
                   <strong>Comments on your articles</strong>
                   <em>Receive notifications when readers comment on your published articles.</em>
-                  <em>
-                    Notifications will appear only in your Notifications tab. No browser push
-                    notifications, emails or pop-up alerts will be sent.
-                  </em>
+                  <em>Comment alerts appear in your Notifications tab and use browser push when enabled.</em>
                 </span>
                 <label>
                   <input

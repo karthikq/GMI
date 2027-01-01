@@ -79,7 +79,6 @@ export default function ArticleComments({
   articleId,
   initialCommentId,
   signedIn = false,
-  canComment = signedIn,
   userId = null,
   canModerate = false,
   initialCount = 0,
@@ -87,7 +86,6 @@ export default function ArticleComments({
   articleId: string;
   initialCommentId?: string;
   signedIn?: boolean;
-  canComment?: boolean;
   userId?: string | null;
   canModerate?: boolean;
   initialCount?: number;
@@ -154,10 +152,6 @@ export default function ArticleComments({
       router.push(`/signin?next=${next}`);
       return;
     }
-    if (!canComment) {
-      setMessage("Please subscribe to comment on this article.");
-      return;
-    }
     const text = content.trim();
     if (!text) {
       setMessage("Write a comment before submitting.");
@@ -181,7 +175,7 @@ export default function ArticleComments({
       setReplyTo(null);
       setReplyToName(null);
       setMessage(data.pendingApproval
-        ? "Your comment is awaiting review. Paid subscribers can comment without pre-publication review."
+        ? "Your comment is awaiting review before it appears."
         : "");
       if (!data.pendingApproval && !parentId) setCount((value) => value + 1);
       if (!parentId) void load(true);
@@ -341,7 +335,7 @@ export default function ArticleComments({
         <p className="comments-disabled">Comments are closed for this article.</p>
       ) : (
         <div className="comment-composer" ref={composerRef}>
-          {signedIn && canComment ? (
+          {signedIn ? (
             <>
               {replyToName && (
                 <div className="comment-replying-to" aria-live="polite">
@@ -372,11 +366,6 @@ export default function ArticleComments({
                 </button>
               </div>
             </>
-          ) : signedIn ? (
-            <div className="comment-subscribe-notice" role="note">
-              <p>Please subscribe to comment on this article.</p>
-              <Link className="button" href="/subscribe">Subscribe</Link>
-            </div>
           ) : null}
           <div className="comment-composer-footer">
             {!signedIn && (
@@ -419,11 +408,7 @@ export default function ArticleComments({
                       <button type="button" onClick={() => void vote(comment.id, "up")} aria-label="Upvote">▲ {comment.upvoteCount}</button>
                       <button type="button" onClick={() => void vote(comment.id, "down")} aria-label="Downvote">▼ {comment.downvoteCount}</button>
                       {signedIn ? (
-                        canComment ? (
-                          <button type="button" onClick={() => startReply(comment)}>Reply</button>
-                        ) : (
-                          <Link href="/subscribe">Subscribe to reply</Link>
-                        )
+                        <button type="button" onClick={() => startReply(comment)}>Reply</button>
                       ) : (
                         <Link href={`/signin?next=${encodeURIComponent(callbackPath)}`}>Reply</Link>
                       )}

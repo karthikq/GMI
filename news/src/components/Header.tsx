@@ -117,6 +117,7 @@ async function NavAccount() {
       canManageLayouts={user?.role === "admin"}
       canManageSports={user?.role === "admin" || user?.role === "editor"}
       canManageNewsletters={user?.role === "admin"}
+      canManageSources={user?.role === "admin" || user?.role === "editor"}
       canNotifyCentre={user?.role === "admin"}
       plan={
         user

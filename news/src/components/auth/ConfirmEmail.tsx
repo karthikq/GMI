@@ -1,8 +1,16 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-export default function ConfirmEmail({ token }: { token: string }) {
+export default function ConfirmEmail({
+  token,
+  returnTo = "/",
+}: {
+  token: string;
+  returnTo?: string;
+}) {
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -19,7 +27,7 @@ export default function ConfirmEmail({ token }: { token: string }) {
         setError("This verification link is invalid or has expired.");
         return;
       }
-      window.location.assign("/verify-email/success");
+      router.replace(`/verify-email/success?next=${encodeURIComponent(returnTo)}`);
     } catch {
       setError("Couldn't verify your email. Try again.");
     } finally {

@@ -5,7 +5,6 @@ import { err, isResponse, readJson, requireUser } from "@/lib/notifications/http
 import {
   articleCommentAccess,
   commentSettings,
-  effectiveModeration,
   plainText,
 } from "@/lib/comments";
 import { shouldRequireCommentApproval } from "@/lib/commentPolicy";
@@ -98,14 +97,7 @@ export async function PATCH(
   const body = await readJson(request) as Record<string, unknown> | null;
   const content = plainText(body?.content, 2000);
   if (!content) return err("Write a comment before submitting.", 400);
-  const article = await collections.articles.findOne({ _id: comment.articleId });
-  const settings = await commentSettings();
-  const status = shouldRequireCommentApproval(
-    user,
-    effectiveModeration(article ?? {}, settings),
-  )
-    ? "pending"
-    : "approved";
+  const status = shouldRequireCommentApproval() ? "pending" : "approved";
   await collections.articleComments.updateOne(
     { _id: id },
     { $set: { content, status, isEdited: true, editedAt: new Date(), updatedAt: new Date() } },

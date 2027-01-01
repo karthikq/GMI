@@ -3,6 +3,7 @@ import { Archivo, Geist, IBM_Plex_Mono, Newsreader, Noto_Sans_Devanagari, Noto_S
 import { Suspense } from "react";
 import AdsenseVerificationMeta from "@/components/AdsenseVerificationMeta";
 import Analytics from "@/components/Analytics";
+import AuthReturnTracker from "@/components/AuthReturnTracker";
 import CookieConsent from "@/components/CookieConsent";
 import Footer from "@/components/Footer";
 import GlobalLiveMatchWidget from "@/components/sports/GlobalLiveMatchWidget";
@@ -154,6 +155,9 @@ export default function RootLayout({
         <a href="#main" className="skip-link">
           Skip to content
         </a>
+        <Suspense fallback={null}>
+          <AuthReturnTracker />
+        </Suspense>
         <Suspense fallback={null}>
           <ScrollToArticleStart />
         </Suspense>

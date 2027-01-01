@@ -87,7 +87,7 @@ function ArticleRow({
         <ArticleImage
           article={article}
           className="latest-row-image-content"
-          sizes="(max-width: 600px) 88px, 120px"
+          sizes="(max-width: 320px) 80px, (max-width: 440px) 25vw, 110px"
         />
       </Link>
     </article>

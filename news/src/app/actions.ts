@@ -25,7 +25,7 @@ import {
 import { EMAIL_FORMATS, NEWSLETTERS } from "@/lib/newsletters";
 import { getFormat, normalizeFormatId, normalizeFormatList } from "@/lib/newsletterFormats";
 import { PLANS } from "@/lib/plans";
-import { isEditorial, type Role } from "@/lib/roles";
+import { canManageSources, isEditorial, type Role } from "@/lib/roles";
 import { configuredPaymentProvider } from "@/lib/paymentProvider";
 import { initiatePayment } from "@/lib/paymentProviderService";
 import { safeInternalPath } from "@/lib/paymentStatus";
@@ -434,9 +434,8 @@ export async function signInWithProvider(
   formData: FormData,
 ): Promise<FormState> {
   if (formData.get("provider") !== "apple") {
-    const next = String(formData.get("next") ?? "");
     await naSignIn("google", {
-      redirectTo: next.startsWith("/") && !next.startsWith("//") ? next : "/",
+      redirectTo: safeInternalPath(String(formData.get("next") ?? "")),
     });
     return null;
   }
@@ -452,6 +451,7 @@ export async function signOutUser(): Promise<void> {
 }
 
 export async function signUp(_previous: FormState, formData: FormData): Promise<FormState> {
+  const returnTo = safeInternalPath(String(formData.get("next") ?? ""));
   const username = String(formData.get("username") ?? "").trim();
   const email = String(formData.get("email") ?? "")
     .trim()
@@ -524,7 +524,7 @@ export async function signUp(_previous: FormState, formData: FormData): Promise<
       "email-verification",
       Number(process.env.AUTH_EMAIL_VERIFICATION_TTL_MINUTES ?? 1440),
     );
-    await sendVerificationEmail(email, username, token);
+    await sendVerificationEmail(email, username, token, returnTo);
   } catch (error) {
     console.error("[auth] Verification email could not be sent.", error);
   }
@@ -885,6 +885,12 @@ const discoveryAdmin = async () => {
   return { id: user.id, name: user.name || user.email, role: user.role };
 };
 
+const discoverySourceManager = async () => {
+  const user = await getSessionUser();
+  if (!user || !canManageSources(user.role)) return null;
+  return { id: user.id, name: user.name || user.email, role: user.role };
+};
+
 const discoveryMessage = (error: unknown, fallback: string) =>
   error instanceof Error && error.message ? error.message : fallback;
 
@@ -931,8 +937,8 @@ export async function saveNewsSource(input: {
   officialAnnouncement?: boolean;
   credibilityScore?: number;
 }): Promise<{ ok: true; source?: NewsSource } | { error: string }> {
-  const actor = await discoveryAdmin();
-  if (!actor) return { error: "Only admins can manage sources." };
+  const actor = await discoverySourceManager();
+  if (!actor) return { error: "Only admins and editors can manage sources." };
   const payload = {
     name: String(input.name ?? "").trim(),
     feedUrl: String(input.feedUrl ?? "").trim(),
@@ -960,8 +966,8 @@ export async function setNewsSourceEnabled(
   id: string,
   enabled: boolean,
 ): Promise<{ ok: true } | { error: string }> {
-  const actor = await discoveryAdmin();
-  if (!actor) return { error: "Only admins can manage sources." };
+  const actor = await discoverySourceManager();
+  if (!actor) return { error: "Only admins and editors can manage sources." };
   try {
     await updateDiscoverySource(id, { enabled }, actor);
     refresh();
@@ -974,8 +980,8 @@ export async function setNewsSourceEnabled(
 export async function testNewsSource(
   id: string,
 ): Promise<{ ok: true; feedTitle?: string; itemCount?: number } | { error: string }> {
-  const actor = await discoveryAdmin();
-  if (!actor) return { error: "Only admins can test sources." };
+  const actor = await discoverySourceManager();
+  if (!actor) return { error: "Only admins and editors can test sources." };
   try {
     const result = await testDiscoverySource(id, actor);
     refresh();

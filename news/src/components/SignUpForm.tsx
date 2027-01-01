@@ -1,12 +1,20 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { signUp } from "@/app/actions";
 import PasswordInput, { PasswordRules } from "@/components/PasswordInput";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/passwordRules";
 import PhoneOtpPanel from "@/components/auth/PhoneOtpPanel";
 
-export default function SignUpForm({ phoneRegistrationEnabled }: { phoneRegistrationEnabled: boolean }) {
+export default function SignUpForm({
+  phoneRegistrationEnabled,
+  returnTo,
+}: {
+  phoneRegistrationEnabled: boolean;
+  returnTo: string;
+}) {
+  const router = useRouter();
   const [state, action, pending] = useActionState(signUp, null);
   const [phoneMode, setPhoneMode] = useState(false);
   // Controlled inputs keep everything the reader typed if validation fails.
@@ -16,8 +24,9 @@ export default function SignUpForm({ phoneRegistrationEnabled }: { phoneRegistra
 
   useEffect(() => {
     if (!state?.ok) return;
-    window.location.assign(`/check-email?email=${encodeURIComponent(fields.email)}`);
-  }, [state, fields.email]);
+    const params = new URLSearchParams({ email: fields.email, next: returnTo });
+    router.replace(`/check-email?${params}`);
+  }, [state, fields.email, returnTo, router]);
 
   const busy = pending || state?.ok === true;
   const message = state?.ok === false ? state.message : undefined;
@@ -26,6 +35,7 @@ export default function SignUpForm({ phoneRegistrationEnabled }: { phoneRegistra
     <>
     {!phoneMode ? (
     <form action={action} className="auth-form">
+      <input type="hidden" name="next" value={returnTo} />
       <label>
         <span>Username</span>
         <input
@@ -96,7 +106,7 @@ export default function SignUpForm({ phoneRegistrationEnabled }: { phoneRegistra
         </p>
       )}
     </form>
-    ) : <PhoneOtpPanel mode="register" />}
+    ) : <PhoneOtpPanel mode="register" next={returnTo} />}
     {phoneRegistrationEnabled && (
       <p className="auth-foot">
         <button type="button" onClick={() => setPhoneMode((current) => !current)}>

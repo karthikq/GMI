@@ -14,12 +14,15 @@ import {
   categoryAllows,
   defaultPreferences,
   frequencyAllows,
+  getPreferences,
   prefKeyForAnon,
   prefKeyForUser,
+  pushCapReached,
   quietHoursDelayMs,
 } from "./preferences";
 import { getNotifySettings } from "./settings";
 import { sendPushBatch, type PushSendItem } from "./push";
+import { articleCommentPushEnabled } from "./articleCommentPreferences";
 import {
   AUDIENCE_KINDS,
   CHANNELS,
@@ -100,7 +103,7 @@ export function sanitizeCampaignInput(input: unknown): CampaignInput | { error: 
   const priority = str(src.priority) as Priority;
   if (!NOTIFICATION_TYPES.includes(type)) return { error: "Choose a notification type." };
   if (type === "ARTICLE_COMMENT") {
-    return { error: "Article comment notifications are delivered in the in-app inbox only." };
+    return { error: "Article comment notifications are generated automatically from comment activity." };
   }
   if (!PRIORITIES.includes(priority)) return { error: "Choose a valid priority." };
   if (!name) return { error: "Give the campaign an internal name." };
@@ -386,6 +389,67 @@ export function buildPushPayload(
   };
 }
 
+export async function queueArticleCommentPush(
+  notificationId: ObjectId,
+  recipientId: ObjectId,
+  commentId: ObjectId,
+): Promise<void> {
+  await connect();
+  const now = new Date();
+  const preferenceKey = prefKeyForUser(recipientId);
+  const preference = await getPreferences(preferenceKey);
+  if (
+    !articleCommentPushEnabled(preference) ||
+    !categoryAllows(preference, "ARTICLE_COMMENT", "WEB_PUSH") ||
+    !frequencyAllows(preference, "ARTICLE_COMMENT", "NORMAL")
+  ) {
+    return;
+  }
+  if (
+    await pushCapReached(
+      preferenceKey,
+      recipientId,
+      undefined,
+      preference.pushDailyLimit,
+      now,
+    )
+  ) {
+    return;
+  }
+  const subscriptions = await collections.pushSubscriptions
+    .find({ userId: recipientId, status: "active" })
+    .project({ _id: 1 })
+    .toArray();
+  if (!subscriptions.length) return;
+
+  const delay = quietHoursDelayMs(preference, now);
+  await collections.notificationDeliveryLogs.bulkWrite(
+    subscriptions.map((subscription) => ({
+      updateOne: {
+        filter: {
+          dedupeKey: `article-comment:${String(commentId)}:${String(subscription._id)}`,
+        },
+        update: {
+          $setOnInsert: {
+            dedupeKey: `article-comment:${String(commentId)}:${String(subscription._id)}`,
+            notificationId,
+            userId: recipientId,
+            subscriptionId: subscription._id,
+            channel: "WEB_PUSH",
+            status: "QUEUED",
+            attempts: 0,
+            scheduledAt: new Date(now.getTime() + delay),
+            createdAt: now,
+            updatedAt: now,
+          } satisfies Partial<NotificationDeliveryLogDoc>,
+        },
+        upsert: true,
+      },
+    })),
+    { ordered: false },
+  );
+}
+
 async function loadPrefDocs(keys: string[]): Promise<Map<string, NotificationPreferenceDoc>> {
   const map = new Map<string, NotificationPreferenceDoc>();
   if (!keys.length) return map;
@@ -438,9 +502,9 @@ export async function executeCampaign(campaignId: ObjectId): Promise<{ ok: true;
     if (campaign.type === "ARTICLE_COMMENT") {
       await collections.notificationCampaigns.updateOne(
         { _id: campaignId },
-        { $set: { status: "FAILED", error: "Article comment notifications are inbox-only.", updatedAt: now } },
+        { $set: { status: "FAILED", error: "Article comment notifications are generated from comment activity.", updatedAt: now } },
       );
-      return { error: "Article comment notifications are delivered in the in-app inbox only." };
+      return { error: "Article comment notifications are generated from comment activity." };
     }
     // One notification doc per campaign — find-or-create keeps retries safe.
     const notification = (await collections.notifications.findOneAndUpdate(
@@ -673,14 +737,6 @@ export async function processPushQueue(now: Date, limit = PUSH_BATCH): Promise<{
   for (const log of batch) {
     const notification = notifications.get(String(log.notificationId));
     const expired = notification?.expiresAt && notification.expiresAt.getTime() < now.getTime();
-    if (notification?.type === "ARTICLE_COMMENT") {
-      skipped.push({
-        log,
-        status: "SKIPPED",
-        error: "Article comment notifications are inbox-only.",
-      });
-      continue;
-    }
     if (!notification || expired) {
       skipped.push({
         log,

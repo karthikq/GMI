@@ -3,7 +3,7 @@ import { client, collections, connect } from "../db";
 import { plainText } from "../comments";
 import { articleCommentNotificationTitle } from "./articleCommentText";
 import { articleCommentRecipientId } from "./articleCommentRecipient";
-import { enqueueJob } from "./engine";
+import { enqueueJob, queueArticleCommentPush } from "./engine";
 import { getPreferences, prefKeyForUser } from "./preferences";
 import type {
   ArticleCommentNotificationActorDoc,
@@ -103,6 +103,11 @@ export async function notifyArticleCommentAuthor(
           if (event) {
             notificationId = event.notificationId;
             restoreEvent = !event.visible;
+            await collections.notifications.updateOne(
+              { _id: event.notificationId, type: "ARTICLE_COMMENT" },
+              { $set: { recipientId } },
+              { session },
+            );
             return;
           }
 
@@ -115,6 +120,7 @@ export async function notifyArticleCommentAuthor(
               {
                 type: "ARTICLE_COMMENT",
                 priority: "NORMAL",
+                recipientId,
                 title: `${displayName} commented on your article`,
                 body: "1 new comment",
                 url: `/article/${encodeURIComponent(articleSlug)}?comment=${commentId}#comments`,
@@ -129,7 +135,6 @@ export async function notifyArticleCommentAuthor(
                 latestCommentId: commentId,
                 latestCommentExcerpt: excerpt,
                 latestActorId: comment.userId,
-                deliveryChannel: "notification_center",
                 read: false,
                 version: 0,
                 createdAt: activityAt,
@@ -240,6 +245,9 @@ export async function notifyArticleCommentAuthor(
 
         if (restoreEvent && notificationId) {
           await restoreCommentEvent(notificationId, commentId);
+        }
+        if (notificationId) {
+          await queueArticleCommentPush(notificationId, recipientId, commentId);
         }
         return { ok: true };
       } catch (error) {

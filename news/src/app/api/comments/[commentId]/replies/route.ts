@@ -96,7 +96,7 @@ export async function POST(
   const article = await resolveArticle(String(parent.articleId));
   if (!article) return err("Article not found.", 404);
   if (!canUserComment(user)) {
-    return err("Please subscribe to comment on this article.", 403);
+    return err("Sign in to comment on this article.", 403);
   }
   const body = await readJson(request) as Record<string, unknown> | null;
   try {

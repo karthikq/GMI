@@ -17,7 +17,7 @@ export async function PATCH(request: Request) {
   const body = await readJson(request) as Record<string, unknown> | null;
   const value = {
     enabled: typeof body?.enabled === "boolean" ? body.enabled : DEFAULT_COMMENT_SETTINGS.enabled,
-    moderation: body?.moderation === "post" ? "post" : "pre",
+    moderation: "post",
     maxLength: Math.min(Math.max(Number(body?.maxLength) || 2000, 1), 2000),
     maxReplyDepth: Math.min(Math.max(Number(body?.maxReplyDepth) || 2, 1), 2),
     blockedWords: Array.isArray(body?.blockedWords)

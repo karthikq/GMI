@@ -4,12 +4,16 @@ import { consumeAuthRateLimit } from "@/lib/authRateLimit";
 import { issueAuthToken } from "@/lib/authTokens";
 import { requestIp, stableResponseDelay } from "@/lib/authRequest";
 import { sendVerificationEmail } from "@/lib/email";
+import { safeInternalPath } from "@/lib/paymentStatus";
 
 export async function POST(request: Request) {
   const startedAt = Date.now();
   try {
-    const body = await request.json() as { email?: unknown };
+    const body = await request.json() as { email?: unknown; next?: unknown };
     const email = String(body.email ?? "").trim().toLowerCase();
+    const returnTo = safeInternalPath(
+      typeof body.next === "string" ? body.next : undefined,
+    );
     if (email) {
       await connect();
       const user = await collections.users.findOne({ email });
@@ -30,7 +34,7 @@ export async function POST(request: Request) {
             "email-verification",
             Number(process.env.AUTH_EMAIL_VERIFICATION_TTL_MINUTES ?? 1440),
           );
-          await sendVerificationEmail(email, String(user.name ?? ""), token);
+          await sendVerificationEmail(email, String(user.name ?? ""), token, returnTo);
         }
       }
     }

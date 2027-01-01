@@ -146,6 +146,11 @@ function requireAdmin(req, _res, next) {
   next(Object.assign(new Error("Only admins can manage newsroom settings and sources."), { status: 403 }));
 }
 
+function requireSourceManager(req, _res, next) {
+  if (["admin", "editor"].includes(actorFrom(req).role)) return next();
+  next(Object.assign(new Error("Only admins and editors can manage sources."), { status: 403 }));
+}
+
 function sourceView(doc) {
   return {
     id: String(doc._id),
@@ -1617,11 +1622,11 @@ export function registerDiscoveryRoutes(app) {
   app.patch(`${base}/settings`, requireAdmin, route(saveNewsroomSettings));
   app.get(`${base}/notification-preferences`, requireEditorial, route(notificationPreference));
   app.put(`${base}/notification-preferences`, requireEditorial, route(notificationPreference));
-  app.get(`${base}/sources`, requireAdmin, route(async () => listSources()));
-  app.post(`${base}/sources`, requireAdmin, route(createSource));
-  app.patch(`${base}/sources/:id`, requireAdmin, route(updateSource));
-  app.post(`${base}/sources/:id/test`, requireAdmin, route(testSource));
-  app.get(`${base}/sources/:id/logs`, requireAdmin, route(sourceLogs));
+  app.get(`${base}/sources`, requireSourceManager, route(async () => listSources()));
+  app.post(`${base}/sources`, requireSourceManager, route(createSource));
+  app.patch(`${base}/sources/:id`, requireSourceManager, route(updateSource));
+  app.post(`${base}/sources/:id/test`, requireSourceManager, route(testSource));
+  app.get(`${base}/sources/:id/logs`, requireSourceManager, route(sourceLogs));
   app.post(`${base}/fetch`, route(async (req) =>
     runDiscoveryFetch({
       trigger: text(req.body?.trigger, 40) || "manual",

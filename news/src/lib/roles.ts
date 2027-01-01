@@ -29,6 +29,10 @@ export function isEditorial(role?: string): boolean {
   return EDITORIAL_ROLES.includes(role as Role);
 }
 
+export function canManageSources(role?: string): boolean {
+  return role === "admin" || role === "editor";
+}
+
 // Older accounts store "editorial"; treat it as editor. Readers on a paid
 // plan count as subscribers even if their role was never updated.
 export function normalizeRole(role?: string, plan?: string): Role {

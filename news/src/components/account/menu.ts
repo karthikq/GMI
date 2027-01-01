@@ -33,6 +33,7 @@ export type AccountPermissions = {
   canManageLayouts?: boolean;
   canManageSports?: boolean;
   canManageNewsletters?: boolean;
+  canManageSources?: boolean;
   canNotifyCentre?: boolean;
   isEditorial?: boolean;
   canReview?: boolean;
@@ -156,7 +157,7 @@ export function adminItems(perms: AccountPermissions): AccountMenuItem[] {
       href: "/admin/newsletters",
       icon: ShieldIcon,
     },
-    perms.canManageNewsletters && {
+    perms.canManageSources && {
       id: "source-management",
       label: "Source management",
       href: "/admin/sources",

@@ -167,7 +167,6 @@ export type NotificationDoc = Document & {
   latestCommentExcerpt?: string;
   latestActorId?: ObjectId;
   version?: number;
-  deliveryChannel?: "notification_center";
   read?: boolean;
   readAt?: Date | null;
   updatedAt?: Date;

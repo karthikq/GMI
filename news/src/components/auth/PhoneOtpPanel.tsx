@@ -2,6 +2,7 @@
 
 import { signIn as clientSignIn } from "next-auth/react";
 import { useEffect, useState } from "react";
+import { safeInternalPath } from "@/lib/paymentStatus";
 
 type PhoneOtpMode = "login" | "register" | "phone-link" | "phone-change";
 
@@ -95,8 +96,7 @@ export default function PhoneOtpPanel({
           );
           return;
         }
-        const target = next.startsWith("/") && !next.startsWith("//") ? next : "/";
-        window.location.assign(target);
+        window.location.assign(safeInternalPath(next));
         return;
       }
 

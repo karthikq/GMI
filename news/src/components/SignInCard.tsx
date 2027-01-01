@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import ProviderButtons from "./ProviderButtons";
 import SignInForm from "./SignInForm";
 import SignUpForm from "./SignUpForm";
+import { useAuthReturnTo } from "./authReturnToStore";
 
 export default function SignInCard({
   oauthError,
@@ -11,15 +12,18 @@ export default function SignInCard({
   phoneLoginEnabled,
   phoneRegistrationEnabled,
   initialMode = "signin",
+  initialReturnTo,
 }: {
   oauthError?: string;
   toastMessage?: string;
   phoneLoginEnabled: boolean;
   phoneRegistrationEnabled: boolean;
   initialMode?: "signin" | "signup";
+  initialReturnTo?: string;
 }) {
   const [mode, setMode] = useState<"signin" | "signup">(initialMode);
   const [toast, setToast] = useState(toastMessage);
+  const returnTo = useAuthReturnTo(initialReturnTo);
   const signingIn = mode === "signin";
 
   useEffect(() => {
@@ -41,14 +45,14 @@ export default function SignInCard({
         )}
         <Suspense>
           {signingIn
-            ? <SignInForm phoneLoginEnabled={phoneLoginEnabled} />
-            : <SignUpForm phoneRegistrationEnabled={phoneRegistrationEnabled} />}
+            ? <SignInForm phoneLoginEnabled={phoneLoginEnabled} returnTo={returnTo} />
+            : <SignUpForm phoneRegistrationEnabled={phoneRegistrationEnabled} returnTo={returnTo} />}
         </Suspense>
         <div className="auth-divider">
           <span>or continue with</span>
         </div>
         <Suspense>
-          <ProviderButtons />
+          <ProviderButtons returnTo={returnTo} />
         </Suspense>
         <p className="auth-foot">
           {signingIn ? (

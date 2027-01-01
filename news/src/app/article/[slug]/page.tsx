@@ -24,7 +24,6 @@ import { resolveEditorialAuthors } from "@/lib/queries";
 import { isBookmarked } from "@/lib/reading";
 import { canonical, pageMeta, publisherJsonLd, topicSlug } from "@/lib/seo";
 import { cleanPublicBio, stripByPrefix } from "@/lib/byline";
-import { canUserComment } from "@/lib/commentPolicy";
 import { plainTextWordCount } from "@/lib/seoQuality";
 import { resolvePullQuote } from "@/lib/articleQuote";
 import { listWebStories } from "@/lib/webStories";
@@ -646,7 +645,6 @@ async function ArticleContent({ params, searchParams }: Props) {
           articleId={article.slug}
           initialCommentId={comment}
           signedIn={Boolean(user)}
-          canComment={canUserComment(user)}
           userId={user?.id ?? null}
           canModerate={user?.role === "admin" || user?.role === "editor"}
           initialCount={Number(article.commentCount ?? 0)}

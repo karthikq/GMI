@@ -6,11 +6,16 @@ import { phoneAuthEnabled } from "@/lib/phoneAuthConfig";
 export const metadata: Metadata = { title: "Sign in", robots: { index: false, follow: false } };
 
 type Props = {
-  searchParams: Promise<{ error?: string; mode?: string }>;
+  searchParams: Promise<{
+    error?: string;
+    mode?: string;
+    next?: string;
+    callbackUrl?: string;
+  }>;
 };
 
 async function Form({ searchParams }: Props) {
-  const { error, mode } = await searchParams;
+  const { error, mode, next, callbackUrl } = await searchParams;
   const toastMessage =
     error === "email-already-registered"
       ? "An account already exists with this email. Sign in with your email and password."
@@ -26,6 +31,7 @@ async function Form({ searchParams }: Props) {
       phoneLoginEnabled={phoneAuthEnabled("phone-login")}
       phoneRegistrationEnabled={phoneAuthEnabled("phone-registration")}
       initialMode={mode === "signup" ? "signup" : "signin"}
+      initialReturnTo={next ?? callbackUrl}
     />
   );
 }

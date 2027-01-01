@@ -81,17 +81,21 @@ export async function fetchInbox(params: {
   const wanted = params.types ?? (params.group && INBOX_GROUPS[params.group]);
   const commentsOnly = wanted?.length === 1 && wanted[0] === "ARTICLE_COMMENT";
   if (commentsOnly) {
-    const commentNotifications = params.identity.userId
-      ? await collections.notifications
+    const commentEvents = params.identity.userId
+      ? await collections.notificationEvents
           .find({
             recipientId: params.identity.userId,
             type: "ARTICLE_COMMENT",
-            hidden: { $ne: true },
+            visible: true,
           })
-          .project({ _id: 1 })
+          .project({ notificationId: 1 })
           .toArray()
       : [];
-    filter.notificationId = { $in: commentNotifications.map((item) => item._id) };
+    filter.notificationId = {
+      $in: [...new Set(commentEvents.map((event) => String(event.notificationId)))].map(
+        (id) => new ObjectId(id),
+      ),
+    };
   }
   if (params.tab === "unread") filter.readAt = { $exists: false };
   if (params.cursor) {

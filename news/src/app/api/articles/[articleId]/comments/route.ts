@@ -111,7 +111,7 @@ export async function POST(
     return err("Article not found or not accessible.", 404);
   }
   if (!canUserComment(user)) {
-    return err("Please subscribe to comment on this article.", 403);
+    return err("Sign in to comment on this article.", 403);
   }
   await connect();
   const settings = await commentSettings();

@@ -10,6 +10,7 @@ import {
   useUnreadCount,
 } from "@/lib/hooks/notifications";
 import type { InboxItem } from "@/lib/notifications/queries";
+import { groupSimilarNotifications } from "@/lib/notifications/grouping";
 import { installId } from "@/lib/pushClient";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -233,21 +234,63 @@ export default function NotificationsClient() {
               <section key={g}>
                 <h2 className="notifpage-group">{g}</h2>
                 <div className="ncard-list">
-                  {list.map((item) => (
-                    <NotificationCard
-                      key={item.id}
-                      item={item}
-                      onOpen={open}
-                      onMarkRead={(id, version) =>
-                        markRead.mutate(
-                          item.type === "ARTICLE_COMMENT" ? { id, version } : id,
-                        )
-                      }
-                      onMarkUnread={(id) => markUnread.mutate(id)}
-                      onDismiss={(id) => dismiss.mutate(id)}
-                      busy={markRead.isPending || markUnread.isPending || dismiss.isPending}
-                    />
-                  ))}
+                  {groupSimilarNotifications(list).map((similar) => {
+                    const [latest, ...older] = similar;
+                    if (!latest) return null;
+                    const unreadCount = similar.filter((item) => !item.readAt).length;
+                    const displayLatest =
+                      unreadCount > 0 && latest.readAt
+                        ? { ...latest, readAt: undefined }
+                        : latest;
+                    const renderCard = (item: InboxItem, groupActions = false) => (
+                      <NotificationCard
+                        key={item.id}
+                        item={item}
+                        onOpen={open}
+                        onMarkRead={(id, version) => {
+                          if (groupActions) {
+                            similar.forEach((notification) => markRead.mutate(notification.id));
+                          } else {
+                            markRead.mutate(
+                              item.type === "ARTICLE_COMMENT" ? { id, version } : id,
+                            );
+                          }
+                        }}
+                        onMarkUnread={(id) => {
+                          if (groupActions) {
+                            similar.forEach((notification) => markUnread.mutate(notification.id));
+                          } else {
+                            markUnread.mutate(id);
+                          }
+                        }}
+                        onDismiss={(id) => {
+                          if (groupActions) {
+                            similar.forEach((notification) => dismiss.mutate(notification.id));
+                          } else {
+                            dismiss.mutate(id);
+                          }
+                        }}
+                        busy={markRead.isPending || markUnread.isPending || dismiss.isPending}
+                      />
+                    );
+
+                    if (similar.length === 1) return renderCard(latest);
+                    return (
+                      <div className="ncard-similar-group" key={latest.id}>
+                        <p className="ncard-similar-summary">
+                          {similar.length} similar notifications
+                          {unreadCount ? ` · ${unreadCount} unread` : ""}
+                        </p>
+                        {renderCard(displayLatest, true)}
+                        <details className="ncard-similar-details">
+                          <summary>Show {older.length} older notifications</summary>
+                          <div className="ncard-list">
+                            {older.map((item) => renderCard(item))}
+                          </div>
+                        </details>
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
             );

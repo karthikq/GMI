@@ -114,11 +114,11 @@ async function DiscoveryContent({ searchParams }: Props) {
         <p>
           Monitor official feeds, triage leads and send only attributed excerpts into the normal
           editorial workflow.{" "}
+          {(user.role === "admin" || user.role === "editor") && (
+            <Link href="/admin/sources" className="more">Source management →</Link>
+          )}{" "}
           {user.role === "admin" && (
-            <>
-              <Link href="/admin/sources" className="more">Source management →</Link>{" "}
-              <Link href="/admin/discovery/settings" className="more">Newsroom settings →</Link>
-            </>
+            <Link href="/admin/discovery/settings" className="more">Newsroom settings →</Link>
           )}
         </p>
       </header>

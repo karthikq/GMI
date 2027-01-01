@@ -7,19 +7,20 @@ import { PageSkeleton } from "@/components/States";
 import { getSessionUser } from "@/lib/auth";
 import { getDiscoverySourceLogs, getDiscoverySources, type NewsFetchLog } from "@/lib/discovery";
 import { getSectionTree } from "@/lib/api";
+import { canManageSources } from "@/lib/roles";
 
 export const metadata: Metadata = { title: "Source Management", robots: { index: false } };
 
 async function SourcesContent() {
   const user = await getSessionUser();
   if (!user) redirect("/signin");
-  if (user.role !== "admin") {
+  if (!canManageSources(user.role)) {
     return (
       <section className="compose">
         <p className="kicker">Admin</p>
         <h1>Source Management</h1>
         <p className="form-note error" role="status">
-          Source management is only available to admins.
+          Source management is only available to admins and editors.
         </p>
       </section>
     );

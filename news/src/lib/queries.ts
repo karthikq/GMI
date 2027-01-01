@@ -2782,10 +2782,7 @@ export async function prepareArticle(
       ...(seriesId ? { seriesId, seriesSlug: seriesSlugOut, seriesName } : {}),
       ...(input.sponsored ? { sponsored: true } : {}),
       commentsEnabled: input.commentsEnabled !== false,
-      commentModeration:
-        input.commentModeration === "pre" || input.commentModeration === "post"
-          ? input.commentModeration
-          : "inherit",
+      commentModeration: "post",
       dek,
       author,
       authorType,

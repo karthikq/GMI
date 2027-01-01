@@ -15,6 +15,7 @@ import type { Plan } from "./plans";
 import { recordDelivery } from "./queries";
 import { NEWSROOM_ROLE_DESCRIPTIONS } from "./roles";
 import { publicAppUrl } from "./authRequest";
+import { safeInternalPath } from "./paymentStatus";
 
 const TAGLINE = "World · Business · Culture — Reported with care";
 const escape = (value: string) =>
@@ -464,10 +465,17 @@ export async function sendWelcomeEmail(to: string, name: string): Promise<void> 
   await sendViaBrevo(to, name, "Welcome to Good Morning Indian", html);
 }
 
-export async function sendVerificationEmail(to: string, name: string, token: string): Promise<void> {
+export async function sendVerificationEmail(
+  to: string,
+  name: string,
+  token: string,
+  returnTo?: string,
+): Promise<void> {
   const siteUrl = publicAppUrl();
   const logo = logoForEmail(siteUrl);
-  const actionUrl = `${siteUrl}/verify-email/confirm?token=${encodeURIComponent(token)}`;
+  const actionUrl = new URL("/verify-email/confirm", siteUrl);
+  actionUrl.searchParams.set("token", token);
+  if (returnTo !== undefined) actionUrl.searchParams.set("next", safeInternalPath(returnTo));
   await sendAuthEmail(
     to,
     name,
@@ -476,7 +484,7 @@ export async function sendVerificationEmail(to: string, name: string, token: str
       title: "Verify your email address",
       intro: `Hi ${name || "there"}, confirm your email address to finish creating your Good Morning Indian account.`,
       actionLabel: "Verify my email",
-      actionUrl,
+      actionUrl: actionUrl.toString(),
       expiry: "This verification link expires in 24 hours.",
       securityNotice: "If you didn't create this account, you can safely ignore this email.",
       logoUrl: logo.src,

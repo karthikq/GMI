@@ -12,7 +12,7 @@ await collections.articleComments.updateMany(
 await collections.commentSettings.updateOne(
   { _id: "global" },
   { $setOnInsert: {
-    value: { enabled: true, moderation: "pre", maxLength: 2000, maxReplyDepth: 2, blockedWords: [], perMinute: 5, perHour: 30, perReportHour: 10, allowLinks: true, requireVerifiedEmail: false },
+    value: { enabled: true, moderation: "post", maxLength: 2000, maxReplyDepth: 2, blockedWords: [], perMinute: 5, perHour: 30, perReportHour: 10, allowLinks: true, requireVerifiedEmail: false },
     updatedAt: new Date(),
   } },
   { upsert: true },

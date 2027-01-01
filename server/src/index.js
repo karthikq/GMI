@@ -752,10 +752,7 @@ app.post("/api/articles", async (req, res) => {
     articleType,
     sponsored,
     commentsEnabled: input.commentsEnabled !== false,
-    commentModeration:
-      input.commentModeration === "pre" || input.commentModeration === "post"
-        ? input.commentModeration
-        : "inherit",
+    commentModeration: "post",
     commentCount: 0,
     relatedSections,
     relatedSectionIds,

@@ -29,7 +29,7 @@ export type CommentDoc = Document & {
 
 export const DEFAULT_COMMENT_SETTINGS = {
   enabled: true,
-  moderation: "pre" as "pre" | "post",
+  moderation: "post" as const,
   maxLength: 2000,
   maxReplyDepth: 2,
   blockedWords: [] as string[],
@@ -46,6 +46,7 @@ export async function commentSettings() {
   return {
     ...DEFAULT_COMMENT_SETTINGS,
     ...(doc?.value && typeof doc.value === "object" ? doc.value : {}),
+    moderation: "post" as const,
   };
 }
 
@@ -77,12 +78,6 @@ export async function articleCommentAccess(article: Document) {
   if (article.publishedAt && new Date(article.publishedAt) > new Date()) return false;
   if (article.status && article.status !== "published") return false;
   return true;
-}
-
-export function effectiveModeration(article: Document, settings: Record<string, unknown>) {
-  if (article.commentModeration === "pre") return "pre";
-  if (article.commentModeration === "post") return "post";
-  return settings.moderation === "post" ? "post" : "pre";
 }
 
 export async function requireCommentUser() {
@@ -151,12 +146,7 @@ export async function createComment(params: {
     throw Object.assign(new Error("Please wait before posting another comment."), { status: 429 });
   }
 
-  const status: CommentStatus = shouldRequireCommentApproval(
-    params.user,
-    effectiveModeration(params.article, settings),
-  )
-    ? "pending"
-    : "approved";
+  const status: CommentStatus = shouldRequireCommentApproval() ? "pending" : "approved";
   const now = new Date();
   const doc: CommentDoc = {
     articleId: params.article._id,

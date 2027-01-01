@@ -2,7 +2,13 @@
 
 import { useEffect, useState } from "react";
 
-export default function ResendVerification({ email }: { email: string }) {
+export default function ResendVerification({
+  email,
+  returnTo,
+}: {
+  email: string;
+  returnTo?: string;
+}) {
   const [seconds, setSeconds] = useState(60);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -20,7 +26,7 @@ export default function ResendVerification({ email }: { email: string }) {
       const response = await fetch("/api/auth/verification/resend", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, next: returnTo }),
       });
       const body = await response.json() as { message?: string };
       setMessage(body.message ?? "If an eligible account exists, a verification email has been sent.");

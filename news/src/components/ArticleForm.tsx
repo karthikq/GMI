@@ -109,7 +109,6 @@ type Draft = Snapshot & {
   breaking: boolean;
   premium: boolean;
   commentsEnabled: boolean;
-  commentModeration: "inherit" | "pre" | "post";
   articleType?: string;
   relatedSections?: string[];
   relatedSubsections?: RelatedSubPick[];
@@ -317,11 +316,6 @@ export default function ArticleForm({
   const [breaking, setBreaking] = useState(seed?.breaking ?? false);
   const [premium, setPremium] = useState(initialAccessLevel !== "public");
   const [commentsEnabled, setCommentsEnabled] = useState(seed?.commentsEnabled !== false);
-  const [commentModeration, setCommentModeration] = useState<"inherit" | "pre" | "post">(
-    seed?.commentModeration === "pre" || seed?.commentModeration === "post"
-      ? seed.commentModeration
-      : "inherit",
-  );
   const [quoteMode, setQuoteMode] = useState<"auto" | "custom" | "off">(
     seed?.pullQuote === false ? "off" : typeof seed?.pullQuote === "string" ? "custom" : "auto",
   );
@@ -423,7 +417,6 @@ export default function ArticleForm({
     breaking,
     premium,
     commentsEnabled,
-    commentModeration,
     articleType,
     relatedSections,
     relatedSubsections: relatedSubs,
@@ -1590,14 +1583,6 @@ export default function ArticleForm({
               />
               <span className="switch" aria-hidden="true" />
               <span>{studio ? "Allow reader comments" : "Enable comments"} <em>Existing discussions remain stored when disabled</em></span>
-            </label>
-            <label className="cms-field small">
-              <span>Moderation</span>
-              <select value={commentModeration} onChange={(event) => setCommentModeration(event.target.value as "inherit" | "pre" | "post")}>
-                <option value="inherit">Inherit global setting</option>
-                <option value="pre">Require approval before publication</option>
-                <option value="post">Allow immediate publication</option>
-              </select>
             </label>
           </Panel>
 
