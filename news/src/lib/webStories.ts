@@ -153,6 +153,7 @@ export type WebStory = {
   status: StoryStatus;
   featured: boolean;
   publishedAt?: Date;
+  followNotifiedAt?: Date;
   modifiedAt: Date;
   createdAt: Date;
   createdBy: string;
@@ -583,6 +584,7 @@ export async function transitionWebStory(
       ...(action === "reject" ? { $push: { reviewComments: comment!.trim().slice(0, 1000) } } : {}),
     } as never);
   } else if (action === "publish") {
+    if (story.status === "published") return { story };
     const adminOverride = user.role === "admin" && ["draft", "rejected"].includes(story.status);
     if (!canPublishWebStory(story.status, user.role)) {
       return { error: "Only approved stories can be published. Administrators may publish drafts directly." };

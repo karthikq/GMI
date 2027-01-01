@@ -14,6 +14,7 @@ import { collections, connect } from "../db";
 import { executeCampaign, processPushQueue, reapStalePush } from "./engine";
 import { executeRule, planDueRules } from "./rules";
 import type { NotificationJobDoc, NotificationRunDoc } from "./types";
+import type { WebStory } from "../webStories";
 
 const MIN = 60_000;
 const HOUR = 3_600_000;
@@ -89,6 +90,17 @@ async function executeArticleNotify(job: NotificationJobDoc, now: Date): Promise
   const { ObjectId } = await import("mongodb");
   await executeCampaign(new ObjectId(created.id));
   return { ok: true };
+}
+
+async function executeWebStoryNotify(job: NotificationJobDoc, now: Date): Promise<{ ok: true } | { error: string }> {
+  const slug = String(job.payload.slug ?? "");
+  const story = job.payload.webStoryId
+    ? await collections.webStories.findOne({ id: job.payload.webStoryId })
+    : await collections.webStories.findOne({ slug });
+  if (!story) return { error: "Web Story removed before follower notification." };
+  if (story.status !== "published") return { ok: true };
+  const { notifyWebStoryFollowers } = await import("./webStoryNotify");
+  return notifyWebStoryFollowers(story as WebStory, now);
 }
 
 const str = (value: unknown, max = Infinity) => String(value ?? "").trim().slice(0, max);
@@ -223,6 +235,8 @@ export async function runNotificationTick(
           outcome = await executeRule(job.payload.ruleId);
         } else if (job.kind === "article-notify") {
           outcome = await executeArticleNotify(job, now);
+        } else if (job.kind === "web-story-notify") {
+          outcome = await executeWebStoryNotify(job, now);
         } else if (job.kind === "article-comment" && job.payload.commentId) {
           const { notifyArticleCommentAuthor } = await import("./articleComments");
           outcome = await notifyArticleCommentAuthor(job.payload.commentId);

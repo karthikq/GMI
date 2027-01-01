@@ -1365,6 +1365,10 @@ export async function connect(): Promise<void> {
       collections.notificationActors.createIndex({ notificationId: 1, lastActivityAt: -1 }),
       collections.notificationCampaigns.createIndex({ status: 1, createdAt: -1 }),
       collections.notificationCampaigns.createIndex({ createdAt: -1 }),
+      collections.notificationCampaigns.createIndex(
+        { "meta.webStoryPublishKey": 1 },
+        { name: "unique_web_story_publish_campaign", unique: true, sparse: true },
+      ),
       // One inbox row per recipient per notification — duplicates from a
       // retried fan-out are impossible by construction.
       collections.userNotifications.createIndex(

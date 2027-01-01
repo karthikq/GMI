@@ -59,6 +59,7 @@ export default function WebStoryPlayer({
   const deck = incomingDeck;
   const [activeIndex, setActiveIndex] = useState(0);
   const [progressState, setProgressState] = useState({ index: 0, value: 0 });
+  const [shareStatus, setShareStatus] = useState("");
   const progress = progressState.index === activeIndex ? progressState.value : 0;
   const activeItem = deck[activeIndex];
   const activeIsAd = activeItem ? isInterstitial(activeItem) : false;
@@ -69,6 +70,43 @@ export default function WebStoryPlayer({
   const previous = useCallback(() => {
     setActiveIndex((index) => Math.max(0, index - 1));
   }, []);
+
+  useEffect(() => {
+    if (onClose) return;
+    const params = new URLSearchParams({
+      slug,
+      event: "view",
+      source: document.referrer,
+    });
+    void fetch(`/api/web-stories/analytics?${params}`, {
+      cache: "no-store",
+      keepalive: true,
+    }).then((response) => {
+      if (!response.ok) console.error("[web-stories] View count could not be recorded.");
+    }).catch((error: unknown) => {
+      console.error("[web-stories] View count could not be recorded:", error);
+    });
+  }, [onClose, slug]);
+
+  const shareStory = async () => {
+    const url = window.location.href;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title, url });
+        setShareStatus("Story shared");
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareStatus("Story link copied");
+    } catch {
+      setShareStatus("Unable to share this story");
+    }
+  };
 
   useEffect(() => {
     if (!activeItem) return;
@@ -139,6 +177,31 @@ export default function WebStoryPlayer({
           <Link className="story-reader-close" href="/web-stories" aria-label="Close Web Story">
             ×
           </Link>
+        )}
+        {!onClose && (
+          <button
+            type="button"
+            className="story-reader-share"
+            onClick={shareStory}
+            aria-label="Share Web Story"
+            title="Share Web Story"
+          >
+            <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+              <path
+                d="M12 16V3m0 0L7 8m5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        )}
+        {shareStatus && (
+          <div className="story-reader-share-status" role="status" aria-live="polite">
+            {shareStatus}
+          </div>
         )}
         <div className={`story-reader-canvas${activeIsAd ? " has-ad" : ""}`}>
           {isInterstitial(activeItem) ? (

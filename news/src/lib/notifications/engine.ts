@@ -263,10 +263,10 @@ export async function duplicateCampaign(
 // ── Durable jobs ───────────────────────────────────────────────────────────
 
 export async function enqueueJob(job: {
-  kind: "deliver-campaign" | "run-rule" | "article-notify" | "article-comment" | "article-comment-reconcile" | "article-audio";
+  kind: "deliver-campaign" | "run-rule" | "article-notify" | "web-story-notify" | "article-comment" | "article-comment-reconcile" | "article-audio";
   idempotencyKey: string;
   runAt: Date;
-  payload: { campaignId?: ObjectId; ruleId?: string; slug?: string; commentId?: ObjectId };
+  payload: { campaignId?: ObjectId; ruleId?: string; slug?: string; webStoryId?: string; commentId?: ObjectId };
 }): Promise<{ ok: true } | { error: string }> {
   await connect();
   const now = new Date();
@@ -325,7 +325,7 @@ export async function queueCampaign(
   const when = sendAt && sendAt.getTime() > now.getTime() ? sendAt : now;
   const status = when.getTime() > now.getTime() ? "SCHEDULED" : "QUEUED";
   const campaign = await collections.notificationCampaigns.findOneAndUpdate(
-    { _id: new ObjectId(id), status: { $in: ["DRAFT", "PENDING_APPROVAL", "SCHEDULED"] } },
+    { _id: new ObjectId(id), status: { $in: ["DRAFT", "PENDING_APPROVAL", "SCHEDULED", "QUEUED"] } },
     { $set: { status, sendAt: when, updatedAt: now }, $unset: { error: "" } },
     { returnDocument: "after" },
   );

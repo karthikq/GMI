@@ -32855,7 +32855,37 @@ body:has(.profile-head) #main {
   text-decoration: none;
 }
 
+.story-reader-share {
+  position: absolute;
+  z-index: 15;
+  top: calc(24px + env(safe-area-inset-top));
+  right: 12px;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid rgb(250 249 246 / 36%);
+  border-radius: 50%;
+  background: rgb(26 26 26 / 55%);
+  color: #FAF9F6;
+  cursor: pointer;
+}
+
+.story-reader-share-status {
+  position: absolute;
+  z-index: 15;
+  top: calc(62px + env(safe-area-inset-top));
+  right: 12px;
+  max-width: calc(100% - 24px);
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: rgb(26 26 26 / 82%);
+  color: #FAF9F6;
+  font-size: 12px;
+}
+
 .story-reader-close:focus-visible,
+.story-reader-share:focus-visible,
 .story-interstitial-next:focus-visible,
 .story-reader-tap-zone:focus-visible,
 .story-interstitial-house-card a:focus-visible {

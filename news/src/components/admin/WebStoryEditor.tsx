@@ -546,6 +546,10 @@ export default function WebStoryEditor({
   const savedTextStyles = savedTextStylesState.presets;
   const [templatePreview, setTemplatePreview] = useState<StoryTemplate | null>(null);
   const [templatePreviewIndex, setTemplatePreviewIndex] = useState(0);
+  const [themeConfirmation, setThemeConfirmation] = useState<{
+    template: StoryTemplate;
+    scope: "slide" | "story";
+  } | null>(null);
   const [selectedLayout, setSelectedLayout] = useState<StoryLayoutId>("cover");
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"info" | "error">("info");
@@ -790,8 +794,11 @@ export default function WebStoryEditor({
     current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
   );
   const applyTheme = (template: StoryTemplate, scope: "slide" | "story") => {
-    const target = scope === "slide" ? "the current slide" : "all slides";
-    if (!window.confirm(`Apply ${template.name} to ${target}? Existing text, media, links, attributions, slide order and approval status are preserved. Typography and theme styling will be updated.`)) return;
+    setThemeConfirmation({ template, scope });
+  };
+  const confirmApplyTheme = () => {
+    if (!themeConfirmation) return;
+    const { template, scope } = themeConfirmation;
     markTemplateUsed(template);
     updateStory((current) => ({
       ...current,
@@ -802,6 +809,7 @@ export default function WebStoryEditor({
         : applyTemplateTheme(current.slides, template),
       templateSnapshot: createTemplateSnapshot(template),
     }));
+    setThemeConfirmation(null);
     reportMessage(`${template.name} applied. Existing story content and editorial status were preserved.`);
   };
   const applyLayout = (template: StoryTemplate, layoutId: StoryLayoutId) => {
@@ -1413,6 +1421,8 @@ export default function WebStoryEditor({
       }
       setStoryStatus("published");
       reportMessage("Web Story published.");
+      setShowPublishing(false);
+      router.push(`/web-stories/${encodeURIComponent(result.story?.slug ?? story.slug)}/view`);
     } catch {
       reportMessage("Publishing failed. Check your connection and try again.", "error");
     } finally {
@@ -2356,6 +2366,23 @@ export default function WebStoryEditor({
             {reviewRequired
               ? <button type="button" className="studio-action primary" onClick={() => void submitForApproval()} disabled={busy || !recordId}>Submit for approval</button>
               : <button type="button" className="studio-action primary" onClick={() => void publishStory()} disabled={busy || !publishReady || validationErrors.length > 0 || !recordId}>Publish story</button>}
+          </div>
+        </section>
+      </div>}
+      {themeConfirmation && <div className="studio-dialog-backdrop" role="presentation" onClick={() => setThemeConfirmation(null)}>
+        <section className="studio-publish-dialog" role="dialog" aria-modal="true" aria-labelledby="studio-theme-confirm-title" onClick={(event) => event.stopPropagation()}>
+          <div className="studio-panel-heading">
+            <h2 id="studio-theme-confirm-title">Apply {themeConfirmation.template.name}?</h2>
+            <button type="button" className="studio-close" onClick={() => setThemeConfirmation(null)} aria-label="Close"><StudioCloseIcon /></button>
+          </div>
+          <p>
+            Apply this theme to {themeConfirmation.scope === "slide" ? "the current slide" : "all slides"}?
+            Existing text, media, links, attributions, slide order, and approval status are preserved.
+            Typography and theme styling will be updated.
+          </p>
+          <div className="studio-dialog-actions">
+            <button type="button" className="studio-action" onClick={() => setThemeConfirmation(null)}>Cancel</button>
+            <button type="button" className="studio-action primary" onClick={confirmApplyTheme}>Apply theme</button>
           </div>
         </section>
       </div>}

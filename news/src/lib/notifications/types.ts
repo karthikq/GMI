@@ -356,11 +356,11 @@ export type NotificationTemplateDoc = Document & {
 };
 
 export type NotificationJobDoc = Document & {
-  kind: "deliver-campaign" | "run-rule" | "article-notify" | "article-comment" | "article-comment-reconcile" | "article-audio";
+  kind: "deliver-campaign" | "run-rule" | "article-notify" | "web-story-notify" | "article-comment" | "article-comment-reconcile" | "article-audio";
   idempotencyKey: string; // unique — prevents duplicate delivery jobs
   runAt: Date;
   status: "QUEUED" | "PROCESSING" | "DONE" | "FAILED" | "CANCELLED";
-  payload: { campaignId?: ObjectId; ruleId?: string; slug?: string; commentId?: ObjectId };
+  payload: { campaignId?: ObjectId; ruleId?: string; slug?: string; webStoryId?: string; commentId?: ObjectId };
   attempts: number;
   nextRetryAt?: Date;
   leaseOwner?: string;
