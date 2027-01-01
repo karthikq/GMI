@@ -272,6 +272,14 @@
     text-align: center;
   }
 
+  .explorer :global(.nl-desk-row > .nl-btn.upgrade) {
+    box-sizing: border-box;
+    max-width: 128px;
+    padding: 5px 8px;
+    font-size: 12px;
+    line-height: 1.25;
+  }
+
   .explorer :global(.nl-desk-row > .nl-status) {
     flex-wrap: wrap;
     justify-content: flex-end;

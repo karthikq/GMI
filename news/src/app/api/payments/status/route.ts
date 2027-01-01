@@ -17,10 +17,14 @@ export async function GET(request: Request) {
   }
 
   const subscriptionId = new URL(request.url).searchParams.get("subscription_id")?.trim();
+  const pendingUpgrade =
+    user.pendingSubscription?.id === subscriptionId ||
+    user.pendingSubscription?.cfId === subscriptionId;
+  const selectedSubscription = pendingUpgrade ? user.pendingSubscription : user.subscription;
   if (
     !subscriptionId ||
     subscriptionId.length > 160 ||
-    (user.subscription?.id !== subscriptionId && user.subscription?.cfId !== subscriptionId)
+    (selectedSubscription?.id !== subscriptionId && selectedSubscription?.cfId !== subscriptionId)
   ) {
     return NextResponse.json({ error: "Subscription not found." }, { status: 404 });
   }
@@ -28,7 +32,12 @@ export async function GET(request: Request) {
   try {
     const status = await confirmSubscription(user.id, subscriptionId, 1);
     const refreshedUser = await getSessionUser();
-    const subscription = refreshedUser?.subscription;
+    const refreshedPendingUpgrade =
+      refreshedUser?.pendingSubscription?.id === subscriptionId ||
+      refreshedUser?.pendingSubscription?.cfId === subscriptionId;
+    const subscription = refreshedPendingUpgrade
+      ? refreshedUser?.pendingSubscription
+      : refreshedUser?.subscription;
     if (
       !refreshedUser ||
       (subscription?.id !== subscriptionId && subscription?.cfId !== subscriptionId)
@@ -83,10 +92,14 @@ export async function POST(request: Request) {
 
   const body = await request.json().catch(() => null) as { subscription_id?: unknown } | null;
   const subscriptionId = typeof body?.subscription_id === "string" ? body.subscription_id.trim() : "";
+  const pendingUpgrade =
+    user.pendingSubscription?.id === subscriptionId ||
+    user.pendingSubscription?.cfId === subscriptionId;
+  const selectedSubscription = pendingUpgrade ? user.pendingSubscription : user.subscription;
   if (
     !subscriptionId ||
     subscriptionId.length > 160 ||
-    (user.subscription?.id !== subscriptionId && user.subscription?.cfId !== subscriptionId)
+    (selectedSubscription?.id !== subscriptionId && selectedSubscription?.cfId !== subscriptionId)
   ) {
     return NextResponse.json({ error: "Subscription not found." }, { status: 404 });
   }

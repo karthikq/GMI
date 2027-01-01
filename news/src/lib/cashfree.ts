@@ -202,6 +202,7 @@ export async function createCashfreeSubscription(args: {
         id?: string;
         provider?: string;
         status?: string;
+        planId?: string;
         cfId?: string;
         updatedAt?: Date | string;
         initiationAttempts?: number;
@@ -209,6 +210,16 @@ export async function createCashfreeSubscription(args: {
         checkoutAbandonedAt?: Date | string;
         currentPeriodEnd?: Date | string;
         expiresAt?: Date | string;
+      }
+    | undefined;
+  const pendingUpgrade = user.pendingSubscription as
+    | {
+        id?: string;
+        status?: string;
+        planId?: string;
+        updatedAt?: Date | string;
+        initiationAttempts?: number;
+        initiationWindowStart?: Date | string;
       }
     | undefined;
   const terminalStatuses = [
@@ -220,6 +231,26 @@ export async function createCashfreeSubscription(args: {
     "CARD_EXPIRED",
     "FAILED",
   ];
+  const isPremiumUpgrade =
+    args.planId === "premium-plus" &&
+    user.plan === "premium" &&
+    previous?.provider === "cashfree" &&
+    previous.planId === "premium" &&
+    previous.status?.toUpperCase() === "ACTIVE";
+  if (
+    pendingUpgrade?.id &&
+    !terminalStatuses.includes(String(pendingUpgrade.status ?? "").toUpperCase())
+  ) {
+    throw new Error("A Premium Plus upgrade is already in progress. Check its status before trying again.");
+  }
+  if (
+    previous?.id &&
+    previous.provider === "cashfree" &&
+    previous.status?.toUpperCase() === "ACTIVE" &&
+    !isPremiumUpgrade
+  ) {
+    throw new Error("An active Cashfree mandate already exists on your account.");
+  }
   const now = new Date();
   const previousStatus = String(previous?.status ?? "").toUpperCase();
   const abandonedInitializedCheckout =
@@ -283,7 +314,7 @@ export async function createCashfreeSubscription(args: {
       ) {
         throw new Error("A Cashfree payment setup is already in progress. Complete it or contact support before retrying.");
       }
-    } else {
+    } else if (!isPremiumUpgrade) {
       throw new Error(
         previousStatus === "ACTIVE"
           ? "An active Cashfree mandate already exists on your account."
@@ -291,14 +322,15 @@ export async function createCashfreeSubscription(args: {
       );
     }
   }
-  const attemptWindowStart = previous?.initiationWindowStart
-    ? new Date(previous.initiationWindowStart)
+  const attemptRecord = isPremiumUpgrade ? pendingUpgrade : previous;
+  const attemptWindowStart = attemptRecord?.initiationWindowStart
+    ? new Date(attemptRecord.initiationWindowStart)
     : null;
   const recentAttempts =
     attemptWindowStart &&
     Number.isFinite(attemptWindowStart.getTime()) &&
     now.getTime() - attemptWindowStart.getTime() < 60 * 60 * 1000
-      ? previous?.initiationAttempts ?? 0
+      ? attemptRecord?.initiationAttempts ?? 0
       : 0;
   if (recentAttempts >= 5) {
     throw new Error("Too many Cashfree setup attempts. Please wait before trying again.");
@@ -316,19 +348,40 @@ export async function createCashfreeSubscription(args: {
   ] as const) {
     lockFilter[field] = value == null ? { $in: [null] } : value;
   }
+  if (isPremiumUpgrade) {
+    lockFilter["pendingSubscription.id"] = pendingUpgrade?.id
+      ? pendingUpgrade.id
+      : { $in: [null] };
+    if (pendingUpgrade?.id) {
+      lockFilter["pendingSubscription.status"] = pendingUpgrade.status;
+    }
+  }
   const locked = await collections.users.updateOne(
     lockFilter,
     {
       $set: {
-        "subscription.id": subscriptionId,
-        "subscription.provider": "cashfree",
-        "subscription.planId": plan.id,
-        "subscription.status": "INITIATING",
-        "subscription.updatedAt": now,
-        "subscription.initiationWindowStart": recentAttempts ? attemptWindowStart : now,
+        [`${isPremiumUpgrade ? "pendingSubscription" : "subscription"}.id`]: subscriptionId,
+        [`${isPremiumUpgrade ? "pendingSubscription" : "subscription"}.provider`]: "cashfree",
+        [`${isPremiumUpgrade ? "pendingSubscription" : "subscription"}.planId`]: plan.id,
+        [`${isPremiumUpgrade ? "pendingSubscription" : "subscription"}.status`]: "INITIATING",
+        [`${isPremiumUpgrade ? "pendingSubscription" : "subscription"}.updatedAt`]: now,
+        [`${isPremiumUpgrade ? "pendingSubscription" : "subscription"}.initiationWindowStart`]:
+          recentAttempts ? attemptWindowStart : now,
       },
-      $inc: { "subscription.initiationAttempts": 1 },
-      $unset: { "subscription.cfId": "", "subscription.checkoutAbandonedAt": "" },
+      $inc: {
+        [`${isPremiumUpgrade ? "pendingSubscription" : "subscription"}.initiationAttempts`]: 1,
+      },
+      $unset: {
+        [`${isPremiumUpgrade ? "pendingSubscription" : "subscription"}.cfId`]: "",
+        [`${isPremiumUpgrade ? "pendingSubscription" : "subscription"}.checkoutAbandonedAt`]: "",
+        ...(isPremiumUpgrade
+          ? {
+              "pendingSubscription.nextScheduleDate": "",
+              "pendingSubscription.currentPeriodEnd": "",
+              "pendingSubscription.expiresAt": "",
+            }
+          : {}),
+      },
     },
   );
   if (locked.modifiedCount !== 1) {
@@ -371,8 +424,13 @@ export async function createCashfreeSubscription(args: {
   } catch (error) {
     if (error instanceof CashfreeApiError && error.statusCode >= 400 && error.statusCode < 500 && error.statusCode !== 409) {
       await collections.users.updateOne(
-        { _id: userId, "subscription.id": subscriptionId },
-        { $set: { "subscription.status": "FAILED", "subscription.updatedAt": new Date() } },
+        { _id: userId, [`${isPremiumUpgrade ? "pendingSubscription" : "subscription"}.id`]: subscriptionId },
+        {
+          $set: {
+            [`${isPremiumUpgrade ? "pendingSubscription" : "subscription"}.status`]: "FAILED",
+            [`${isPremiumUpgrade ? "pendingSubscription" : "subscription"}.updatedAt`]: new Date(),
+          },
+        },
       );
     }
     throw error;
@@ -381,14 +439,14 @@ export async function createCashfreeSubscription(args: {
     throw new Error("Cashfree did not return a checkout session.");
   }
   await collections.users.updateOne(
-    { _id: userId, "subscription.id": subscriptionId },
+    { _id: userId, [`${isPremiumUpgrade ? "pendingSubscription" : "subscription"}.id`]: subscriptionId },
     {
       $set: {
         ...(subscription.cf_subscription_id
-          ? { "subscription.cfId": String(subscription.cf_subscription_id) }
+          ? { [`${isPremiumUpgrade ? "pendingSubscription" : "subscription"}.cfId`]: String(subscription.cf_subscription_id) }
           : {}),
-        "subscription.status": "created",
-        "subscription.updatedAt": new Date(),
+        [`${isPremiumUpgrade ? "pendingSubscription" : "subscription"}.status`]: "created",
+        [`${isPremiumUpgrade ? "pendingSubscription" : "subscription"}.updatedAt`]: new Date(),
       },
     },
   );
@@ -602,9 +660,19 @@ export async function setCashfreeAutoPay(
 export async function reconcileSubscription(subscriptionId: string): Promise<ReconcileStatus> {
   await connect();
   const user = await collections.users.findOne({
-    $or: [{ "subscription.id": subscriptionId }, { "subscription.cfId": subscriptionId }],
+    $or: [
+      { "subscription.id": subscriptionId },
+      { "subscription.cfId": subscriptionId },
+      { "pendingSubscription.id": subscriptionId },
+      { "pendingSubscription.cfId": subscriptionId },
+    ],
   });
   if (!user) return "failed";
+  const isPendingUpgrade =
+    user.pendingSubscription?.id === subscriptionId ||
+    user.pendingSubscription?.cfId === subscriptionId;
+  const activeRecord = isPendingUpgrade ? user.pendingSubscription : user.subscription;
+  if (!activeRecord?.id) return "failed";
   let status: string;
   let nextScheduleDate: Date | undefined;
   try {
@@ -612,7 +680,7 @@ export async function reconcileSubscription(subscriptionId: string): Promise<Rec
       subscription_status?: string;
       next_schedule_date?: string | null;
     }>(
-      `/subscriptions/${user.subscription?.id ?? subscriptionId}`,
+      `/subscriptions/${activeRecord.id}`,
       { method: "GET" },
     );
     status = String(subscription.subscription_status ?? "")
@@ -627,7 +695,7 @@ export async function reconcileSubscription(subscriptionId: string): Promise<Rec
   } catch {
     return "pending";
   }
-  const planId = user.subscription?.planId;
+  const planId = activeRecord.planId;
   const now = new Date();
   const knownStatuses = new Set([
     "ACTIVE",
@@ -647,29 +715,129 @@ export async function reconcileSubscription(subscriptionId: string): Promise<Rec
   ]);
   if (!knownStatuses.has(status)) status = "PENDING";
   if (status === "ACTIVE") {
-    const update: Record<string, unknown> = {
-      "subscription.status": status,
-      "subscription.provider": "cashfree",
-      "subscription.autoPayEnabled": true,
-      "subscription.updatedAt": now,
-    };
-    if (nextScheduleDate) {
-      update["subscription.nextScheduleDate"] = nextScheduleDate;
-      update["subscription.currentPeriodEnd"] = nextScheduleDate;
+    if (isPendingUpgrade) {
+      const current = user.subscription;
+      if (!current?.id) {
+        console.error("[cashfree] Premium Plus upgrade has no prior mandate to replace.", {
+          userId: String(user._id),
+          pendingSubscriptionId: activeRecord.id,
+        });
+        return "pending";
+      }
+      try {
+        const oldSubscription = await cfFetch<{ subscription_status?: string }>(
+          `/subscriptions/${encodeURIComponent(current.id)}`,
+          { method: "GET" },
+        );
+        const oldStatus = String(oldSubscription.subscription_status ?? "")
+          .toUpperCase()
+          .replace(/[\s-]+/g, "_");
+        if (!knownStatuses.has(oldStatus)) {
+          console.error("[cashfree] Could not verify the previous mandate before upgrade.", {
+            userId: String(user._id),
+            previousSubscriptionId: current.id,
+            providerStatus: oldStatus,
+          });
+          return "pending";
+        }
+        if (!["CANCELLED", "CUSTOMER_CANCELLED", "COMPLETED", "EXPIRED", "FAILED"].includes(oldStatus)) {
+          await cfFetch(`/subscriptions/${encodeURIComponent(current.id)}/manage`, {
+            method: "POST",
+            headers: { "x-idempotency-key": crypto.randomUUID() },
+            body: JSON.stringify({
+              subscription_id: current.id,
+              action: "CANCEL",
+            }),
+          });
+          const cancelledSubscription = await cfFetch<{ subscription_status?: string }>(
+            `/subscriptions/${encodeURIComponent(current.id)}`,
+            { method: "GET" },
+          );
+          const cancelledStatus = String(cancelledSubscription.subscription_status ?? "")
+            .toUpperCase()
+            .replace(/[\s-]+/g, "_");
+          if (!["CANCELLED", "CUSTOMER_CANCELLED", "COMPLETED", "EXPIRED", "FAILED"].includes(cancelledStatus)) {
+            console.error("[cashfree] Previous mandate cancellation is not confirmed.", {
+              userId: String(user._id),
+              previousSubscriptionId: current.id,
+              providerStatus: cancelledStatus,
+            });
+            return "pending";
+          }
+        }
+      } catch (error) {
+        console.error("[cashfree] Could not cancel the previous mandate during upgrade.", {
+          userId: String(user._id),
+          previousSubscriptionId: current.id,
+          error,
+        });
+        return "pending";
+      }
+      const upgradeUpdate: Record<string, unknown> = {
+        "subscription.id": activeRecord.id,
+        "subscription.cfId": activeRecord.cfId ?? null,
+        "subscription.provider": "cashfree",
+        "subscription.planId": planId,
+        "subscription.status": status,
+        "subscription.autoPayEnabled": true,
+        "subscription.updatedAt": now,
+        plan: planId,
+        planSince: now,
+      };
+      if (nextScheduleDate) {
+        upgradeUpdate["subscription.nextScheduleDate"] = nextScheduleDate;
+        upgradeUpdate["subscription.currentPeriodEnd"] = nextScheduleDate;
+      }
+      if (!isEditorial(user.role)) upgradeUpdate.role = "subscriber";
+      const upgraded = await collections.users.updateOne(
+        {
+          _id: user._id,
+          "subscription.id": current.id,
+          "pendingSubscription.id": activeRecord.id,
+        },
+        {
+          $set: upgradeUpdate,
+          $unset: {
+            pendingSubscription: "",
+            "subscription.checkoutAbandonedAt": "",
+            "subscription.expiresAt": "",
+            "subscription.graceUntil": "",
+            "subscription.cancelledAt": "",
+            ...(!nextScheduleDate
+              ? {
+                  "subscription.nextScheduleDate": "",
+                  "subscription.currentPeriodEnd": "",
+                }
+              : {}),
+          },
+        },
+      );
+      if (upgraded.matchedCount !== 1) return "pending";
+    } else {
+      const update: Record<string, unknown> = {
+        "subscription.status": status,
+        "subscription.provider": "cashfree",
+        "subscription.autoPayEnabled": true,
+        "subscription.updatedAt": now,
+      };
+      if (nextScheduleDate) {
+        update["subscription.nextScheduleDate"] = nextScheduleDate;
+        update["subscription.currentPeriodEnd"] = nextScheduleDate;
+      }
+      if (planId) {
+        update.plan = planId;
+        update.planSince = now;
+      }
+      if (!isEditorial(user.role)) update.role = "subscriber";
+      await collections.users.updateOne(
+        { _id: user._id },
+        { $set: update, $unset: { "subscription.checkoutAbandonedAt": "" } },
+      );
     }
-    if (planId) {
-      update.plan = planId;
-      update.planSince = now;
-    }
-    if (!isEditorial(user.role)) update.role = "subscriber";
-    await collections.users.updateOne(
-      { _id: user._id },
-      { $set: update, $unset: { "subscription.checkoutAbandonedAt": "" } },
-    );
     const plan = PLANS.find((item) => item.id === planId);
     if (plan && user.plan !== planId) {
       try {
-        const noticeKey = `cashfree-subscription-active:${user._id}:${user.subscription?.id ?? subscriptionId}`;
+        const noticeKey = `cashfree-subscription-active:${user._id}:${activeRecord.id}`;
         let isFirstActivation = false;
         try {
           const created = await collections.notifications.updateOne(
@@ -728,6 +896,19 @@ export async function reconcileSubscription(subscriptionId: string): Promise<Rec
     status === "LINK_EXPIRED" ||
     status === "CARD_EXPIRED"
   ) {
+    if (isPendingUpgrade) {
+      await collections.users.updateOne(
+        { _id: user._id, "pendingSubscription.id": activeRecord.id },
+        {
+          $set: {
+            "pendingSubscription.status": status,
+            "pendingSubscription.autoPayEnabled": false,
+            "pendingSubscription.updatedAt": now,
+          },
+        },
+      );
+      return "cancelled";
+    }
     const update: Record<string, unknown> = {
       "subscription.status": status,
       "subscription.autoPayEnabled": false,
@@ -755,6 +936,34 @@ export async function reconcileSubscription(subscriptionId: string): Promise<Rec
       { $set: update, $unset: { "subscription.checkoutAbandonedAt": "" } },
     );
     return "cancelled";
+  }
+  if (isPendingUpgrade) {
+    const update: Record<string, unknown> = {
+      "pendingSubscription.status": status || "PENDING",
+      "pendingSubscription.autoPayEnabled": false,
+      "pendingSubscription.updatedAt": now,
+    };
+    if (nextScheduleDate) {
+      update["pendingSubscription.nextScheduleDate"] = nextScheduleDate;
+      update["pendingSubscription.currentPeriodEnd"] = nextScheduleDate;
+    }
+    await collections.users.updateOne(
+      { _id: user._id, "pendingSubscription.id": activeRecord.id },
+      {
+        $set: update,
+        ...(status === "INITIALIZED" ? {} : { $unset: { "pendingSubscription.checkoutAbandonedAt": "" } }),
+      },
+    );
+    return [
+      "INITIALIZED",
+      "PENDING",
+      "BANK_APPROVAL_PENDING",
+      "PAUSED",
+      "CUSTOMER_PAUSED",
+      "ON_HOLD",
+    ].includes(status)
+      ? "pending"
+      : "failed";
   }
   const update: Record<string, unknown> = {
     "subscription.status": status || "PENDING",
@@ -808,7 +1017,11 @@ export async function confirmSubscription(
   await connect();
   const user = await collections.users.findOne({ _id: new ObjectId(userId) });
   if (!user) return "failed";
-  const subscription = user.subscription;
+  const pendingSubscription = user.pendingSubscription;
+  const subscription =
+    pendingSubscription?.id === subscriptionId || pendingSubscription?.cfId === subscriptionId
+      ? pendingSubscription
+      : user.subscription;
   if (subscription?.id !== subscriptionId && subscription?.cfId !== subscriptionId) {
     return "failed";
   }
@@ -822,7 +1035,10 @@ export async function abandonCashfreeCheckout(
   if (!ObjectId.isValid(userId)) return "failed";
   await connect();
   const user = await collections.users.findOne({ _id: new ObjectId(userId) });
-  const subscription = user?.subscription;
+  const pendingSubscription = user?.pendingSubscription;
+  const isPendingUpgrade =
+    pendingSubscription?.id === subscriptionId || pendingSubscription?.cfId === subscriptionId;
+  const subscription = isPendingUpgrade ? pendingSubscription : user?.subscription;
   if (
     !user ||
     !subscription?.id ||
@@ -847,22 +1063,23 @@ export async function abandonCashfreeCheckout(
   const updated = await collections.users.updateOne(
     {
       _id: user._id,
-      "subscription.id": subscription.id,
-      "subscription.status": { $ne: "ACTIVE" },
+      [`${isPendingUpgrade ? "pendingSubscription" : "subscription"}.id`]: subscription.id,
+      [`${isPendingUpgrade ? "pendingSubscription" : "subscription"}.status`]: { $ne: "ACTIVE" },
     },
     {
       $set: {
-        "subscription.status": "INITIALIZED",
-        "subscription.checkoutAbandonedAt": abandonedAt,
-        "subscription.autoPayEnabled": false,
-        "subscription.updatedAt": abandonedAt,
+        [`${isPendingUpgrade ? "pendingSubscription" : "subscription"}.status`]: "INITIALIZED",
+        [`${isPendingUpgrade ? "pendingSubscription" : "subscription"}.checkoutAbandonedAt`]: abandonedAt,
+        [`${isPendingUpgrade ? "pendingSubscription" : "subscription"}.autoPayEnabled`]: false,
+        [`${isPendingUpgrade ? "pendingSubscription" : "subscription"}.updatedAt`]: abandonedAt,
       },
     },
   );
   if (updated.modifiedCount === 1) return "cancelled";
 
   const latest = await collections.users.findOne({ _id: user._id });
-  return latest?.subscription?.status === "ACTIVE" ? "success" : "pending";
+  const latestSubscription = isPendingUpgrade ? latest?.pendingSubscription : latest?.subscription;
+  return latestSubscription?.status === "ACTIVE" ? "success" : "pending";
 }
 
 export function verifyWebhookSignature(

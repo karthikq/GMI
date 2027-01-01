@@ -74,7 +74,9 @@ export function LetterAction({
     freeBriefingExhausted ||
     (letter.tier === "premium_plus" && !premiumPlus) ||
     (letter.tier === "premium" && !premium);
-  const actionClass = `nl-btn${outline ? " outline" : ""}`;
+  const actionClass = `nl-btn${outline ? " outline" : ""}${
+    letter.tier === "premium_plus" && !premiumPlus ? " upgrade" : ""
+  }`;
 
   return (
     <>

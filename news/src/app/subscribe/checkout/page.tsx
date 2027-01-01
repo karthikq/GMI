@@ -42,6 +42,11 @@ async function Checkout({ searchParams }: { searchParams: Promise<{ plan?: strin
       </header>
       <SubscriptionCheckout
         plan={planObj}
+        isUpgrade={
+          user.plan === "premium" &&
+          planObj.id === "premium-plus" &&
+          user.subscription?.status?.toUpperCase() === "ACTIVE"
+        }
         returnPath={next}
         subscriptionId={user.subscription?.id ?? user.subscription?.cfId}
         name={user.name}

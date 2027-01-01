@@ -9,12 +9,14 @@ import { safeInternalPath } from "@/lib/paymentStatus";
 
 export default function SubscriptionCheckout({
   plan,
+  isUpgrade = false,
   returnPath,
   subscriptionId,
   name,
   email,
 }: {
   plan: Plan;
+  isUpgrade?: boolean;
   returnPath?: string;
   subscriptionId?: string;
   name: string;
@@ -74,6 +76,13 @@ export default function SubscriptionCheckout({
           </dd>
         </div>
       </dl>
+      {isUpgrade && (
+        <p className="form-note">
+          Your Premium plan stays active during setup. After Cashfree verifies Premium Plus,
+          the existing Premium mandate will be cancelled and Premium Plus will bill at the
+          price shown above.
+        </p>
+      )}
       {error && <p className="form-note error">{error}</p>}
       <button
         type="button"

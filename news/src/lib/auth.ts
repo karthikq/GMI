@@ -58,6 +58,16 @@ export type SessionUser = {
     currentPeriodEnd?: Date | string;
     expiresAt?: Date | string;
   };
+  pendingSubscription?: {
+    id?: string;
+    cfId?: string;
+    provider?: "cashfree";
+    planId?: string;
+    status?: string;
+    checkoutAbandonedAt?: Date | string;
+    currentPeriodEnd?: Date | string;
+    expiresAt?: Date | string;
+  };
   // Desk slugs an editor is assigned to review; absent/empty = all desks.
   desks?: string[];
   // Language preferences
@@ -131,6 +141,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       }),
       phone: user.phone,
       subscription: user.subscription,
+      pendingSubscription: user.pendingSubscription,
       desks: Array.isArray(user.desks)
         ? user.desks.filter((d): d is string => typeof d === "string")
         : undefined,

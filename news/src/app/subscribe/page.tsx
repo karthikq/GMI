@@ -89,7 +89,7 @@ async function Plans({
   );
   let user = sessionUser;
   let status = params.status;
-  const sub = user?.subscription;
+  const sub = user?.pendingSubscription ?? user?.subscription;
   const nonFinalCashfreeStatuses = new Set([
     "created",
     "INITIATING",
@@ -138,6 +138,18 @@ async function Plans({
         {PLANS.map((plan) => {
           const current = currentPlan === plan.id;
           const subscriptionId = user?.subscription?.id ?? user?.subscription?.cfId;
+          const pendingUpgrade =
+            plan.id === "premium-plus" &&
+            user?.pendingSubscription?.planId === "premium-plus" &&
+            ![
+              "CANCELLED",
+              "CUSTOMER_CANCELLED",
+              "COMPLETED",
+              "EXPIRED",
+              "LINK_EXPIRED",
+              "CARD_EXPIRED",
+              "FAILED",
+            ].includes(String(user.pendingSubscription.status ?? "").toUpperCase());
           const canCancel =
             current &&
             plan.amount > 0 &&
@@ -169,6 +181,11 @@ async function Plans({
                   <PlanCheckoutButton
                     plan={plan}
                     current={current}
+                    upgrade={currentPlan === "premium" && plan.id === "premium-plus"}
+                    upgradePending={pendingUpgrade}
+                    pendingSubscriptionId={
+                      user?.pendingSubscription?.id ?? user?.pendingSubscription?.cfId
+                    }
                     name={user.name}
                     email={user.email}
                     subscriptionId={subscriptionId}
