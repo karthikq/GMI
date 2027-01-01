@@ -1,2 +1,1 @@
-# Paste your exact AdSense snippet below:
 google.com, pub-2601895766451371, DIRECT, f08c47fec0942fa0
