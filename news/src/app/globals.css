@@ -22151,6 +22151,8 @@ a.srch-f-reset {
 }
 
 [data-theme="dark"] .save-btn:hover {
+  border-color: var(--color-brand-crimson-hover);
+  background: var(--color-brand-crimson-hover);
   color: var(--color-on-brand);
 }
 
